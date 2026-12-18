@@ -1,0 +1,424 @@
+# Chat action Path Items and shared models referenced by openapi.yaml.
+paths:
+  /chat/members:
+    get:
+      operationId: listChatMembers
+      summary: List approved contacts who can receive a direct message
+      responses:
+        "200":
+          description: Eligible contacts excluding the caller. The preview care role receives an empty directory.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMember"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+  /chat/threads/direct:
+    post:
+      operationId: openDirectChat
+      summary: Open or reuse a direct conversation between two approved members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberId]
+              properties:
+                memberId:
+                  type: string
+      responses:
+        "200":
+          description: The shared direct thread, scoped to these two participants
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi.yaml#/components/schemas/ChatThread"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+  /chat/threads/{threadId}/messages/{messageId}:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+      - $ref: "#/components/parameters/MessageId"
+    patch:
+      operationId: editChatMessage
+      summary: Edit text in a message owned by the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  maxLength: 4000
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+    delete:
+      operationId: deleteChatMessage
+      summary: Recall your message for everyone or hide a message for yourself
+      description: Recall requires ownership and returns the same tombstone on repeat. Hiding is per account for incoming and outgoing messages and also removes quotes, downloads, previews and unread counts for that account. Both operations are idempotent.
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [everyone, me]
+            default: everyone
+      responses:
+        "204":
+          description: Hidden from the caller only
+        "200":
+          $ref: "#/components/responses/Message"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+  /chat/threads/{threadId}/messages/{messageId}/reaction:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+      - $ref: "#/components/parameters/MessageId"
+    put:
+      operationId: setChatReaction
+      summary: Set or remove the caller's reaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji, active]
+              properties:
+                emoji:
+                  $ref: "#/components/schemas/ChatEmoji"
+                active:
+                  type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+  /chat/threads/group:
+    post:
+      operationId: createChatGroup
+      summary: Start a private subgroup containing the caller and selected contacts
+      description: |
+        Select distinct contacts from GET /chat/members. The server adds the caller automatically.
+        Private groups are separate from programme assignments. Only participants may access
+        messages, files, preferences and the roster. A blocked pair cannot be grouped together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, memberIds]
+              properties:
+                title:
+                  type: string
+                  description: A single line, nonempty after trimming.
+                  minLength: 1
+                  maxLength: 60
+                memberIds:
+                  type: array
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 49
+                  items:
+                    type: string
+                    minLength: 1
+      responses:
+        "201":
+          description: New subgroup and member list
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi.yaml#/components/schemas/ChatThread"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+  /chat/threads/{threadId}/pin:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+    put:
+      operationId: setChatPin
+      summary: Pin or unpin a conversation in the caller's inbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pinned]
+              properties:
+                pinned:
+                  type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/Thread"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+  /chat/threads/{threadId}/nickname:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+    put:
+      operationId: setChatNickname
+      summary: Set the caller's private nickname for a direct conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname:
+                  type: string
+                  description: Single line. An empty or whitespace-only string removes the nickname.
+                  maxLength: 40
+      responses:
+        "200":
+          $ref: "#/components/responses/Thread"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+  /chat/threads/{threadId}/mute:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+    put:
+      operationId: setChatMute
+      summary: Set mute for the caller only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted]
+              properties:
+                muted:
+                  type: boolean
+      responses:
+        "200":
+          description: Thread summary, including caller-specific mute state
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi.yaml#/components/schemas/ChatThread"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "422":
+          $ref: "./openapi.yaml#/components/responses/ValidationError"
+  /chat/threads/{threadId}/attachments:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+    post:
+      operationId: addChatAttachment
+      summary: Stage one attachment for the caller in this conversation
+      description: Files may be at most 10 MiB and must match their declared filename extension and supported content format. The upload is visible to others only after posting it in a message.
+      parameters:
+        - name: X-CUW-File-Name
+          in: header
+          required: true
+          description: Original UTF-8 filename encoded using percent escapes.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+          image/gif: {}
+          image/webp: {}
+          application/pdf: {}
+          text/plain: {}
+          application/octet-stream: {}
+      responses:
+        "201":
+          description: Staged metadata and its identifier for sending a message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachment"
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+        "413":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "415":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+  /chat/threads/{threadId}/attachments/{attachmentId}:
+    parameters:
+      - $ref: "./openapi.yaml#/components/parameters/ThreadId"
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: downloadChatAttachment
+      summary: Download an attachment visible in the caller's conversation
+      responses:
+        "200":
+          description: Attachment bytes served as a download
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/gif: {}
+            image/webp: {}
+            application/pdf: {}
+            text/plain: {}
+        "401":
+          $ref: "./openapi.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "./openapi.yaml#/components/responses/NotFound"
+components:
+  parameters:
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Thread:
+      description: Updated thread as seen by the caller
+      content:
+        application/json:
+          schema:
+            $ref: "./openapi.yaml#/components/schemas/ChatThread"
+    Message:
+      description: Updated message as seen by the caller
+      content:
+        application/json:
+          schema:
+            $ref: "./openapi.yaml#/components/schemas/ChatMessage"
+  schemas:
+    ChatMember:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+    ChatAttachment:
+      type: object
+      required: [id, name, mimeType, size]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mimeType:
+          type: string
+        size:
+          type: integer
+          minimum: 1
+          maximum: 10485760
+    ChatSticker:
+      type: string
+      enum:
+        [
+          hello,
+          thanks,
+          ok,
+          great,
+          welcome,
+          yes,
+          meet,
+          cheers,
+          agree,
+          done,
+          nice,
+          bye,
+        ]
+    ChatReply:
+      type: object
+      required: [id, senderName, text]
+      properties:
+        id:
+          type: string
+        senderName:
+          type: string
+        text:
+          type: string
+        stickerId:
+          $ref: "#/components/schemas/ChatSticker"
+        deletedAt:
+          type: string
+          format: date-time
+    ChatEmoji:
+      type: string
+      enum: ["👍", "❤️", "😂", "🙌", "🎉", "👏"]
+    ChatReaction:
+      type: object
+      required: [emoji, count, reacted]
+      properties:
+        emoji:
+          $ref: "#/components/schemas/ChatEmoji"
+        count:
+          type: integer
+          minimum: 1
+        reacted:
+          type: boolean

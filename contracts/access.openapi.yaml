@@ -1,0 +1,240 @@
+paths:
+  /auth/otp/request:
+    post:
+      operationId: requestOtp
+      summary: Begin a verification challenge for a registered contact
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact]
+              properties:
+                contact: { type: string, minLength: 1, maxLength: 254 }
+      responses:
+        "200":
+          description: Challenge started. The browser retains the challenge in its session cookie.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contact, contactMasked, resendCooldownSeconds]
+                properties:
+                  contact: { type: string }
+                  contactMasked: { type: string }
+                  resendCooldownSeconds: { type: integer, minimum: 0 }
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: Verify the browser challenge and establish a member session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact, code]
+              properties:
+                contact: { type: string }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200":
+          description: Verification and membership result
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/AccessDetails"
+                      - type: object
+                        required: [ok]
+                        properties:
+                          ok: { const: true }
+                  - type: object
+                    required: [ok, reason]
+                    properties:
+                      ok: { const: false }
+                      reason: { const: invalid_otp }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/access-status:
+    get:
+      operationId: getAccessStatus
+      summary: Read membership eligibility for the current verified session
+      responses:
+        "200":
+          description: Current status and own draft when applicable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessDetails" }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+  /session:
+    get:
+      operationId: getSession
+      summary: Restore the current verified browser session
+      responses:
+        "200":
+          description: Verified member session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AccessDetails"
+                  - type: object
+                    required: [contact, contactMasked]
+                    properties:
+                      contact: { type: string }
+                      contactMasked: { type: string }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+    delete:
+      operationId: closeSession
+      summary: End and clear the current browser session
+      security: []
+      responses:
+        "204": { description: Session ended or already absent }
+  /onboarding/draft:
+    get:
+      operationId: getOnboardingDraft
+      summary: Read the current member's own onboarding draft
+      responses:
+        "200":
+          description: Own onboarding draft or null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/OnboardingDraft"
+                  - type: "null"
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+    put:
+      operationId: saveOnboardingDraft
+      summary: Save or replace the current member's draft
+      description: Ignore older draft writes and writes after onboarding has completed.
+      requestBody: { $ref: "#/components/requestBodies/OnboardingDraft" }
+      responses:
+        "204": { description: Draft saved or already superseded }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+  /onboarding/complete:
+    post:
+      operationId: completeOnboarding
+      summary: Submit the current member's onboarding
+      description: Repeat submissions after completion return the original completion timestamp.
+      requestBody: { $ref: "#/components/requestBodies/OnboardingDraft" }
+      responses:
+        "200":
+          description: Completed or temporarily unable to save
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, completedAt]
+                    properties:
+                      ok: { const: true }
+                      completedAt: { type: string, format: date-time }
+                  - type: object
+                    required: [ok, reason]
+                    properties:
+                      ok: { const: false }
+                      reason: { const: save_failed }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+components:
+  requestBodies:
+    OnboardingDraft:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OnboardingDraft" }
+  responses:
+    RateLimited:
+      description: Verification temporarily rate limited
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: "./openapi.yaml#/components/schemas/Problem" }
+  schemas:
+    AccessDetails:
+      type: object
+      required: [status]
+      properties:
+        status: { enum: [approved, pending, not_invited, suspended] }
+        profile: { $ref: "#/components/schemas/MemberIdentity" }
+        existingDraft:
+          oneOf:
+            - $ref: "#/components/schemas/OnboardingDraft"
+            - type: "null"
+        onboardingCompleted: { type: boolean }
+    MemberIdentity:
+      type: object
+      required: [memberId, registeredName, cohortLabel, tierLabel, avatarUrl]
+      properties:
+        memberId: { type: string }
+        registeredName: { type: string }
+        displayName: { type: string }
+        cohortLabel: { type: string }
+        tierLabel: { type: string }
+        avatarUrl: { type: string }
+    OnboardingDraft:
+      type: object
+      description: Private profile inputs. Birth date is optional and must never be returned in member-facing directory, feed, or wallet data.
+      required:
+        - step
+        - displayName
+        - gender
+        - genderSelfText
+        - location
+        - preferredLanguage
+        - career
+        - organization
+        - position
+        - industry
+        - interestsTopics
+        - networkingGoals
+        - profileBio
+        - visibility
+        - updatedAt
+      properties:
+        step: { enum: [basic, work, interests, privacy, review] }
+        displayName: { type: string, maxLength: 2048 }
+        avatarUrl: { type: string, maxLength: 96000, description: "Resized JPEG data URL or empty to remove the photo" }
+        birthDate: { type: string, format: date }
+        gender: { enum: [unspecified, male, female, self] }
+        genderSelfText: { type: string, maxLength: 2048 }
+        location: { type: string, maxLength: 2048 }
+        preferredLanguage: { enum: [en, th, zh] }
+        career:
+          {
+            enum:
+              [
+                owner,
+                executive,
+                government,
+                military,
+                police,
+                professional,
+                other,
+              ],
+          }
+        organization: { type: string, maxLength: 2048 }
+        position: { type: string, maxLength: 2048 }
+        industry: { type: string, maxLength: 2048 }
+        interestsTopics: { type: string, maxLength: 2048 }
+        networkingGoals: { type: string, maxLength: 2048 }
+        profileBio: { type: string, maxLength: 2048 }
+        visibility: { enum: [members_only, hidden] }
+        pausedAtStep: { enum: [basic, work, interests, privacy, review] }
+        updatedAt: { type: string, format: date-time }

@@ -1,0 +1,295 @@
+import { Link } from "react-router";
+import {
+  BadgeCheck,
+  ChevronRight,
+  IdCard,
+  MapPin,
+  Pencil,
+  Settings,
+  UsersRound,
+} from "lucide-react";
+import type { AccountProfile, EditableProfile } from "@/api/community";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { initials } from "@/lib/initials";
+import { useI18n } from "@/i18n";
+import { accountCopy, profileLabels } from "@/i18n/account";
+import { communityCopy } from "@/i18n/community";
+import { memberCopy } from "@/i18n/member";
+import bridge from "@/assets/art/c2t-bridge.webp";
+import garden from "@/assets/art/garden.webp";
+import roundtable from "@/assets/art/c2t-roundtable.webp";
+import river from "@/assets/art/sino-thai-editorial-panel.png";
+
+const covers = { bridge, garden, roundtable, river };
+function Cover({ form }: { form: EditableProfile }) {
+  return (
+    <img
+      src={covers[form.cover ?? "bridge"]}
+      className="aspect-[3/1] max-h-56 w-full object-cover"
+      style={{ objectPosition: "50% " + (form.coverPosition ?? 50) + "%" }}
+      alt=""
+    />
+  );
+}
+export function ProfileOverview({ profile }: { profile: AccountProfile }) {
+  const { language, t } = useI18n();
+  const labels = profileLabels[language];
+  const copy = communityCopy[language];
+  const account = accountCopy[language];
+  return (
+    <>
+      <div className="relative">
+        <Cover form={profile} />
+        <Link
+          to="/account/settings"
+          className="absolute top-3 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 font-medium text-cuw-blue shadow-sm ring-1 ring-cuw-line/80 hover:bg-white"
+        >
+          <Settings size={18} aria-hidden="true" />
+          {account.settings}
+        </Link>
+      </div>
+      <div className="px-5 sm:px-7">
+        <div className="flex items-end justify-between gap-2">
+          <Avatar className="relative -mt-11 size-24 border-[5px] border-white bg-white sm:size-28">
+            <AvatarImage src={profile.avatarUrl || undefined} alt="" />
+            <AvatarFallback className="bg-cuw-blue-soft text-xl">
+              {initials(profile.displayName)}
+            </AvatarFallback>
+          </Avatar>
+          <Button
+            variant="outline"
+            className="mt-3 min-h-11 rounded-full px-4 text-[15px]"
+            asChild
+          >
+            <Link to="/account/edit">
+              <Pencil />
+              {account.edit}
+            </Link>
+          </Button>
+        </div>
+        <h1 className="mt-3 text-[26px] font-semibold [overflow-wrap:anywhere]">
+          {profile.displayName}
+        </h1>
+        <p className="mt-1 text-cuw-secondary [overflow-wrap:anywhere]">
+          {[profile.position, profile.organization].filter(Boolean).join(" · ")}
+        </p>
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-[15px] text-cuw-blue">
+            <BadgeCheck
+              size={19}
+              className="shrink-0 text-cuw-green"
+              aria-label={account.verified}
+            />
+            {memberCopy[language].cohort} {profile.cohortLabel} ·{" "}
+            {profile.tierLabel}
+            <ChevronRight size={16} className="group-open:rotate-90" />
+          </summary>
+          <p className="pb-3 text-cuw-secondary">{account.verifyHint}</p>
+        </details>
+        {profile.location && (
+          <p className="flex items-center gap-2 text-cuw-secondary [overflow-wrap:anywhere]">
+            <MapPin size={16} className="shrink-0" />
+            {profile.location}
+          </p>
+        )}
+        <Button
+          asChild
+          className="mt-4 min-h-14 w-full justify-start gap-3 rounded-2xl px-4 text-base [&_svg]:size-5"
+        >
+          <Link to="/account/card">
+            <IdCard />
+            {copy.viewCard}
+            <ChevronRight className="ms-auto" />
+          </Link>
+        </Button>
+        <dl className="mt-4 divide-y divide-cuw-line">
+          {[
+            [copy.bio, profile.profileBio],
+            [
+              labels.career,
+              [
+                profile.career &&
+                  profile.career !== "other" &&
+                  t.careerPicker.options[profile.career],
+                profile.industry,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ],
+            [labels.interestsTopics, profile.interestsTopics],
+            [labels.networkingGoals, profile.networkingGoals],
+          ].map(
+            ([title, value]) =>
+              value && (
+                <div key={title} className="py-4">
+                  <dt className="font-semibold">{title}</dt>
+                  <dd className="mt-1 leading-7 whitespace-pre-wrap text-cuw-secondary [overflow-wrap:anywhere]">
+                    {value}
+                  </dd>
+                </div>
+              ),
+          )}
+        </dl>
+        <Link
+          to="/friends"
+          className="flex min-h-16 items-center gap-3 border-y border-cuw-line font-medium text-cuw-blue"
+        >
+          <UsersRound size={21} />
+          {labels.friends}
+          <ChevronRight className="ms-auto" size={18} />
+        </Link>
+      </div>
+    </>
+  );
+}
+type EditProps = {
+  form: EditableProfile;
+  patch: (delta: Partial<EditableProfile>) => void;
+};
+export function CoverEditor({ form, patch }: EditProps) {
+  const { language } = useI18n();
+  const labels = profileLabels[language];
+  return (
+    <>
+      <Cover form={form} />
+      <details className="mx-4 border-b border-cuw-line py-1 sm:mx-6">
+        <summary className="min-h-11 cursor-pointer py-2.5 font-medium text-cuw-blue">
+          {labels.cover}
+        </summary>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {(Object.keys(covers) as Array<keyof typeof covers>).map(
+            (key, index) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={key === form.cover}
+                className="rounded-lg border-2 border-transparent p-1 text-sm aria-pressed:border-cuw-blue"
+                onClick={() => patch({ cover: key, coverPosition: 50 })}
+              >
+                <img
+                  src={covers[key]}
+                  className="mb-1 aspect-[2/1] w-full rounded-md object-cover"
+                  alt=""
+                />
+                {labels.names[index]}
+              </button>
+            ),
+          )}
+        </div>
+        <label className="mt-4 block">
+          {labels.position}
+          <input
+            type="range"
+            value={form.coverPosition ?? 50}
+            onChange={(e) => patch({ coverPosition: e.target.valueAsNumber })}
+            className="block h-11 w-full accent-cuw-blue"
+          />
+        </label>
+      </details>
+    </>
+  );
+}
+export function ProfileOptions({ form, patch }: EditProps) {
+  const { language, t } = useI18n();
+  const labels = profileLabels[language];
+  const selectStyle =
+    "mt-2 block h-12 w-full rounded-lg border border-cuw-line bg-white px-3 text-base font-normal";
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <label>
+        {labels.career}
+        <select
+          className={selectStyle}
+          value={form.career ?? "other"}
+          onChange={(e) =>
+            patch({ career: e.target.value as EditableProfile["career"] })
+          }
+        >
+          {Object.entries(t.careerPicker.options).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {labels.industry}
+        <Input
+          className="mt-2"
+          maxLength={150}
+          value={form.industry ?? ""}
+          onChange={(e) => patch({ industry: e.target.value })}
+        />
+      </label>
+      {(["interestsTopics", "networkingGoals"] as const).map((key) => (
+        <label key={key}>
+          {labels[key]}
+          <Textarea
+            className="mt-2"
+            maxLength={2048}
+            value={form[key] ?? ""}
+            onChange={(e) => patch({ [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <label>
+        {t.basic.genderLabel}
+        <select
+          className={selectStyle}
+          value={form.gender ?? "unspecified"}
+          onChange={(e) =>
+            patch({
+              gender: e.target.value as EditableProfile["gender"],
+              genderSelfText: "",
+            })
+          }
+        >
+          {(["unspecified", "male", "female", "self"] as const).map((key) => (
+            <option value={key} key={key}>
+              {t.gender[key]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {form.gender === "self" && (
+        <label>
+          {t.gender.selfInputLabel}
+          <Input
+            className="mt-2"
+            maxLength={120}
+            value={form.genderSelfText ?? ""}
+            onChange={(e) => patch({ genderSelfText: e.target.value })}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+export function VisibilityOptions({ form, patch }: EditProps) {
+  const { language } = useI18n();
+  const labels = profileLabels[language];
+  if (form.visibility === "hidden") return null;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {(["locationAudience", "bioAudience"] as const).map((key) => (
+        <label key={key}>
+          {labels[key]}
+          <select
+            className="mt-2 block h-12 w-full rounded-lg border border-cuw-line bg-white px-3 text-base"
+            value={form[key] ?? "hidden"}
+            onChange={(e) => patch({ [key]: e.target.value })}
+          >
+            {["hidden", "friends", "members_only"].map((val, index) => (
+              <option key={val} value={val}>
+                {labels.audiences[index]}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </div>
+  );
+}

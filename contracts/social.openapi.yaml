@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: ChinThai Exclusive Social API
+  version: 0.1.0
+  description: >
+    Approved members only. The preview stores relationships and reports in memory.
+    Blocked pairs cannot view each other's feed content, request friendship or chat privately.
+    A member who initiated a block can still see the minimal identity needed to unblock.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /community/feed/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: editPost
+      summary: Edit own post text while preserving its audience and photo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 1000, description: May be blank only for a photo post }
+      responses:
+        "200":
+          description: Edited post
+          content:
+            application/json:
+              schema: { $ref: "./community.openapi.yaml#/components/schemas/FeedPost" }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+    delete:
+      operationId: deletePost
+      summary: Remove own post including comments and photo
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+  /community/feed/{id}/reports:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: reportPost
+      summary: Report a visible post by someone else
+      requestBody: { $ref: "#/components/requestBodies/Report" }
+      responses:
+        "201": { $ref: "#/components/responses/Reported" }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+  /community/members/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getMember
+      summary: View a directory profile and its latest visible posts
+      responses:
+        "200":
+          description: Only fields visible to the viewer are included
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "./community.openapi.yaml#/components/schemas/DirectoryMember"
+                  - type: object
+                    required: [recent]
+                    properties:
+                      recent:
+                        type: array
+                        maxItems: 3
+                        items: { $ref: "./community.openapi.yaml#/components/schemas/FeedPost" }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+  /community/members/{id}/relationship:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      operationId: changeRelationship
+      summary: Change a relationship from the authenticated member's side
+      description: >
+        Only the sender can cancel and only the recipient can accept or decline.
+        Blocking removes requests and friendship. Unblocking does not restore them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [request, cancel, accept, decline, block, unblock] }
+      responses:
+        "204": { description: Updated }
+        "409": { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+  /community/members/{id}/reports:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: reportMember
+      summary: Report a directory member
+      requestBody: { $ref: "#/components/requestBodies/Report" }
+      responses:
+        "201": { $ref: "#/components/responses/Reported" }
+        default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
+components:
+  securitySchemes:
+    sessionCookie: { $ref: "./community.openapi.yaml#/components/securitySchemes/sessionCookie" }
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  requestBodies:
+    Report:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, enum: [spam, harassment, privacy, other] }
+  responses:
+    Reported:
+      description: Preview report recorded privately
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string, format: uuid }

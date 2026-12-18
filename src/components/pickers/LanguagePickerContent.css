@@ -1,0 +1,162 @@
+[data-slot="dialog-content"].c2t-language-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  overflow-y: auto;
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  animation: none;
+}
+
+.c2t-language {
+  min-height: 100dvh;
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: max(3.75rem, env(safe-area-inset-top)) 1.5rem
+    max(22svh, env(safe-area-inset-bottom));
+  background: linear-gradient(175deg, #f2f6fb, #fff 30%, #fff 76%, #edf4fa);
+  color: var(--action-primary-bg);
+}
+
+.c2t-language-art {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(9rem, 33svh, 26rem);
+  object-fit: cover;
+  object-position: 50% 58%;
+  mask-image: linear-gradient(transparent, #000 42%);
+  z-index: -1;
+}
+.c2t-language-close {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  right: clamp(1rem, 4vw, 3rem);
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+}
+.c2t-language-body {
+  margin: auto;
+  width: min(100%, 23rem);
+  padding-bottom: clamp(1rem, 6svh, 4rem);
+  text-align: center;
+}
+.c2t-language-brand {
+  width: clamp(6rem, 12vw, 7.75rem);
+  margin-inline: auto;
+}
+.c2t-language h1 {
+  font-size: clamp(2.25rem, 6vw, 3rem);
+  font-weight: 500;
+  line-height: 1.27;
+  margin-block: clamp(1.75rem, 5.5svh, 3.5rem) clamp(1.25rem, 4svh, 2.5rem);
+}
+.c2t-language h1:is(:lang(th), :lang(zh)) {
+  font-size: clamp(1.875rem, 4vw, 2.375rem);
+  line-height: 1.55;
+}
+.c2t-language-options {
+  border-block: 1px solid #ccd7e3;
+}
+.c2t-language-options button {
+  display: grid;
+  grid-template-columns: 29% 1fr auto;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  min-height: clamp(4.25rem, 9.6svh, 5.375rem);
+  padding-inline: 3% 5%;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  font-weight: 500;
+  transition: background-color 160ms;
+}
+.c2t-language-options button + button {
+  border-top: 1px solid #dbe3ec;
+}
+.c2t-language-options button[aria-current] {
+  background: #eff5fa;
+}
+.c2t-language-options button:active {
+  background: #e4edf7;
+}
+.c2t-language-options button:focus-visible,
+.c2t-language-close:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: -2px;
+}
+.c2t-language-options svg {
+  color: var(--brand-accent);
+}
+.c2t-language-symbol {
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.1;
+  border-right: 1px solid #c2a478;
+}
+.c2t-language-symbol:lang(zh) {
+  font-size: 1.25rem;
+}
+.c2t-language-options button span:nth-child(2) {
+  padding-left: clamp(1rem, 6vw, 2rem);
+}
+@media (hover: hover) {
+  .c2t-language-options button:hover,
+  .c2t-language-close:hover {
+    background-color: #edf3fa;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .c2t-language-options button {
+    transition: none;
+  }
+}
+@media (max-height: 620px) {
+  .c2t-language {
+    padding-block: 1rem 6rem;
+  }
+  .c2t-language-art {
+    height: 7rem;
+  }
+  .c2t-language-body {
+    padding-bottom: 1rem;
+  }
+  .c2t-language h1 {
+    margin-block: 1rem;
+  }
+}
+
+@media (max-height: 465px) {
+  .c2t-language {
+    padding-block: max(0.625rem, env(safe-area-inset-top))
+      max(0.625rem, env(safe-area-inset-bottom));
+  }
+  .c2t-language-art {
+    display: none;
+  }
+  .c2t-language-body {
+    padding: 0;
+  }
+  .c2t-language-brand {
+    width: 5rem;
+  }
+  .c2t-language h1 {
+    font-size: 2rem;
+    margin-block: 0.625rem;
+  }
+  .c2t-language-options button {
+    min-height: 3.5rem;
+  }
+  .c2t-language-close {
+    top: 0.25rem;
+    right: max(0.5rem, env(safe-area-inset-right));
+  }
+}

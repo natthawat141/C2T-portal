@@ -1,0 +1,437 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const base = process.env.PREVIEW_URL || "http://127.0.0.1:8775/";
+const shotDir = process.env.SHOT_DIR;
+const sampleContact = `savefail-${randomUUID()}@demo.test`;
+const age = "1985-07-14";
+
+function open(page, route) {
+  return page.goto(new URL(route, base).href);
+}
+
+async function verifyViewport(page, label) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      [...document.images]
+        .filter((image) => image.getClientRects().length)
+        .map((image) => image.decode()),
+    );
+  });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+    `${label} should not overflow horizontally`,
+  );
+  if (shotDir) {
+    fs.mkdirSync(shotDir, { recursive: true });
+    await page.screenshot({ path: path.join(shotDir, `${label}.png`) });
+  }
+}
+
+async function language(page, trigger, option) {
+  await page.getByRole("button", { name: trigger, exact: true }).click();
+  await page.getByRole("button", { name: option }).click();
+}
+
+async function requestOtp(page, contact) {
+  await page.getByLabel("เบอร์โทรศัพท์หรืออีเมล").fill(contact);
+  await page.getByRole("button", { name: "ขอรหัสยืนยัน" }).click();
+  await page.waitForURL("**/verify");
+}
+
+async function verifyOtp(page, code = "123456") {
+  await page.locator("input[data-input-otp]").fill(code);
+  await page.getByRole("button", { name: "ยืนยันและเข้าสู่ระบบ" }).click();
+}
+
+async function next(page, target) {
+  await page.getByRole("button", { name: "ถัดไป", exact: true }).click();
+  await page.waitForURL(`**/onboarding/${target}`);
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || undefined,
+  });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+      acceptDownloads: true,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    page.setDefaultNavigationTimeout(15000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const navigation = () =>
+      page.getByRole("navigation", { name: "เมนูสำหรับสมาชิก" });
+
+    // Access is server-backed and freshly opened portals default to English.
+    let rejectRestore = true;
+    await page.route("**/api/v1/session", async (route) => {
+      if (!rejectRestore) return route.continue();
+      return route.fulfill({
+        status: 503,
+        contentType: "application/problem+json",
+        body: JSON.stringify({
+          title: "Test service interruption",
+          status: 503,
+        }),
+      });
+    });
+    await open(page, "/programme");
+    const retryRestore = page.getByRole("button", { name: "Try again" });
+    await retryRestore.waitFor();
+    rejectRestore = false;
+    await retryRestore.click();
+    await page.waitForURL("**/login");
+    await page.unroute("**/api/v1/session");
+    await page
+      .getByRole("heading", { name: "Select language", exact: true })
+      .waitFor();
+    assert.equal(await page.locator("#login-contact").count(), 0);
+    await verifyViewport(page, "language-mobile");
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    await page
+      .getByRole("heading", { name: "Sign in to C2T", exact: true })
+      .waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    const contact = page.locator("#login-contact");
+    await contact.fill("test@example.test");
+    await page.getByRole("button", { name: "Language", exact: true }).click();
+    const picker = page.getByRole("dialog");
+    await picker.waitFor();
+    assert.deepEqual(await picker.boundingBox(), {
+      x: 0,
+      y: 0,
+      ...page.viewportSize(),
+    });
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+    // The dialog returns focus to the language trigger after the exit animation.
+    await page
+      .getByRole("button", { name: "Language", exact: true })
+      .and(page.locator(":focus"))
+      .waitFor();
+    assert.equal(await contact.inputValue(), "test@example.test");
+    await page.getByRole("button", { name: "Clear field" }).click();
+    assert.equal(await contact.inputValue(), "");
+    await page.locator("#login-contact:focus").waitFor();
+    await language(page, "Language", /中文/);
+    await page
+      .getByRole("heading", { name: "登录 C2T", exact: true })
+      .waitFor();
+    await language(page, "选择语言", /ภาษาไทย/);
+    await page.reload();
+    await page
+      .getByRole("heading", { name: "เข้าสู่ระบบ C2T", exact: true })
+      .waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "th");
+    await page.getByRole("button", { name: "ขอรหัสยืนยัน" }).click();
+    await page.getByText("กรุณากรอกเบอร์โทรศัพท์หรืออีเมลที่ลงทะเบียนไว้").waitFor();
+    await verifyViewport(page, "login-mobile");
+
+    await requestOtp(page, "pending@demo.test");
+    await verifyOtp(page);
+    await page.waitForURL("**/status/pending");
+    await page.getByRole("button", { name: "ตรวจสอบสถานะอีกครั้ง" }).click();
+    await page
+      .getByRole("alert")
+      .getByText("สถานะยังอยู่ระหว่างการตรวจสอบ หากเร่งด่วนกรุณาติดต่อทีมงาน")
+      .waitFor();
+
+    await open(page, "/login");
+    await requestOtp(page, sampleContact);
+    await verifyOtp(page, "999999");
+    await page.getByText("รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่").waitFor();
+    await page.getByRole("button", { name: "ลองอีกครั้ง" }).click();
+    await verifyOtp(page);
+    await page.waitForURL("**/welcome");
+    const welcome = page.getByRole("button", { name: "ตั้งค่าโปรไฟล์" });
+    assert.equal(
+      await welcome.evaluate((el) => getComputedStyle(el).backgroundImage),
+      "none",
+    );
+    await page.getByRole("heading", { level: 1, name: /Alex Chen/ }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("heading", { name: "ยินดีต้อนรับ", exact: true })
+        .count(),
+      0,
+    );
+    await verifyViewport(page, "welcome-mobile");
+    await welcome.click();
+    await page.waitForURL("**/onboarding/basic");
+    await page.getByText("1 / 5", { exact: true }).waitFor();
+
+    await verifyViewport(page, "basic-mobile");
+    await page.getByRole("button", { name: /ข้ามอาชีพและความสนใจ/ }).click();
+    await page.waitForURL("**/onboarding/privacy");
+    await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
+    await page.waitForURL("**/onboarding/basic");
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await verifyViewport(page, "basic-desktop");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const displayName = page.locator("#basic-display-name");
+    await displayName.fill("Alex B");
+    await language(page, "เลือกภาษา", /中文/);
+    await page.locator("html[lang=zh]").waitFor();
+    await language(page, "选择语言", /ภาษาไทย/);
+    assert.equal(await displayName.inputValue(), "Alex B");
+    await page.locator("html[lang=th]").waitFor();
+    await page
+      .locator("input[type=file]")
+      .setInputFiles(
+        path.join(__dirname, "../src/assets/samples/member-avatar.png"),
+      );
+    await page.locator('img[src^="data:image/jpeg"]').first().waitFor();
+    await page.locator("details:has(#basic-birth-date) summary").click();
+    // Date-only validation and server pause/resume.
+    const birthDate = page.getByLabel("วันเดือนปีเกิด (ไม่จำเป็น)");
+    await birthDate.fill("2099-01-01");
+    await page.getByRole("button", { name: "ถัดไป", exact: true }).click();
+    await page.getByText("กรอกวันเดือนปีเกิดที่ถูกต้องและไม่เกินวันนี้").waitFor();
+    assert.equal(await birthDate.getAttribute("aria-invalid"), "true");
+    await birthDate.fill(age);
+    await page.getByLabel(/ชื่อที่ต้องการให้แสดง/).fill("Alex Chen QA");
+    await next(page, "work");
+    await page.getByRole("button", { name: "พักไว้", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "บันทึกร่างและออก" })
+      .click();
+    await page.waitForURL("**/login");
+    const closed = await page.request.get(
+      new URL("/api/v1/session", base).href,
+    );
+    assert.equal(closed.status(), 401);
+
+    await requestOtp(page, sampleContact);
+    await verifyOtp(page);
+    await page.waitForURL("**/onboarding/resume");
+    const readDraft = await page.request.get(
+      new URL("/api/v1/onboarding/draft", base).href,
+    );
+    const draft = await readDraft.json();
+    assert.equal(draft.birthDate, age);
+    assert.match(draft.avatarUrl, /^data:image\/jpeg;base64,/);
+    assert.equal(draft.preferredLanguage, "th");
+    await page.getByRole("button", { name: "ดำเนินการต่อ" }).click();
+    await page.waitForURL("**/onboarding/work");
+    await page.locator("#work-career").click();
+    await page.getByRole("option", { name: "ธุรกิจ / เจ้าของกิจการ" }).click();
+    await next(page, "interests");
+    await page.locator("#interests-topics").waitFor();
+    await next(page, "privacy");
+    await page
+      .getByRole("radio", { name: "แสดงเฉพาะสมาชิกคลับที่ได้รับอนุมัติ" })
+      .click();
+    await page.getByRole("button", { name: "อ่านรายละเอียดการใช้ข้อมูล" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "กลับไปตั้งค่า" })
+      .click();
+    await page.getByRole("button", { name: "ตรวจสอบและบันทึก" }).click();
+    await page.waitForURL("**/onboarding/review");
+    await page.getByText("5 / 5", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /บันทึกและเข้าสู่/ }).click();
+    await page.waitForURL("**/onboarding/save-error");
+    await page.getByRole("button", { name: "ลองใหม่", exact: true }).click();
+    await page.waitForURL("**/onboarding/done");
+
+    await page.locator('img[src^="data:image/jpeg"]').first().waitFor();
+    await verifyViewport(page, "done-mobile");
+    const homeSessions = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/programme/sessions") && response.ok(),
+    );
+    await page.getByRole("button", { name: "เข้าสู่หน้าหลัก" }).click();
+    await page.waitForURL("**/home");
+    await homeSessions;
+    await page
+      .getByRole("heading", {
+        level: 1,
+        name: "Sino–Thai Executive Roundtable",
+      })
+      .waitFor();
+    assert.equal(await page.getByText(age, { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "ดูทุกหน้า" }).count(), 0);
+    await verifyViewport(page, "home-mobile");
+
+    // Programme uses URL navigation, real fixture bytes, and survives refresh.
+    await page.getByRole("link", { name: "ดูตารางเรียน" }).click();
+    await page.waitForURL("**/programme");
+    await page
+      .getByRole("link", { name: /Sino–Thai Executive Roundtable/ })
+      .click();
+    await page.waitForURL("**/programme/sessions/programme-roundtable");
+    await page.reload();
+    await page
+      .getByRole("heading", {
+        name: "Sino–Thai Executive Roundtable",
+        exact: true,
+      })
+      .waitFor();
+    const download = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: /ดาวน์โหลด.*Roundtable agenda/ })
+      .click();
+    assert.equal((await download).suggestedFilename(), "roundtable-agenda.txt");
+    await navigation()
+      .getByRole("link", { name: "หน้าหลัก", exact: true })
+      .click();
+    await page.getByRole("link", { name: "ดูเอกสารทั้งหมด" }).click();
+    await page.waitForURL("**/programme/documents");
+    await page.getByText("Roundtable agenda", { exact: true }).waitFor();
+    await navigation()
+      .getByRole("link", { name: "หน้าหลัก", exact: true })
+      .click();
+
+    // Chat deep link, draft isolation, CJK composition, retry with the same client ID.
+    await page.getByRole("link", { name: "ส่งข้อความถึงทีมดูแล" }).click();
+    await page.waitForURL("**/chats/rm-concierge");
+    const composer = page.getByRole("textbox", { name: "พิมพ์ข้อความ..." });
+    await composer.fill("สอบถามเรื่องเอกสารครับ");
+    await composer.dispatchEvent("compositionstart");
+    await composer.press("Enter");
+    assert.match(await composer.inputValue(), /สอบถามเรื่องเอกสารครับ/);
+    await composer.dispatchEvent("compositionend");
+    assert.equal(
+      await navigation().count(),
+      0,
+      "mobile chat has an immersive layout",
+    );
+    await page.getByRole("link", { name: "กลับไปรายการแชต" }).click();
+    await page.getByRole("link", { name: /Group A/ }).click();
+    assert.equal(await composer.inputValue(), "");
+    await page.getByRole("link", { name: "กลับไปรายการแชต" }).click();
+    await page.locator('a[href="/chats/rm-concierge"]').first().click();
+    assert.match(await composer.inputValue(), /สอบถามเรื่องเอกสารครับ/);
+    await composer.fill("สอบถามเรื่องเอกสารครับ");
+
+    const sentIds = [];
+    const sendPath = "**/api/v1/chat/threads/rm-concierge/messages";
+    await page.route(sendPath, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      sentIds.push(route.request().postDataJSON().clientMessageId);
+      if (sentIds.length !== 1) return route.continue();
+      await route.fetch();
+      return route.fulfill({
+        status: 503,
+        contentType: "application/problem+json",
+        body: JSON.stringify({
+          title: "Test network interruption",
+          status: 503,
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "ส่งข้อความ", exact: true }).click();
+    await page.getByRole("button", { name: "ลองส่งอีกครั้ง" }).click();
+    await page
+      .getByRole("button", { name: "ลองส่งอีกครั้ง" })
+      .waitFor({ state: "hidden" });
+    assert.equal(sentIds.length, 2);
+    assert.equal(sentIds[0], sentIds[1]);
+    await page.unroute(sendPath);
+    await page.reload();
+    await page
+      .getByRole("log")
+      .getByText("สอบถามเรื่องเอกสารครับ", { exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("log")
+        .getByText("สอบถามเรื่องเอกสารครับ", { exact: true })
+        .count(),
+      1,
+    );
+    await verifyViewport(page, "chat-mobile");
+
+    // Keep message history and route across language changes and check desktop/tablet.
+    await page.setViewportSize({ width: 1440, height: 940 });
+    await language(page, "เลือกภาษา", /English/);
+    await page.getByRole("textbox", { name: "Write a message..." }).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/chats/rm-concierge");
+    await page
+      .getByRole("log")
+      .getByText("สอบถามเรื่องเอกสารครับ", { exact: true })
+      .waitFor();
+    await verifyViewport(page, "chat-desktop");
+    await page.locator('a[href="/chats/programme-announcements"]').click();
+    await page.getByText("This conversation is read-only.").waitFor();
+    assert.equal(
+      await page.getByRole("textbox", { name: "Write a message..." }).count(),
+      0,
+    );
+
+    await navigationForEnglish(page)
+      .getByRole("link", { name: "Home", exact: true })
+      .click();
+    await page
+      .getByRole("heading", {
+        level: 1,
+        name: "Sino–Thai Executive Roundtable",
+      })
+      .waitFor();
+    await verifyViewport(page, "home-desktop");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await verifyViewport(page, "home-tablet");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await verifyViewport(page, "home-narrow");
+
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    assert.equal(await signOut.count(), 0);
+    await navigationForEnglish(page)
+      .getByRole("link", { name: "Me", exact: true })
+      .click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await signOut.waitFor();
+    const room = page.getByRole("switch", { name: "Group A" });
+    await room.click();
+    await page.locator("[role=switch][aria-checked=false]").first().waitFor();
+    await page.reload();
+    await room.waitFor();
+    assert.equal(await room.getAttribute("aria-checked"), "false");
+    await verifyViewport(page, "settings-narrow");
+    await page
+      .getByRole("link", { name: "Delete or restrict use of my data" })
+      .click();
+    await page.locator("#support-subject").waitFor();
+    assert.equal(
+      await page.locator("#support-subject").inputValue(),
+      "Delete or restrict use of my data",
+    );
+    await page.goBack();
+    await page.getByRole("link", { name: "Profile visibility" }).click();
+    await page.locator("#profile-visibility:focus").waitFor();
+    await page.goBack();
+    await signOut.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sign out" })
+      .click();
+    await page.waitForURL("**/login");
+    await open(page, "/chats/rm-concierge");
+    await page.waitForURL("**/login");
+    assert.deepEqual(errors, []);
+    console.log("Portal browser checks passed at 320, 390, 768 and 1440px.");
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+
+function navigationForEnglish(page) {
+  return page.getByRole("navigation", { name: "Member navigation" });
+}

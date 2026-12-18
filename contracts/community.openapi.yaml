@@ -1,0 +1,831 @@
+openapi: 3.1.0
+info:
+  title: ChinThai Exclusive Community API
+  version: 0.1.0
+  description:
+    Member-facing activities, club and friends feed, profile, and programme shortcuts.
+    Preview records are synthetic. The backing service determines cohort and member
+    authorization from the authenticated session.
+servers:
+  - url: "/api/v1"
+security:
+  - sessionCookie: []
+paths:
+  "/community/events":
+    get:
+      operationId: listMemberEvents
+      summary: List events and the current member's response
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/MemberEvent"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+    post:
+      operationId: createGroupEvent
+      summary: Create a future activity in the member's primary group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, venue, startsAt, endsAt]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 100 }
+                venue: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, minLength: 1, maxLength: 1000 }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+      responses:
+        "201":
+          description: Created in the current group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberEvent"
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+  "/community/events/{eventId}/feedback":
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getNetworkingFeedback
+      responses:
+        "200":
+          description: Current member's feedback for a completed networking event
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "./openapi.yaml#/components/schemas/SessionFeedback"
+                  - type: "null"
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+    put:
+      operationId: submitNetworkingFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./openapi.yaml#/components/schemas/SessionFeedback"
+      responses:
+        "200":
+          description: Saved feedback or an identical previous submission
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi.yaml#/components/schemas/SessionFeedback"
+        "409":
+          $ref: "#/components/responses/CommunityProblem"
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+  "/community/events/{eventId}":
+    get:
+      operationId: getMemberEvent
+      summary: Get an event and the current member's RSVP
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Event visible to the current member
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MemberEvent"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "404":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/events/{eventId}/rsvp":
+    put:
+      operationId: saveMemberRsvp
+      summary: Set the current member's RSVP
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - going
+                    - not_going
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MemberEvent"
+        "400":
+          "$ref": "#/components/responses/CommunityProblem"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "404":
+          "$ref": "#/components/responses/CommunityProblem"
+        "409":
+          "$ref": "#/components/responses/CommunityProblem"
+        "413":
+          "$ref": "#/components/responses/CommunityProblem"
+        "415":
+          "$ref": "#/components/responses/CommunityProblem"
+        "422":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/feed":
+    get:
+      operationId: listCohortPosts
+      summary: List visible club posts and posts shared by friends, excluding blocked members
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/FeedPost"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+    post:
+      operationId: publishCohortPost
+      summary: Publish to approved club members or confirmed friends
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                audience: { type: string, enum: [club, friends], default: club }
+                text:
+                  type: string
+                  description: May be blank if a photo is attached
+                  maxLength: 1000
+                photo:
+                  type: string
+                  maxLength: 2000000
+                  description: JPEG data URL
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FeedPost"
+        "400":
+          "$ref": "#/components/responses/CommunityProblem"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "413":
+          "$ref": "#/components/responses/CommunityProblem"
+        "415":
+          "$ref": "#/components/responses/CommunityProblem"
+        "422":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/feed/{postId}/photo":
+    get:
+      operationId: getCohortPostPhoto
+      summary: Load the photo for a post visible to the viewer
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: JPEG or WebP image
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo]
+                properties:
+                  photo: { type: string, description: "Image data URL" }
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "404":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/feed/{postId}/like":
+    put:
+      operationId: setCohortPostLike
+      summary: Set the current member's like on a visible post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - liked
+              properties:
+                liked:
+                  type: boolean
+                reaction:
+                  { type: string, enum: [like, love, applause], default: like }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FeedPost"
+        "400":
+          "$ref": "#/components/responses/CommunityProblem"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "404":
+          "$ref": "#/components/responses/CommunityProblem"
+        "413":
+          "$ref": "#/components/responses/CommunityProblem"
+        "415":
+          "$ref": "#/components/responses/CommunityProblem"
+        "422":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/feed/{postId}/comments":
+    post:
+      operationId: createCohortPostComment
+      summary: Add a comment to a visible post and return the updated post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 600
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FeedPost"
+        "400":
+          "$ref": "#/components/responses/CommunityProblem"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "404":
+          "$ref": "#/components/responses/CommunityProblem"
+        "413":
+          "$ref": "#/components/responses/CommunityProblem"
+        "415":
+          "$ref": "#/components/responses/CommunityProblem"
+        "422":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/profile":
+    get:
+      operationId: getOwnMemberProfile
+      summary: Read the signed-in member's private and editable profile
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountProfile"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+    put:
+      operationId: saveOwnMemberProfile
+      summary: Save the signed-in member's editable profile
+      description:
+        A null date of birth removes the existing value. Date of birth
+        is never included in the membership card or directory projections.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EditableProfile"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountProfile"
+        "400":
+          "$ref": "#/components/responses/CommunityProblem"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+        "413":
+          "$ref": "#/components/responses/CommunityProblem"
+        "415":
+          "$ref": "#/components/responses/CommunityProblem"
+        "422":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/membership-card":
+    get:
+      operationId: getOwnMembershipCard
+      summary: Read the current member's card
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MembershipCard"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/attendance":
+    get:
+      operationId: listOwnAttendance
+      summary: List the current member's programme attendance
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AttendanceRecord"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/group":
+    get:
+      operationId: getOwnMemberGroup
+      summary: Read the member's group and chat link
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MemberGroup"
+                  - type: "null"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+  "/community/members":
+    get:
+      operationId: listCohortDirectory
+      summary: List directory profiles visible to the member
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/DirectoryMember"
+        "401":
+          "$ref": "#/components/responses/CommunityProblem"
+        "403":
+          "$ref": "#/components/responses/CommunityProblem"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cuw-demo-access
+      description:
+        Preview cookie name. Production session implementation may use
+        a different credential name.
+  responses:
+    CommunityProblem:
+      description: The operation could not be completed
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "./openapi.yaml#/components/schemas/Problem"
+  schemas:
+    MemberEvent:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - startsAt
+        - endsAt
+        - venue
+        - rsvp
+        - category
+        - required
+      properties:
+        category: { type: string, enum: [programme, group, networking] }
+        required: { type: boolean }
+        agenda: { type: array, items: { type: string } }
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        venue:
+          type: string
+        coverStyle:
+          type: string
+          enum: [city, river]
+        rsvp:
+          enum:
+            - going
+            - not_going
+            -
+    FeedComment:
+      type: object
+      required:
+        - id
+        - author
+        - text
+        - createdAt
+        - mine
+      properties:
+        avatarUrl: { type: string, maxLength: 96000 }
+        mine: { type: boolean }
+        authorId:
+          {
+            type: string,
+            description: Present for accessible profiles and own content,
+          }
+        id:
+          type: string
+        author:
+          type: string
+        text:
+          type: string
+          minLength: 1
+          maxLength: 600
+        createdAt:
+          type: string
+          format: date-time
+    FeedPost:
+      type: object
+      required:
+        - id
+        - author
+        - text
+        - createdAt
+        - likeCount
+        - liked
+        - comments
+        - mine
+        - hasPhoto
+        - reactionCounts
+        - audience
+      properties:
+        avatarUrl: { type: string, maxLength: 96000 }
+        mine: { type: boolean }
+        authorId:
+          {
+            type: string,
+            description: Present for accessible profiles and own content,
+          }
+        hasPhoto: { type: boolean }
+        cohortLabel: { type: string }
+        audience: { type: string, enum: [club, friends] }
+        editedAt: { type: string, format: date-time }
+        reaction: { type: string, enum: [like, love, applause] }
+        reactionCounts:
+          type: object
+          required: [like, love, applause]
+          properties:
+            like: { type: integer, minimum: 0 }
+            love: { type: integer, minimum: 0 }
+            applause: { type: integer, minimum: 0 }
+        id:
+          type: string
+        author:
+          type: string
+        text:
+          type: string
+          maxLength: 1000
+        createdAt:
+          type: string
+          format: date-time
+        likeCount:
+          type: integer
+          minimum: 0
+        liked:
+          type: boolean
+        comments:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FeedComment"
+    ProfilePreferences:
+      type: object
+      properties:
+        cover: { type: string, enum: [bridge, garden, roundtable, river] }
+        coverPosition: { type: integer, minimum: 0, maximum: 100 }
+        locationAudience:
+          { type: string, enum: [hidden, friends, members_only] }
+        bioAudience: { type: string, enum: [hidden, friends, members_only] }
+        career:
+          {
+            type: string,
+            enum:
+              [
+                other,
+                owner,
+                executive,
+                government,
+                military,
+                police,
+                professional,
+              ],
+          }
+        gender: { type: string, enum: [unspecified, male, female, self] }
+        genderSelfText: { type: string, maxLength: 120 }
+        industry: { type: string, maxLength: 150 }
+        interestsTopics: { type: string, maxLength: 2048 }
+        networkingGoals: { type: string, maxLength: 2048 }
+    EditableProfile:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/ProfilePreferences"
+      required:
+        - displayName
+        - organization
+        - position
+        - location
+        - profileBio
+        - birthDate
+        - preferredLanguage
+        - visibility
+      properties:
+        avatarUrl: { type: string, maxLength: 96000 }
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        organization:
+          type: string
+          maxLength: 150
+        position:
+          type: string
+          maxLength: 150
+        location:
+          type: string
+          maxLength: 150
+        profileBio:
+          type: string
+          maxLength: 800
+        birthDate:
+          type:
+            - string
+            - "null"
+          format: date
+        preferredLanguage:
+          type: string
+          enum:
+            - en
+            - th
+            - zh
+        visibility:
+          type: string
+          enum:
+            - hidden
+            - members_only
+    AccountProfile:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/ProfilePreferences"
+      required:
+        - registeredName
+        - cohortLabel
+        - tierLabel
+        - displayName
+        - organization
+        - position
+        - location
+        - profileBio
+        - birthDate
+        - preferredLanguage
+        - visibility
+        - avatarUrl
+      properties:
+        avatarUrl: { type: string, maxLength: 96000 }
+        registeredName:
+          type: string
+        cohortLabel:
+          type: string
+        tierLabel:
+          type: string
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        organization:
+          type: string
+          maxLength: 150
+        position:
+          type: string
+          maxLength: 150
+        location:
+          type: string
+          maxLength: 150
+        profileBio:
+          type: string
+          maxLength: 800
+        birthDate:
+          type:
+            - string
+            - "null"
+          format: date
+        preferredLanguage:
+          type: string
+          enum:
+            - en
+            - th
+            - zh
+        visibility:
+          type: string
+          enum:
+            - hidden
+            - members_only
+    MembershipCard:
+      type: object
+      required:
+        - displayName
+        - cohortLabel
+        - tierLabel
+        - membershipNumber
+        - status
+        - avatarUrl
+        - position
+        - cardNumber
+      properties:
+        avatarUrl: { type: string, maxLength: 96000 }
+        position: { type: string }
+        studentId: { type: string, description: Programme student identifier issued by the registrar }
+        cardNumber: { type: string }
+        displayName:
+          type: string
+        cohortLabel:
+          type: string
+        tierLabel:
+          type: string
+        membershipNumber:
+          type: string
+        status:
+          type: string
+          enum:
+            - active
+            - revoked
+            - not_eligible
+    AttendanceRecord:
+      type: object
+      required:
+        - sessionId
+        - title
+        - startsAt
+        - status
+      properties:
+        sessionId:
+          type: string
+        title:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - present
+            - absent
+            - upcoming
+    DirectoryMember:
+      type: object
+      required:
+        - id
+        - displayName
+        - relationship
+        - canMessage
+      properties:
+        relationship:
+          { type: string, enum: [none, incoming, outgoing, friends, blocked] }
+        canMessage: { type: boolean }
+        memberNumber: { type: string }
+        cohortLabel: { type: string }
+        location: { type: string }
+        profileBio: { type: string }
+        career: { type: string }
+        industry: { type: string }
+        avatarUrl: { type: string, maxLength: 96000 }
+        id:
+          type: string
+        displayName:
+          type: string
+        position:
+          type: string
+        organization:
+          type: string
+        chatThreadId:
+          type: string
+    MemberGroup:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - chatThreadId
+        - members
+        - cohortLabel
+        - leaderboard
+        - history
+      properties:
+        cohortLabel: { type: string }
+        leaderboard:
+          type: array
+          items:
+            type: object
+            required: [title, score]
+            properties:
+              title: { type: string }
+              score: { type: number }
+        history:
+          type: array
+          items:
+            type: object
+            required: [reason, delta]
+            properties:
+              reason: { type: string, enum: [attendance, opening] }
+              delta: { type: number }
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        chatThreadId:
+          type: string
+        members:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DirectoryMember"

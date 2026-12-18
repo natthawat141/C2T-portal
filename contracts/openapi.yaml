@@ -1,0 +1,704 @@
+openapi: 3.1.0
+info:
+  title: ChinThai Exclusive Member Portal API
+  version: 0.1.0
+  description: |
+    Contract for the first member journey and its HTTP preview. The production
+    API authenticates the session and enforces cohort and conversation access
+    on the server. Vite's local fixtures use simulated membership and synthetic
+    data. OTP delivery, the production session provider, live replies and file
+    uploads are separate integrations.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /auth/otp/request:
+    $ref: "./access.openapi.yaml#/paths/~1auth~1otp~1request"
+  /auth/otp/verify:
+    $ref: "./access.openapi.yaml#/paths/~1auth~1otp~1verify"
+  /auth/access-status:
+    $ref: "./access.openapi.yaml#/paths/~1auth~1access-status"
+  /session:
+    $ref: "./access.openapi.yaml#/paths/~1session"
+  /onboarding/draft:
+    $ref: "./access.openapi.yaml#/paths/~1onboarding~1draft"
+  /onboarding/complete:
+    $ref: "./access.openapi.yaml#/paths/~1onboarding~1complete"
+  /support/requests:
+    $ref: "./support.openapi.yaml#/paths/~1support~1requests"
+  /support/requests/{requestId}:
+    $ref: "./support.openapi.yaml#/paths/~1support~1requests~1{requestId}"
+  /community/events:
+    $ref: "./community.openapi.yaml#/paths/~1community~1events"
+  /community/events/{eventId}:
+    $ref: "./community.openapi.yaml#/paths/~1community~1events~1{eventId}"
+  /community/events/{eventId}/feedback:
+    $ref: "./community.openapi.yaml#/paths/~1community~1events~1{eventId}~1feedback"
+  /community/events/{eventId}/rsvp:
+    $ref: "./community.openapi.yaml#/paths/~1community~1events~1{eventId}~1rsvp"
+  /community/feed/{id}:
+    $ref: "./social.openapi.yaml#/paths/~1community~1feed~1{id}"
+  /community/feed/{id}/reports:
+    $ref: "./social.openapi.yaml#/paths/~1community~1feed~1{id}~1reports"
+  /community/members/{id}:
+    $ref: "./social.openapi.yaml#/paths/~1community~1members~1{id}"
+  /community/members/{id}/relationship:
+    $ref: "./social.openapi.yaml#/paths/~1community~1members~1{id}~1relationship"
+  /community/members/{id}/reports:
+    $ref: "./social.openapi.yaml#/paths/~1community~1members~1{id}~1reports"
+  /community/feed:
+    $ref: "./community.openapi.yaml#/paths/~1community~1feed"
+  /community/feed/{postId}/photo:
+    $ref: "./community.openapi.yaml#/paths/~1community~1feed~1{postId}~1photo"
+  /community/feed/{postId}/like:
+    $ref: "./community.openapi.yaml#/paths/~1community~1feed~1{postId}~1like"
+  /community/feed/{postId}/comments:
+    $ref: "./community.openapi.yaml#/paths/~1community~1feed~1{postId}~1comments"
+  /community/profile:
+    $ref: "./community.openapi.yaml#/paths/~1community~1profile"
+  /community/membership-card:
+    $ref: "./community.openapi.yaml#/paths/~1community~1membership-card"
+  /community/attendance:
+    $ref: "./community.openapi.yaml#/paths/~1community~1attendance"
+  /community/group:
+    $ref: "./community.openapi.yaml#/paths/~1community~1group"
+  /community/members:
+    $ref: "./community.openapi.yaml#/paths/~1community~1members"
+  /programme/sessions:
+    get:
+      operationId: listProgrammeSessions
+      summary: List visible programme sessions
+      responses:
+        "200":
+          description: Sessions visible to the signed-in member
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProgrammeSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+  /programme/sessions/{sessionId}:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getProgrammeSession
+      summary: Get one visible programme session
+      responses:
+        "200":
+          description: Session detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgrammeSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /programme/sessions/{sessionId}/reflection:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getProgrammeReflection
+      summary: Get the signed-in member's reflection for a completed session
+      responses:
+        "200":
+          description: Reflection or null when the member has not saved one
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ProgrammeReflection"
+                  - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: saveProgrammeReflection
+      summary: Save a draft or submit the signed-in member's reflection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProgrammeReflection"
+      responses:
+        "200":
+          description: Saved reflection. Repeating the same submission returns the existing result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgrammeReflection"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /programme/sessions/{sessionId}/question:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getPreClassQuestion
+      summary: Get the signed-in member's question before the session starts
+      responses:
+        "200":
+          description: PreClassQuestion or null when the member has not saved one
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PreClassQuestion"
+                  - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: savePreClassQuestion
+      summary: Submit question before the session starts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreClassQuestion"
+      responses:
+        "200":
+          description: Saved question. Repeating the same submission returns the existing result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreClassQuestion"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /programme/sessions/{sessionId}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSessionFeedback
+      summary: Get the signed-in member's feedback after the session ends
+      responses:
+        "200":
+          description: SessionFeedback or null when the member has not saved one
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SessionFeedback"
+                  - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: saveSessionFeedback
+      summary: Submit feedback after the session ends
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionFeedback"
+      responses:
+        "200":
+          description: Saved feedback. Repeating the same submission returns the existing result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionFeedback"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /programme/documents:
+    get:
+      operationId: listProgrammeDocuments
+      summary: List programme documents available to the member
+      responses:
+        "200":
+          description: Document metadata
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProgrammeDocument"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+  /programme/documents/{documentId}/download:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: downloadProgrammeDocument
+      summary: Download a visible programme document
+      responses:
+        "200":
+          description: Document bytes
+          headers:
+            Content-Disposition:
+              description: Attachment filename
+              schema:
+                type: string
+          content:
+            text/plain: {}
+            application/pdf: {}
+            application/octet-stream: {}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /chat/members:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1members"
+  /chat/threads/direct:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1direct"
+  /chat/threads/{threadId}/messages/{messageId}:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1messages~1{messageId}"
+  /chat/threads/{threadId}/messages/{messageId}/reaction:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1messages~1{messageId}~1reaction"
+  /chat/threads/group:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1group"
+  /chat/threads/{threadId}/pin:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1pin"
+  /chat/threads/{threadId}/nickname:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1nickname"
+  /chat/threads/{threadId}/mute:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1mute"
+  /chat/threads/{threadId}/attachments:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1attachments"
+  /chat/threads/{threadId}/attachments/{attachmentId}:
+    $ref: "./chat.openapi.yaml#/paths/~1chat~1threads~1{threadId}~1attachments~1{attachmentId}"
+  /chat/threads:
+    get:
+      operationId: listChatThreads
+      summary: List conversations visible to the member
+      description: Visible clients may refresh the Inbox and latest room page at a three-second interval. Sending a message triggers an immediate refresh.
+      responses:
+        "200":
+          description: Thread summaries with unread counts for the member
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatThread"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+  /chat/threads/{threadId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ThreadId"
+    get:
+      operationId: listChatMessages
+      summary: List the latest messages or retrieve an older page
+      parameters:
+        - name: cursor
+          in: query
+          description: Opaque cursor from the prior page. Omit it for the latest messages.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page in chronological order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessagePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: sendChatMessage
+      summary: Send a message with a stable client identifier
+      description: |
+        Reusing the same client identifier with identical normalized content, for
+        the same signed-in member and conversation, returns the original message.
+        Reusing it for different content returns 409. The server sets the message
+        identifier, sender and timestamp. Each message requires non-blank text,
+        a valid sticker, or a staged attachment. Reply targets must belong to
+        the same conversation; stickers are rendered from the portal's approved assets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendChatMessageInput"
+      responses:
+        "200":
+          description: Original message returned on retry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+        "201":
+          description: Message created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Membership is not approved or the conversation is read-only
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Client message identifier conflicts with an earlier payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /chat/threads/{threadId}/read:
+    parameters:
+      - $ref: "#/components/parameters/ThreadId"
+    put:
+      operationId: markChatThreadRead
+      summary: Mark the current messages read for the signed-in member
+      responses:
+        "204":
+          description: Read marker recorded for the caller only
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MembershipRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cuw-session
+      description: Production session cookie. The preview uses a separate fixture identity.
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    ThreadId:
+      name: threadId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  responses:
+    Problem:
+      description: The request could not be completed
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    MembershipRequired:
+      description: The verified session does not have approved member access
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: A current authenticated member session is required
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ValidationError:
+      description: One or more submitted values did not pass validation
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: The resource does not exist or is unavailable to the member
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    PreClassQuestion:
+      type: object
+      required: [question, anonymous, consent]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 1000 }
+        anonymous:
+          type: boolean
+          description: Omit the name from the speaker summary only.
+        consent: { type: boolean, const: true }
+    SessionFeedback:
+      type: object
+      required: [rating, comment, contactRequested]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, maxLength: 1000 }
+        contactRequested: { type: boolean }
+    ProgrammeReflection:
+      type: object
+      required: [learning, support, contactRequested, status]
+      description: A submission requires at least one non-blank answer or a contact request. Submitted responses are read-only.
+      properties:
+        improvement: { type: string, maxLength: 1000 }
+        questions: { type: string, maxLength: 1000 }
+        rating: { type: [integer, "null"], minimum: 1, maximum: 5 }
+        learning:
+          type: string
+          maxLength: 1000
+        support:
+          type: string
+          maxLength: 1000
+        contactRequested:
+          type: boolean
+        status:
+          type: string
+          enum: [draft, submitted]
+    ProgrammeSession:
+      type: object
+      required: [id, title, description, startsAt, endsAt, venue, documentIds]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        venue:
+          type: string
+        speaker:
+          type: string
+        reflectionClosesAt:
+          type: string
+          format: date-time
+          description: From this instant submissions and drafts are read-only.
+        reflectionStatus:
+          description: Only present when a post-session reflection is assigned to the current member.
+          type: string
+          enum: [pending, draft, submitted]
+        documentIds:
+          type: array
+          items:
+            type: string
+    ProgrammeDocument:
+      type: object
+      required: [id, title, description, fileName, mimeType, publishedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        fileName:
+          type: string
+        mimeType:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        sessionId:
+          type: string
+    ChatThread:
+      type: object
+      required: [id, title, description, kind, pinned, readOnly, unread, muted]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+          enum: [concierge, cohort, subgroup, direct, announcement]
+        pinned:
+          type: boolean
+        readOnly:
+          type: boolean
+        unread:
+          type: integer
+          minimum: 0
+        muted:
+          type: boolean
+        nickname:
+          type: string
+          description: Private alias chosen by this caller in a direct conversation. The title remains the original name.
+          minLength: 1
+          maxLength: 40
+        participants:
+          type: array
+          description: Present for member-created subgroups only. Includes the creator.
+          maxItems: 50
+          items:
+            $ref: "./chat.openapi.yaml#/components/schemas/ChatMember"
+        participant:
+          $ref: "./chat.openapi.yaml#/components/schemas/ChatMember"
+        lastMessage:
+          type: object
+          required: [text, createdAt]
+          properties:
+            text:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+    ChatMessage:
+      type: object
+      required: [id, sender, senderName, text, createdAt]
+      properties:
+        id:
+          type: string
+        sender:
+          type: string
+          enum: [member, participant, team, system]
+        senderName:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        clientMessageId:
+          type: string
+          description: Original sender's idempotency identifier, returned to that sender.
+        authorId:
+          type: string
+        stickerId:
+          $ref: "./chat.openapi.yaml#/components/schemas/ChatSticker"
+        attachment:
+          $ref: "./chat.openapi.yaml#/components/schemas/ChatAttachment"
+        replyTo:
+          $ref: "./chat.openapi.yaml#/components/schemas/ChatReply"
+        editedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+        reactions:
+          type: array
+          items:
+            $ref: "./chat.openapi.yaml#/components/schemas/ChatReaction"
+    ChatMessagePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        hiddenIds:
+          description: Message IDs hidden by the caller, across all pages in this thread.
+          type: array
+          items:
+            type: string
+        recalledIds:
+          description: Recalled message IDs used to redact cached content and quotes from earlier pages.
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        nextCursor:
+          type: [string, "null"]
+    SendChatMessageInput:
+      type: object
+      required: [clientMessageId]
+      anyOf:
+        - required: [text]
+        - required: [stickerId]
+        - required: [attachmentId]
+      properties:
+        clientMessageId:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{1,128}$"
+        text:
+          type: string
+          maxLength: 4000
+        stickerId:
+          $ref: "./chat.openapi.yaml#/components/schemas/ChatSticker"
+        attachmentId:
+          type: string
+        replyToId:
+          type: string
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+        detail:
+          type: string

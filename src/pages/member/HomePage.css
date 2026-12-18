@@ -1,0 +1,53 @@
+.home-inset {
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 4.25rem);
+}
+
+.home-art {
+  width: 100%;
+  height: clamp(8rem, 37vw, 12rem);
+  object-fit: cover;
+  object-position: 50% 55%;
+  mask-image: linear-gradient(to top, transparent, black 21%);
+}
+
+.home-title {
+  color: var(--action-primary-bg);
+  font-size: clamp(2.15rem, 6.4vw, 3.8rem);
+  line-height: 1.06;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.home-title:lang(th),
+.home-title:lang(zh) {
+  line-height: 1.24;
+  letter-spacing: 0;
+}
+
+@media (min-width: 48rem) {
+  .home-art {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 57%;
+    height: 100%;
+    object-position: 60% 50%;
+    mask-image: linear-gradient(to right, transparent, black 23%);
+  }
+
+  .home-lead {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: clamp(22rem, 32vw, 28rem);
+    width: 51%;
+  }
+
+  .home-title {
+    font-size: clamp(2.4rem, 4.4vw, 3.8rem);
+  }
+}

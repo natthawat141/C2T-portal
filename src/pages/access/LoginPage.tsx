@@ -1,0 +1,194 @@
+import { useEffect, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  ContactRound,
+  HelpCircle,
+  ArrowRight,
+  LockKeyhole,
+  ChevronDown,
+} from "lucide-react";
+import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
+import { z } from "zod";
+import { authApi } from "@/api";
+import { isLocalDemo } from "@/api/portal";
+import editorial from "@/assets/art/sino-thai-editorial-panel.png";
+import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
+import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
+import { LoginHelpContent } from "@/components/pickers/LoginHelpContent";
+import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { EntryInput } from "@/components/onboarding/EntryInput";
+import { Spinner } from "@/components/ui/spinner";
+import { useI18n } from "@/i18n";
+import { useSession } from "@/state/session";
+
+export default function LoginPage() {
+  const { t } = useI18n();
+  const { session, setPendingContact } = useSession();
+  const navigate = useNavigate();
+
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const schema = z.object({
+    contact: z.string().trim().min(1, t.login.contactError),
+  });
+
+  type FormValues = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    setFocus,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      contact: session.contact || "",
+    },
+  });
+
+  useEffect(() => {
+    clearErrors();
+  }, [t, clearErrors]);
+
+  async function onSubmit(values: FormValues) {
+    try {
+      const result = await authApi.requestOtp(values.contact);
+      setPendingContact(result.contact, result.contactMasked);
+      navigate("/verify");
+    } catch {
+      toast.error(t.common.requestError);
+    }
+  }
+
+  const demoPresets = [
+    { label: t.login.demoPresets.normal, value: "alex@demo.com" },
+    { label: t.login.demoPresets.pending, value: "pending@demo" },
+    { label: t.login.demoPresets.savefail, value: "savefail@demo" },
+    { label: t.login.demoPresets.suspended, value: "suspended@demo" },
+  ];
+
+  return (
+    <>
+      <AdaptivePortalLayout
+        variant="access"
+        navTitle={t.brand}
+        mobileArtwork={editorial}
+      >
+        <div className="flex flex-col gap-1 text-center max-md:-mt-5 max-md:rounded-t-3xl max-md:bg-white max-md:pt-6 md:mb-3 md:text-left">
+          <h1>{t.login.title}</h1>
+          <p className="text-[17px] leading-relaxed text-cuw-secondary">
+            {t.login.subtitle}
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-4 w-full"
+        >
+          <FieldGroup>
+            <Field data-invalid={Boolean(errors.contact) || undefined}>
+              <FieldLabel
+                htmlFor="login-contact"
+                className="text-base font-medium text-cuw-navy"
+              >
+                {t.login.contactLabel}
+              </FieldLabel>
+              <EntryInput
+                icon={ContactRound}
+                onClear={() => {
+                  setValue("contact", "", { shouldDirty: true });
+                  clearErrors("contact");
+                  setFocus("contact");
+                }}
+                disabled={isSubmitting}
+                enterKeyHint="go"
+                id="login-contact"
+                maxLength={254}
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={t.login.contactPlaceholder}
+                autoComplete="username"
+                aria-invalid={Boolean(errors.contact) || undefined}
+                aria-describedby={errors.contact ? "login-error" : undefined}
+                {...register("contact")}
+              />
+              <FieldError id="login-error" errors={[errors.contact]} />
+            </Field>
+          </FieldGroup>
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isSubmitting}
+            className="h-12 md:h-11 w-full"
+          >
+            {isSubmitting && <Spinner data-icon="inline-start" />}
+            <span>{t.login.submit}</span>
+            <ArrowRight aria-hidden="true" data-icon="inline-end" />
+          </Button>
+        </form>
+
+        <div className="flex flex-col items-center gap-2">
+          <p className="flex items-center gap-2 text-[15px] text-cuw-secondary">
+            <LockKeyhole className="size-4 shrink-0" aria-hidden="true" />
+            {t.login.note}
+          </p>
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => setHelpOpen(true)}
+            className="h-11 gap-2 text-base font-medium"
+          >
+            <HelpCircle data-icon="inline-start" />
+            {t.login.contactTeam}
+          </Button>
+        </div>
+        {isLocalDemo && (
+          <details className="group border-t pt-2 text-[15px] text-cuw-secondary">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+              {t.login.demoCode}
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 group-open:rotate-180"
+              />
+            </summary>
+            <p className="text-center">{t.login.demoHint}</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {demoPresets.map((preset) => (
+                <Button
+                  key={preset.value}
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    setValue("contact", preset.value, { shouldValidate: true })
+                  }
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+          </details>
+        )}
+      </AdaptivePortalLayout>
+
+      <ResponsiveOverlay
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        title={t.loginHelp.navTitle}
+      >
+        <LoginHelpContent onClose={() => setHelpOpen(false)} />
+      </ResponsiveOverlay>
+    </>
+  );
+}

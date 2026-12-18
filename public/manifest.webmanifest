@@ -1,0 +1,9 @@
+{
+  "name": "C2T — Member Portal",
+  "short_name": "C2T",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111c2e",
+  "icons": []
+}

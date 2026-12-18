@@ -1,0 +1,478 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  SendHorizontal,
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Paperclip,
+  Sticker,
+  X,
+} from "lucide-react";
+import type { ChatMessage } from "@/api/portal";
+import { stickers } from "@/assets/stickers";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { useI18n } from "@/i18n";
+import { memberChatCopy } from "@/i18n/memberChat";
+import { fileDetail, getQuoteText, type ChatDraft } from "./chatDraft";
+
+const messageLimit = 4000;
+export interface ChatEdit {
+  message: ChatMessage;
+  text: string;
+}
+
+interface ChatComposerProps {
+  draft: ChatDraft;
+  editing: ChatEdit | null;
+  savingEdit: boolean;
+  onDraftText: (text: string) => void;
+  onSetSticker: (stickerId?: string) => void;
+  onPickAttachment: (file: File) => void;
+  onRemoveAttachment: () => void;
+  onRetryAttachment: () => void;
+  onCancelReply: () => void;
+  onChangeEdit: (text: string) => void;
+  onCancelEdit: () => void;
+  onSend: () => void;
+}
+
+export function ChatComposer({
+  draft,
+  editing,
+  savingEdit,
+  onDraftText,
+  onSetSticker,
+  onPickAttachment,
+  onRemoveAttachment,
+  onRetryAttachment,
+  onCancelReply,
+  onChangeEdit,
+  onCancelEdit,
+  onSend,
+}: ChatComposerProps) {
+  const { language, t } = useI18n();
+  const copy = memberChatCopy[language];
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [stickersOpen, setStickersOpen] = useState(false);
+  const composing = useRef(false);
+  const queued = useRef(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const statusId = useId();
+  const editId = editing?.message.id;
+  const replyId = draft.reply?.id;
+  const text = editing ? editing.text : draft.text;
+  const trimmed = text.trim();
+  const tooLong = Array.from(trimmed).length > messageLimit;
+  const activeSticker = stickers.find((item) => item.id === draft.stickerId);
+  const attachment = draft.attachment;
+  const uploadPending = attachment && attachment.state !== "ready";
+  const hasContent = editing
+    ? Boolean(trimmed)
+    : Boolean(trimmed || draft.stickerId || attachment?.uploaded);
+  const disabled =
+    !hasContent || tooLong || (editing ? savingEdit : Boolean(uploadPending));
+
+  useEffect(() => {
+    queued.current = false;
+  }, [draft, editing, savingEdit]);
+
+  useEffect(() => {
+    if (editId || replyId) editor.current?.focus();
+  }, [editId, replyId]);
+
+  function submit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (disabled || composing.current || queued.current) return;
+    queued.current = true;
+    onSend();
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape" && editing) {
+      event.preventDefault();
+      onCancelEdit();
+      return;
+    }
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229 ||
+      composing.current
+    )
+      return;
+    event.preventDefault();
+    submit();
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="shrink-0 border-t border-cuw-line bg-white px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4"
+    >
+      {editing ? (
+        <ComposerContext
+          title={copy.editing}
+          detail={editing.message.text}
+          dismiss={copy.cancel}
+          onDismiss={onCancelEdit}
+        />
+      ) : (
+        <>
+          {draft.reply && (
+            <ComposerContext
+              title={`${copy.replying} ${draft.reply.senderName || copy.speakerSelf}`}
+              detail={getQuoteText(draft.reply, copy)}
+              dismiss={copy.cancel}
+              onDismiss={onCancelReply}
+            />
+          )}
+          {(attachment || activeSticker) && (
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {activeSticker && (
+                <div className="flex items-center gap-1 rounded-xl border border-cuw-line bg-cuw-surface pl-2">
+                  <img
+                    src={activeSticker.src}
+                    alt={activeSticker.label}
+                    className="size-[min(12dvh,6rem)] rounded-xl object-contain"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={copy.removeSticker}
+                    onClick={() => onSetSticker(undefined)}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+              {attachment && (
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-xl border border-cuw-line bg-cuw-surface pl-2.5 text-sm text-cuw-navy">
+                  {attachment.uploaded?.mimeType.startsWith("image/") ? (
+                    <DraftPhoto key={attachment.key} file={attachment.file} />
+                  ) : attachment.state === "uploading" ? (
+                    <Spinner aria-hidden="true" />
+                  ) : (
+                    <FileText aria-hidden="true" className="size-4 shrink-0" />
+                  )}
+                  <div className="min-w-0 py-1.5">
+                    <p className="truncate" title={attachment.file.name}>
+                      {attachment.file.name}
+                    </p>
+                    {attachment.uploaded && (
+                      <p className="text-xs text-cuw-secondary">
+                        {fileDetail(attachment.uploaded, language)}
+                      </p>
+                    )}
+                    {attachment.state !== "ready" && (
+                      <p
+                        className={
+                          attachment.state === "failed"
+                            ? "text-xs text-cuw-red-text"
+                            : "text-xs text-cuw-secondary"
+                        }
+                        role="status"
+                      >
+                        {attachment.state === "failed"
+                          ? copy.uploadError + " · " + copy.limit
+                          : copy.uploading}
+                      </p>
+                    )}
+                  </div>
+                  {attachment.state === "failed" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={onRetryAttachment}
+                    >
+                      {copy.tryUpload}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={copy.removeAttachment}
+                    onClick={onRemoveAttachment}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <div className="mx-auto flex max-w-[70rem] items-end gap-1 sm:gap-3">
+        {!editing && (
+          <div className="flex shrink-0 items-center gap-0.5 pb-0.5">
+            <input
+              ref={fileInput}
+              hidden
+              type="file"
+              accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) onPickAttachment(file);
+              }}
+            />
+            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title={copy.attachment}
+                  aria-label={copy.attachment}
+                  className="size-11 rounded-full text-cuw-blue"
+                >
+                  <Paperclip
+                    aria-hidden="true"
+                    strokeWidth={1.85}
+                    className="size-6"
+                  />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-label={copy.attachment}
+                side="top"
+                align="start"
+                collisionPadding={10}
+                className="max-h-[var(--radix-popover-content-available-height)] w-[min(21rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3"
+              >
+                <p className="px-2 text-base font-semibold text-cuw-navy">
+                  {copy.attachment}
+                </p>
+                {[
+                  {
+                    icon: ImageIcon,
+                    name: copy.photos,
+                    formats: "PNG · JPEG · GIF · WebP",
+                    accept: "image/png,image/jpeg,image/gif,image/webp",
+                  },
+                  {
+                    icon: FileText,
+                    name: copy.files,
+                    formats: "PDF · TXT",
+                    accept: "application/pdf,text/plain,.pdf,.txt",
+                  },
+                ].map(({ icon: Icon, name, formats, accept }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => {
+                      if (!fileInput.current) return;
+                      fileInput.current.accept = accept;
+                      fileInput.current.click();
+                      setPickerOpen(false);
+                    }}
+                    className="flex items-center gap-3 rounded-xl bg-cuw-surface p-3 text-start text-base font-medium text-cuw-navy hover:bg-cuw-blue-soft"
+                  >
+                    <Icon className="size-6 text-cuw-blue" aria-hidden="true" />
+                    <span>
+                      {name}
+                      <span className="block text-xs text-cuw-secondary">
+                        {formats}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+                <div className="flex items-center justify-between pl-2 text-sm text-cuw-secondary">
+                  {copy.limit}
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={() => setPickerOpen(false)}
+                  >
+                    {copy.cancel}
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Popover open={stickersOpen} onOpenChange={setStickersOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title={copy.addSticker}
+                  aria-label={copy.addSticker}
+                  className="size-11 rounded-full text-cuw-blue"
+                >
+                  <Sticker
+                    aria-hidden="true"
+                    strokeWidth={1.85}
+                    className="size-6"
+                  />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-label={copy.stickers}
+                collisionPadding={10}
+                side="top"
+                align="start"
+                className="max-h-[min(75dvh,var(--radix-popover-content-available-height))] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3"
+              >
+                <div className="flex items-center justify-between pl-1">
+                  <p className="text-base font-semibold text-cuw-navy">
+                    {copy.stickers}
+                    <span className="block text-sm font-normal text-cuw-secondary">
+                      ChinThai Essentials
+                    </span>
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={copy.close}
+                    onClick={() => setStickersOpen(false)}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {stickers.map((sticker) => (
+                    <button
+                      type="button"
+                      key={sticker.id}
+                      aria-label={sticker.label}
+                      title={sticker.label}
+                      aria-pressed={activeSticker?.id === sticker.id}
+                      className="aspect-square min-w-0 overflow-hidden rounded-xl border border-transparent transition-colors hover:border-cuw-blue aria-pressed:border-cuw-blue"
+                      onClick={() => {
+                        onSetSticker(sticker.id);
+                        setStickersOpen(false);
+                      }}
+                    >
+                      <img
+                        src={sticker.src}
+                        alt=""
+                        className="size-full object-contain"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        )}
+        <Textarea
+          ref={editor}
+          rows={1}
+          dir="auto"
+          enterKeyHint="send"
+          aria-label={editing ? copy.editing : t.chat.composerPlaceholder}
+          aria-describedby={tooLong ? statusId : undefined}
+          aria-invalid={tooLong || undefined}
+          placeholder={t.chat.composerPlaceholder}
+          value={text}
+          maxLength={messageLimit * 2}
+          className="max-h-[min(8rem,30dvh)] min-h-12 min-w-0 flex-1 overflow-y-auto rounded-[24px] border-[#dbe4ef] bg-[#f1f5fa] px-4 py-2.5 text-base"
+          onChange={(event) =>
+            (editing ? onChangeEdit : onDraftText)(event.currentTarget.value)
+          }
+          onKeyDown={handleKey}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+        />
+        <Button
+          type="submit"
+          disabled={disabled}
+          aria-label={editing ? copy.saveEdit : t.chat.sendButton}
+          className="size-12 rounded-full px-0 text-base sm:w-auto sm:min-w-12 sm:px-5"
+        >
+          {savingEdit ? (
+            <Spinner aria-hidden="true" />
+          ) : editing ? (
+            <Check aria-hidden="true" className="size-6" />
+          ) : (
+            <SendHorizontal aria-hidden="true" className="size-[22px]" />
+          )}
+          <span className="hidden sm:inline">
+            {editing ? copy.saveEdit : copy.send}
+          </span>
+        </Button>
+      </div>
+      {tooLong && (
+        <p
+          id={statusId}
+          role="alert"
+          className="mt-1.5 text-xs text-cuw-red-text"
+        >
+          {copy.messageTooLong}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function ComposerContext({
+  title,
+  detail,
+  dismiss,
+  onDismiss,
+}: {
+  title: string;
+  detail: string;
+  dismiss: string;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border-l-2 border-cuw-blue bg-cuw-surface py-1.5 pr-1 pl-3">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold text-cuw-blue">{title}</p>
+        <p dir="auto" className="truncate text-sm leading-5 text-cuw-secondary">
+          {detail}
+        </p>
+      </div>
+      <Button
+        type="button"
+        aria-label={dismiss}
+        onClick={onDismiss}
+        variant="ghost"
+        size="icon-sm"
+      >
+        <X aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+function DraftPhoto({ file }: { file: File }) {
+  const photo = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (photo.current) photo.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <img
+      ref={photo}
+      alt={file.name}
+      className="my-1.5 size-16 shrink-0 rounded-lg object-cover"
+    />
+  );
+}

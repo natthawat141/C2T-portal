@@ -1,0 +1,93 @@
+paths:
+  /support/requests:
+    get:
+      operationId: listSupportRequests
+      summary: Read support requests
+      description: Members receive their own requests. The care queue is available to staff with case management permissions.
+      responses:
+        "200":
+          description: Support requests visible to the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, canManage]
+                properties:
+                  canManage: { type: boolean }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SupportRequest" }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+    post:
+      operationId: createSupportRequest
+      summary: Record a new member support request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupportInput" }
+      responses:
+        "201":
+          description: Request recorded with a reference number
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportRequest" }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+  /support/requests/{requestId}:
+    patch:
+      operationId: updateSupportRequestStatus
+      summary: Update the service status of a request as a care team member
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/RequestStatus" }
+      responses:
+        "200":
+          description: Current support request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportRequest" }
+        "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
+        "403":
+          { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+        "404": { $ref: "./openapi.yaml#/components/responses/NotFound" }
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+components:
+  schemas:
+    RequestStatus:
+      enum: [received, in_progress, resolved]
+    SupportInput:
+      type: object
+      required: [category, subject, description]
+      properties:
+        category: { enum: [programme, account, membership, other] }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 3000 }
+    SupportRequest:
+      allOf:
+        - $ref: "#/components/schemas/SupportInput"
+        - type: object
+          required: [id, reference, createdAt, status]
+          properties:
+            id: { type: string }
+            reference: { type: string }
+            createdAt: { type: string, format: date-time }
+            status: { $ref: "#/components/schemas/RequestStatus" }
+            senderName:
+              type: string
+              description: Sender display name in staff responses

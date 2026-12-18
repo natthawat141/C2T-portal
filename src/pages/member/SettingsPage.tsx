@@ -1,0 +1,272 @@
+import { alertLabels, useAlerts, type AlertPrefs } from "./notifications";
+import { roomTitle } from "@/i18n/memberChat";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import {
+  ArrowLeft,
+  Bell,
+  ChevronRight,
+  Files,
+  Globe,
+  LockKeyhole,
+  LogOut,
+  UserRoundPen,
+} from "lucide-react";
+import { chatApi, type ChatThread } from "@/api/portal";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { useSession } from "@/state/session";
+import { useI18n } from "@/i18n";
+import { accountCopy } from "@/i18n/account";
+import { communityCopy } from "@/i18n/community";
+import { memberCopy } from "@/i18n/member";
+import { CommunityPanel } from "./CommunityContent";
+import { ResourceBody } from "./ProgrammeContent";
+import { useProgrammeResource } from "./useProgrammeResource";
+
+function RoomToggle({ thread }: { thread: ChatThread }) {
+  const { language } = useI18n();
+  const [muted, setMuted] = useState(thread.muted);
+  const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
+  async function change(checked: boolean) {
+    setStatus("saving");
+    try {
+      const updated = await chatApi.setMuted(thread.id, !checked);
+      setMuted(updated.muted);
+      setStatus("idle");
+    } catch {
+      setStatus("error");
+    }
+  }
+  return (
+    <li>
+      <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-1">
+        <span className="min-w-0 break-words">
+          {roomTitle(thread, language)}
+        </span>
+        <Switch
+          className="me-1 scale-125"
+          checked={!muted}
+          disabled={status === "saving"}
+          onCheckedChange={change}
+        />
+      </label>
+      {status === "error" && (
+        <p role="alert" className="text-cuw-red-text">
+          {communityCopy[language].saveError}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function AlertSettings() {
+  const { language } = useI18n();
+  const { prefs, save } = useAlerts();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#alerts")
+      document.getElementById("alerts")?.scrollIntoView({ block: "start" });
+  }, [hash]);
+  const labels = alertLabels[language];
+  const [values, setValues] = useState(prefs);
+  const [result, setResult] = useState<"saved" | "error">();
+  return (
+    <section
+      id="alerts"
+      className="scroll-mt-20 border-b border-cuw-line pb-5 mb-5"
+    >
+      <h2 className="text-lg font-semibold">{labels.settings}</h2>
+      {(Object.keys(values) as (keyof AlertPrefs)[]).map((key) => (
+        <label
+          key={key}
+          className="flex min-h-14 cursor-pointer items-center justify-between gap-2 px-1"
+        >
+          <span>{labels[key]}</span>
+          <Switch
+            className="me-1 scale-125"
+            checked={values[key]}
+            onCheckedChange={(v) => {
+              setValues({ ...values, [key]: v });
+              setResult(undefined);
+            }}
+          />
+        </label>
+      ))}
+      <Button
+        className="min-h-11"
+        onClick={() => {
+          try {
+            save(values);
+            setResult("saved");
+          } catch {
+            setResult("error");
+          }
+        }}
+      >
+        {labels.save}
+      </Button>
+      {result && (
+        <p role="status" className="pt-2">
+          {result === "saved"
+            ? labels.saved
+            : communityCopy[language].saveError}
+        </p>
+      )}
+    </section>
+  );
+}
+function SignOut() {
+  const { language } = useI18n();
+  const copy = accountCopy[language];
+  const member = memberCopy[language];
+  const navigate = useNavigate();
+  const { clearSession } = useSession();
+  const [status, setStatus] = useState<"idle" | "pending" | "error">("idle");
+  async function signOut() {
+    setStatus("pending");
+    try {
+      await clearSession();
+      navigate("/login", { replace: true });
+    } catch {
+      setStatus("error");
+    }
+  }
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (open) setStatus("idle");
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          className="min-h-12 w-full text-base text-cuw-red-text"
+        >
+          <LogOut aria-hidden="true" />
+          {member.signOut}
+        </Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={false} className="p-6">
+        <DialogTitle className="text-xl">{copy.confirm}</DialogTitle>
+        <DialogDescription className="text-base">{copy.hint}</DialogDescription>
+        {status === "error" && (
+          <p role="alert" className="text-cuw-red-text">
+            {member.signOutFailed}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={status === "pending"}
+            >
+              {copy.cancel}
+            </Button>
+          </DialogClose>
+          <Button
+            onClick={signOut}
+            className="min-h-11"
+            disabled={status === "pending"}
+          >
+            {member.signOut}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function SettingsPage() {
+  const { language } = useI18n();
+  const copy = accountCopy[language];
+  const community = communityCopy[language];
+  const threads = useProgrammeResource(chatApi.listThreads);
+  const row =
+    "flex min-h-14 items-center gap-3 font-medium text-cuw-blue hover:underline";
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
+      <Link to="/account" className="inline-flex min-h-11 items-center gap-2">
+        <ArrowLeft size={18} aria-hidden="true" />
+        {community.backToAccount}
+      </Link>
+      <h1 className="text-3xl font-semibold">{copy.settings}</h1>
+      <CommunityPanel>
+        <div className="-my-2 divide-y divide-cuw-line">
+          {[
+            {
+              url: "/account#profile-displayName",
+              icon: UserRoundPen,
+              label: copy.edit,
+            },
+            {
+              url: "/account#profile-visibility",
+              icon: LockKeyhole,
+              label: community.visibility,
+            },
+            {
+              url: "/account#profile-language",
+              icon: Globe,
+              label: community.language,
+            },
+            {
+              url: "/programme/documents",
+              icon: Files,
+              label: memberCopy[language].learningMaterials,
+            },
+          ].map(({ url, icon: Icon, label }) => (
+            <Link to={url} key={url} className={row}>
+              <Icon size={20} aria-hidden="true" />
+              {label}
+              <ChevronRight size={18} className="ms-auto" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+      </CommunityPanel>
+      <CommunityPanel label={copy.alerts}>
+        <AlertSettings />
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <Bell size={20} aria-hidden="true" />
+          {copy.alerts}
+        </h2>
+        <p className="mt-2 text-[15px] leading-6 text-cuw-secondary">
+          {copy.alertsHint}
+        </p>
+        <ResourceBody resource={threads}>
+          {(rooms) => (
+            <ul className="mt-3 divide-y divide-cuw-line">
+              {rooms.map((r) => (
+                <RoomToggle key={r.id} thread={r} />
+              ))}
+            </ul>
+          )}
+        </ResourceBody>
+      </CommunityPanel>
+      <CommunityPanel>
+        <h2 className="text-lg font-semibold">{copy.data}</h2>
+        <div className="divide-y divide-cuw-line">
+          {(["access", "remove"] as const).map((kind) => (
+            <Link to={`/support?data=${kind}`} key={kind} className={row}>
+              {copy[kind]}
+              <ChevronRight
+                className="ms-auto shrink-0"
+                size={18}
+                aria-hidden="true"
+              />
+            </Link>
+          ))}
+        </div>
+      </CommunityPanel>
+      <SignOut />
+    </div>
+  );
+}
