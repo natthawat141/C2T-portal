@@ -1,3 +1,5 @@
+import { programmeText } from "./programmePreviewText";
+import { scheduleCopy } from "./ScheduleCopy";
 import "./CalendarAction.css";
 import { memberLocale } from "@/i18n/member";
 import { useRef, useState } from "react";
@@ -42,6 +44,7 @@ const copy = {
 export function HomeCalendarAction({ item }: { item: Appointment }) {
   const { language } = useI18n();
   const labels = copy[language];
+  const event = { ...item, venue: programmeText(item.venue, language) };
   const time = new Intl.DateTimeFormat(memberLocale[language], {
     timeZone: "Asia/Bangkok",
     dateStyle: "full",
@@ -55,7 +58,7 @@ export function HomeCalendarAction({ item }: { item: Appointment }) {
 
   function open() {
     trigger.current = container.current?.querySelector("button") ?? null;
-    setFile(calendarFile(item, new Date()));
+    setFile(calendarFile(event, new Date()));
     setOpen(true);
   }
 
@@ -80,8 +83,13 @@ export function HomeCalendarAction({ item }: { item: Appointment }) {
       >
         <div className="text-base text-cuw-navy [overflow-wrap:anywhere]">
           <p className="font-semibold">{item.title}</p>
-          <p className="mt-1 text-cuw-secondary">{time}</p>
-          <p className="text-cuw-secondary">{item.venue}</p>
+          <p className="mt-1 text-cuw-secondary">
+            {time}{" "}
+            <span className="inline-block text-sm">
+              {scheduleCopy[language].thaiTime}
+            </span>
+          </p>
+          <p className="text-cuw-secondary">{event.venue}</p>
         </div>
         <div className="divide-y divide-cuw-line border-y border-cuw-line">
           <a
@@ -98,7 +106,7 @@ export function HomeCalendarAction({ item }: { item: Appointment }) {
           </a>
           <a
             className="home-calendar-option"
-            href={googleCalendarLink(item)}
+            href={googleCalendarLink(event)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setOpen(false)}

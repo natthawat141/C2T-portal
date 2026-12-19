@@ -1,4 +1,8 @@
-import { previewGroup, previewSchedule } from "./memberPreview";
+import {
+  previewGroup,
+  previewSchedule,
+  programmePublished,
+} from "./memberPreview";
 import type {
   Audience,
   FeedReaction,
@@ -12,7 +16,7 @@ export type {
   FeedComment,
   MemberEvent,
 } from "../shared/models";
-import { apiRequest, type Feedback } from "./portal";
+import { apiRequest, PortalApiError, type Feedback } from "./portal";
 import type { Language, VisibilityOption } from "./types";
 
 export type RelationshipAction =
@@ -145,7 +149,9 @@ export const communityApi = {
   listEvents: (signal?: AbortSignal) =>
     get<MemberEvent[]>("/events", signal).then(previewSchedule),
   getEvent: (id: string, signal?: AbortSignal) =>
-    get<MemberEvent>(`/events/${encodeURIComponent(id)}`, signal),
+    programmePublished
+      ? get<MemberEvent>(`/events/${encodeURIComponent(id)}`, signal)
+      : Promise.reject(new PortalApiError(404)),
   saveRsvp: (id: string, status: "going" | "not_going") =>
     write<MemberEvent>(`/events/${encodeURIComponent(id)}/rsvp`, "PUT", {
       status,
@@ -188,7 +194,7 @@ export const communityApi = {
   getCard: (signal?: AbortSignal) =>
     get<MembershipCard>("/membership-card", signal),
   listAttendance: (signal?: AbortSignal) =>
-    get<AttendanceRecord[]>("/attendance", signal),
+    get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
   getGroup: (signal?: AbortSignal) =>
     get<MemberGroup | null>("/group", signal).then(previewGroup),
   listMembers: (signal?: AbortSignal) =>

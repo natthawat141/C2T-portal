@@ -55,9 +55,9 @@ export function ProgrammeHeader({
       {detail && (
         <ScheduleBack fallback="/programme?learning=1" label={learning} />
       )}
-      <div className="flex min-h-14 items-center justify-between gap-2 pb-3 pt-2 sm:min-h-16 lg:py-5">
+      <div className="flex flex-wrap min-h-14 items-center justify-between gap-2 pb-3 pt-2 sm:min-h-16 lg:py-5">
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere] sm:text-3xl">
+          <h1 className="text-[clamp(1.375rem,8vw,1.75rem)] leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere] sm:text-3xl">
             {title}
           </h1>
           <p className="sr-only mt-1 max-w-2xl text-base text-cuw-secondary lg:not-sr-only">
@@ -67,7 +67,7 @@ export function ProgrammeHeader({
         {action}
       </div>
       {!detail && (
-        <div className="px-0.5 pb-3">
+        <div className="px-0.5 pb-3 [&_.member-segments_.k-button]:[font-size:min(1rem,5.3vw)]!">
           <SectionNav label={memberCopy[language].programme} links={links} />
         </div>
       )}

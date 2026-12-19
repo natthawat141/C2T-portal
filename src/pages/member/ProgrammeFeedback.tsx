@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { scheduleCopy } from "./ScheduleCopy";
 import { useCallback, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useScheduleAnchor } from "./ScheduleScroll";
@@ -20,15 +22,17 @@ export function Rating({
   value,
   onChange,
   weekly = false,
+  disabled = false,
 }: {
   value?: number | null;
   onChange: (n: number | null) => void;
   weekly?: boolean;
+  disabled?: boolean;
 }) {
   const { language } = useI18n();
   const t = programmeCopy[language];
   return (
-    <fieldset className="max-w-md">
+    <fieldset className="min-w-0 max-w-md" disabled={disabled}>
       <legend className="font-semibold">{weekly ? t.overall : t.rate}</legend>
       <div className="mt-2 grid grid-cols-5 gap-1.5">
         {[1, 2, 3, 4, 5].map((n) => (
@@ -52,38 +56,6 @@ export function Rating({
   );
 }
 
-export function ContactChoice({
-  value,
-  onChange,
-}: {
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const { language } = useI18n();
-  const t = programmeCopy[language];
-  return (
-    <fieldset>
-      <legend className="mb-2 font-semibold">{t.contact}</legend>
-      {[true, false].map((v) => (
-        <label
-          key={String(v)}
-          className="flex min-h-11 cursor-pointer items-center gap-3"
-        >
-          <input
-            className="size-4 shrink-0 accent-cuw-blue"
-            type="radio"
-            name="follow-up"
-            checked={value === v}
-            onChange={() => onChange(v)}
-          />
-          {v ? t.yes : t.no}
-        </label>
-      ))}
-      <p className="mt-2 text-sm leading-6 text-cuw-secondary">{t.privacy}</p>
-    </fieldset>
-  );
-}
-
 type Kind = "preClass" | "feedback" | "network";
 type Response = PreClassQuestion | Feedback;
 
@@ -91,48 +63,46 @@ function FeedbackForm({
   kind,
   id,
   saved,
-  reload,
 }: {
   kind: Kind;
   id: string;
   saved: Response | null;
-  reload: () => void;
 }) {
   const { language } = useI18n();
   const t = programmeCopy[language];
   const [result, setResult] = useState(saved);
   const [answer, setAnswer] = useState("");
-  const [rating, setRating] = useState<number | null>(null);
   const [anonymous, setAnonymous] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [contact, setContact] = useState(false);
-  const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "saving" | "error" | "conflict"
+  >("idle");
   const heading = useScheduleAnchor(kind);
   const pre = kind === "preClass";
-  const valid = pre ? consent && !!answer.trim() : !!rating;
+  const valid = pre && consent && !!answer.trim();
+  useUnsavedChanges(
+    !result && (answer !== "" || anonymous || consent),
+    scheduleCopy[language].unsaved,
+  );
+  // Past ratings remain readable. A completed appointment alone is not an
+  // invitation to rate it, and the current contract has no eligibility flag.
+  if (!pre && !result) return null;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!valid || status === "saving" || result) return;
     setStatus("saving");
     try {
-      if (pre)
-        setResult(
-          await programmeApi.saveQuestion(id, {
-            question: answer,
-            anonymous,
-            consent,
-          }),
-        );
-      else if (rating)
-        setResult(
-          await (kind === "network" ? communityApi : programmeApi).saveFeedback(
-            id,
-            { rating, comment: answer, contactRequested: contact },
-          ),
-        );
+      setResult(
+        await programmeApi.saveQuestion(id, {
+          question: answer,
+          anonymous,
+          consent,
+        }),
+      );
       setStatus("idle");
     } catch (error) {
-      if (error instanceof PortalApiError && error.status === 409) reload();
+      if (error instanceof PortalApiError && error.status === 409)
+        setStatus("conflict");
       else setStatus("error");
     }
   }
@@ -163,7 +133,6 @@ function FeedbackForm({
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {result.rating} / 5{result.comment && " · " + result.comment}
               </p>
-              <p>{result.contactRequested ? t.yes : t.no}</p>
             </>
           )}
           <div className="flex flex-wrap gap-2">
@@ -183,43 +152,43 @@ function FeedbackForm({
             disabled={status === "saving"}
             className="space-y-4 text-base text-cuw-navy"
           >
-            {!pre && <Rating value={rating} onChange={setRating} />}
             <label className="block font-semibold">
-              {pre ? t.question : t.comment}
+              {t.question}
               <Textarea
                 className="mt-2 font-normal"
                 rows={4}
-                required={pre}
+                required
                 maxLength={1000}
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
               />
             </label>
-            {pre ? (
-              <div>
-                <label className="flex min-h-11 items-center gap-3">
-                  <input
-                    className="size-4 shrink-0 accent-cuw-blue"
-                    type="checkbox"
-                    checked={anonymous}
-                    onChange={(e) => setAnonymous(e.target.checked)}
-                  />
-                  {t.anonymous}
-                </label>
-                <label className="flex min-h-11 items-center gap-3">
-                  <input
-                    className="size-4 shrink-0 accent-cuw-blue"
-                    type="checkbox"
-                    required
-                    checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                  />
-                  {t.consent}
-                </label>
-                <p className="mt-2 text-cuw-secondary">{t.privacy}</p>
-              </div>
-            ) : (
-              <ContactChoice value={contact} onChange={setContact} />
+            <div>
+              <label className="flex min-h-11 items-center gap-3">
+                <input
+                  className="size-4 shrink-0 accent-cuw-blue"
+                  type="checkbox"
+                  checked={anonymous}
+                  onChange={(e) => setAnonymous(e.target.checked)}
+                />
+                {t.anonymous}
+              </label>
+              <label className="flex min-h-11 items-center gap-3">
+                <input
+                  className="size-4 shrink-0 accent-cuw-blue"
+                  type="checkbox"
+                  required
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                {t.consent}
+              </label>
+              <p className="mt-2 text-cuw-secondary">{t.privacy}</p>
+            </div>
+            {status === "conflict" && (
+              <p role="alert" className="text-cuw-red-text">
+                {scheduleCopy[language].changed}
+              </p>
             )}
             {status === "error" && (
               <p role="alert" className="text-cuw-red-text">
@@ -229,9 +198,9 @@ function FeedbackForm({
             <Button
               type="submit"
               className="min-h-12 max-sm:w-full"
-              disabled={!valid}
+              disabled={!valid || status === "conflict"}
             >
-              {pre ? t.sendQuestion : t.send}
+              {t.sendQuestion}
             </Button>
           </fieldset>
         </form>
@@ -255,13 +224,7 @@ export function ProgrammeFeedback({ kind, id }: { kind: Kind; id: string }) {
   return (
     <ResourceBody resource={resource}>
       {(saved) => (
-        <FeedbackForm
-          key={id + kind}
-          id={id}
-          kind={kind}
-          saved={saved}
-          reload={resource.retry}
-        />
+        <FeedbackForm key={id + kind} id={id} kind={kind} saved={saved} />
       )}
     </ResourceBody>
   );

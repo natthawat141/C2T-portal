@@ -1,7 +1,11 @@
+import { toast } from "sonner";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { scheduleCopy } from "./ScheduleCopy";
+import { ScheduleLink } from "./ScheduleLink";
 import { ChevronDown } from "lucide-react";
 import { getAgenda } from "./agenda";
 import { useCallback, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams, useNavigate, useLocation } from "react-router";
 import {
   PortalApiError,
   programmeApi,
@@ -20,20 +24,21 @@ import { Rating } from "./ProgrammeFeedback";
 import { useProgrammeResource } from "./useProgrammeResource";
 
 type Step = "edit" | "success" | "answers";
-const steps = ["experience", "needs", "followup"] as const;
+const steps = ["experience", "needs"] as const;
 
 function ReflectionForm({
   session,
   saved,
-  reload,
 }: {
   session: ProgrammeSession;
   saved: ProgrammeReflection | null;
-  reload: () => void;
 }) {
   const { language } = useI18n();
   const copy = memberCopy[language];
   const t = programmeCopy[language];
+  const labels = scheduleCopy[language];
+  const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState<ProgrammeReflection>(
     saved ?? {
       learning: "",
@@ -54,12 +59,15 @@ function ReflectionForm({
       saved?.questions
     ),
   );
-  const [notice, setNotice] = useState<"idle" | "draft" | "error">("idle");
+  const [notice, setNotice] = useState<"idle" | "error" | "closed" | "changed">(
+    "idle",
+  );
   const sent = form.status === "submitted";
   const closed =
-    !sent &&
-    session.reflectionClosesAt &&
-    Date.parse(session.reflectionClosesAt) <= Date.now();
+    notice === "closed" ||
+    (!sent &&
+      !!session.reflectionClosesAt &&
+      Date.parse(session.reflectionClosesAt) <= Date.now());
   const fields = {
     learning: copy.reflectionLearning,
     improvement: t.improve,
@@ -70,14 +78,25 @@ function ReflectionForm({
   const second = ["support", "questions"] as const;
   const learning = !!(form.rating || first.some((k) => form[k]?.trim()));
   const needs = second.some((k) => form[k]?.trim());
-  const empty = !learning && !needs && !form.contactRequested;
+  const empty = !learning && !needs;
+  const dirty =
+    !sent &&
+    ((form.rating ?? null) !== (saved?.rating ?? null) ||
+      [...first, ...second].some(
+        (key) => (form[key] ?? "") !== (saved?.[key] ?? ""),
+      ));
+  const allowNextNavigation = useUnsavedChanges(dirty, labels.unsaved);
+  function returnToSource() {
+    if (location.state?.previousKey) navigate(-1);
+    else navigate("/home", { replace: true });
+  }
   const leave = (
     <div className="flex flex-wrap gap-2">
       <Button asChild>
         <Link to="/home">{copy.home}</Link>
       </Button>
       <Button variant="outline" asChild>
-        <Link to="/chats/rm-concierge">{t.rm}</Link>
+        <ScheduleLink to="/chats/rm-concierge">{t.rm}</ScheduleLink>
       </Button>
     </div>
   );
@@ -93,29 +112,40 @@ function ReflectionForm({
     );
   }
   async function save(status: ProgrammeReflection["status"]) {
-    if (saving || sent || closed || (status === "submitted" && empty)) return;
+    if (
+      saving ||
+      sent ||
+      closed ||
+      notice === "changed" ||
+      (status === "submitted" && empty)
+    )
+      return;
     setNotice("idle");
     setSaving(true);
     try {
-      setForm(
-        await programmeApi.saveReflection(session.id, { ...form, status }),
-      );
-      if (status === "draft") setNotice("draft");
-      else go("success");
+      const result = await programmeApi.saveReflection(session.id, {
+        ...form,
+        status,
+        contactRequested: false,
+      });
+      if (status === "draft") {
+        toast.success(copy.reflectionDraft);
+        allowNextNavigation();
+        returnToSource();
+      } else {
+        setForm(result);
+        go("success");
+      }
     } catch (error) {
-      if (error instanceof PortalApiError && error.status === 409) reload();
-      else setNotice("error");
+      // Do not reload the resource on conflict. A new response would discard
+      // what the member entered while the deadline or submission changed.
+      if (error instanceof PortalApiError && error.status === 409) {
+        setNotice(error.code === "reflection_closed" ? "closed" : "changed");
+      } else setNotice("error");
     } finally {
       setSaving(false);
     }
   }
-  if (closed)
-    return (
-      <div className="mt-4 space-y-4">
-        <p>{t.close}</p>
-        {leave}
-      </div>
-    );
   const expandLabel = {
     en: "Add comments",
     th: "เขียนความคิดเห็นเพิ่มเติม",
@@ -133,6 +163,7 @@ function ReflectionForm({
             value={form.rating}
             onChange={(rating) => change({ rating })}
             weekly
+            disabled={closed || notice === "changed"}
           />
           <details
             className="group"
@@ -155,41 +186,47 @@ function ReflectionForm({
                   maxLength={1000}
                   id={"reflection-" + k}
                   value={form[k] ?? ""}
+                  readOnly={closed || notice === "changed"}
                   className="mt-1 font-normal"
                   onChange={(e) => change({ [k]: e.target.value })}
                 />
               </label>
             ))}
           </details>
-          <label className="flex min-h-12 gap-3 items-center cursor-pointer">
-            <input
-              className="size-5 accent-cuw-blue"
-              type="checkbox"
-              checked={form.contactRequested}
-              onChange={(e) => change({ contactRequested: e.target.checked })}
-            />
-            {t.yes}
-          </label>
-          <p className="text-[15px] text-cuw-secondary">{t.privacy}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              className="min-h-12 w-full"
-              disabled={empty}
-              onClick={() => void save("submitted")}
-            >
-              {saving ? copy.loading : copy.reflectionSend}
-            </Button>
-            <Button
-              className="min-h-11 flex-1"
-              variant="outline"
-              onClick={() => void save("draft")}
-            >
-              {copy.reflectionSave}
-            </Button>
-            <Button className="min-h-11 flex-1" variant="ghost" asChild>
-              <Link to="/home">{t.later}</Link>
-            </Button>
-          </div>
+          <p className="text-[15px] text-cuw-secondary">{labels.answersTo}</p>
+          {closed || notice === "changed" ? (
+            <p role="alert" className="text-cuw-red-text">
+              {closed ? labels.closedDraft : labels.changed}
+            </p>
+          ) : (
+            <div className="grid gap-2">
+              <Button
+                className="h-auto min-h-12 whitespace-normal"
+                disabled={empty}
+                onClick={() => void save("submitted")}
+              >
+                {saving ? copy.loading : copy.reflectionSend}
+              </Button>
+              <Button
+                className="h-auto min-h-12 whitespace-normal"
+                variant="outline"
+                onClick={() => (dirty ? void save("draft") : returnToSource())}
+              >
+                {dirty ? labels.saveAndReturn : t.later}
+              </Button>
+            </div>
+          )}
+          {notice === "error" && (
+            <p role="alert" className="text-cuw-red-text">
+              {t.retry}
+            </p>
+          )}
+          <ScheduleLink
+            className="flex min-h-11 items-center justify-center text-cuw-blue font-medium"
+            to="/chats/rm-concierge"
+          >
+            {t.rm}
+          </ScheduleLink>
         </>
       ) : (
         <h2
@@ -207,69 +244,35 @@ function ReflectionForm({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{t[k]}</h3>
               </div>
-              {k === "followup" ? (
-                <p>{form.contactRequested ? t.yes : t.no}</p>
-              ) : (
-                <>
-                  {k === "experience" && !!form.rating && (
-                    <p>{form.rating} / 5</p>
-                  )}
-                  {!(k === "experience" ? learning : needs) && (
-                    <p>{t.skipped}</p>
-                  )}
-                  {(k === "experience" ? first : second).map(
-                    (field) =>
-                      form[field]?.trim() && (
-                        <div key={field} className="mt-2">
-                          <p className="text-cuw-secondary">{fields[field]}</p>
-                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                            {form[field]}
-                          </p>
-                        </div>
-                      ),
-                  )}
-                </>
+              {k === "experience" && !!form.rating && <p>{form.rating} / 5</p>}
+              {!(k === "experience" ? learning : needs) && <p>{t.skipped}</p>}
+              {(k === "experience" ? first : second).map(
+                (field) =>
+                  form[field]?.trim() && (
+                    <div key={field} className="mt-2">
+                      <p className="text-cuw-secondary">{fields[field]}</p>
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {form[field]}
+                      </p>
+                    </div>
+                  ),
               )}
             </section>
           ))}
           {empty && (
-            <div className="space-y-2">
-              <p role="status" className="text-cuw-secondary">
-                {copy.reflectionEmpty}
-              </p>
-              <Button asChild variant="outline">
-                <Link to="/home">{t.later}</Link>
-              </Button>
-            </div>
+            <p className="text-cuw-secondary">{copy.reflectionEmpty}</p>
           )}
         </>
       )}
       {step === "success" && (
         <>
-          <p role="status">
-            {t.feedbackSent} {form.contactRequested ? t.yes : t.no}
-          </p>
+          <p role="status">{t.feedbackSent}</p>
           <Button variant="outline" onClick={() => go("answers")}>
             {t.answers}
           </Button>
         </>
       )}
       {sent && leave}
-      {notice === "draft" && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="text-cuw-green">
-            {copy.reflectionDraft}
-          </p>
-          <Button variant="link" asChild>
-            <Link to="/home">{copy.home}</Link>
-          </Button>
-        </div>
-      )}
-      {notice === "error" && (
-        <p role="alert" className="text-cuw-red-text">
-          {t.retry}
-        </p>
-      )}
     </fieldset>
   );
 }
@@ -282,13 +285,7 @@ function SessionReflection({ session }: { session: ProgrammeSession }) {
   const resource = useProgrammeResource(load);
   return (
     <ResourceBody resource={resource}>
-      {(saved) => (
-        <ReflectionForm
-          session={session}
-          saved={saved}
-          reload={resource.retry}
-        />
-      )}
+      {(saved) => <ReflectionForm session={session} saved={saved} />}
     </ResourceBody>
   );
 }
@@ -308,7 +305,7 @@ export function ProgrammeReflectionPage() {
     <div className="space-y-4 sm:space-y-5">
       <ProgrammeHeader
         title={copy.reflection}
-        description={copy.reflectionSummary}
+        description={scheduleCopy[language].weeklyPrompt}
       />
       <section
         aria-label={copy.reflection}
@@ -379,7 +376,9 @@ export function ProgrammeReflectionPage() {
                       dateStyle: "medium",
                       timeStyle: "short",
                     }).format(Date.parse(selected.reflectionClosesAt))}{" "}
-                    · Bangkok
+                    <span className="inline-block">
+                      {scheduleCopy[language].thaiTime}
+                    </span>
                   </p>
                 )}
                 <SessionReflection key={selected.id} session={selected} />

@@ -1,3 +1,4 @@
+import { programmeText } from "./programmePreviewText";
 import sessionArt from "@/assets/art/c2t-roundtable.webp";
 import { HomeCalendarAction } from "./HomeCalendarAction";
 import { Fragment, useCallback } from "react";
@@ -10,7 +11,6 @@ import {
   Mail,
 } from "lucide-react";
 import {
-  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -131,8 +131,16 @@ export function ProgrammePage() {
   const copy = memberCopy[language];
   const t = programmeCopy[language];
   const labels = scheduleCopy[language];
-  const { sessions, invitations, now, loading, failed, retry } =
-    useMemberAgenda();
+  const {
+    sessions,
+    invitations,
+    now,
+    loading,
+    failed,
+    retry,
+    teamUnavailable,
+    retryTeam,
+  } = useMemberAgenda();
   const [params, setParams] = useSearchParams();
   useScheduleScroll(!loading);
   const learning = params.has("learning");
@@ -170,7 +178,7 @@ export function ProgrammePage() {
             <ChoiceSelect
               variant="filter"
               size="sm"
-              className="max-w-[56%]"
+              className="max-w-full"
               aria-label={copy.sessionFilter}
               value={filter}
               options={filters}
@@ -194,6 +202,14 @@ export function ProgrammePage() {
             <div className="flex items-center gap-3 p-4" role="alert">
               {copy.loadError}
               <Button variant="outline" onClick={retry}>
+                {copy.retry}
+              </Button>
+            </div>
+          )}
+          {teamUnavailable && (
+            <div className="flex flex-wrap items-center gap-3 p-4" role="alert">
+              {labels.teamUnavailable}
+              <Button variant="outline" onClick={retryTeam}>
                 {copy.retry}
               </Button>
             </div>
@@ -256,7 +272,8 @@ export function ProgrammePage() {
 export function ProgrammeDocumentsPage() {
   const { language } = useI18n();
   const copy = memberCopy[language];
-  const resource = useProgrammeResource(programmeApi.listDocuments);
+  const resource = useProgrammeResource(programmeApi.listDocuments, true);
+  useScheduleScroll(!!resource.result);
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -322,11 +339,12 @@ export function ProgrammeSessionPage() {
                     {session.title}
                   </h1>
                   <div className="mt-3">
-                    <SessionMeta session={session} />
+                    <SessionMeta session={session} detail />
                   </div>
                   {session.speaker && (
                     <p className="mt-2 text-sm leading-6 text-cuw-secondary">
-                      {copy.speaker} · {session.speaker}
+                      {copy.speaker} ·{" "}
+                      {programmeText(session.speaker, language)}
                     </p>
                   )}
                 </div>
@@ -349,7 +367,7 @@ export function ProgrammeSessionPage() {
                   {copy.sessionSummary}
                 </h2>
                 <p className="mt-2 max-w-[80ch] text-base leading-7 whitespace-pre-line text-cuw-secondary">
-                  {session.description}
+                  {programmeText(session.description, language)}
                 </p>
               </section>
             )}
@@ -373,10 +391,11 @@ export function ProgrammeSessionPage() {
                 )}
               </ResourceBody>
             </section>
-            {Date.parse(session.startsAt) > now && (
+            {(session.questionSubmitted ||
+              Date.parse(session.startsAt) > now) && (
               <ProgrammeFeedback id={session.id} kind="preClass" />
             )}
-            {Date.parse(session.endsAt) <= now && (
+            {session.feedbackSubmitted && Date.parse(session.endsAt) <= now && (
               <ProgrammeFeedback id={session.id} kind="feedback" />
             )}
             <Button asChild variant="link">

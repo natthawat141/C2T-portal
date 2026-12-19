@@ -1,3 +1,4 @@
+import { programmeText } from "./programmePreviewText";
 import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
 import riverCover from "@/assets/art/sino-thai-welcome-arrival.png";
 import { programmeCopy } from "@/i18n/programme";
@@ -63,7 +64,7 @@ export function ResourceBody<T>({
             size="sm"
             variant="outline"
             onClick={retry}
-            className="min-h-10"
+            className="min-h-11"
           >
             {copy.retry}
           </Button>
@@ -100,7 +101,13 @@ export function SessionDate({ session }: { session: Appointment }) {
   );
 }
 
-export function SessionMeta({ session }: { session: Appointment }) {
+export function SessionMeta({
+  session,
+  detail = false,
+}: {
+  session: Appointment;
+  detail?: boolean;
+}) {
   const { language } = useI18n();
   const start = formatProgrammeDate(session.startsAt, language, {
     hour: "2-digit",
@@ -121,8 +128,23 @@ export function SessionMeta({ session }: { session: Appointment }) {
           aria-hidden="true"
           className="size-4 shrink-0 text-cuw-secondary"
         />
-        {formatProgrammeDate(session.startsAt, language, { weekday: "short" })}{" "}
-        · {start}–{end}
+        <span>
+          {formatProgrammeDate(session.startsAt, language, {
+            weekday: "short",
+          })}
+          {" · "}
+          <span className={sameDay ? "inline-block" : undefined}>
+            {start}–{end}
+          </span>
+          {detail && (
+            <>
+              {" "}
+              <span className="inline-block text-sm">
+                {scheduleCopy[language].thaiTime}
+              </span>
+            </>
+          )}
+        </span>
       </span>
       <span className="inline-flex min-w-0 items-start gap-1.5">
         <MapPin
@@ -130,7 +152,7 @@ export function SessionMeta({ session }: { session: Appointment }) {
           className="mt-0.5 size-4 shrink-0 text-cuw-secondary"
         />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {session.venue}
+          {programmeText(session.venue, language)}
         </span>
       </span>
     </div>
@@ -157,7 +179,12 @@ export function SessionRow({
     const kind = session.required
       ? programmeCopy[language].required
       : event.events;
-    const response = session.rsvp === "going" ? event.going : event.notGoing;
+    const response =
+      session.rsvp === "going"
+        ? event.going
+        : session.required
+          ? t.confirmWithRm
+          : event.notGoing;
     if (eventList && !session.required)
       status = session.rsvp
         ? response
@@ -209,7 +236,7 @@ export function SessionRow({
           <img
             alt=""
             src={session.coverStyle === "river" ? riverCover : cityCover}
-            className="size-16 shrink-0 self-center rounded-2xl object-cover object-[78%_60%] max-[350px]:hidden sm:size-20"
+            className="size-[min(16vw,4rem)] shrink-0 self-center rounded-2xl object-cover object-[78%_60%] max-[350px]:hidden sm:size-20"
           />
         ) : (
           <ChevronRight
@@ -260,7 +287,7 @@ export function DownloadDocument({
         size="sm"
         onClick={download}
         disabled={status === "pending"}
-        aria-label={`${status === "pending" ? copy.downloading : copy.download} · ${document.title}`}
+        aria-label={`${status === "pending" ? copy.downloading : copy.download} · ${programmeText(document.title, language)}`}
         className={cn("min-h-11", className)}
       >
         {status === "pending" ? (
@@ -283,6 +310,7 @@ export function DownloadDocument({
 }
 
 function DocumentPreview({ document }: { document: ProgrammeDocument }) {
+  const { language } = useI18n();
   const load = useCallback(
     async (signal: AbortSignal) => {
       const blob = await programmeApi.downloadDocument(document.id, signal);
@@ -300,12 +328,17 @@ function DocumentPreview({ document }: { document: ProgrammeDocument }) {
       {(content) =>
         typeof content === "string" ? (
           <div className="rounded-cuw-12 border border-cuw-line bg-cuw-blue-soft/30 p-4 text-sm leading-7 whitespace-pre-wrap text-cuw-navy [overflow-wrap:anywhere]">
-            {content}
+            {document.id === "programme-roundtable-agenda"
+              ? content
+                  .split("\n")
+                  .map((line) => programmeText(line, language))
+                  .join("\n")
+              : content}
           </div>
         ) : (
           <object
             type="application/pdf"
-            aria-label={document.title}
+            aria-label={programmeText(document.title, language)}
             className="h-[65vh] w-full"
             ref={(node) => {
               if (!node) return;
@@ -350,11 +383,11 @@ export function DocumentList({
           />
           <div className="min-w-0">
             <p className="font-semibold leading-6 text-cuw-navy [overflow-wrap:anywhere]">
-              {document.title}
+              {programmeText(document.title, language)}
             </p>
             {document.description && (
               <p className="mt-1 text-[13px] leading-[1.6] text-cuw-secondary">
-                {document.description}
+                {programmeText(document.description, language)}
               </p>
             )}
             <p className="mt-1.5 text-xs leading-5 text-cuw-muted">

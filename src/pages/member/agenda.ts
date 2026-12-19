@@ -64,7 +64,7 @@ export function useMemberAgenda() {
         )
       : [];
   const now = useAgendaTime([...sessions, ...invitations]);
-  const failedResources = [classes, events, membership].filter(
+  const failedResources = [classes, events].filter(
     ({ result }) => result && "error" in result,
   );
   return {
@@ -73,6 +73,8 @@ export function useMemberAgenda() {
     now,
     loading: !classes.result || !events.result || !membership.result,
     failed: failedResources.length > 0,
+    teamUnavailable: !!membership.result && "error" in membership.result,
+    retryTeam: membership.retry,
     retry: () => failedResources.forEach((resource) => resource.retry()),
   };
 }

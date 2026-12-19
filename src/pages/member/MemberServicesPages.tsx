@@ -3,7 +3,7 @@ import { socialCopy } from "@/i18n/social";
 import { useScheduleScroll } from "./ScheduleScroll";
 import { ScheduleLink } from "./ScheduleLink";
 import { ChevronRight, UserRoundPlus, Search } from "lucide-react";
-import { Link, useOutletContext } from "react-router";
+import { useOutletContext } from "react-router";
 import { communityApi, type AttendanceRecord } from "@/api/community";
 import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/select";
@@ -18,65 +18,68 @@ import { useProgrammeResource } from "./useProgrammeResource";
 function AttendanceList({ records }: { records: AttendanceRecord[] }) {
   const { language } = useI18n();
   const copy = communityCopy[language];
+  const history = records
+    .filter((record) => record.status !== "upcoming")
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
   const label = {
     present: copy.attended,
     absent: copy.absent,
-    upcoming: copy.upcoming,
   };
-  if (records.length === 0)
-    return <p className="text-sm text-cuw-secondary">{copy.noAttendance}</p>;
-
+  if (!history.length)
+    return <p className="text-base text-cuw-secondary">{copy.noAttendance}</p>;
   return (
     <>
-      <dl className="mb-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-cuw-blue-soft p-3 text-center text-cuw-blue">
-        {(["present", "absent", "upcoming"] as const).map((status) => (
-          <div key={status} className="px-1">
-            <dt className="text-xs text-cuw-secondary">{label[status]}</dt>
+      <dl className="mb-2 grid grid-cols-2 gap-2 rounded-2xl bg-cuw-blue-soft p-3 text-center text-cuw-blue">
+        {(["present", "absent"] as const).map((status) => (
+          <div key={status}>
+            <dt className="text-sm text-cuw-secondary">{label[status]}</dt>
             <dd className="mt-1 text-lg font-semibold text-cuw-navy tabular-nums">
-              {records.filter((record) => record.status === status).length}
+              {history.filter((record) => record.status === status).length}
             </dd>
           </div>
         ))}
       </dl>
       <ul className="divide-y divide-cuw-line">
-        {[...records]
-          .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-          .map((record) => (
-            <li
-              key={record.sessionId}
-              className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-1 last:pb-1"
+        {history.map((record) => (
+          <li key={record.sessionId}>
+            <ScheduleLink
+              to={`/programme/sessions/${encodeURIComponent(record.sessionId)}`}
+              className="flex min-h-12 items-center gap-2 rounded-xl py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft"
             >
-              <div className="min-w-0">
-                <Link
-                  to={`/programme/sessions/${encodeURIComponent(record.sessionId)}`}
-                  className="break-words text-base font-semibold text-cuw-navy hover:underline"
-                >
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold [overflow-wrap:anywhere]">
                   {record.title}
-                </Link>
-                <time
-                  dateTime={record.startsAt}
-                  className="mt-1 block text-[13px] text-cuw-secondary"
-                >
-                  {formatCommunityDate(record.startsAt, language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </time>
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <time
+                    dateTime={record.startsAt}
+                    className="text-sm text-cuw-secondary"
+                  >
+                    {formatCommunityDate(record.startsAt, language, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </time>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-1 text-sm font-medium",
+                      record.status === "present"
+                        ? "bg-cuw-green-soft text-cuw-green"
+                        : "bg-cuw-red-soft text-cuw-red-text",
+                    )}
+                  >
+                    {record.status === "present" ? label.present : label.absent}
+                  </span>
+                </div>
               </div>
-              <span
-                className={cn(
-                  "rounded-full px-3 py-1 text-xs font-medium",
-                  record.status === "present"
-                    ? "bg-cuw-green-soft text-cuw-green"
-                    : record.status === "absent"
-                      ? "bg-cuw-red-soft text-cuw-red-text"
-                      : "bg-cuw-blue-soft text-cuw-blue",
-                )}
-              >
-                {label[record.status]}
-              </span>
-            </li>
-          ))}
+              <ChevronRight
+                size={20}
+                aria-hidden
+                className="shrink-0 text-cuw-secondary"
+              />
+            </ScheduleLink>
+          </li>
+        ))}
       </ul>
     </>
   );
@@ -85,7 +88,8 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
 export function ProgrammeAttendancePage() {
   const { language } = useI18n();
   const copy = communityCopy[language];
-  const resource = useProgrammeResource(communityApi.listAttendance);
+  const resource = useProgrammeResource(communityApi.listAttendance, true);
+  useScheduleScroll(!!resource.result);
   return (
     <div className="space-y-4 sm:space-y-5">
       <ProgrammeHeader

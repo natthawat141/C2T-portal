@@ -92,6 +92,7 @@
 }
 
 .home-priorities {
+  container-type: inline-size;
   grid-area: priority;
 }
 .home-services {
@@ -524,5 +525,35 @@
   }
   .home-care + .home-quick {
     padding-top: 0;
+  }
+}
+
+/* Preserve the full session title and deadline beside a short, visible action. */
+@container (width < 25rem) {
+  .home-feedback {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.625rem;
+    row-gap: 0.125rem;
+    padding: 0.75rem;
+  }
+  .home-feedback > div {
+    display: contents;
+  }
+  .home-feedback .home-symbol {
+    display: none;
+  }
+  .home-feedback h2,
+  .home-feedback p {
+    grid-column: 1/-1;
+  }
+  .home-feedback a {
+    justify-self: end;
+    max-width: 100%;
+    min-width: 4.5rem;
+    grid-column: 2;
+  }
+  .home-feedback time {
+    text-wrap: pretty;
   }
 }

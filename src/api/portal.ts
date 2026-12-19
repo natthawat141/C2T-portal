@@ -1,4 +1,9 @@
-import { previewSession, previewSchedule } from "./memberPreview";
+import { previewMessages, previewThreads } from "./chatPreview";
+import {
+  previewSession,
+  previewSchedule,
+  programmePublished,
+} from "./memberPreview";
 import type {
   ProgrammeSession,
   ProgrammeDocument,
@@ -189,6 +194,7 @@ export const programmeApi = {
   },
 
   getSession(id: string, signal?: AbortSignal) {
+    if (!programmePublished) return Promise.reject(new PortalApiError(404));
     return apiRequest<ProgrammeSession>(
       `/programme/sessions/${encodeURIComponent(id)}`,
       { signal },
@@ -235,10 +241,13 @@ export const programmeApi = {
   },
 
   listDocuments(signal?: AbortSignal) {
-    return apiRequest<ProgrammeDocument[]>("/programme/documents", { signal });
+    return apiRequest<ProgrammeDocument[]>("/programme/documents", {
+      signal,
+    }).then(previewSchedule);
   },
 
   async downloadDocument(id: string, signal?: AbortSignal): Promise<Blob> {
+    if (!programmePublished) throw new PortalApiError(404);
     const response = await request(
       `/programme/documents/${encodeURIComponent(id)}/download`,
       { signal },
@@ -249,7 +258,9 @@ export const programmeApi = {
 
 export const chatApi = {
   listThreads(signal?: AbortSignal) {
-    return apiRequest<ChatThread[]>("/chat/threads", { signal });
+    return apiRequest<ChatThread[]>("/chat/threads", { signal }).then(
+      previewThreads,
+    );
   },
 
   listMembers(signal?: AbortSignal) {
@@ -274,7 +285,7 @@ export const chatApi = {
     const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
     return apiRequest<ChatMessagePage>(`${messagePath(threadId)}${query}`, {
       signal,
-    });
+    }).then(previewMessages);
   },
 
   async sendMessage(

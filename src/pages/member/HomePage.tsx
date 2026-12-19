@@ -1,3 +1,4 @@
+import { programmeText } from "./programmePreviewText";
 import type { MemberTabPress } from "@/components/layout/useMemberTabs";
 import { MemberAction } from "./MemberAction";
 
@@ -42,6 +43,7 @@ import { getStandings } from "@/shared/standings";
 import { alertLabels, useAlerts } from "./notifications";
 import {
   appointmentPath,
+  byStartTime,
   getAgenda,
   isRequiredPending,
   useMemberAgenda,
@@ -55,7 +57,7 @@ import "./HomePage.css";
 
 const homeCopy = {
   en: {
-    start: "Give feedback",
+    start: "Start",
     read: "New messages",
     upcoming: "Coming up",
     past: "Past classes and events",
@@ -67,7 +69,7 @@ const homeCopy = {
     invitations: "Pending invitations",
     empty: "No upcoming appointments",
     unavailable: "Schedule unavailable",
-    incomplete: "Some appointments could not be loaded.",
+    incomplete: "Only some appointments loaded. Retry to check what’s next.",
     remaining: (count: number) => count + " remaining",
     rank: (n: number, points: number, tied: boolean) =>
       (tied ? "Tied for #" : "Rank #") + n + " · " + points + " pts",
@@ -151,7 +153,7 @@ function appointmentPrompt(
     status:
       item.rsvp === "going"
         ? community.going
-        : programme.required + " · " + community.notGoing,
+        : programme.required + " · " + scheduleCopy[language].confirmWithRm,
   };
 }
 
@@ -174,14 +176,20 @@ function FeaturedAppointment({
             weekday: "short",
             day: "numeric",
             month: "short",
-          })}
-          {" · "}
+          })}{" "}
           <span className="inline-block">
-            {appointmentTime(item, language)}
+            <span className="inline-block">
+              {appointmentTime(item, language)}
+            </span>{" "}
+            <span className="inline-block text-sm font-normal text-cuw-secondary">
+              {scheduleCopy[language].thaiTime}
+            </span>
           </span>
         </time>
         <MapPin size={19} aria-hidden />
-        <span className="text-cuw-secondary">{item.venue}</span>
+        <span className="text-cuw-secondary">
+          {programmeText(item.venue, language)}
+        </span>
       </div>
       {status && (
         <p
@@ -208,7 +216,13 @@ function FeaturedAppointment({
   );
 }
 
-function Reflections({ items }: { items: ProgrammeSession[] }) {
+function Reflections({
+  items,
+  showTimeZone,
+}: {
+  items: ProgrammeSession[];
+  showTimeZone: boolean;
+}) {
   const { language } = useI18n();
   const home = homeCopy[language];
   const feedback = items[0];
@@ -225,7 +239,13 @@ function Reflections({ items }: { items: ProgrammeSession[] }) {
             </span>
           )}
         </h2>
-        {due ? (
+        <p
+          id="home-feedback-session"
+          className="text-[15px] text-cuw-secondary"
+        >
+          {feedback.title}
+        </p>
+        {due && (
           <time dateTime={due} className="text-[15px] text-[#805123]">
             {alertLabels[language].due}{" "}
             {formatCommunityDate(due, language, {
@@ -234,13 +254,15 @@ function Reflections({ items }: { items: ProgrammeSession[] }) {
               hour: "2-digit",
               minute: "2-digit",
               hourCycle: "h23",
-            })}
+            })}{" "}
+            <span className={showTimeZone ? "inline-block" : "sr-only"}>
+              {scheduleCopy[language].thaiTime}
+            </span>
           </time>
-        ) : (
-          <p className="text-[15px] text-cuw-secondary">{feedback.title}</p>
         )}
       </div>
       <ScheduleLink
+        aria-describedby="home-feedback home-feedback-session"
         className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-cuw-blue after:absolute after:inset-0 hover:underline"
         to={"/programme/reflection?session=" + encodeURIComponent(feedback.id)}
       >
@@ -342,13 +364,13 @@ function MoreServices({ showLearning }: { showLearning: boolean }) {
     <ul className="home-service-list grid gap-x-4 sm:grid-cols-2">
       {services.map(({ href, label, icon: Icon }) => (
         <li key={href}>
-          <Link
+          <ScheduleLink
             to={href}
             className="flex min-h-12 items-center gap-3 border-t border-cuw-line py-2 ps-2 font-medium text-cuw-blue hover:bg-cuw-surface"
           >
             <Icon aria-hidden size={20} className="shrink-0" />
             {label}
-          </Link>
+          </ScheduleLink>
         </li>
       ))}
     </ul>
@@ -446,8 +468,16 @@ export function HomePage() {
   const community = communityCopy[language];
   const { group, seenGroup } = useMemberGroup();
   const desktop = useIsDesktop();
-  const { sessions, invitations, now, loading, failed, retry } =
-    useMemberAgenda();
+  const {
+    sessions,
+    invitations,
+    now,
+    loading,
+    failed,
+    retry,
+    teamUnavailable,
+    retryTeam,
+  } = useMemberAgenda();
   useScheduleScroll(!loading);
   const { next, later, pending, reflections } = getAgenda(
     sessions,
@@ -459,12 +489,21 @@ export function HomePage() {
     group.rankingStatus === "pending" &&
     group.id !== seenGroup &&
     reflections.length === 0;
-  const featured = next ?? pending[0];
+  // A partial list cannot establish the next appointment. Keep the known
+  // rows available below the retry action without promoting a later visit.
+  const featured = failed ? undefined : (next ?? pending[0]);
+  const incomplete = failed && (sessions.length > 0 || invitations.length > 0);
   const hasHistory = [...sessions, ...invitations].some(
     (item) => Date.parse(item.endsAt) <= now,
   );
   // The featured appointment may itself be the first invitation.
-  const remaining = next ? later : later.slice(1);
+  const remaining = failed
+    ? next
+      ? [next, ...later].sort(byStartTime)
+      : later
+    : next
+      ? later
+      : later.slice(1);
   const upcoming = remaining.slice(0, 3);
   const required = remaining.find(
     (item) => isRequiredPending(item) && Date.parse(item.startsAt) > now,
@@ -494,7 +533,11 @@ export function HomePage() {
               <>
                 <CalendarDays className="home-symbol mb-3" aria-hidden />
                 <h1 className="home-title">
-                  {failed ? home.unavailable : home.empty}
+                  {incomplete
+                    ? copy.agenda
+                    : failed
+                      ? home.unavailable
+                      : home.empty}
                 </h1>
                 {!failed && (
                   <p className="mt-2 text-base text-cuw-secondary">
@@ -511,7 +554,7 @@ export function HomePage() {
             )}
             {failed && !loading && (
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                {featured && (
+                {incomplete && (
                   <p role="alert" className="text-[15px] text-cuw-red-text">
                     {home.incomplete}
                   </p>
@@ -535,8 +578,23 @@ export function HomePage() {
       >
         <div className="home-priorities">
           <MemberCare />
+          {teamUnavailable && (
+            <div
+              className="flex flex-wrap items-center gap-2 py-2 text-[15px]"
+              role="alert"
+            >
+              {scheduleCopy[language].teamUnavailable}
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={retryTeam}
+              >
+                {copy.retry}
+              </Button>
+            </div>
+          )}
           {!loading && reflections.length > 0 && (
-            <Reflections items={reflections} />
+            <Reflections items={reflections} showTimeZone={!featured} />
           )}
           {!desktop && firstLook && (
             <ScheduleLink
@@ -568,7 +626,7 @@ export function HomePage() {
           )}
           {!desktop && <MobileShortcuts group={firstLook ? null : group} />}
         </div>
-        {(loading || featured || hasHistory) && (
+        {(loading || featured || hasHistory || upcoming.length > 0) && (
           <div className="home-schedule">
             {loading ? (
               <LoadingPreview kind="schedule" label={copy.loading} />

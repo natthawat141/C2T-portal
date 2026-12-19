@@ -4,7 +4,6 @@ import {
   Clock3,
   History,
   MessageCircleQuestion,
-  Star,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -133,7 +132,8 @@ function WeeklyReflection({ items }: { items: ProgrammeSession[] }) {
                     hour: "2-digit",
                     minute: "2-digit",
                     hourCycle: "h23",
-                  })}
+                  })}{" "}
+                  <span className="inline-block">{labels.thaiTime}</span>
                 </time>
               )}
             </div>
@@ -163,7 +163,7 @@ type Work = {
   session: Appointment;
   kind: "preClass" | "feedback" | "network" | "reflection";
 };
-type Panel = "before" | "after" | "answers";
+type Panel = "before" | "answers";
 
 function WorkSection({
   panel,
@@ -211,9 +211,7 @@ function WorkSection({
               "grid size-10 shrink-0 place-items-center rounded-xl " +
               (panel === "before"
                 ? "bg-[#e5f3f2] text-[#176765]"
-                : sent
-                  ? "bg-cuw-blue-soft text-cuw-blue"
-                  : "bg-[#fbefdf] text-[#91521d]")
+                : "bg-cuw-blue-soft text-cuw-blue")
             }
           >
             <Icon size={21} aria-hidden />
@@ -267,11 +265,7 @@ function WorkSection({
                   }
                 >
                   {sent && <CheckCircle2 size={16} aria-hidden />}
-                  {sent
-                    ? labels.sent
-                    : kind === "preClass"
-                      ? labels.ask
-                      : labels.rate}
+                  {sent ? labels.sent : labels.ask}
                   <ChevronRight size={17} aria-hidden />
                 </span>
               </ScheduleLink>
@@ -294,38 +288,34 @@ export function ScheduleLearning({
 > &
   Pick<ReturnType<typeof getAgenda>, "reflections">) {
   const before: Work[] = [];
-  const after: Work[] = [];
   const sent: Work[] = [];
   for (const session of sessions) {
-    if (Date.parse(session.startsAt) > now) {
+    if (Date.parse(session.startsAt) > now || session.questionSubmitted) {
       (session.questionSubmitted ? sent : before).push({
         session,
         kind: "preClass",
       });
-    } else if (Date.parse(session.endsAt) <= now) {
-      (session.feedbackSubmitted ? sent : after).push({
-        session,
-        kind: "feedback",
-      });
-      if (session.reflectionStatus === "submitted")
-        sent.push({ session, kind: "reflection" });
     }
+    if (Date.parse(session.endsAt) > now) continue;
+    if (session.feedbackSubmitted) sent.push({ session, kind: "feedback" });
+    if (session.reflectionStatus === "submitted")
+      sent.push({ session, kind: "reflection" });
   }
   for (const session of invitations) {
-    if (session.category === "networking" && Date.parse(session.endsAt) <= now)
-      (session.feedbackSubmitted ? sent : after).push({
-        session,
-        kind: "network",
-      });
+    if (
+      session.feedbackSubmitted &&
+      session.category === "networking" &&
+      Date.parse(session.endsAt) <= now
+    )
+      sent.push({ session, kind: "network" });
   }
   before.sort((a, b) => byStartTime(a.session, b.session));
-  for (const list of [after, sent])
-    list.sort((a, b) => byStartTime(b.session, a.session));
+  sent.sort((a, b) => byStartTime(b.session, a.session));
+  if (!reflections.length && !before.length && !sent.length) return null;
   return (
     <div className="divide-y divide-cuw-line">
       {reflections.length > 0 && <WeeklyReflection items={reflections} />}
       <WorkSection panel="before" Icon={MessageCircleQuestion} items={before} />
-      <WorkSection panel="after" Icon={Star} items={after} />
       <WorkSection panel="answers" Icon={History} items={sent} />
     </div>
   );

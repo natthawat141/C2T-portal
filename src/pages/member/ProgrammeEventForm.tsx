@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { scheduleCopy } from "./ScheduleCopy";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { communityApi } from "@/api/community";
@@ -17,6 +19,11 @@ export function ProgrammeEventForm() {
   const navigate = useNavigate();
   const [state, setState] = useState<"ready" | "saving" | "invalid" | "error">(
     "ready",
+  );
+  const [dirty, setDirty] = useState(false);
+  const allowNextNavigation = useUnsavedChanges(
+    dirty,
+    scheduleCopy[language].unsaved,
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -38,6 +45,7 @@ export function ProgrammeEventForm() {
         startsAt: new Date(start).toISOString(),
         endsAt: new Date(end).toISOString(),
       });
+      allowNextNavigation();
       navigate("/events/" + encodeURIComponent(event.id), { replace: true });
     } catch {
       setState("error");
@@ -46,7 +54,7 @@ export function ProgrammeEventForm() {
   return (
     <CommunityPanel>
       <h2 className="mb-4 text-xl font-semibold text-cuw-navy">{t.create}</h2>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onChange={() => setDirty(true)}>
         <fieldset
           disabled={state === "saving"}
           className="grid min-w-0 gap-4 text-sm font-medium text-cuw-navy sm:grid-cols-2"

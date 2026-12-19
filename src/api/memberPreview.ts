@@ -29,8 +29,12 @@ function readPreview() {
 
 const mode = readPreview();
 
+// Only the local "before" preview withholds the programme. Real publication
+// and authorisation are determined by the configured service.
+export const programmePublished = mode !== "before";
+
 export function previewSchedule<T>(rows: T[]): T[] {
-  return mode === "before" ? [] : rows;
+  return programmePublished ? rows : [];
 }
 
 export function previewGroup(group: MemberGroup | null): MemberGroup | null {

@@ -1,3 +1,4 @@
+import { programmeText } from "./programmePreviewText";
 import { useMemberGroup } from "./useMemberGroup";
 import { HomeCalendarAction } from "./HomeCalendarAction";
 import { memberCopy } from "@/i18n/member";
@@ -12,24 +13,18 @@ import {
   UsersRound,
   Handshake,
   Ticket,
-  ArrowUpRight,
   CalendarClock,
   Check,
   MapPin,
 } from "lucide-react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
-import {
-  communityApi,
-  type MemberEvent,
-  type MembershipCard,
-} from "@/api/community";
+import { communityApi, type MemberEvent } from "@/api/community";
 import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
 import riverCover from "@/assets/art/sino-thai-welcome-arrival.png";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { cn } from "@/lib/utils";
-import { CommunityPanel } from "./CommunityContent";
 import { ProgrammeHeader } from "./ProgrammeHeader";
 import { ChoiceSelect } from "@/components/ui/select";
 import { ResourceBody, SessionRow } from "./ProgrammeContent";
@@ -39,25 +34,12 @@ import { useScheduleScroll } from "./ScheduleScroll";
 import { scheduleCopy } from "./ScheduleCopy";
 import { useProgrammeResource } from "./useProgrammeResource";
 
-function EventCover({
-  event,
-  detail = false,
-}: {
-  event: MemberEvent;
-  detail?: boolean;
-}) {
+function EventCover({ event }: { event: MemberEvent }) {
   const { language } = useI18n();
   const isRiver = event.coverStyle === "river";
 
   return (
-    <div
-      className={cn(
-        "relative isolate overflow-hidden rounded-xl bg-cuw-blue-soft",
-        detail
-          ? "aspect-[2/1] md:aspect-[5/4]"
-          : "aspect-[2/1] sm:aspect-[2.5/1]",
-      )}
-    >
+    <div className="relative isolate overflow-hidden rounded-xl bg-cuw-blue-soft aspect-[2/1] md:aspect-[5/4]">
       <img
         src={isRiver ? riverCover : cityCover}
         alt=""
@@ -121,7 +103,10 @@ function EventMeta({ event }: { event: MemberEvent }) {
                 ? { timeStyle: "short" }
                 : { dateStyle: "medium", timeStyle: "short" },
             )}
-          </time>
+          </time>{" "}
+          <span className="inline-block text-sm">
+            {scheduleCopy[language].thaiTime}
+          </span>
         </span>
       </div>
       <p className="flex items-start gap-2.5">
@@ -129,7 +114,9 @@ function EventMeta({ event }: { event: MemberEvent }) {
           aria-hidden="true"
           className="mt-0.5 size-4 shrink-0 text-cuw-blue"
         />
-        <span className="[overflow-wrap:anywhere]">{event.venue}</span>
+        <span className="[overflow-wrap:anywhere]">
+          {programmeText(event.venue, language)}
+        </span>
       </p>
     </div>
   );
@@ -145,15 +132,7 @@ function EventType({ event }: { event: MemberEvent }) {
   );
 }
 
-function EventRsvp({
-  event,
-  prominent = false,
-  onChange,
-}: {
-  event: MemberEvent;
-  prominent?: boolean;
-  onChange?: () => void;
-}) {
+function EventRsvp({ event }: { event: MemberEvent }) {
   const { language } = useI18n();
   const copy = communityCopy[language];
   const t = programmeCopy[language];
@@ -163,7 +142,12 @@ function EventRsvp({
   const going = rsvp === "going";
   const canRsvp = Date.parse(event.startsAt) > useAgendaTime([event]);
   async function handleRsvp(decline = false) {
-    if (status === "saving") return;
+    if (
+      status === "saving" ||
+      !canRsvp ||
+      (event.required && (going || decline))
+    )
+      return;
     if (going && !confirm) {
       setConfirm(true);
       return;
@@ -180,7 +164,6 @@ function EventRsvp({
       );
       setStatus("ready");
       setConfirm(false);
-      onChange?.();
     } catch {
       setStatus("error");
     }
@@ -198,7 +181,9 @@ function EventRsvp({
         {going
           ? copy.going
           : rsvp
-            ? copy.notGoing
+            ? event.required
+              ? scheduleCopy[language].confirmWithRm
+              : copy.notGoing
             : canRsvp
               ? t.pending
               : copy.rsvpClosed}
@@ -208,29 +193,33 @@ function EventRsvp({
           {confirm && (
             <p className="w-full text-sm text-cuw-secondary">{t.cancel}</p>
           )}
-          <Button
-            className={cn(
-              "h-auto min-h-11 max-w-full whitespace-normal",
-              prominent ? "w-full min-h-12 rounded-2xl text-base" : "ml-auto",
-            )}
-            variant={
-              confirm
-                ? "destructive"
-                : going || !prominent
-                  ? "outline"
-                  : "default"
-            }
-            disabled={status === "saving"}
-            onClick={() => void handleRsvp()}
-          >
-            {status === "saving"
-              ? copy.saving
-              : confirm
-                ? t.confirm
-                : going
-                  ? copy.cancelRsvp
-                  : copy.goingAction}
-          </Button>
+          {(!going || !event.required) && (
+            <Button
+              className="h-auto min-h-12 w-full rounded-2xl text-base whitespace-normal"
+              variant={confirm ? "destructive" : going ? "outline" : "default"}
+              disabled={status === "saving"}
+              onClick={() => void handleRsvp()}
+            >
+              {status === "saving"
+                ? copy.saving
+                : confirm
+                  ? t.confirm
+                  : going
+                    ? copy.cancelRsvp
+                    : copy.goingAction}
+            </Button>
+          )}
+          {event.required && (
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto min-h-12 w-full rounded-2xl text-base whitespace-normal"
+            >
+              <ScheduleLink to="/chats/rm-concierge">
+                {scheduleCopy[language].attendanceHelp}
+              </ScheduleLink>
+            </Button>
+          )}
           {confirm && (
             <Button
               variant="ghost"
@@ -244,7 +233,7 @@ function EventRsvp({
               {t.stay}
             </Button>
           )}
-          {prominent && !event.required && rsvp === null && (
+          {!event.required && rsvp === null && (
             <Button
               variant="secondary"
               className="min-h-12 w-full rounded-2xl text-base"
@@ -258,18 +247,10 @@ function EventRsvp({
               }
             </Button>
           )}
-          {going && prominent && !confirm && (
+          {going && !confirm && (
             <div className="w-full">
               <HomeCalendarAction item={event} />
             </div>
-          )}
-          {going && prominent && !confirm && (
-            <Button variant="link" asChild className="w-full">
-              <Link to="/events?passes=1">
-                <Ticket />
-                {t.passes}
-              </Link>
-            </Button>
           )}
         </>
       )}
@@ -279,91 +260,6 @@ function EventRsvp({
         </p>
       )}
     </div>
-  );
-}
-
-function EventPass({
-  event,
-  pass,
-  reload,
-}: {
-  event: MemberEvent;
-  pass: MembershipCard;
-  reload: () => void;
-}) {
-  const { language } = useI18n();
-  const copy = communityCopy[language];
-  const t = programmeCopy[language];
-  return (
-    <article className="flex min-w-0 flex-col rounded-cuw-12 border border-cuw-line bg-white p-3 sm:p-4">
-      <EventCover event={event} />
-      <div className="space-y-3 px-1 py-4">
-        <h2 className="text-xl font-semibold tracking-[-0.025em] text-cuw-navy [overflow-wrap:anywhere]">
-          {event.title}
-        </h2>
-        <EventType event={event} />
-        <EventMeta event={event} />
-        {pass?.status === "active" && (
-          <div className="space-y-1 border-t border-dashed border-cuw-line pt-3 text-sm text-cuw-navy [overflow-wrap:anywhere]">
-            <p className="font-semibold">{pass.displayName}</p>
-            <p>{pass.membershipNumber}</p>
-            <p className="text-cuw-secondary">{t.previewPass}</p>
-          </div>
-        )}
-      </div>
-      <div className="mt-auto space-y-3 border-t border-cuw-line pt-3">
-        <EventRsvp event={event} onChange={reload} />
-        <Button asChild className="min-h-11 w-full">
-          <ScheduleLink to={`/events/${encodeURIComponent(event.id)}`}>
-            {copy.viewEvent}
-            <ArrowUpRight aria-hidden="true" />
-          </ScheduleLink>
-        </Button>
-      </div>
-    </article>
-  );
-}
-
-function EventPasses({
-  events,
-  reload,
-}: {
-  events: MemberEvent[];
-  reload: () => void;
-}) {
-  const { language } = useI18n();
-  const t = programmeCopy[language];
-  const card = useProgrammeResource(communityApi.getCard);
-  const passes = events.filter(
-    (event) => event.rsvp === "going" && Date.parse(event.endsAt) > Date.now(),
-  );
-  return (
-    <>
-      <ScheduleBack
-        fallback="/events"
-        label={communityCopy[language].backToEvents}
-      />
-      {passes.length ? (
-        <ResourceBody resource={card}>
-          {(pass) => (
-            <div className="grid gap-4 md:grid-cols-2">
-              {passes.map((event) => (
-                <EventPass
-                  key={event.id}
-                  event={event}
-                  pass={pass}
-                  reload={reload}
-                />
-              ))}
-            </div>
-          )}
-        </ResourceBody>
-      ) : (
-        <CommunityPanel>
-          <p className="text-sm text-cuw-secondary">{t.noPass}</p>
-        </CommunityPanel>
-      )}
-    </>
   );
 }
 
@@ -393,7 +289,6 @@ export function EventsPage() {
     requested === "networking"
       ? requested
       : null;
-  const passes = params.has("passes");
   const create = params.get("create") === "group";
   const resource = useProgrammeResource(communityApi.listEvents);
   const { state } = useLocation();
@@ -419,15 +314,14 @@ export function EventsPage() {
   return (
     <div className="lg:space-y-5">
       <ProgrammeHeader
-        title={passes ? t.passes : copy.events}
+        title={copy.events}
         description={copy.eventsSummary}
         action={
-          !passes &&
           !create && (
             <ChoiceSelect
               variant="filter"
               size="sm"
-              className="max-w-[56%]"
+              className="max-w-full"
               options={filters}
               aria-label={copy.events}
               value={filter}
@@ -453,7 +347,7 @@ export function EventsPage() {
           key={filter}
           className="-mx-4 min-w-0 bg-white sm:-mx-7 lg:mx-0 lg:rounded-2xl lg:border lg:border-cuw-line motion-safe:animate-in motion-safe:fade-in-50 motion-safe:slide-in-from-top-1 motion-safe:duration-200"
         >
-          {!passes && (
+          {(pending || category === "group") && (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 border-b border-cuw-line px-4 text-[15px] font-medium text-cuw-blue sm:px-6">
               {(pending ||
                 (category === "group" && state?.from === "/group")) && (
@@ -471,13 +365,6 @@ export function EventsPage() {
                   {t.create}
                 </ScheduleLink>
               )}
-              <ScheduleLink
-                className="ms-auto inline-flex min-h-11 items-center gap-2 hover:underline"
-                to="/events?passes=1"
-              >
-                <Ticket size={18} aria-hidden />
-                {t.passes}
-              </ScheduleLink>
             </div>
           )}
           <ResourceBody resource={resource}>
@@ -485,12 +372,6 @@ export function EventsPage() {
               const events = allEvents.filter(
                 (event) => event.category !== "group" || group,
               );
-              if (passes)
-                return (
-                  <div className="space-y-3 px-4 pb-4 sm:px-6">
-                    <EventPasses events={events} reload={resource.retry} />
-                  </div>
-                );
               const visible = events
                 .filter((event) =>
                   pending
@@ -565,7 +446,7 @@ export function EventDetailPage() {
       <ResourceBody resource={resource} missingMessage={copy.eventUnavailable}>
         {(event) => (
           <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-8 lg:gap-11">
-            <EventCover event={event} detail />
+            <EventCover event={event} />
             <div className="min-w-0 space-y-5">
               <header className="space-y-3">
                 <h1 className="text-[clamp(1.62rem,5vw,2.45rem)] leading-[1.2] font-semibold tracking-[-0.04em] text-cuw-navy [overflow-wrap:anywhere]">
@@ -586,7 +467,7 @@ export function EventDetailPage() {
                 </h2>
 
                 <div className="mt-2">
-                  <EventRsvp key={event.id} event={event} prominent />
+                  <EventRsvp key={event.id} event={event} />
                 </div>
               </section>
               <section
@@ -600,7 +481,7 @@ export function EventDetailPage() {
                   {copy.eventAbout}
                 </h2>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-cuw-secondary [overflow-wrap:anywhere]">
-                  {event.description}
+                  {programmeText(event.description, language)}
                 </p>
                 {event.agenda && (
                   <>
@@ -609,22 +490,25 @@ export function EventDetailPage() {
                     </h2>
                     <ul className="mt-2 space-y-2 text-sm text-cuw-secondary">
                       {event.agenda.map((item) => (
-                        <li key={item}>{item}</li>
+                        <li key={item}>{programmeText(item, language)}</li>
                       ))}
                     </ul>
                   </>
                 )}
               </section>
-              {event.category === "networking" &&
+              {event.feedbackSubmitted &&
+                event.category === "networking" &&
                 Date.parse(event.endsAt) <= now && (
                   <ProgrammeFeedback kind="network" id={event.id} />
                 )}
               <div className="flex flex-wrap gap-2">
-                <Button asChild variant="outline">
-                  <ScheduleLink to="/chats/rm-concierge">
-                    {programmeCopy[language].rm}
-                  </ScheduleLink>
-                </Button>
+                {(!event.required || Date.parse(event.startsAt) <= now) && (
+                  <Button asChild variant="outline">
+                    <ScheduleLink to="/chats/rm-concierge">
+                      {programmeCopy[language].rm}
+                    </ScheduleLink>
+                  </Button>
+                )}
                 <Button asChild variant="link">
                   <Link to="/programme">
                     {memberCopy[language].viewSchedule}

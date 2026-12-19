@@ -7,7 +7,7 @@ import {
   FileText,
   Mail,
 } from "lucide-react";
-import { Link } from "react-router";
+import { ScheduleLink } from "./ScheduleLink";
 import { programmeApi } from "@/api/portal";
 import { ConversationPreview } from "@/components/chat/ConversationPreview";
 import { useI18n } from "@/i18n";
@@ -23,6 +23,7 @@ import {
 } from "./agenda";
 import { alertLabels, useAlerts } from "./notifications";
 import { formatProgrammeDate, scheduleCopy } from "./ScheduleCopy";
+import { programmeText } from "./programmePreviewText";
 import { ResourceBody } from "./ProgrammeContent";
 import type { MessageAlerts } from "./useChatUnread";
 import { useProgrammeResource } from "./useProgrammeResource";
@@ -39,7 +40,7 @@ function Notice({
   children?: ReactNode;
 }) {
   return (
-    <Link
+    <ScheduleLink
       to={to}
       className="-mx-2 flex min-h-16 items-center gap-3 rounded-2xl px-2 py-2.5 hover:bg-cuw-surface focus-visible:outline-2 focus-visible:outline-cuw-blue active:bg-cuw-blue-soft motion-safe:transition motion-safe:active:scale-[.985]"
     >
@@ -55,7 +56,7 @@ function Notice({
         size={18}
         className="shrink-0 text-cuw-secondary"
       />
-    </Link>
+    </ScheduleLink>
   );
 }
 
@@ -143,11 +144,12 @@ function Materials() {
             title={memberCopy[language].learningMaterials}
             to="/programme/documents"
           >
-            {
+            {programmeText(
               [...items].sort(
                 (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
-              )[0].title
-            }
+              )[0].title,
+              language,
+            )}
           </Notice>
         )
       }
@@ -242,17 +244,18 @@ function ProgrammeNotices({
                   title={item.title}
                   icon={<CalendarDays aria-hidden className={iconStyle} />}
                 >
-                  <Time date={item.startsAt} /> · {item.venue}
+                  <Time date={item.startsAt} /> ·{" "}
+                  {programmeText(item.venue, language)}
                 </Notice>
               ))}
               {upcoming.length > 4 && (
-                <Link
+                <ScheduleLink
                   to="/programme"
                   className="flex min-h-12 items-center gap-2 font-semibold text-cuw-blue"
                 >
                   {copy.viewSchedule}
                   <ChevronRight aria-hidden size={18} />
-                </Link>
+                </ScheduleLink>
               )}
             </section>
           )}
@@ -294,7 +297,7 @@ export default function NotificationList({
           {visibleThreads.map((thread) => {
             const text = !prefs.hide && thread.lastMessage?.text;
             return (
-              <Link
+              <ScheduleLink
                 key={thread.id}
                 to={"/chats/" + encodeURIComponent(thread.id)}
                 className="-mx-2 flex min-h-[74px] items-center gap-3 rounded-xl px-2 py-2 hover:bg-cuw-surface active:bg-cuw-blue-soft"
@@ -304,7 +307,7 @@ export default function NotificationList({
                     ? alertLabels[language].unread
                     : previewText(text, language)}
                 </ConversationPreview>
-              </Link>
+              </ScheduleLink>
             );
           })}
         </section>
