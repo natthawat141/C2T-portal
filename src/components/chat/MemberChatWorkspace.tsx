@@ -11,10 +11,8 @@ import {
 import {
   ArrowLeft,
   ArrowUpRight,
-  BellOff,
   CircleHelp,
   SquarePen,
-  Pin,
   Search,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -30,10 +28,10 @@ import art from "@/assets/art/c2t-bridge.webp";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { AppButton } from "@/shared/ui/AppButton";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
+import { ConversationPreview } from "./ConversationPreview";
 import { InboxRow } from "./InboxRow";
 import {
   filters,
-  inboxTime,
   listConversations,
   type InboxFilter,
 } from "@/shared/inboxModel";
@@ -118,9 +116,9 @@ function ChatInbox({
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-white"
       aria-label={t.chat.listTitle}
     >
-      <div className="shrink-0 border-b border-cuw-line px-4 pt-2 sm:px-5">
+      <div className="shrink-0 border-b border-cuw-line px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h1 className="text-[1.75rem] font-bold tracking-tight text-cuw-navy">
+          <h1 className="text-[1.75rem] font-semibold tracking-tight text-cuw-navy">
             {t.chat.mobileTitle}
           </h1>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -144,7 +142,7 @@ function ChatInbox({
               aria-label={copy.newMessage}
               title={copy.newMessage}
               onClick={onNew}
-              className="h-11 rounded-full bg-cuw-blue px-4 text-[15px] font-semibold text-white shadow-none hover:bg-cuw-navy hover:text-white motion-safe:active:scale-95"
+              className="h-11 rounded-full bg-cuw-blue-soft px-4 text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
             >
               <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
               {copy.compose}
@@ -181,9 +179,9 @@ function ChatInbox({
               aria-pressed={filter === item}
               onClick={() => setFilter(item)}
               className={cn(
-                "relative flex min-h-12 min-w-11 shrink-0 grow cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-1 before:bottom-0 before:h-[3px] before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-sm",
+                "relative flex min-h-12 min-w-11 shrink-0 grow cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-[20%] before:bottom-0 before:h-0.5 before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-sm",
                 filter === item
-                  ? "font-bold text-cuw-blue before:bg-cuw-blue"
+                  ? "font-semibold text-cuw-blue before:bg-cuw-blue"
                   : "text-cuw-secondary hover:before:bg-cuw-blue-soft",
               )}
             >
@@ -277,10 +275,10 @@ function ThreadLink({
   draft?: ChatDraft;
   selected: boolean;
 }) {
-  const { language, t } = useI18n();
+  const { language } = useI18n();
   const copy = memberChatCopy[language];
   const latest = thread.lastMessage;
-  const time = latest && inboxTime(latest.createdAt, language, copy.yesterday);
+
   const draftPreview =
     !selected &&
     draft &&
@@ -292,97 +290,34 @@ function ThreadLink({
     : thread.participants?.map((p) => p.displayName).join(", ") ||
       thread.description ||
       copy.kinds[thread.kind];
-  const unread = thread.unread > 0;
 
   return (
     <Link
       to={chatPath(thread.id)}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "relative flex min-h-[84px] items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
+        "relative flex min-h-[78px] items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
         selected
-          ? "bg-cuw-blue-soft shadow-[inset_3px_0_var(--brand-accent)]"
+          ? "bg-cuw-blue-soft"
           : thread.pinned
-            ? "bg-[#f3f7fc] hover:bg-cuw-blue-soft"
+            ? "bg-[#f7f9fc] hover:bg-cuw-blue-soft"
             : "hover:bg-cuw-surface active:bg-cuw-blue-soft",
       )}
     >
-      <span className="relative shrink-0">
-        <ChatAvatar thread={thread} className="max-[359px]:size-12" />
-        {thread.pinned && (
-          <span className="absolute -right-0.5 -bottom-0.5 grid size-[22px] place-items-center rounded-full border-2 border-white bg-cuw-blue text-white">
-            <Pin
-              aria-label={t.chat.pinnedLabel}
-              className="size-3 rotate-45 fill-current"
-            />
-          </span>
-        )}
-      </span>
-      <span className="flex min-h-[84px] min-w-0 flex-1 flex-col justify-center gap-1 border-b border-cuw-line/75 py-3">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            dir="auto"
-            className={cn(
-              "min-w-0 truncate text-[17px] leading-6 text-cuw-navy",
-              unread ? "font-bold" : "font-semibold",
-            )}
-          >
-            {roomTitle(thread, language)}
-          </span>
-          {thread.muted && (
-            <BellOff
-              aria-label={copy.muted}
-              className="size-4 shrink-0 text-cuw-secondary"
-            />
-          )}
-          {latest && (
-            <time
-              dateTime={latest.createdAt}
-              className={cn(
-                "ml-auto shrink-0 text-[13px] tabular-nums",
-                unread && !thread.muted
-                  ? "font-semibold text-[#205cad]"
-                  : "text-cuw-secondary",
-              )}
-            >
-              {time}
-            </time>
-          )}
-        </span>
-        <span className="flex min-w-0 items-center gap-2 pr-9">
-          <span
-            dir="auto"
-            className={cn(
-              "min-w-0 flex-1 truncate text-[15px] leading-6",
-              unread ? "font-medium text-cuw-ink" : "text-cuw-secondary",
-            )}
-          >
-            {draftPreview ? (
-              <>
-                <span className="font-semibold text-cuw-red-text">
-                  {copy.draft} ·{" "}
-                </span>
-                {draftPreview}
-              </>
-            ) : latest?.text === "Sent a sticker" ? (
-              copy.quoteSticker
-            ) : (
-              preview
-            )}
-          </span>
-          {unread && (
-            <span
-              aria-label={`${thread.unread} ${t.chat.unreadBadge}`}
-              className={cn(
-                "inline-flex h-[23px] min-w-[23px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-bold tabular-nums text-white",
-                thread.muted ? "bg-cuw-secondary" : "bg-[#205cad]",
-              )}
-            >
-              {thread.unread}
+      <ConversationPreview thread={thread} inbox>
+        {draftPreview ? (
+          <>
+            <span className="font-semibold text-cuw-red-text">
+              {copy.draft} ·{" "}
             </span>
-          )}
-        </span>
-      </span>
+            {draftPreview}
+          </>
+        ) : latest?.text === "Sent a sticker" ? (
+          copy.quoteSticker
+        ) : (
+          preview
+        )}
+      </ConversationPreview>
     </Link>
   );
 }

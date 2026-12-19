@@ -138,7 +138,7 @@ function MemberShell() {
       )}
       <header
         className={cn(
-          "member-top-bar sticky top-0 z-20 isolate flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-cuw-line bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:min-h-16 lg:gap-3 xl:px-8",
+          "member-top-bar sticky top-0 z-20 isolate flex min-h-[60px] shrink-0 items-center justify-between gap-2 lg:border-b border-cuw-line bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:min-h-16 lg:gap-3 xl:px-8",
           !isHome && "max-lg:hidden",
         )}
       >
@@ -147,7 +147,7 @@ function MemberShell() {
           aria-label={t.brand}
           className="inline-flex min-h-11 min-w-0 items-center gap-2.5 rounded-cuw-control sm:gap-3 lg:shrink-0"
         >
-          <img src={wordmark} className="h-7 w-auto sm:h-[30px]" alt="" />
+          <img src={wordmark} className="h-6 w-auto sm:h-[30px]" alt="" />
         </Link>
 
         <nav
@@ -276,7 +276,7 @@ function MemberShell() {
                 />
               )}
               <span aria-hidden className="member-dock-icon">
-                <Icon size={23} strokeWidth={active ? 2.3 : 1.85} />
+                <Icon size={24} strokeWidth={active ? 1.85 : 1.65} />
                 {href === "/chats" && unreadCount > 0 && (
                   <span className="absolute -top-1 left-[67%] rounded-full ring-2 ring-white">
                     <UnreadBadge count={unreadCount} />

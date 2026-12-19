@@ -1,13 +1,13 @@
 import type { MemberTabPress } from "@/components/layout/useMemberTabs";
 import { MemberAction } from "./MemberAction";
-import { useSession } from "@/state/session";
+
 import { useMemberGroup } from "./useMemberGroup";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
 import {
-  BookOpen,
+  ArrowRight,
   BookOpenCheck,
   CalendarDays,
-  BellOff,
+  Ticket,
   ChevronRight,
   ChevronDown,
   CircleHelp,
@@ -28,14 +28,14 @@ import type { MemberGroup } from "@/api/community";
 import type { ChatThread, ProgrammeSession } from "@/api/portal";
 import type { Language } from "@/api/types";
 import roundtableArt from "@/assets/art/c2t-roundtable.webp";
-import { ChatAvatar, PersonAvatar } from "@/components/chat/ChatAvatar";
+import { ConversationPreview } from "@/components/chat/ConversationPreview";
 import { chatPath } from "@/components/chat/chatDraft";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { memberCopy, memberLocale } from "@/i18n/member";
 import { chatTranslation, memberChatCopy } from "@/i18n/memberChat";
-import { inboxTime } from "@/shared/inboxModel";
+
 import { programmeCopy } from "@/i18n/programme";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
 import { getStandings } from "@/shared/standings";
@@ -55,10 +55,9 @@ import "./HomePage.css";
 
 const homeCopy = {
   en: {
-    greet: "Hello, ",
     start: "Give feedback",
     chat: "Chat with your RM",
-    read: "Read new messages",
+    read: "New messages",
     upcoming: "Coming up",
     past: "Past classes and events",
     chatHint: "Questions about your next visit?",
@@ -75,10 +74,9 @@ const homeCopy = {
       (tied ? "Tied for #" : "Rank #") + n + " · " + points + " pts",
   },
   th: {
-    greet: "สวัสดี คุณ ",
     start: "เริ่มตอบ",
-    chat: "แชตกับทีมดูแล (RM)",
-    read: "เปิดอ่านข้อความใหม่",
+    chat: "ทีมดูแลสมาชิก (RM)",
+    read: "คุณมีข้อความใหม่",
     upcoming: "นัดและคำเชิญ",
     past: "ดูชั้นเรียนและกิจกรรมที่ผ่านมา",
     chatHint: "สอบถามเรื่องนัดหมายและการเตรียมตัว",
@@ -95,10 +93,9 @@ const homeCopy = {
       "อันดับ " + n + (tied ? " ร่วม" : "") + " · " + points + " คะแนน",
   },
   zh: {
-    greet: "您好，",
     start: "填写反馈",
-    chat: "联系客户经理 (RM)",
-    read: "查看新消息",
+    chat: "您的客户经理 (RM)",
+    read: "您有新消息",
     upcoming: "日程与邀请",
     past: "往期课程与活动",
     chatHint: "咨询下次活动或课前准备",
@@ -202,12 +199,7 @@ function FeaturedAppointment({
       )}
       <div className="home-appointment-actions">
         <MemberAction appointment to={appointmentPath(item)}>
-          {"rsvp" in item ? (
-            <CalendarDays size={19} aria-hidden />
-          ) : (
-            <BookOpen size={19} aria-hidden />
-          )}{" "}
-          {action}
+          {action} <ArrowRight size={19} aria-hidden />
         </MemberAction>
       </div>
     </>
@@ -282,43 +274,15 @@ function MemberCare() {
       to={room ? chatPath(room.id) : "/chats"}
     >
       {room ? (
-        <ChatAvatar thread={room} className="size-11" />
+        <ConversationPreview thread={room} title={home.chat}>
+          {preview}
+        </ConversationPreview>
       ) : (
-        <MessageCircle aria-hidden className="home-symbol" />
+        <>
+          <MessageCircle aria-hidden className="home-symbol" />
+          <span>{communityCopy[language].chats}</span>
+        </>
       )}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2">
-          <h2 className="font-semibold text-cuw-navy">{home.chat}</h2>
-          {room?.muted && (
-            <BellOff size={16} aria-label={chat.muted} role="img" />
-          )}
-          {latest && (
-            <time
-              dateTime={latest.createdAt}
-              className="ms-auto text-sm text-cuw-secondary tabular-nums"
-            >
-              {inboxTime(latest.createdAt, language, chat.yesterday)}
-            </time>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <p className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-6 text-cuw-secondary">
-            {preview}
-          </p>
-          {unread > 0 && (
-            <span className="min-w-6 shrink-0 rounded-full bg-cuw-blue px-1.5 text-center text-sm leading-6 font-semibold text-white">
-              <span className="sr-only">
-                {communityCopy[language].unreadMessages.replace(
-                  "{count}",
-                  String(unread),
-                )}
-              </span>
-              <span aria-hidden>{unread > 99 ? "99+" : unread}</span>
-            </span>
-          )}
-        </div>
-      </div>
-      <ChevronRight size={18} aria-hidden />
     </ScheduleLink>
   );
 }
@@ -444,65 +408,37 @@ function AppointmentRow({ item, now }: { item: Appointment; now: number }) {
   );
 }
 
-function WelcomeMember() {
-  const { language } = useI18n();
-  const {
-    session: { profile },
-  } = useSession();
-  if (!profile) return null;
-  const name = profile.displayName || profile.registeredName;
-  return (
-    <div className="home-inset home-greeting">
-      <div className="min-w-0">
-        <p className="text-[1.25rem] font-semibold leading-snug text-cuw-navy">
-          {homeCopy[language].greet}
-          {name}
-        </p>
-        <p className="mt-0.5 text-[15px] text-cuw-secondary">
-          {memberCopy[language].cohort} {profile.cohortLabel}
-          {profile.tierLabel && " · " + profile.tierLabel}
-        </p>
-      </div>
-      <Link
-        to="/account"
-        aria-label={communityCopy[language].me}
-        className="shrink-0 rounded-full"
-      >
-        <PersonAvatar src={profile.avatarUrl} name={name} className="size-12" />
-      </Link>
-    </div>
-  );
-}
-
 function MobileShortcuts({ group }: { group: MemberGroup | null }) {
   const { language } = useI18n();
   const { onTabPress } = useOutletContext<{ onTabPress: MemberTabPress }>();
   const copy = communityCopy[language];
   const items = [
-    { href: "/account/card", label: copy.memberCard, Icon: IdCard },
-    { href: "/programme/documents", label: copy.documents, Icon: FolderOpen },
-    { href: "/members", label: copy.members, Icon: UsersRound },
+    {
+      href: "/programme",
+      label: memberCopy[language].schedule,
+      Icon: CalendarDays,
+    },
+    ...(group ? [{ href: "/group", label: copy.group, Icon: UsersRound }] : []),
+    { href: "/events", label: copy.events, Icon: Ticket },
+    { href: "/members", label: copy.members, Icon: ContactRound },
   ];
-  if (group) items.push({ href: "/group", label: copy.group, Icon: Trophy });
   return (
     <div className="home-quick">
-      {items.map(({ href, label, Icon }) =>
-        href !== "/members" && href !== "/group" ? (
-          <ScheduleLink key={href} to={href}>
-            <Icon aria-hidden />
-            {label}
-          </ScheduleLink>
-        ) : (
-          <Link
-            key={href}
-            to={href}
-            onClick={(event) => onTabPress(event, href)}
-          >
-            <Icon aria-hidden />
-            {label}
-          </Link>
-        ),
-      )}
+      {items.map(({ href, label, Icon }) => (
+        <Link
+          key={href}
+          to={href}
+          aria-label={
+            href === "/programme"
+              ? memberCopy[language].viewSchedule
+              : undefined
+          }
+          onClick={(event) => onTabPress(event, href)}
+        >
+          <Icon aria-hidden />
+          {label}
+        </Link>
+      ))}
     </div>
   );
 }
@@ -540,8 +476,7 @@ export function HomePage() {
   if (required && !upcoming.includes(required)) upcoming.push(required);
   return (
     <div className="home-page bg-white [overflow-wrap:anywhere]">
-      {!desktop && <WelcomeMember />}
-      <header className="home-hero relative isolate">
+      <header className="home-hero relative isolate" aria-busy={loading}>
         {featured && (
           <img
             src={roundtableArt}
@@ -645,15 +580,17 @@ export function HomePage() {
               <>
                 <div className="home-section-title">
                   <h2>{upcoming.length ? home.upcoming : copy.programme}</h2>
-                  <Link
-                    to="/programme"
-                    className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-cuw-blue hover:underline"
-                  >
-                    {copy.viewSchedule}
-                    <ChevronRight size={17} aria-hidden />
-                  </Link>
+                  {desktop && (
+                    <Link
+                      to="/programme"
+                      className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-cuw-blue hover:underline"
+                    >
+                      {copy.viewSchedule}
+                      <ChevronRight size={17} aria-hidden />
+                    </Link>
+                  )}
                 </div>
-                <div className="divide-y divide-cuw-line">
+                <div className="home-next-list">
                   {upcoming.map((item) => (
                     <AppointmentRow
                       key={appointmentPath(item)}
@@ -702,16 +639,21 @@ export function HomePage() {
         <div className="home-services">
           {desktop && group && <Team group={group} />}
           <div className="home-shortcuts">
-            {desktop ? (
-              <ScheduleLink to="/account/card">
-                <IdCard aria-hidden size={20} />
-                {community.memberCard}
-              </ScheduleLink>
-            ) : (
-              <ScheduleLink to="/programme/attendance">
-                <ClipboardCheck aria-hidden size={20} />
-                {community.attendance}
-              </ScheduleLink>
+            <ScheduleLink to="/account/card">
+              <IdCard aria-hidden size={20} />
+              {community.memberCard}
+            </ScheduleLink>
+            {!desktop && (
+              <>
+                <ScheduleLink to="/programme/documents">
+                  <FolderOpen aria-hidden size={20} />
+                  {community.documents}
+                </ScheduleLink>
+                <ScheduleLink to="/programme/attendance">
+                  <ClipboardCheck aria-hidden size={20} />
+                  {community.attendance}
+                </ScheduleLink>
+              </>
             )}
             <Link to="/support">
               <CircleHelp aria-hidden size={20} />

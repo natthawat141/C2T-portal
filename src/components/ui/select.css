@@ -5,7 +5,9 @@
 }
 
 [data-slot="select-trigger"][data-variant="filter"] {
-  box-shadow: 0 2px 4px rgb(17 40 76 / 5%);
+  box-shadow: none;
+  background: var(--surface-subtle);
+  border-color: transparent;
   transition:
     border-color 150ms,
     box-shadow 150ms,

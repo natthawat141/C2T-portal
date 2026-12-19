@@ -1,15 +1,15 @@
 import type { MemberGroup } from "./community";
 import type { ProgrammeSession } from "@/shared/models";
 
+export const isMemberDemo =
+  import.meta.env.DEV &&
+  !import.meta.env.VITE_API_BASE_URL?.trim() &&
+  import.meta.env.VITE_ENABLE_MOCK_API !== "false";
+
 // The local demo normally assigns every sample member a team and a survey.
 // Only subtract data for design review. Never grant membership or add tasks.
 function readPreview() {
-  if (
-    !import.meta.env.DEV ||
-    import.meta.env.VITE_API_BASE_URL?.trim() ||
-    import.meta.env.VITE_ENABLE_MOCK_API === "false"
-  )
-    return;
+  if (!isMemberDemo) return;
   const key = "c2t.preview";
   const mode = new URLSearchParams(location.search).get("preview");
   try {

@@ -68,8 +68,8 @@
     background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(18px) saturate(160%);
     box-shadow:
-      0 -0.5px 0 #203f632b,
-      0 -4px 22px #12244308;
+      0 -0.5px 0 #203f631c,
+      0 -3px 14px #12244306;
     flex-shrink: 0;
   }
   .member-dock:lang(en) {
@@ -83,7 +83,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 3.5rem;
+    min-height: 3.125rem;
     padding: 0.25rem 0;
     gap: 0.1875rem;
     font-weight: 500;
@@ -102,8 +102,9 @@
   }
   .member-dock-selection {
     position: absolute;
-    inset: 0;
-    max-width: 7rem;
+    inset: 0.075rem 0 auto;
+    height: 1.85rem;
+    max-width: 3.2rem;
     margin-inline: auto;
     border-radius: 1.25rem;
     background: #e9f0f9;
@@ -121,7 +122,7 @@
     place-items: center;
   }
   .member-dock a[aria-current] svg {
-    fill: #cadcf2;
+    fill: #c8ddfa;
   }
   .member-dock a:active {
     color: var(--brand-accent);

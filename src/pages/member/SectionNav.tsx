@@ -47,7 +47,7 @@ export function SectionNav({
               onSelect?.(event, href),
           }}
         >
-          <Icon size={18} strokeWidth={active ? 2.25 : 1.8} aria-hidden />
+          <Icon size={18} strokeWidth={active ? 1.85 : 1.65} aria-hidden />
           {text}
         </SegmentedButton>
       ))}
@@ -105,7 +105,7 @@ export function NetworkNav({ onSelect }: { onSelect: MemberTabPress }) {
                 aria-hidden
                 layoutId={reduce ? undefined : "network-selected"}
                 transition={{ type: "spring", stiffness: 480, damping: 38 }}
-                className="absolute -bottom-px h-1 w-4/5 rounded-t-full bg-cuw-blue"
+                className="absolute -bottom-px h-0.5 w-12 rounded-t-full bg-cuw-blue"
               />
             )}
           </Link>

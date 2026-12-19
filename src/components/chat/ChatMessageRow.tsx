@@ -183,12 +183,12 @@ export function ChatMessageRow({
           dir="auto"
           {...menu.handlers}
           className={cn(
-            "w-fit min-w-0 max-w-full rounded-[19px] px-4 py-2.5 text-start text-[17px] leading-[1.55] text-cuw-navy shadow-[0_1px_3px_#172c4814]",
+            "w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
             mine ? "ml-auto bg-cuw-blue text-white" : "bg-white",
             canAct &&
               "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
             menu.open && "ring-2 ring-cuw-blue/35",
-            startGroup && (mine ? "rounded-tr-[5px]" : "rounded-tl-[5px]"),
+            startGroup && (mine ? "rounded-tr-[9px]" : "rounded-tl-[9px]"),
             message.deletedAt && "italic",
             sticker &&
               !message.text &&

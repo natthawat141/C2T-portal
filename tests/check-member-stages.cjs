@@ -43,6 +43,15 @@ module.exports = async function checkStages({ page, context }, screenshot) {
   assert.equal(await link("/group").count(), 0);
   assert.equal(await main.locator("#home-feedback").count(), 0);
   assert.equal(await main.locator('a[href*="reflection"]').count(), 0);
+  const shortcuts = () =>
+    main
+      .locator(".home-quick a")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  assert.deepEqual(await shortcuts(), ["/programme", "/events", "/members"]);
+  const hero = await main.locator(".home-hero").boundingBox();
+  assert.equal(hero.x, 0);
+  assert.equal(hero.width, page.viewportSize().width);
+  await link("/chats/rm-concierge").locator("img").waitFor();
   await screenshot(page, "home-unassigned");
   for (const href of [
     "/account/card",
@@ -99,6 +108,12 @@ module.exports = async function checkStages({ page, context }, screenshot) {
   await dock.locator('a[href="/home"]').click();
   await ready();
   await main.locator('.home-quick a[href="/group"]').waitFor();
+  assert.deepEqual(await shortcuts(), [
+    "/programme",
+    "/group",
+    "/events",
+    "/members",
+  ]);
   assert.deepEqual(await destinations(), nav);
   assignment = team;
   survey = true;

@@ -176,7 +176,7 @@ export function InboxRow({
               {pending === key ? (
                 <Spinner aria-hidden="true" />
               ) : (
-                <Icon className="size-[22px]" aria-hidden="true" />
+                <Icon className="size-[19px]" aria-hidden="true" />
               )}
               {label}
             </button>
@@ -207,12 +207,12 @@ export function InboxRow({
           <button
             type="button"
             disabled={!!pending}
-            className="absolute right-1 bottom-0.5 grid size-11 cursor-pointer place-items-center rounded-full text-cuw-secondary hover:bg-cuw-blue-soft hover:text-cuw-blue sm:right-2"
+            className="absolute right-1 bottom-1 grid size-11 cursor-pointer place-items-center rounded-full text-cuw-secondary hover:bg-cuw-blue-soft hover:text-cuw-blue sm:right-2"
             onClick={onOptions}
             aria-label={copy.options + " · " + roomTitle(thread, language)}
             aria-haspopup="dialog"
           >
-            <Ellipsis className="size-[22px]" aria-hidden="true" />
+            <Ellipsis className="size-[19px]" aria-hidden="true" />
           </button>
         </div>
       </div>

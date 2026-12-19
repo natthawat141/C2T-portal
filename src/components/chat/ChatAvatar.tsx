@@ -1,7 +1,8 @@
 import { Megaphone, UsersRound } from "lucide-react";
 import type { ChatThread } from "@/api/portal";
 import roundtable from "@/assets/art/c2t-roundtable.webp";
-import wordmark from "@/assets/brand/c2t-wordmark.svg";
+import rmSample from "@/assets/samples/rm-demo.jpg";
+import { isMemberDemo } from "@/api/memberPreview";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
@@ -54,13 +55,20 @@ export function ChatAvatar({
       />
     );
   }
+  if (thread.kind === "concierge") {
+    return (
+      <PersonAvatar
+        name="RM"
+        src={isMemberDemo ? rmSample : undefined}
+        className={className}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"
       className={cn(
         "relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full",
-        thread.kind === "concierge" &&
-          "bg-linear-to-br from-[#2d5386] to-[#112543]",
         thread.kind === "subgroup" &&
           "bg-linear-to-br from-[#368f96] to-[#155766] text-white",
         thread.kind === "announcement" && "bg-[#fbe6d1] text-[#9d491a]",
@@ -68,9 +76,6 @@ export function ChatAvatar({
         className,
       )}
     >
-      {thread.kind === "concierge" && (
-        <img alt="" src={wordmark} className="w-[72%] brightness-0 invert" />
-      )}
       {thread.kind === "cohort" && (
         <img
           alt=""

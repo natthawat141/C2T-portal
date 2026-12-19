@@ -1,0 +1,101 @@
+import { BellOff, Pin } from "lucide-react";
+import type { ChatThread } from "@/api/portal";
+import { useI18n } from "@/i18n";
+import { communityCopy } from "@/i18n/community";
+import { memberChatCopy, roomTitle } from "@/i18n/memberChat";
+import { inboxTime } from "@/shared/inboxModel";
+import { cn } from "@/lib/utils";
+import { ChatAvatar } from "./ChatAvatar";
+import type { ReactNode } from "react";
+
+// Home supplies its own privacy-safe preview. Never derive the body from the
+// last message here as this row also appears outside the signed-in inbox.
+export function ConversationPreview({
+  thread,
+  title,
+  children,
+  inbox = false,
+}: {
+  thread: ChatThread;
+  title?: string;
+  children: ReactNode;
+  inbox?: boolean;
+}) {
+  const { language, t } = useI18n();
+  const copy = memberChatCopy[language];
+  const latest = thread.lastMessage;
+  const unread = thread.unread > 0;
+  return (
+    <>
+      <span className="relative shrink-0">
+        <ChatAvatar
+          thread={thread}
+          className="size-[52px] max-[359px]:size-12"
+        />
+        {inbox && thread.pinned && (
+          <span className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full border-2 border-white bg-cuw-blue text-white">
+            <Pin
+              aria-label={t.chat.pinnedLabel}
+              className="size-3 rotate-45 fill-current"
+            />
+          </span>
+        )}
+      </span>
+      <span className="flex flex-col flex-1 min-w-0 justify-center gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            dir="auto"
+            className="min-w-0 truncate text-[17px] leading-6 font-semibold text-cuw-navy"
+          >
+            {title ?? roomTitle(thread, language)}
+          </span>
+          {thread.muted && (
+            <BellOff
+              aria-label={copy.muted}
+              className="size-4 shrink-0 text-cuw-secondary"
+            />
+          )}
+          {latest && (
+            <time
+              dateTime={latest.createdAt}
+              className="ml-auto shrink-0 text-[13px] tabular-nums text-cuw-secondary"
+            >
+              {inboxTime(latest.createdAt, language, copy.yesterday)}
+            </time>
+          )}
+        </span>
+        <span
+          className={cn("flex min-w-0 items-center gap-2", inbox && "pr-8")}
+        >
+          <span
+            dir="auto"
+            className={cn(
+              "min-w-0 flex-1 truncate text-[15px] leading-6",
+              unread ? "text-cuw-ink" : "text-cuw-secondary",
+            )}
+          >
+            {children}
+          </span>
+          {unread && (
+            <span
+              className={cn(
+                "inline-flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums text-white",
+                thread.muted ? "bg-cuw-secondary" : "bg-[#2261ca]",
+              )}
+            >
+              <span className="sr-only">
+                {communityCopy[language].unreadMessages.replace(
+                  "{count}",
+                  String(thread.unread),
+                )}
+              </span>
+              <span aria-hidden>
+                {thread.unread > 99 ? "99+" : thread.unread}
+              </span>
+            </span>
+          )}
+        </span>
+      </span>
+    </>
+  );
+}

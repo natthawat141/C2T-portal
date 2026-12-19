@@ -48,7 +48,7 @@
   --border: var(--border-hairline);
   --input: var(--border-control);
   --ring: rgba(29, 70, 128, 0.25);
-  --radius: 0.5rem;
+  --radius: 0.875rem;
   --sidebar: var(--surface-card);
   --sidebar-foreground: var(--ink-primary);
   --sidebar-primary: var(--action-primary-bg);
@@ -119,8 +119,8 @@
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 0.75rem;
+  --radius-xl: 0.9375rem;
+  --radius-2xl: 1.125rem;
 }
 
 @layer base {
@@ -144,6 +144,15 @@
     @apply border-border;
   }
 
+  .lucide:not([class*="stroke-"]) {
+    stroke-width: 1.65;
+    flex-shrink: 0;
+  }
+  a,
+  button,
+  summary {
+    touch-action: manipulation;
+  }
   button,
   a,
   input,
@@ -233,8 +242,7 @@
 .cuw-btn-primary {
   background-color: var(--action-primary-bg);
   color: var(--action-primary-fg);
-  border: 1px solid var(--action-primary-border);
-  border-block-end-color: var(--action-primary-active);
+  border: 1px solid transparent;
 }
 
 .cuw-btn-primary:hover:not(:disabled) {
@@ -248,9 +256,9 @@
 }
 
 .cuw-btn-outline {
-  background-color: var(--surface-card);
+  background-color: var(--brand-accent-soft);
   color: var(--brand-accent);
-  border: 1px solid var(--border-control);
+  border: 1px solid transparent;
 }
 
 .cuw-btn-outline:hover:not(:disabled) {

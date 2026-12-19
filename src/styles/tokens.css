@@ -1,9 +1,9 @@
 :root {
   /* Shared colours are set on the document from shared/ui/tokens.ts. */
-  /* Geometry (Architectural Restraint) */
+  /* Member controls and grouped lists */
   --radius-tag: 6px;
-  --radius-control: 6px;
-  --radius-card: 12px;
+  --radius-control: 14px;
+  --radius-card: 18px;
 
   /* Spacing */
   --cuw-s4: 4px;
@@ -16,7 +16,7 @@
 
   /* Typography */
   --cuw-font-sans:
-    "Noto Sans Thai Variable", "Inter Variable", "PingFang SC",
+    "Inter Variable", "Noto Sans Thai Variable", "PingFang SC",
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-editorial-serif:
     "Cormorant Editorial", "Noto Serif Thai Editorial", Georgia, serif;
