@@ -512,10 +512,10 @@ export function EventsPage() {
               return visible.length ? (
                 [...months].map(([month, items]) => (
                   <section key={month}>
-                    <h2 className="bg-cuw-blue-soft/60 px-4 py-2 text-base font-semibold text-cuw-navy sm:px-6">
+                    <h2 className="px-4 pt-4 text-xl tracking-tight font-semibold text-cuw-navy sm:px-6">
                       {month}
                     </h2>
-                    <ul className="divide-y divide-cuw-line">
+                    <ul className="appointment-list">
                       {items.map((event) => (
                         <SessionRow
                           key={event.id}
@@ -567,15 +567,15 @@ export function EventDetailPage() {
           <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-8 lg:gap-11">
             <EventCover event={event} detail />
             <div className="min-w-0 space-y-5">
-              <header className="space-y-4">
-                <h1 className="text-[clamp(1.85rem,5vw,3rem)] leading-[1.12] font-semibold tracking-[-0.04em] text-cuw-navy [overflow-wrap:anywhere]">
+              <header className="space-y-3">
+                <h1 className="text-[clamp(1.62rem,5vw,2.45rem)] leading-[1.2] font-semibold tracking-[-0.04em] text-cuw-navy [overflow-wrap:anywhere]">
                   {event.title}
                 </h1>
                 <EventType event={event} />
                 <EventMeta event={event} />
               </header>
               <section
-                className="rounded-cuw-12 border border-cuw-line bg-white p-4 sm:p-5"
+                className="rounded-cuw-12 bg-white p-4 sm:p-5"
                 aria-labelledby="registration-title"
               >
                 <h2

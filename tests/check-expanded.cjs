@@ -492,7 +492,7 @@ async function checkMemberTabs(page) {
     await period.getByText("Past", { exact: true }).waitFor();
     await b.getByRole("link", { name: /Founding Cohort Briefing/ }).click();
     await b.getByRole("link", { name: "Weekly reflection" }).click();
-    await b.getByRole("button", { name: "Start reflection" }).click();
+    await b.getByText("Add comments", { exact: true }).click();
     const answer = b.getByRole("textbox", {
       name: "What did you take away from this session?",
     });
@@ -508,8 +508,7 @@ async function checkMemberTabs(page) {
       await answer.inputValue(),
       "A plan for my next member introduction.",
     );
-    for (const name of ["Next", "Next", "Review answers"])
-      await b.getByRole("button", { name, exact: true }).click();
+    assert.equal(await b.getByRole("checkbox").isChecked(), false);
     await b.getByRole("button", { name: "Send reflection" }).click();
     await b.getByText("Reflection submitted.", { exact: true }).waitFor();
     await b.getByText("View answers", { exact: true }).click();

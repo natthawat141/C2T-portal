@@ -88,7 +88,7 @@ module.exports = async function checkStages({ page, context }, screenshot) {
   await page.goto("/programme/reflection?session=old-link");
   await main.getByText("This reflection is not available.").waitFor();
   assert.equal(
-    await main.getByRole("button", { name: "Start reflection" }).count(),
+    await main.getByRole("button", { name: "Send reflection" }).count(),
     0,
   );
   survey = false;

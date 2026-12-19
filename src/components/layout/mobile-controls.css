@@ -12,8 +12,8 @@
   container-type: inline-size;
   max-width: 36rem;
   border-radius: 1rem;
-  background: #eaf0f6;
-  box-shadow: 0 0 0 2px #eaf0f6;
+  background: #f1f3f7;
+  box-shadow: 0 0 0 3px #f1f3f7;
 }
 .member-segments .k-button {
   flex: 1 1 0;
@@ -280,5 +280,37 @@
   ):active {
     scale: 0.953;
     transition-duration: 70ms;
+  }
+}
+
+.appointment-list .appointment-row .lucide-calendar-clock,
+.appointment-list .appointment-row .lucide-map-pin {
+  display: none;
+}
+.appointment-list .appointment-row {
+  border-radius: 1rem;
+}
+.appointment-list li + li .appointment-row {
+  position: relative;
+}
+.appointment-list li + li .appointment-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 1rem auto 5.25rem;
+  height: 1px;
+  background: var(--border-hairline);
+}
+@media (width < 48rem) {
+  .member-segments .k-button {
+    font-size: 1rem;
+  }
+  .member-segments .k-button svg {
+    display: none;
+  }
+  .appointment-row time {
+    background: var(--surface-subtle);
+  }
+  .appointment-list .appointment-row .session-meta {
+    flex-direction: column;
   }
 }

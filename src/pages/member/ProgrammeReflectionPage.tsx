@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { getAgenda } from "./agenda";
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -15,17 +16,10 @@ import { memberCopy, memberLocale } from "@/i18n/member";
 import { programmeCopy } from "@/i18n/programme";
 import { ResourceBody } from "./ProgrammeContent";
 import { ProgrammeHeader } from "./ProgrammeHeader";
-import { Rating, ContactChoice } from "./ProgrammeFeedback";
+import { Rating } from "./ProgrammeFeedback";
 import { useProgrammeResource } from "./useProgrammeResource";
 
-type Step =
-  | "intro"
-  | "experience"
-  | "needs"
-  | "followup"
-  | "review"
-  | "success"
-  | "answers";
+type Step = "edit" | "success" | "answers";
 const steps = ["experience", "needs", "followup"] as const;
 
 function ReflectionForm({
@@ -49,9 +43,17 @@ function ReflectionForm({
     },
   );
   const [step, setStep] = useState<Step>(
-    saved?.status === "submitted" ? "answers" : saved ? "experience" : "intro",
+    saved?.status === "submitted" ? "answers" : "edit",
   );
   const [saving, setSaving] = useState(false);
+  const [expanded, setExpanded] = useState(
+    !!(
+      saved?.learning ||
+      saved?.improvement ||
+      saved?.support ||
+      saved?.questions
+    ),
+  );
   const [notice, setNotice] = useState<"idle" | "draft" | "error">("idle");
   const sent = form.status === "submitted";
   const closed =
@@ -114,82 +116,96 @@ function ReflectionForm({
         {leave}
       </div>
     );
-  const index = steps.findIndex((k) => k === step);
+  const expandLabel = {
+    en: "Add comments",
+    th: "เขียนความคิดเห็นเพิ่มเติม",
+    zh: "补充意见",
+  }[language];
   return (
     <fieldset
       disabled={saving}
       aria-busy={saving}
-      className="mt-5 min-w-0 space-y-5 border-t border-cuw-line pt-5 text-sm leading-6 text-cuw-navy"
+      className="mt-4 min-w-0 space-y-3 border-t border-cuw-line pt-5 text-base leading-6 text-cuw-navy"
     >
-      <h2
-        id="reflection-step"
-        tabIndex={-1}
-        className="scroll-mt-24 text-lg font-semibold outline-none"
-      >
-        {index >= 0 && (
-          <span className="mr-3 text-sm text-cuw-blue">{index + 1} / 3</span>
-        )}
-        {step === "intro"
-          ? t.overall
-          : step === "success"
-            ? copy.reflectionSent
-            : t[step]}
-      </h2>
-      {step === "intro" && (
+      {step === "edit" ? (
         <>
-          <p>{t.intro}</p>
-          <ol className="list-inside list-decimal space-y-1">
-            {steps.map((k) => (
-              <li key={k}>{t[k]}</li>
+          <Rating
+            value={form.rating}
+            onChange={(rating) => change({ rating })}
+            weekly
+          />
+          <details
+            className="group"
+            open={expanded}
+            onToggle={(e) => setExpanded(e.currentTarget.open)}
+          >
+            <summary className="flex cursor-pointer list-none min-h-12 items-center justify-between text-cuw-blue font-medium">
+              {expandLabel}
+              <ChevronDown
+                size={20}
+                className="group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            {[...first, ...second].map((k) => (
+              <label key={k} className="mb-3 block font-medium">
+                {fields[k]}
+                <Textarea
+                  rows={3}
+                  maxLength={1000}
+                  id={"reflection-" + k}
+                  value={form[k] ?? ""}
+                  className="mt-1 font-normal"
+                  onChange={(e) => change({ [k]: e.target.value })}
+                />
+              </label>
             ))}
-          </ol>
-          <p className="text-cuw-secondary">{t.privacy}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => go("experience")}>{t.start}</Button>
-            <Button variant="ghost" asChild>
+          </details>
+          <label className="flex min-h-12 gap-3 items-center cursor-pointer">
+            <input
+              className="size-5 accent-cuw-blue"
+              type="checkbox"
+              checked={form.contactRequested}
+              onChange={(e) => change({ contactRequested: e.target.checked })}
+            />
+            {t.yes}
+          </label>
+          <p className="text-[15px] text-cuw-secondary">{t.privacy}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              className="min-h-12 w-full"
+              disabled={empty}
+              onClick={() => void save("submitted")}
+            >
+              {saving ? copy.loading : copy.reflectionSend}
+            </Button>
+            <Button
+              className="min-h-11 flex-1"
+              variant="outline"
+              onClick={() => void save("draft")}
+            >
+              {copy.reflectionSave}
+            </Button>
+            <Button className="min-h-11 flex-1" variant="ghost" asChild>
               <Link to="/home">{t.later}</Link>
             </Button>
           </div>
         </>
+      ) : (
+        <h2
+          id="reflection-step"
+          tabIndex={-1}
+          className="scroll-mt-24 text-lg font-semibold outline-none"
+        >
+          {step === "success" ? copy.reflectionSent : t.answers}
+        </h2>
       )}
-      {step === "experience" && (
-        <Rating
-          value={form.rating}
-          onChange={(rating) => change({ rating })}
-          weekly
-        />
-      )}
-      {(step === "experience" || step === "needs") &&
-        (step === "experience" ? first : second).map((k) => (
-          <label key={k} className="block font-semibold">
-            {fields[k]}
-            <Textarea
-              rows={3}
-              maxLength={1000}
-              id={"reflection-" + k}
-              value={form[k] ?? ""}
-              className="mt-1 font-normal"
-              onChange={(e) => change({ [k]: e.target.value })}
-            />
-          </label>
-        ))}
-      {step === "followup" && (
-        <ContactChoice
-          value={form.contactRequested}
-          onChange={(contactRequested) => change({ contactRequested })}
-        />
-      )}
-      {(step === "review" || step === "answers") && (
+      {step === "answers" && (
         <>
           {steps.map((k) => (
             <section key={k} className="border-t border-cuw-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{t[k]}</h3>
-                {!sent && (
-                  <Button variant="link" onClick={() => go(k)}>
-                    {t.edit}
-                  </Button>
-                )}
               </div>
               {k === "followup" ? (
                 <p>{form.contactRequested ? t.yes : t.no}</p>
@@ -239,43 +255,6 @@ function ReflectionForm({
         </>
       )}
       {sent && leave}
-      {!sent && step !== "intro" && (
-        <div className="flex flex-wrap items-center gap-2">
-          {index >= 0 ? (
-            <Button onClick={() => go(steps[index + 1] ?? "review")}>
-              {index === 2 ? t.review : t.next}
-            </Button>
-          ) : (
-            !empty && (
-              <Button onClick={() => void save("submitted")}>
-                {copy.reflectionSend}
-              </Button>
-            )
-          )}
-          {((index === 0 && !learning) || (index === 1 && !needs)) && (
-            <Button variant="ghost" onClick={() => go(steps[index + 1])}>
-              {t.skip}
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            onClick={() =>
-              go(
-                index === 0
-                  ? "intro"
-                  : index === -1
-                    ? "followup"
-                    : steps[index - 1],
-              )
-            }
-          >
-            {t.back}
-          </Button>
-          <Button variant="outline" onClick={() => void save("draft")}>
-            {copy.reflectionSave}
-          </Button>
-        </div>
-      )}
       {notice === "draft" && (
         <div className="flex flex-wrap items-center gap-3">
           <p role="status" className="text-cuw-green">
@@ -333,7 +312,7 @@ export function ProgrammeReflectionPage() {
       />
       <section
         aria-label={copy.reflection}
-        className="rounded-cuw-12 border border-cuw-line bg-white p-4 sm:p-6"
+        className="rounded-cuw-12 bg-white p-4 sm:p-6 max-w-3xl mx-auto"
       >
         <ResourceBody resource={resource}>
           {(sessions) => {
@@ -393,7 +372,7 @@ export function ProgrammeReflectionPage() {
                   </>
                 )}
                 {selected.reflectionClosesAt && (
-                  <p className="mt-2 text-xs text-cuw-secondary">
+                  <p className="mt-2 text-sm text-cuw-secondary">
                     {programmeCopy[language].deadline}{" "}
                     {new Intl.DateTimeFormat(memberLocale[language], {
                       timeZone: "Asia/Bangkok",

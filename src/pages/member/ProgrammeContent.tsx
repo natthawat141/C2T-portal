@@ -1,3 +1,5 @@
+import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
+import riverCover from "@/assets/art/sino-thai-welcome-arrival.png";
 import { programmeCopy } from "@/i18n/programme";
 import { useProgrammeResource } from "./useProgrammeResource";
 import { useCallback, useState, type ReactNode } from "react";
@@ -77,17 +79,17 @@ export function SessionDate({ session }: { session: Appointment }) {
   return (
     <time
       dateTime={session.startsAt}
-      className="flex w-14 shrink-0 flex-col-reverse items-center overflow-hidden rounded-xl border border-cuw-line bg-white text-cuw-blue sm:w-16"
+      className="flex w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl bg-cuw-blue-soft py-1.5 text-cuw-blue sm:w-14"
     >
       <span
         aria-hidden="true"
-        className="py-1 text-[22px] leading-7 font-semibold tabular-nums"
+        className="text-[22px] leading-7 font-semibold tabular-nums"
       >
-        {formatProgrammeDate(session.startsAt, language, { day: "2-digit" })}
+        {formatProgrammeDate(session.startsAt, language, { day: "numeric" })}
       </span>
       <span
         aria-hidden="true"
-        className="w-full bg-cuw-blue py-0.5 text-center text-[13px] font-medium text-white"
+        className="w-full text-center text-sm font-medium"
       >
         {formatProgrammeDate(session.startsAt, language, { month: "short" })}
       </span>
@@ -113,11 +115,11 @@ export function SessionMeta({ session }: { session: Appointment }) {
     minute: "2-digit",
   });
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] leading-5.5 text-cuw-secondary">
+    <div className="session-meta flex flex-wrap gap-x-4 gap-y-0.5 text-[15px] leading-5.5 text-cuw-secondary">
       <span className="inline-flex items-center gap-1.5">
         <CalendarClock
           aria-hidden="true"
-          className="size-4 shrink-0 text-cuw-blue"
+          className="size-4 shrink-0 text-cuw-secondary"
         />
         {formatProgrammeDate(session.startsAt, language, { weekday: "short" })}{" "}
         · {start}–{end}
@@ -125,7 +127,7 @@ export function SessionMeta({ session }: { session: Appointment }) {
       <span className="inline-flex min-w-0 items-start gap-1.5">
         <MapPin
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-cuw-blue"
+          className="mt-0.5 size-4 shrink-0 text-cuw-secondary"
         />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {session.venue}
@@ -173,7 +175,7 @@ export function SessionRow({
     <li>
       <ScheduleLink
         to={appointmentPath(session)}
-        className="flex items-start gap-3 px-4 py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
+        className="appointment-row flex items-start gap-3.5 px-4 py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
       >
         <SessionDate session={session} />
         <div className="min-w-0 flex-1 space-y-1">
@@ -203,11 +205,19 @@ export function SessionRow({
             </div>
           )}
         </div>
-        <ChevronRight
-          aria-hidden
-          size={19}
-          className="shrink-0 self-center text-cuw-secondary"
-        />
+        {eventList && "coverStyle" in session ? (
+          <img
+            alt=""
+            src={session.coverStyle === "river" ? riverCover : cityCover}
+            className="size-16 shrink-0 self-center rounded-2xl object-cover object-[78%_60%] max-[350px]:hidden sm:size-20"
+          />
+        ) : (
+          <ChevronRight
+            aria-hidden
+            size={19}
+            className="shrink-0 self-center text-cuw-secondary"
+          />
+        )}
       </ScheduleLink>
     </li>
   );
@@ -332,11 +342,11 @@ export function DocumentList({
       {documents.map((document) => (
         <li
           key={document.id}
-          className="grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-b border-cuw-line px-3 py-4 last:border-b-0 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-5"
+          className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-b border-cuw-line px-3 py-4 last:border-b-0 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-5"
         >
           <FileText
             aria-hidden="true"
-            className="size-9 shrink-0 rounded-cuw-control bg-cuw-blue-soft p-2 text-cuw-blue sm:size-11 sm:p-3"
+            className="size-10 shrink-0 rounded-cuw-control bg-cuw-blue-soft p-2.5 text-cuw-blue sm:size-11 sm:p-3"
           />
           <div className="min-w-0">
             <p className="font-semibold leading-6 text-cuw-navy [overflow-wrap:anywhere]">

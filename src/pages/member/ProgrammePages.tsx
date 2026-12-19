@@ -1,3 +1,4 @@
+import sessionArt from "@/assets/art/c2t-roundtable.webp";
 import { HomeCalendarAction } from "./HomeCalendarAction";
 import { Fragment, useCallback } from "react";
 import {
@@ -92,10 +93,10 @@ function AppointmentList({
   }
   return Array.from(groups, ([group, rows]) => (
     <section key={group}>
-      <h2 className="bg-cuw-surface px-4 py-2 font-semibold text-cuw-blue sm:px-6">
+      <h2 className="px-4 pt-4 pb-0.5 text-xl font-semibold tracking-tight text-cuw-navy sm:px-6">
         {group}
       </h2>
-      <ul className="divide-y divide-cuw-line">
+      <ul className="appointment-list">
         {rows.map((session) => (
           <Fragment key={appointmentPath(session)}>
             <SessionRow session={session} now={now} />
@@ -214,7 +215,7 @@ export function ProgrammePage() {
               {filter !== "past" && pending.length > 0 && (
                 <ScheduleLink
                   to="/events?pending=1"
-                  className="flex min-h-14 items-center gap-2 px-4 py-2 font-medium text-[#875218] hover:bg-[#faf6ee] sm:px-6"
+                  className="mx-4 mt-2 flex min-h-12 items-center gap-2 rounded-2xl bg-[#fdf5e9] px-4 py-2 font-medium text-[#864816] hover:bg-[#fcf0de] sm:mx-6"
                 >
                   <Mail size={20} aria-hidden />
                   {labels.invitations} ({pending.length})
@@ -265,7 +266,7 @@ export function ProgrammeDocumentsPage() {
       />
       <section
         aria-label={copy.learningMaterials}
-        className="rounded-cuw-12 border border-cuw-line bg-white"
+        className="rounded-cuw-12 bg-white"
       >
         <ResourceBody resource={resource}>
           {(documents) => (
@@ -300,7 +301,7 @@ export function ProgrammeSessionPage() {
   );
 
   return (
-    <div className="space-y-3 sm:space-y-5 max-sm:-mt-3">
+    <div className="mx-auto w-full max-w-3xl space-y-3 sm:space-y-5 max-sm:-mt-3">
       <ScheduleBack fallback="/programme" label={copy.backToSchedule} />
       <ResourceBody
         resource={sessionResource}
@@ -309,6 +310,11 @@ export function ProgrammeSessionPage() {
         {(session) => (
           <>
             <header className="rounded-2xl bg-white p-4 sm:p-6">
+              <img
+                alt=""
+                src={sessionArt}
+                className="-mx-4 -mt-4 mb-4 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover object-[75%_62%] sm:-mx-6 sm:-mt-6 sm:h-48 sm:w-[calc(100%+3rem)]"
+              />
               <div className="flex min-w-0 items-start gap-3 sm:gap-5">
                 <SessionDate session={session} />
                 <div className="min-w-0 flex-1">
@@ -349,7 +355,7 @@ export function ProgrammeSessionPage() {
             )}
             <section
               aria-labelledby="session-materials-title"
-              className="rounded-cuw-12 border border-cuw-line bg-white"
+              className="rounded-cuw-12 bg-white"
             >
               <h2
                 id="session-materials-title"

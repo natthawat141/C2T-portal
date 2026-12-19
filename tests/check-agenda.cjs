@@ -69,7 +69,13 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
     1,
   );
   await weekly.click();
-  await main.getByRole("button", { name: "Start reflection" }).waitFor();
+  const submit = main.getByRole("button", { name: "Send reflection" });
+  await submit.waitFor();
+  assert.equal(await submit.isDisabled(), true);
+  const rating = main.getByRole("button", { name: "5", exact: true });
+  await rating.click();
+  assert.equal(await submit.isEnabled(), true);
+  assert.equal(await main.getByRole("checkbox").isChecked(), false);
   await link("/programme?learning=1").click();
   await ask.click();
   await question.click();

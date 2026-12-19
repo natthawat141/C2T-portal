@@ -45,19 +45,19 @@ export function ProgrammeHeader({
     },
   ];
   return (
-    <header className="relative isolate -mx-4 -mt-5 overflow-hidden border-b border-cuw-line bg-white px-4 pb-3 sm:-mx-7 sm:-mt-8 sm:px-7 lg:mx-0 lg:mt-0 lg:rounded-2xl lg:border lg:pb-5">
+    <header className="relative isolate -mx-4 -mt-5 overflow-hidden bg-white px-4 sm:-mx-7 sm:-mt-8 sm:px-7 lg:mx-0 lg:mt-0 lg:rounded-2xl lg:pb-5 max-lg:pt-[env(safe-area-inset-top)]">
       <img
         src={skylineArt}
         alt=""
-        className="pointer-events-none absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-[right_55%] opacity-60 sm:w-4/5 lg:w-3/5"
+        className="pointer-events-none max-lg:hidden absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-[right_55%] opacity-60 sm:w-4/5 lg:w-3/5"
       />
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-white from-25% via-white/70 via-48% to-transparent" />
+      <div className="pointer-events-none max-lg:hidden absolute inset-0 -z-10 bg-linear-to-r from-white from-25% via-white/70 via-48% to-transparent" />
       {detail && (
         <ScheduleBack fallback="/programme?learning=1" label={learning} />
       )}
-      <div className="flex min-h-16 items-center justify-between gap-2 py-2 sm:min-h-20 lg:py-5">
+      <div className="flex min-h-14 items-center justify-between gap-2 pb-3 pt-2 sm:min-h-16 lg:py-5">
         <div className="min-w-0">
-          <h1 className="text-2xl leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere] sm:text-3xl">
+          <h1 className="text-[1.75rem] leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere] sm:text-3xl">
             {title}
           </h1>
           <p className="sr-only mt-1 max-w-2xl text-base text-cuw-secondary lg:not-sr-only">
@@ -67,7 +67,9 @@ export function ProgrammeHeader({
         {action}
       </div>
       {!detail && (
-        <SectionNav label={memberCopy[language].programme} links={links} />
+        <div className="px-0.5 pb-3">
+          <SectionNav label={memberCopy[language].programme} links={links} />
+        </div>
       )}
     </header>
   );

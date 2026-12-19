@@ -88,7 +88,7 @@ function WeeklyReflection({ items }: { items: ProgrammeSession[] }) {
   const labels = scheduleCopy[language];
   return (
     <section
-      className="bg-[#faf6ee] px-4 py-5 sm:px-6 sm:py-6"
+      className="m-4 rounded-[20px] bg-[#fcf5ea] px-4 py-4 sm:m-6 sm:px-6 sm:py-6"
       aria-labelledby="weekly-heading"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -138,7 +138,7 @@ function WeeklyReflection({ items }: { items: ProgrammeSession[] }) {
               )}
             </div>
             <ScheduleLink
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-cuw-navy px-5 py-2 text-base font-semibold text-white hover:bg-cuw-blue focus-visible:outline-offset-4 min-[500px]:w-auto"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-cuw-blue px-5 py-2 text-base font-semibold text-white hover:bg-cuw-blue focus-visible:outline-offset-4 min-[500px]:w-auto"
               to={
                 "/programme/reflection?session=" +
                 encodeURIComponent(session.id)
@@ -201,7 +201,7 @@ function WorkSection({
       <h2>
         <button
           type="button"
-          className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-start text-[17px] font-semibold text-cuw-navy hover:bg-cuw-blue-soft/40 focus-visible:outline-offset-[-3px] sm:px-6"
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start text-[17px] font-semibold text-cuw-navy hover:bg-cuw-blue-soft/40 focus-visible:outline-offset-[-3px] sm:px-6"
           onClick={toggle}
           aria-expanded={open}
           aria-controls={id}

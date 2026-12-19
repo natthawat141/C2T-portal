@@ -36,7 +36,7 @@ export function Rating({
             key={n}
             type="button"
             variant={value === n ? "default" : "outline"}
-            className="min-h-11 px-0"
+            className="min-h-12 px-0 rounded-2xl text-lg"
             aria-pressed={value === n}
             onClick={() => onChange(n === value ? null : n)}
           >
@@ -44,7 +44,7 @@ export function Rating({
           </Button>
         ))}
       </div>
-      <div className="mt-1 flex justify-between gap-2 text-xs text-cuw-secondary">
+      <div className="mt-1 flex justify-between gap-2 text-sm text-cuw-secondary">
         <span>{t.poor}</span>
         <span>{t.great}</span>
       </div>
@@ -181,7 +181,7 @@ function FeedbackForm({
         <form onSubmit={submit}>
           <fieldset
             disabled={status === "saving"}
-            className="space-y-4 text-sm text-cuw-navy"
+            className="space-y-4 text-base text-cuw-navy"
           >
             {!pre && <Rating value={rating} onChange={setRating} />}
             <label className="block font-semibold">
@@ -226,7 +226,11 @@ function FeedbackForm({
                 {t.retry}
               </p>
             )}
-            <Button type="submit" className="min-h-11" disabled={!valid}>
+            <Button
+              type="submit"
+              className="min-h-12 max-sm:w-full"
+              disabled={!valid}
+            >
               {pre ? t.sendQuestion : t.send}
             </Button>
           </fieldset>

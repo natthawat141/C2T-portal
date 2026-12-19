@@ -372,7 +372,7 @@
     position: absolute;
     inset: 0;
     height: min(94%, 23rem);
-    top: -16%;
+    top: max(-16%, -4rem);
     object-position: 80% 66%;
     mask-image: linear-gradient(
       180deg,
