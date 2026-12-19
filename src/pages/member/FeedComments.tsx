@@ -34,7 +34,7 @@ function Comment({ item }: { item: FeedComment }) {
         src={item.mine ? session.profile?.avatarUrl : item.avatarUrl}
         small
       />
-      <div className="min-w-0 text-base leading-[1.55] [overflow-wrap:anywhere]">
+      <div className="min-w-0 rounded-[20px] bg-cuw-surface px-3.5 py-2 text-base leading-[1.55] [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="font-semibold text-cuw-navy">
             {profile ? (
@@ -223,7 +223,7 @@ export function FeedComments({
             src={latest.mine ? viewer?.avatarUrl : latest.avatarUrl}
             small
           />
-          <span className="line-clamp-2 min-w-0 self-center text-cuw-ink [overflow-wrap:anywhere]">
+          <span className="line-clamp-2 min-w-0 self-center rounded-[20px] bg-cuw-surface px-3.5 py-2 text-cuw-ink [overflow-wrap:anywhere]">
             <strong className="mr-2 font-semibold text-cuw-navy">
               {latest.author}
             </strong>

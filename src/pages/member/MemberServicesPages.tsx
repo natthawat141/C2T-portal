@@ -28,7 +28,7 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
 
   return (
     <>
-      <dl className="mb-4 grid grid-cols-3 divide-x divide-cuw-line border-b border-cuw-line pb-4 text-center">
+      <dl className="mb-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-cuw-blue-soft p-3 text-center text-cuw-blue">
         {(["present", "absent", "upcoming"] as const).map((status) => (
           <div key={status} className="px-1">
             <dt className="text-xs text-cuw-secondary">{label[status]}</dt>
@@ -49,7 +49,7 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
               <div className="min-w-0">
                 <Link
                   to={`/programme/sessions/${encodeURIComponent(record.sessionId)}`}
-                  className="break-words text-sm font-semibold text-cuw-navy hover:underline"
+                  className="break-words text-base font-semibold text-cuw-navy hover:underline"
                 >
                   {record.title}
                 </Link>
@@ -182,11 +182,11 @@ export function MembersPage() {
                           query: event.target.value,
                         })
                       }
-                      className="rounded-full! border-transparent! bg-cuw-blue-soft/60! pl-10 pr-2 text-base shadow-none! placeholder:text-cuw-secondary focus-visible:ring-2 focus-visible:ring-cuw-blue"
+                      className="min-h-11 rounded-full! border-transparent! bg-[var(--surface-subtle)]! pl-10 pr-2 text-base shadow-none! placeholder:text-cuw-secondary focus-visible:ring-2 focus-visible:ring-cuw-blue"
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-cuw-line py-3 text-[15px] font-medium min-[380px]:text-base">
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-2 pt-2 pb-1 text-[15px] font-medium min-[380px]:text-base">
                   <div
                     className="flex items-center gap-1"
                     role="group"
@@ -196,7 +196,7 @@ export function MembersPage() {
                       <button
                         key={String(friends)}
                         type="button"
-                        className="min-h-11 rounded-xl bg-cuw-blue-soft/60 px-2.5 text-cuw-blue hover:bg-cuw-blue-soft aria-pressed:bg-primary aria-pressed:text-white min-[410px]:px-3 sm:px-4"
+                        className="min-h-11 rounded-full px-2.5 text-cuw-secondary hover:bg-cuw-blue-soft aria-pressed:bg-cuw-blue-soft aria-pressed:text-cuw-blue aria-pressed:font-semibold min-[410px]:px-3 sm:px-4"
                         aria-pressed={friendsOnly === friends}
                         onClick={() =>
                           setDirectory({ ...directory, friendsOnly: friends })
@@ -229,7 +229,7 @@ export function MembersPage() {
                     aria-label={
                       incoming ? `${t.requests} (${incoming})` : t.requests
                     }
-                    className="flex min-h-12 w-full items-center gap-3 text-cuw-blue hover:underline"
+                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-cuw-surface px-3 text-cuw-blue hover:bg-cuw-blue-soft"
                   >
                     <UserRoundPlus aria-hidden size={21} />
                     {t.requests}

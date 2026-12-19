@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import {
   CalendarPlus,
+  Crown,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -228,6 +229,9 @@ function Standings({ group }: { group: MemberGroup }) {
               value={row.rank}
               className={podium && i < 3 ? "team-podium" : "team-rank-row"}
             >
+              {podium && i === 0 && (
+                <Crown className="team-crown" size={22} aria-hidden />
+              )}
               <span className="team-rank">
                 {podium && i < 3
                   ? { en: "Rank ", th: "อันดับ ", zh: "第 " }[language]
@@ -399,13 +403,13 @@ function Overview({ group }: { group: MemberGroup }) {
   ];
   return (
     <>
-      <section className="team-cover mx-4 pt-4 sm:mx-6">
+      <section className="team-cover isolate relative overflow-hidden lg:rounded-3xl lg:mx-6 lg:mt-5">
         <img
           src={groupArt}
           alt=""
-          className="h-[clamp(5rem,26vw,12rem)] w-full rounded-2xl object-cover object-[center_54%]"
+          className="absolute inset-0 -z-20 size-full object-cover object-[center_61%]"
         />
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 pt-[clamp(4rem,18vw,8rem)] text-white sm:px-6">
           <div className="min-w-0 flex-1 basis-32">
             <h2
               className={
@@ -414,7 +418,7 @@ function Overview({ group }: { group: MemberGroup }) {
             >
               {group.title}
             </h2>
-            <p className="mt-0.5 text-[15px] text-cuw-secondary">
+            <p className="mt-0.5 text-[15px] text-white/90">
               {memberCopy[language].cohort} {group.cohortLabel}
             </p>
           </div>

@@ -1,12 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  ImagePlus,
-  LockKeyhole,
-  PenLine,
-  X,
-} from "lucide-react";
+import { Check, ChevronDown, ImagePlus, LockKeyhole, X } from "lucide-react";
 import { communityApi, type Audience, type FeedPost } from "@/api/community";
 import { Button } from "@/components/ui/button";
 import {
@@ -188,7 +181,7 @@ export function FeedComposer({
     <Dialog open={open} onOpenChange={changeOpen}>
       <section
         aria-label={copy.sharePost}
-        className="flex items-center gap-2.5 bg-white px-4 py-3 sm:px-5"
+        className="flex items-center gap-2.5 bg-white px-4 py-4 sm:px-5"
       >
         <FeedAvatar name={name} src={profile?.avatarUrl} />
         <DialogTrigger asChild>
@@ -198,7 +191,6 @@ export function FeedComposer({
             aria-label={copy.postText}
             className="h-12 min-w-0 flex-1 justify-start gap-2.5 rounded-full bg-[var(--surface-subtle)] px-4 text-base text-cuw-secondary hover:bg-cuw-blue-soft active:bg-cuw-blue-soft"
           >
-            <PenLine aria-hidden className="size-5 text-cuw-blue" />
             <span className="truncate">
               <span className="min-[390px]:hidden">{copy.postText}…</span>
               <span className="hidden min-[390px]:inline">{copy.prompt}</span>
@@ -211,7 +203,7 @@ export function FeedComposer({
           aria-label={copy.photo}
           title={copy.photo}
           ref={photoButton}
-          className="h-12 min-w-12 rounded-full bg-cuw-green-soft px-2 text-base text-cuw-green hover:bg-cuw-green-soft sm:px-3"
+          className="h-12 min-w-11 rounded-full px-2 text-base text-cuw-green hover:bg-cuw-green-soft sm:px-3"
           onClick={() => picker.current?.click()}
         >
           <ImagePlus aria-hidden className="size-6" />

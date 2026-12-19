@@ -69,9 +69,9 @@ export function FeedEntry({
   return (
     <article
       aria-label={entry.author}
-      className="min-w-0 border-t-[6px] border-cuw-surface bg-white"
+      className="relative min-w-0 bg-white before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-cuw-line"
     >
-      <header className="flex items-start gap-2 px-4 pt-4 sm:px-5">
+      <header className="flex items-start gap-2 px-4 pt-5 sm:px-5">
         <div className="relative flex min-w-0 flex-1 items-center gap-3">
           <FeedAvatar
             name={entry.author}
@@ -79,7 +79,7 @@ export function FeedEntry({
             team={entry.id === "programme-news"}
           />
           <div className="min-w-0">
-            <p className="text-[17px] leading-relaxed font-semibold text-cuw-navy [overflow-wrap:anywhere]">
+            <p className="text-base leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere]">
               {profileUrl ? (
                 <Link
                   className="hover:underline after:absolute after:inset-0"
@@ -116,7 +116,7 @@ export function FeedEntry({
         />
       </header>
       {entry.text && (
-        <p className="px-4 py-3 text-[17px] leading-[1.65] whitespace-pre-wrap text-cuw-ink [overflow-wrap:anywhere] sm:px-5">
+        <p className="px-4 py-3 text-[17px] leading-[1.55] whitespace-pre-wrap text-cuw-ink [overflow-wrap:anywhere] sm:px-5">
           {feedText(entry, language)}
         </p>
       )}

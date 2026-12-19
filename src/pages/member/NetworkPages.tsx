@@ -217,7 +217,7 @@ export function FriendsPage() {
       <CommunityHeader title={t.requests} />
       <ResourceBody resource={resource}>
         {(members) => (
-          <div className="divide-y divide-cuw-line px-4">
+          <div className="px-4">
             {(["incoming", "outgoing", "friends", "blocked"] as const).map(
               (state) => {
                 const items = members.filter(
@@ -229,7 +229,7 @@ export function FriendsPage() {
                 )
                   return null;
                 return (
-                  <section key={state} className="space-y-4 py-5">
+                  <section key={state} className="space-y-2 py-3">
                     <h2 className="text-lg font-semibold">
                       {state === "friends" ? t.myFriends : t[state]}
                     </h2>
@@ -280,11 +280,11 @@ function Profile({
   const blocked = member.relationship === "blocked";
   return (
     <>
-      <section className="space-y-3 px-5 py-5 text-center [overflow-wrap:anywhere]">
+      <section className="space-y-2 bg-linear-to-b from-cuw-blue-soft/70 to-white px-5 py-6 text-center [overflow-wrap:anywhere]">
         <PersonAvatar
           name={member.displayName}
           src={member.avatarUrl}
-          className="mx-auto size-20 text-xl"
+          className="mx-auto size-[88px] text-xl ring-4 ring-white"
         />
         <h2 className="text-2xl font-semibold">{member.displayName}</h2>
         {blocked ? (
