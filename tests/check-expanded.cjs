@@ -183,9 +183,19 @@ async function checkMemberTabs(page) {
     await Promise.all(Array.from(document.images, (image) => image.decode()));
     link.scrollIntoView({ block: "center", behavior: "instant" });
   });
-  const initialY = await page.evaluate(() => scrollY);
-  assert.ok(initialY > 0);
+  // Dynamic content can reflow between image decoding and the actual tap.
+  await myGroup.evaluate((link) => {
+    link.addEventListener(
+      "click",
+      () => {
+        window.homeAtTap = scrollY;
+      },
+      { capture: true, once: true },
+    );
+  });
   await myGroup.click();
+  const initialY = await page.evaluate(() => window.homeAtTap);
+  assert.ok(initialY > 0);
   const history = page.getByRole("button", { name: "Score history" });
   await history.waitFor();
   const switcher = page.locator('nav:has(a[href="/members"])');
@@ -336,13 +346,16 @@ async function checkMemberTabs(page) {
       .click();
     await b.waitForURL("**/updates");
     await b.locator("main a[href='/chats/rm-concierge']").waitFor();
-    await b.getByRole("link", { name: "Back to Home", exact: true }).click();
+    await b.locator('main header a[href="/home"]').click();
     await bell.click();
     await notifications
       .getByRole("link", { name: "Notification settings" })
       .click();
     await b.getByRole("switch", { name: "Classes & events" }).click();
-    await b.getByRole("button", { name: "Save on this device" }).click();
+    assert.equal(
+      await b.getByRole("button", { name: "Save on this device" }).count(),
+      0,
+    );
     await b.getByText("Saved on this device", { exact: true }).waitFor();
     await b.goto("/updates");
     await b.locator("main a[href='/chats/rm-concierge']").waitFor();
@@ -528,7 +541,7 @@ async function checkMemberTabs(page) {
       name: "What did you take away from this session?",
     });
     await answer.fill("A plan for my next member introduction.");
-    await b.getByRole("button", { name: "Save draft" }).click();
+    await b.getByRole("button", { name: "Save draft & return" }).click();
     await b.getByText("Draft saved.", { exact: true }).waitFor();
     await b.goto("/home");
     await b.getByRole("link", { name: "Continue draft" }).click();
@@ -539,7 +552,7 @@ async function checkMemberTabs(page) {
       await answer.inputValue(),
       "A plan for my next member introduction.",
     );
-    assert.equal(await b.getByRole("checkbox").isChecked(), false);
+    assert.equal(await b.getByRole("checkbox").count(), 0);
     await b.getByRole("button", { name: "Send reflection" }).click();
     await b.getByText("Reflection submitted.", { exact: true }).waitFor();
     await b.getByText("View answers", { exact: true }).click();
@@ -552,7 +565,10 @@ async function checkMemberTabs(page) {
       .getByRole("heading", { name: "Sino–Thai Executive Roundtable" })
       .waitFor();
     assert.equal(await b.locator("#home-feedback").count(), 0);
-    await a.getByRole("link", { name: "Give feedback" }).waitFor();
+    const outstanding = a.locator(
+      'main a[href="/programme/reflection?session=founding-briefing"]',
+    );
+    assert.equal((await outstanding.innerText()).trim(), "Start");
 
     await nav.locator('a[href="/programme"]').click();
     await a
@@ -861,37 +877,17 @@ async function checkMemberTabs(page) {
     await inboxButton("Remove nickname").click();
     await inboxButton("Set nickname").waitFor();
 
-    // Create a private subgroup and verify delivery to a second signed-in browser.
+    // Keep one-to-one messaging available while self-created groups are paused.
     await b.goto("/chats");
     await inboxButton("New conversation").click();
-    await inboxButton("New group").click();
-    const newGroup = "Roundtable " + run;
-    await preferences
-      .getByRole("textbox", { name: "Group name" })
-      .fill(newGroup);
-    for (const name of [avery.name, "Wang Li"]) {
-      await preferences
-        .getByRole("checkbox", { name: new RegExp(name) })
-        .check();
-    }
-    await screenshot(b, "chat-group-creation");
-    await inboxButton("Create group").click();
-    await b.waitForURL(/\/chats\/group-/);
-    const groupPath = new URL(b.url()).pathname;
-    const text = "Next meeting " + run;
-    await b.getByRole("textbox", { name: "Write a message..." }).fill(text);
-    await inboxButton("Send message").click();
-    await a.goto(groupPath);
-    await a.getByRole("log").getByText(text, { exact: true }).waitFor();
-    await inboxButton("Conversation settings").click();
-    await preferences
-      .getByRole("button", { name: "Group members 3", exact: true })
-      .click();
-    await preferences.getByText(avery.name, { exact: true }).waitFor();
-    await preferences.getByText("Wang Li", { exact: true }).waitFor();
-    await screenshot(b, "chat-group-members");
+    await preferences.getByText("Wang Li", { exact: true }).first().waitFor();
+    assert.equal(await inboxButton("New group").count(), 0);
+    await screenshot(b, "new-direct-chat");
+    await b.keyboard.press("Escape");
 
     // Original Help Center has a real member request and a separate care queue.
+    await rm.goto("/support");
+    await rm.getByRole("heading", { name: "Member requests" }).waitFor();
     await a.goto("/support");
     await a
       .getByLabel("Subject", { exact: true })
@@ -911,7 +907,6 @@ async function checkMemberTabs(page) {
       { data: { status: "resolved" } },
     );
     assert.equal(memberWrite.status(), 403);
-    await rm.goto("/support");
     const requestControl = rm.getByRole("combobox", {
       name: new RegExp(items[0].reference),
     });
@@ -921,9 +916,11 @@ async function checkMemberTabs(page) {
     await rm.reload();
     await requestControl.waitFor();
     assert.equal(await requestControl.innerText(), "In progress");
-    await a.reload();
     await a.getByText("In progress", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
+    const journeys = await member(browser, "Journeys", { width: 360 });
+    await require("./check-audit.cjs")(journeys, screenshot);
+    await journeys.context.close();
     const audit = await member(browser, "Agenda", { width: 390 });
     await require("./check-agenda.cjs")(audit, screenshot);
     await audit.context.close();

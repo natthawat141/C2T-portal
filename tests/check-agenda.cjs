@@ -57,7 +57,11 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
   const rate = main.getByRole("button", { name: "Rate a class or event" });
   await ask.waitFor();
   assert.equal(await ask.getAttribute("aria-expanded"), "false");
-  assert.equal(await rate.getAttribute("aria-expanded"), "false");
+  assert.equal(
+    await rate.count(),
+    0,
+    "No rating invitation without enrolment eligibility",
+  );
   assert.equal(await question.isVisible(), false);
   const weekly = link("/programme/reflection?session=founding-briefing");
   assert.equal(await weekly.innerText(), "Open form");
@@ -75,8 +79,17 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
   const rating = main.getByRole("button", { name: "5", exact: true });
   await rating.click();
   assert.equal(await submit.isEnabled(), true);
-  assert.equal(await main.getByRole("checkbox").isChecked(), false);
+  assert.equal(
+    await main.getByRole("checkbox").count(),
+    0,
+    "No callback without a recipient",
+  );
   await link("/programme?learning=1").click();
+  const guard = page.getByRole("dialog", { name: "Unsaved changes" });
+  await guard.getByRole("button", { name: "Keep editing" }).click();
+  assert.equal(await submit.isEnabled(), true);
+  await link("/programme?learning=1").click();
+  await guard.getByRole("button", { name: "Discard changes" }).click();
   await ask.click();
   await question.click();
   const field = main.locator("textarea");
@@ -96,16 +109,14 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
     .getByRole("link", { name: "Learning", exact: true })
     .click();
   await question.getByText("Submitted", { exact: true }).waitFor();
-  await rate.click();
-  await link("/events/executive-networking#network").click();
-  await page.waitForFunction(() => document.activeElement?.id === "network");
-  await main.getByRole("link", { name: "Learning", exact: true }).click();
-  await link("/events/executive-networking#network").waitFor();
-  assert.equal(await rate.getAttribute("aria-expanded"), "true");
+  assert.equal(await link("/events/executive-networking#network").count(), 0);
+  await page.goto("/events/executive-networking#network");
+  await title("Executive Networking").waitFor();
+  assert.equal(await main.locator("#network form").count(), 0);
+  await page.goto("/programme?learning=1");
   await main.getByRole("button", { name: "View submitted answers" }).click();
   await question.waitFor();
-  assert.equal(await rate.getAttribute("aria-expanded"), "false");
-
+  assert.equal(await rate.count(), 0);
   let lessons = [];
   let activities = [
     { ...required, startsAt: at(1), endsAt: at(2), rsvp: null },

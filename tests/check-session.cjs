@@ -43,7 +43,7 @@ module.exports = async function checkSession(browser, member, screenshot) {
     await page.waitForURL("**/programme?period=past");
     await page.locator('main a[href*="founding-briefing"]').first().waitFor();
     await signInAfterExpiry(different);
-    await page.waitForURL("**/onboarding/returning");
+    await page.waitForURL("**/home");
     assert.equal(await contact(context), different);
   } finally {
     await context.close();

@@ -150,7 +150,17 @@ async function next(page, target) {
     await checkNotice();
     await verifyViewport(page, "login-mobile");
 
+    await page.locator("#login-contact").fill("abc");
+    await page.locator("form button[type=submit]").click();
+    await page.getByText(/ตรวจสอบรูปแบบอีเมล/).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/login");
     await requestOtp(page, "pending@demo.test");
+    const cooldown = page.getByRole("button", { name: /ส่งรหัสใหม่ได้ใน/ });
+    await cooldown.waitFor();
+    assert.equal(await cooldown.isDisabled(), true);
+    await page.reload();
+    await cooldown.waitFor();
+    assert.equal(await cooldown.isDisabled(), true);
     await verifyOtp(page);
     await page.waitForURL("**/status/pending");
     await page.getByRole("button", { name: "ตรวจสอบสถานะอีกครั้ง" }).click();
@@ -309,7 +319,8 @@ async function next(page, target) {
     await page.getByRole("option", { name: "ธุรกิจ / เจ้าของกิจการ" }).click();
     await next(page, "interests");
     await page.locator("#interests-topics").waitFor();
-    await next(page, "review");
+    await page.getByRole("button", { name: "ข้ามส่วนนี้" }).click();
+    await page.waitForURL("**/onboarding/review");
     await page.getByText("4 / 4", { exact: true }).waitFor();
     await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
     await page.waitForURL("**/onboarding/interests");
@@ -359,16 +370,14 @@ async function next(page, target) {
       })
       .waitFor();
     const download = page.waitForEvent("download");
-    await page
-      .getByRole("button", { name: /ดาวน์โหลด.*Roundtable agenda/ })
-      .click();
+    await page.getByRole("button", { name: /ดาวน์โหลด.*กำหนดการเสวนา/ }).click();
     assert.equal((await download).suggestedFilename(), "roundtable-agenda.txt");
     await navigation()
       .getByRole("link", { name: "หน้าหลัก", exact: true })
       .click();
     await page.locator('main a[href="/programme/documents"]').click();
     await page.waitForURL("**/programme/documents");
-    await page.getByText("Roundtable agenda", { exact: true }).waitFor();
+    await page.getByText("กำหนดการเสวนา", { exact: true }).waitFor();
     await navigation()
       .getByRole("link", { name: "หน้าหลัก", exact: true })
       .click();

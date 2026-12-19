@@ -43,8 +43,34 @@ module.exports = async function checkMobile(page, screenshot) {
       await page.waitForURL("**/home");
     }
   }
+  // Enter confirms a Chinese IME candidate before it can mean Send.
+  await page.goto("/chats/rm-concierge");
+  const input = main.locator("form textarea");
+  const message = "请问上课地点在哪里？";
+  const sent = main.getByRole("log").getByText(message, { exact: true });
+  await input.fill(message);
+  await input.dispatchEvent("compositionstart");
+  await input.dispatchEvent("keydown", {
+    key: "Enter",
+    isComposing: true,
+    keyCode: 229,
+  });
+  await input.dispatchEvent("compositionend", { data: message });
+  assert.equal(await input.inputValue(), message);
+  assert.equal(await sent.count(), 0);
+  const delivery = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith("/chat/threads/rm-concierge/messages"),
+  );
+  await input.press("Enter");
+  assert.ok((await delivery).ok());
+  await sent.first().waitFor();
+  await page.reload();
+  await sent.first().waitFor();
+  assert.equal(await sent.count(), 1);
   assert.deepEqual(errors, []);
   console.log(
-    "Simplified Chinese mobile navigation and return paths passed at 360px.",
+    "Simplified Chinese mobile navigation, return paths and simulated IME input passed at 360px.",
   );
 };
