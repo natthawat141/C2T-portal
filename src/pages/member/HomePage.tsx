@@ -4,7 +4,7 @@ import { MemberAction } from "./MemberAction";
 import { useMemberGroup } from "./useMemberGroup";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
 import {
-  ArrowRight,
+  BookOpen,
   BookOpenCheck,
   CalendarDays,
   Ticket,
@@ -196,7 +196,12 @@ function FeaturedAppointment({
       )}
       <div className="home-appointment-actions">
         <MemberAction appointment to={appointmentPath(item)}>
-          {action} <ArrowRight size={19} aria-hidden />
+          {"rsvp" in item ? (
+            <CalendarDays size={19} aria-hidden />
+          ) : (
+            <BookOpen size={19} aria-hidden />
+          )}
+          {action}
         </MemberAction>
       </div>
     </>

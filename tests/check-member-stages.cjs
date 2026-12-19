@@ -48,9 +48,15 @@ module.exports = async function checkStages({ page, context }, screenshot) {
       .locator(".home-quick a")
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
   assert.deepEqual(await shortcuts(), ["/programme", "/events", "/members"]);
-  const hero = await main.locator(".home-hero").boundingBox();
-  assert.equal(hero.x, 0);
-  assert.equal(hero.width, page.viewportSize().width);
+  const card = main.locator(".home-hero");
+  const bounds = await card.boundingBox();
+  assert.ok(bounds.x >= 16, "appointment card has side margins");
+  assert.ok(
+    Math.abs(bounds.width + 2 * bounds.x - page.viewportSize().width) < 1,
+  );
+  const art = await card.locator(".home-art").boundingBox();
+  const heading = await card.locator("h1").boundingBox();
+  assert.ok(heading.y >= art.y + art.height, "text is below the picture");
   await link("/chats/rm-concierge").locator("img").waitFor();
   await screenshot(page, "home-unassigned");
   for (const href of [
