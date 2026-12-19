@@ -5,6 +5,8 @@ import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
 import { programmeCopy } from "@/i18n/programme";
+import { profileLabels } from "@/i18n/account";
+import { alertLabels } from "./notifications";
 import { useOpenDetail } from "./ScheduleScroll";
 
 function regularClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -64,6 +66,13 @@ export function ScheduleBack({
     ["/group", community.group],
     ["/members", community.members],
     ["/feed", community.feed],
+    ["/updates", alertLabels[language].title],
+    ["/friends", profileLabels[language].friends],
+    ["/chats", community.chats],
+    ["/support", member.support],
+    ["/support?data=access", member.support],
+    ["/support?data=remove", member.support],
+    ["/programme/documents", member.learningMaterials],
     ["/programme", member.backToSchedule],
     ["/programme?period=past", member.backToSchedule],
     ["/programme?period=all", member.backToSchedule],
@@ -74,17 +83,18 @@ export function ScheduleBack({
     ["/events?category=group", community.backToEvents],
     ["/events?category=programme", community.backToEvents],
     ["/events?category=networking", community.backToEvents],
-    ["/events?passes=1", programmeCopy[language].passes],
   ]);
   const origin =
     destinations.get(from) ??
-    (/^\/programme\/sessions\/[^/?#]+$/.test(from)
-      ? member.sessionDetails
-      : /^\/events\/[^/?#]+$/.test(from)
-        ? community.viewEvent
-        : /^\/members\/[^/?#]+$/.test(from)
-          ? community.members
-          : undefined);
+    (/^\/chats\/[^/?#]+$/.test(from)
+      ? community.chats
+      : /^\/programme\/sessions\/[^/?#]+$/.test(from)
+        ? member.sessionDetails
+        : /^\/events\/[^/?#]+$/.test(from)
+          ? community.viewEvent
+          : /^\/members\/[^/?#]+$/.test(from)
+            ? community.members
+            : undefined);
   return (
     <Link
       aria-label={origin ?? label}

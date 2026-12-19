@@ -1,3 +1,4 @@
+import { restoreMemberPosition } from "@/components/layout/useMemberTabs";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 
@@ -17,14 +18,9 @@ export function useScheduleScroll(ready = true) {
     if (!ready) return;
     const y = navigation === "POP" ? positions.get(key) : undefined;
     const target = y ?? (!state?.from ? state?.scrollY : undefined);
-    // Home and Feed tabs own their own scroll restoration.
-    if (
-      target !== undefined ||
-      pathname === "/programme" ||
-      pathname === "/events" ||
-      state?.from
-    )
-      window.scrollTo(0, target ?? 0);
+    if (target !== undefined) return restoreMemberPosition(target);
+    if (pathname === "/programme" || pathname === "/events" || state?.from)
+      window.scrollTo(0, 0);
   }, [key, state, navigation, ready, pathname]);
 }
 

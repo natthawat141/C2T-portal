@@ -1,6 +1,14 @@
 import { lazy, Suspense } from "react";
 import { MotionConfig } from "motion/react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+} from "react-router";
+import { UnsavedChangesGuard } from "@/components/common/UnsavedChangesGuard";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { Toaster } from "@/components/ui/sonner";
 import { PortalLoading } from "@/components/common/SessionScreen";
@@ -105,249 +113,233 @@ const ResumePage = lazy(() => import("@/pages/onboarding/ResumePage"));
 const ReturningPage = lazy(() => import("@/pages/onboarding/ReturningPage"));
 const SaveErrorPage = lazy(() => import("@/pages/onboarding/SaveErrorPage"));
 
+function PortalFrame() {
+  return (
+    <ErrorBoundary>
+      <SessionProvider>
+        <OnboardingProvider>
+          <UnsavedChangesGuard>
+            <Suspense fallback={<PortalLoading />}>
+              <Outlet />
+            </Suspense>
+          </UnsavedChangesGuard>
+          <Toaster
+            position="top-center"
+            offset={{ top: 16 }}
+            mobileOffset={{ top: 58 }}
+            theme="light"
+            richColors
+          />
+        </OnboardingProvider>
+      </SessionProvider>
+    </ErrorBoundary>
+  );
+}
+
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route element={<PortalFrame />}>
+      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route
+        path="/login"
+        element={
+          <ChooseLanguageFirst>
+            <LoginPage />
+          </ChooseLanguageFirst>
+        }
+      />
+      <Route path="/login/language" element={<LoginLanguagePage />} />
+      <Route path="/login/help" element={<LoginHelpPage />} />
+      <Route path="/verify" element={<VerifyPage />} />
+      <Route
+        path="/status/pending"
+        element={<AccessStatusPage status="pending" />}
+      />
+      <Route
+        path="/status/not-invited"
+        element={<AccessStatusPage status="not_invited" />}
+      />
+      <Route
+        path="/status/suspended"
+        element={<AccessStatusPage status="suspended" />}
+      />
+      <Route path="/welcome" element={<ApprovedWelcomePage />} />
+
+      <Route
+        path="/onboarding/basic"
+        element={
+          <RequireApproved>
+            <ChooseLanguageFirst>
+              <OnboardingBasicPage />
+            </ChooseLanguageFirst>
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/gender"
+        element={
+          <RequireApproved>
+            <GenderPickerPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/gender/self"
+        element={
+          <RequireApproved>
+            <GenderSelfPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/language"
+        element={
+          <RequireApproved>
+            <OnboardingLanguagePage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/work"
+        element={
+          <RequireApproved>
+            <OnboardingWorkPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/career"
+        element={
+          <RequireApproved>
+            <CareerPickerPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/interests"
+        element={
+          <RequireApproved>
+            <OnboardingInterestsPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/privacy"
+        element={
+          <RequireApproved>
+            <Navigate to="/onboarding/review" replace />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/data-purpose"
+        element={
+          <RequireApproved>
+            <DataPurposePage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/review"
+        element={
+          <RequireApproved>
+            <OnboardingReviewPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/done"
+        element={
+          <RequireApproved>
+            <OnboardingDonePage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/save-error"
+        element={
+          <RequireApproved>
+            <SaveErrorPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/pause"
+        element={
+          <RequireApproved>
+            <PausePage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/resume"
+        element={
+          <RequireApproved>
+            <ResumePage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        path="/onboarding/returning"
+        element={
+          <RequireApproved>
+            <ReturningPage />
+          </RequireApproved>
+        }
+      />
+      <Route
+        element={
+          <RequireApproved>
+            <MemberPortalLayout />
+          </RequireApproved>
+        }
+      >
+        <Route path="/home" element={<HomePage />} />
+        <Route path="/programme" element={<ProgrammePage />} />
+        <Route
+          path="/programme/sessions/:sessionId"
+          element={<ProgrammeSessionPage />}
+        />
+        <Route
+          path="/programme/documents"
+          element={<ProgrammeDocumentsPage />}
+        />
+        <Route
+          path="/programme/attendance"
+          element={<ProgrammeAttendancePage />}
+        />
+        <Route
+          path="/programme/reflection"
+          element={<ProgrammeReflectionPage />}
+        />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/events/:eventId" element={<EventDetailPage />} />
+        <Route path="/account/edit" element={<AccountPage />} />
+        <Route path="/updates" element={<UpdatesPage />} />
+        <Route path="/friends" element={<FriendsPage />} />
+        <Route path="/members/:memberId" element={<MemberProfilePage />} />
+        <Route path="/feed" element={<FeedPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="/account/settings" element={<SettingsPage />} />
+        <Route path="/account/card" element={<MemberCardPage />} />
+        <Route path="/me" element={<Navigate to="/account" replace />} />
+        <Route path="/group" element={<GroupPage />} />
+        <Route path="/members" element={<MembersPage />} />
+        <Route path="/support" element={<SupportPage />} />
+        <Route path="/chats/:threadId?" element={<MemberChatWorkspace />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Route>,
+  ),
+);
+
 export default function App() {
   return (
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
         <TooltipProvider>
           <LanguageProvider>
-            <BrowserRouter>
-              <SessionProvider>
-                <OnboardingProvider>
-                  <Suspense fallback={<PortalLoading />}>
-                    <Routes>
-                      <Route
-                        path="/"
-                        element={<Navigate to="/login" replace />}
-                      />
-                      <Route
-                        path="/login"
-                        element={
-                          <ChooseLanguageFirst>
-                            <LoginPage />
-                          </ChooseLanguageFirst>
-                        }
-                      />
-                      <Route
-                        path="/login/language"
-                        element={<LoginLanguagePage />}
-                      />
-                      <Route path="/login/help" element={<LoginHelpPage />} />
-                      <Route path="/verify" element={<VerifyPage />} />
-                      <Route
-                        path="/status/pending"
-                        element={<AccessStatusPage status="pending" />}
-                      />
-                      <Route
-                        path="/status/not-invited"
-                        element={<AccessStatusPage status="not_invited" />}
-                      />
-                      <Route
-                        path="/status/suspended"
-                        element={<AccessStatusPage status="suspended" />}
-                      />
-                      <Route
-                        path="/welcome"
-                        element={<ApprovedWelcomePage />}
-                      />
-
-                      <Route
-                        path="/onboarding/basic"
-                        element={
-                          <RequireApproved>
-                            <ChooseLanguageFirst>
-                              <OnboardingBasicPage />
-                            </ChooseLanguageFirst>
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/gender"
-                        element={
-                          <RequireApproved>
-                            <GenderPickerPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/gender/self"
-                        element={
-                          <RequireApproved>
-                            <GenderSelfPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/language"
-                        element={
-                          <RequireApproved>
-                            <OnboardingLanguagePage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/work"
-                        element={
-                          <RequireApproved>
-                            <OnboardingWorkPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/career"
-                        element={
-                          <RequireApproved>
-                            <CareerPickerPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/interests"
-                        element={
-                          <RequireApproved>
-                            <OnboardingInterestsPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/privacy"
-                        element={
-                          <RequireApproved>
-                            <Navigate to="/onboarding/review" replace />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/data-purpose"
-                        element={
-                          <RequireApproved>
-                            <DataPurposePage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/review"
-                        element={
-                          <RequireApproved>
-                            <OnboardingReviewPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/done"
-                        element={
-                          <RequireApproved>
-                            <OnboardingDonePage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/save-error"
-                        element={
-                          <RequireApproved>
-                            <SaveErrorPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/pause"
-                        element={
-                          <RequireApproved>
-                            <PausePage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/resume"
-                        element={
-                          <RequireApproved>
-                            <ResumePage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        path="/onboarding/returning"
-                        element={
-                          <RequireApproved>
-                            <ReturningPage />
-                          </RequireApproved>
-                        }
-                      />
-                      <Route
-                        element={
-                          <RequireApproved>
-                            <MemberPortalLayout />
-                          </RequireApproved>
-                        }
-                      >
-                        <Route path="/home" element={<HomePage />} />
-                        <Route path="/programme" element={<ProgrammePage />} />
-                        <Route
-                          path="/programme/sessions/:sessionId"
-                          element={<ProgrammeSessionPage />}
-                        />
-                        <Route
-                          path="/programme/documents"
-                          element={<ProgrammeDocumentsPage />}
-                        />
-                        <Route
-                          path="/programme/attendance"
-                          element={<ProgrammeAttendancePage />}
-                        />
-                        <Route
-                          path="/programme/reflection"
-                          element={<ProgrammeReflectionPage />}
-                        />
-                        <Route path="/events" element={<EventsPage />} />
-                        <Route
-                          path="/events/:eventId"
-                          element={<EventDetailPage />}
-                        />
-                        <Route path="/account/edit" element={<AccountPage />} />
-                        <Route path="/updates" element={<UpdatesPage />} />
-                        <Route path="/friends" element={<FriendsPage />} />
-                        <Route
-                          path="/members/:memberId"
-                          element={<MemberProfilePage />}
-                        />
-                        <Route path="/feed" element={<FeedPage />} />
-                        <Route path="/account" element={<AccountPage />} />
-                        <Route
-                          path="/account/settings"
-                          element={<SettingsPage />}
-                        />
-                        <Route
-                          path="/account/card"
-                          element={<MemberCardPage />}
-                        />
-                        <Route
-                          path="/me"
-                          element={<Navigate to="/account" replace />}
-                        />
-                        <Route path="/group" element={<GroupPage />} />
-                        <Route path="/members" element={<MembersPage />} />
-                        <Route path="/support" element={<SupportPage />} />
-                        <Route
-                          path="/chats/:threadId?"
-                          element={<MemberChatWorkspace />}
-                        />
-                      </Route>
-                      <Route
-                        path="*"
-                        element={<Navigate to="/login" replace />}
-                      />
-                    </Routes>
-                  </Suspense>
-                  <Toaster
-                    position="top-center"
-                    offset={{ top: 16 }}
-                    mobileOffset={{ top: 58 }}
-                    theme="light"
-                    richColors
-                  />
-                </OnboardingProvider>
-              </SessionProvider>
-            </BrowserRouter>
+            <RouterProvider router={router} />
           </LanguageProvider>
         </TooltipProvider>
       </MotionConfig>

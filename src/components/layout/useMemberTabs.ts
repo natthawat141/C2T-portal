@@ -17,29 +17,7 @@ export function useMemberTabs(): MemberTabPress {
     if (pathname !== destination.current) return;
     destination.current = null;
     const target = saved.current.get(pathname) ?? 0;
-    window.scrollTo(0, target);
-    const main = document.getElementById("portal-content");
-    if (!main || window.scrollY >= target) return;
-
-    // The feed can still be showing its loading state when the route commits.
-    // Stop waiting immediately if the member starts interacting.
-    const observer = new ResizeObserver(() => {
-      window.scrollTo(0, target);
-      if (window.scrollY >= target) stop();
-    });
-    const cancel = new AbortController();
-    function stop() {
-      observer.disconnect();
-      cancel.abort();
-    }
-    observer.observe(main);
-    for (const event of ["pointerdown", "wheel", "keydown"]) {
-      window.addEventListener(event, stop, {
-        passive: true,
-        signal: cancel.signal,
-      });
-    }
-    return stop;
+    return restoreMemberPosition(target);
   }, [pathname, search]);
 
   return (event, href) => {
@@ -67,4 +45,30 @@ export function useMemberTabs(): MemberTabPress {
     }
     destination.current = href;
   };
+}
+
+export function restoreMemberPosition(target: number) {
+  window.scrollTo(0, target);
+  const main = document.getElementById("portal-content");
+  if (!main || window.scrollY >= target) return;
+
+  // Feed and notifications may still be loading when the route commits.
+  // Stop waiting immediately if the member starts interacting.
+  const observer = new ResizeObserver(() => {
+    window.scrollTo(0, target);
+    if (window.scrollY >= target) stop();
+  });
+  const cancel = new AbortController();
+  function stop() {
+    observer.disconnect();
+    cancel.abort();
+  }
+  observer.observe(main);
+  for (const event of ["pointerdown", "wheel", "keydown"]) {
+    window.addEventListener(event, stop, {
+      passive: true,
+      signal: cancel.signal,
+    });
+  }
+  return stop;
 }

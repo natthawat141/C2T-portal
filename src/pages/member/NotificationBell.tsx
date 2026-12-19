@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from "react";
-import { Link } from "react-router";
+import { lazy, Suspense, useRef, useState } from "react";
+import { ScheduleLink } from "./ScheduleLink";
 import { Bell, ChevronRight, Settings, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
@@ -24,13 +24,13 @@ const NotificationList = lazy(() => import("./NotificationList"));
 export function NotificationSettingsLink() {
   const { language } = useI18n();
   return (
-    <Link
+    <ScheduleLink
       to="/account/settings#alerts"
       className="grid size-11 shrink-0 place-items-center rounded-full text-cuw-blue hover:bg-cuw-surface active:bg-cuw-blue-soft"
       aria-label={alertLabels[language].settings}
     >
       <Settings size={21} aria-hidden />
-    </Link>
+    </ScheduleLink>
   );
 }
 
@@ -38,6 +38,12 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
   const { language, t } = useI18n();
   const [open, setOpen] = useState(false);
   const desktop = useIsDesktop();
+  const close = useRef<HTMLButtonElement>(null);
+  function focusClose(event: Event) {
+    if (!close.current) return;
+    event.preventDefault();
+    close.current.focus({ preventScroll: true });
+  }
   const copy = alertLabels[language];
   const hasUnread = alerts.threads.length > 0;
   const trigger = (
@@ -68,6 +74,7 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
         <NotificationSettingsLink />
         <button
           type="button"
+          ref={close}
           onClick={() => setOpen(false)}
           className="grid size-11 shrink-0 place-items-center rounded-full bg-cuw-blue-soft text-cuw-blue active:bg-cuw-line"
           aria-label={t.common.close}
@@ -87,13 +94,13 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
           <NotificationList alerts={alerts} compact />
         </Suspense>
       </div>
-      <Link
+      <ScheduleLink
         to="/updates"
         className="mt-1 flex shrink-0 items-center justify-center gap-2 border-t border-cuw-line px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-base font-semibold text-cuw-blue hover:bg-cuw-surface active:bg-cuw-blue-soft"
       >
         {copy.all}
         <ChevronRight size={18} aria-hidden />
-      </Link>
+      </ScheduleLink>
     </>
   );
   if (desktop)
@@ -101,6 +108,7 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
         <PopoverContent
+          onOpenAutoFocus={focusClose}
           aria-label={copy.title}
           align="end"
           sideOffset={8}
@@ -112,9 +120,13 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
       </Popover>
     );
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
+    <Drawer autoFocus open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-      <DrawerContent aria-describedby={undefined} className="member-panel">
+      <DrawerContent
+        onOpenAutoFocus={focusClose}
+        aria-describedby={undefined}
+        className="member-panel"
+      >
         {content}
       </DrawerContent>
     </Drawer>
