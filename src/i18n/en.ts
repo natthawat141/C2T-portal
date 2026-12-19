@@ -35,6 +35,8 @@ export const en: Dictionary = {
     photoAlt: "Executive networking session in the programme", // TODO verify
     contactLabel: "Phone number or email", // TODO verify
     contactPlaceholder: "Registered contact details", // TODO verify
+    invalidContact:
+      "Check your email format or enter a phone number with 8–15 digits.",
     contactError: "Please enter your registered phone number or email.", // TODO verify
     submit: "Request verification code", // TODO verify
     contactTeam: "Contact team", // TODO verify
@@ -63,9 +65,21 @@ export const en: Dictionary = {
   loginHelp: {
     navTitle: "Contact C2T Team", // TODO verify
     title: "Let us help you sign in", // TODO verify
-    body: "Please reach out through the official programme channel if you have not received an invitation or cannot access your account.", // TODO verify
-    note: "Official contact channels await team confirmation.", // TODO verify
-    backAction: "Back to sign in", // TODO verify
+    body: "Contact the team below. Keep your verification code private.",
+    note: "Send this message to your programme contact or reply to the invitation you received.",
+    open: "Contact C2T online",
+    message: "I can’t sign in to C2T. Could you check my access?",
+    copy: "Copy message",
+    copied: "Copied. Paste this message into your conversation with the team.",
+    manual: "Press and hold the message to copy it.",
+  },
+  draft: {
+    saving: "Saving…",
+    saved: "Draft saved",
+    error: "Draft not saved. Try again before leaving.",
+    discard: "Your latest changes are not saved. Leave anyway?",
+    clear: "Clear this section",
+    confirmClear: "Clear all details in this section?",
   },
   verify: {
     navTitle: "Verify identity", // TODO verify
@@ -158,11 +172,11 @@ export const en: Dictionary = {
     subtitle: "Share your role and organisation, or skip this step.",
     careerLabel: "Career track (Optional)", // TODO verify
     orgLabel: "Company / Organisation (Optional)", // TODO verify
-    orgPlaceholder: "Enter organisation name (optional)", // TODO verify
+    orgPlaceholder: "Enter organisation name", // TODO verify
     positionLabel: "Title / Position (Optional)", // TODO verify
-    positionPlaceholder: "Enter position (optional)", // TODO verify
+    positionPlaceholder: "Enter position", // TODO verify
     industryLabel: "Industry (Optional)", // TODO verify
-    industryPlaceholder: "Enter industry (optional)", // TODO verify
+    industryPlaceholder: "Enter industry", // TODO verify
     note: "C2T does not verify the role you enter.",
   },
   careerPicker: {
@@ -207,7 +221,7 @@ export const en: Dictionary = {
       "Your display name identifies you. We save your draft as you type. Optional details such as your photo, birthday, gender, city, work and interests help us provide member services.",
     sharingTitle: "What others can see",
     sharingBody:
-      "You can opt into the directory in Me. Your name and photo may appear in posts and chats. We do not automatically share data with partners.",
+      "The programme saves your details separately from directory sharing. Choose who can see your profile before confirming, or later in Me. Even with a hidden profile, people in your cohort can find your name in Chats and message you. Posts and chats may show your name and photo.",
     rightsTitle: "Your choices",
     rightsBody:
       "Edit your profile in Me. To request deletion or restrict use of your data, open Settings.",
@@ -224,9 +238,12 @@ export const en: Dictionary = {
     interestsTitle: "Interests & Networking", // TODO verify
     interestsEmpty: "Not specified",
     visibilityHidden:
-      "Your profile is hidden from the member directory. You can make it visible in Me.",
+      "Your profile and card are hidden. People in your cohort can still find your name and message you in Chats.",
     visibilityShare:
-      "Approved members can find your profile. You can change this in Me.",
+      "Approved members see your name, photo, cohort and member number. Only confirmed friends can see your student card.",
+    directoryPreview: "Preview what others see",
+    newProfileAudience:
+      "Your work, introduction and location stay private until you share them in Me.",
     submit: "Save & enter club", // TODO verify
   },
   done: {
@@ -358,7 +375,7 @@ export const en: Dictionary = {
     workUnset: "Work details not added yet", // TODO verify
     interestsUnset: "Interests and intro not added yet", // TODO verify
     visibilityPublic: "Visible to approved club members", // TODO verify
-    visibilityPrivate: "Hidden from other members", // TODO verify
+    visibilityPrivate: "Hidden from the member directory",
   },
   stepNames: {
     basic: "Profile",

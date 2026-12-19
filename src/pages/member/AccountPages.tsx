@@ -1,6 +1,8 @@
+import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { ScheduleBack } from "./ScheduleLink";
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronRight, Check, LockKeyhole } from "lucide-react";
+import { ChevronRight, ChevronDown, Check, LockKeyhole } from "lucide-react";
 import {
   ProfileOverview,
   ProfileOptions,
@@ -13,19 +15,11 @@ import {
   type AccountProfile,
   type EditableProfile,
 } from "@/api/community";
-import type { Language, VisibilityOption } from "@/api/types";
 import { AvatarPicker } from "@/components/onboarding/AvatarPicker";
 import { accountCopy, profileLabels } from "@/i18n/account";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
@@ -35,7 +29,7 @@ import { ResourceBody } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
 
 function ProfileDetails({ profile }: { profile: AccountProfile }) {
-  const { language, setLanguage } = useI18n();
+  const { language, t } = useI18n();
   const copy = communityCopy[language];
   const labels = profileLabels[language];
   const { session, setVerifiedAccess } = useSession();
@@ -60,10 +54,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   const [busy, setBusy] = useState(false);
   const { hash, state } = useLocation();
   const privacy = hash === "#profile-visibility";
+  useUnsavedChanges(dirty || busy, labels.discard);
   const back =
     privacy && state?.from === "card"
       ? "/account/card"
-      : privacy && state?.from === "settings"
+      : state?.from === "settings"
         ? "/account/settings"
         : "/account";
   useEffect(() => {
@@ -130,8 +125,6 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
           onboardingCompleted: session.onboardingCompleted,
         });
       }
-      if (!privacy && language !== updated.preferredLanguage)
-        setLanguage(updated.preferredLanguage);
       setStatus("saved");
     } catch {
       setStatus("error");
@@ -147,15 +140,16 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
         </h1>
         <Link
           to={back}
-          className="inline-flex min-h-11 items-center text-cuw-blue"
-          onClick={(e) => {
-            if (dirty && !window.confirm(labels.discard)) e.preventDefault();
-          }}
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-cuw-blue"
         >
           {status === "saved" ? account.close : account.cancel}
         </Link>
       </header>
-      {!privacy && <CoverEditor form={form} patch={patch} />}
+      {!privacy && (
+        <fieldset disabled={status === "saving"}>
+          <CoverEditor form={form} patch={patch} />
+        </fieldset>
+      )}
       <section className="px-4 py-5 sm:px-6">
         {!privacy && (
           <p className="mb-5 text-[15px] text-cuw-secondary">
@@ -169,139 +163,108 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             if (status === "saved") setStatus("idle");
           }}
         >
-          {!privacy && (
-            <>
-              <AvatarPicker
-                value={form.avatarUrl ?? ""}
-                name={form.displayName}
-                disabled={status === "saving"}
-                onBusyChange={setBusy}
-                onChange={(avatarUrl) => {
-                  setForm((data) => ({ ...data, avatarUrl }));
-                  setStatus("idle");
-                }}
-              />
-              <FieldGroup className="grid min-w-0 gap-4 sm:grid-cols-2">
-                {textFields.map(({ key, label, maxLength, ...attributes }) => (
-                  <Field key={key} className="min-w-0">
-                    <FieldLabel htmlFor={`profile-${key}`}>{label}</FieldLabel>
-                    <Input
-                      id={`profile-${key}`}
-                      maxLength={maxLength}
-                      value={form[key]}
-                      {...attributes}
-                      onChange={(event) =>
-                        setForm((data) => ({
-                          ...data,
-                          [key]: event.target.value,
-                        }))
-                      }
-                    />
-                  </Field>
-                ))}
-              </FieldGroup>
-              <ProfileOptions form={form} patch={patch} />
-              <Field>
-                <FieldLabel htmlFor="profile-bio">{copy.bio}</FieldLabel>
-                <Textarea
-                  id="profile-bio"
-                  maxLength={800}
-                  value={form.profileBio}
-                  onChange={(event) =>
-                    setForm((data) => ({
-                      ...data,
-                      profileBio: event.target.value,
-                    }))
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="profile-birthday">
-                  {copy.birthDate}
-                </FieldLabel>
-                <Input
-                  id="profile-birthday"
-                  type="date"
-                  aria-describedby="profile-birthday-hint"
-                  max={maxDate}
-                  value={form.birthDate ?? ""}
-                  onChange={(event) =>
-                    setForm((data) => ({
-                      ...data,
-                      birthDate: event.target.value || null,
-                    }))
-                  }
-                />
-                <p
-                  id="profile-birthday-hint"
-                  className="text-xs leading-5 text-cuw-secondary"
-                >
-                  {copy.birthDateHint}
-                </p>
-              </Field>
-            </>
-          )}
-          <FieldGroup
-            className={
-              privacy
-                ? "grid min-w-0 gap-4"
-                : "grid min-w-0 gap-4 sm:grid-cols-2"
-            }
+          <fieldset
+            disabled={status === "saving"}
+            className="min-w-0 space-y-5"
           >
             {!privacy && (
-              <Field className="min-w-0">
-                <FieldLabel htmlFor="profile-language">
-                  {copy.language}
-                </FieldLabel>
-                <Select
-                  value={language}
-                  onValueChange={(value: Language) => {
-                    setLanguage(value);
+              <>
+                <AvatarPicker
+                  value={form.avatarUrl ?? ""}
+                  name={form.displayName}
+                  disabled={status === "saving"}
+                  onBusyChange={setBusy}
+                  onChange={(avatarUrl) => {
+                    setForm((data) => ({ ...data, avatarUrl }));
                     setStatus("idle");
                   }}
-                >
-                  <SelectTrigger id="profile-language" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="en">English</SelectItem>
-                    <SelectItem value="th">ภาษาไทย</SelectItem>
-                    <SelectItem value="zh">简体中文</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
+                />
+                <FieldGroup className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  {textFields.map(
+                    ({ key, label, maxLength, ...attributes }) => (
+                      <Field key={key} className="min-w-0">
+                        <FieldLabel htmlFor={`profile-${key}`}>
+                          {label}
+                        </FieldLabel>
+                        <Input
+                          id={`profile-${key}`}
+                          maxLength={maxLength}
+                          value={form[key]}
+                          {...attributes}
+                          onChange={(event) =>
+                            setForm((data) => ({
+                              ...data,
+                              [key]: event.target.value,
+                            }))
+                          }
+                        />
+                      </Field>
+                    ),
+                  )}
+                </FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="profile-bio">{copy.bio}</FieldLabel>
+                  <Textarea
+                    id="profile-bio"
+                    maxLength={800}
+                    value={form.profileBio}
+                    onChange={(event) =>
+                      setForm((data) => ({
+                        ...data,
+                        profileBio: event.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+                <details className="group">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
+                    {t.basic.optional}
+                    <ChevronDown
+                      className="size-5 shrink-0 group-open:rotate-180"
+                      aria-hidden
+                    />
+                  </summary>
+                  <div className="space-y-4 pt-2">
+                    <ProfileOptions form={form} patch={patch} />
+                    <Field>
+                      <FieldLabel htmlFor="profile-birthday">
+                        {copy.birthDate}
+                      </FieldLabel>
+                      <Input
+                        id="profile-birthday"
+                        type="date"
+                        aria-describedby="profile-birthday-hint"
+                        max={maxDate}
+                        value={form.birthDate ?? ""}
+                        onChange={(event) =>
+                          setForm((data) => ({
+                            ...data,
+                            birthDate: event.target.value || null,
+                          }))
+                        }
+                      />
+                      <p
+                        id="profile-birthday-hint"
+                        className="text-xs leading-5 text-cuw-secondary"
+                      >
+                        {copy.birthDateHint}
+                      </p>
+                    </Field>
+                  </div>
+                </details>
+              </>
             )}
-            <Field className="min-w-0">
-              <FieldLabel htmlFor="profile-visibility">
-                {privacy ? account.visibilityQuestion : copy.visibility}
-              </FieldLabel>
-              <Select
-                value={form.visibility}
-                onValueChange={(value: VisibilityOption) => {
-                  setForm((data) => ({ ...data, visibility: value }));
-                  setStatus("idle");
-                }}
-              >
-                <SelectTrigger id="profile-visibility" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="hidden">
-                    {copy.visibilityHidden}
-                  </SelectItem>
-                  <SelectItem value="members_only">
-                    {copy.visibilityMembers}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[15px] text-cuw-secondary">
-                {form.visibility === "hidden"
-                  ? account.cardHidden
-                  : account.cardFriends}
-              </p>
-            </Field>
-          </FieldGroup>
-          <VisibilityOptions form={form} patch={patch} />
+            {privacy && (
+              <>
+                <ProfileVisibility
+                  value={form.visibility}
+                  onChange={(visibility) => patch({ visibility })}
+                  disabled={status === "saving"}
+                />
+                <VisibilityOptions form={form} patch={patch} />
+              </>
+            )}
+          </fieldset>
           <div className="flex flex-wrap items-center gap-3 border-t border-cuw-line pt-4">
             <Button
               type="submit"

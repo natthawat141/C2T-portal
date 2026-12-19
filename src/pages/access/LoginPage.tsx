@@ -29,6 +29,7 @@ import { EntryInput } from "@/components/onboarding/EntryInput";
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { useSession } from "@/state/session";
+import { normalizeContact } from "./contact";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -38,7 +39,14 @@ export default function LoginPage() {
   const [helpOpen, setHelpOpen] = useState(false);
 
   const schema = z.object({
-    contact: z.string().trim().min(1, t.login.contactError),
+    contact: z
+      .string()
+      .trim()
+      .min(1, t.login.contactError)
+      .refine(
+        (input) => !input || !!normalizeContact(input),
+        t.login.invalidContact,
+      ),
   });
 
   type FormValues = z.infer<typeof schema>;
@@ -64,8 +72,21 @@ export default function LoginPage() {
   async function onSubmit(values: FormValues) {
     toast.dismiss("setup-paused");
     try {
-      const result = await authApi.requestOtp(values.contact);
-      setPendingContact(result.contact, result.contactMasked);
+      const contact = normalizeContact(values.contact);
+      if (!contact) return;
+      if (
+        contact.toLowerCase() === session.contact &&
+        session.resendAt > Date.now()
+      ) {
+        navigate("/verify");
+        return;
+      }
+      const result = await authApi.requestOtp(contact);
+      setPendingContact(
+        result.contact,
+        result.contactMasked,
+        result.resendCooldownSeconds,
+      );
       navigate("/verify");
     } catch {
       toast.error(t.common.requestError);
@@ -74,9 +95,9 @@ export default function LoginPage() {
 
   const demoPresets = [
     { label: t.login.demoPresets.normal, value: "alex@demo.com" },
-    { label: t.login.demoPresets.pending, value: "pending@demo" },
-    { label: t.login.demoPresets.savefail, value: "savefail@demo" },
-    { label: t.login.demoPresets.suspended, value: "suspended@demo" },
+    { label: t.login.demoPresets.pending, value: "pending@demo.test" },
+    { label: t.login.demoPresets.savefail, value: "savefail@demo.test" },
+    { label: t.login.demoPresets.suspended, value: "suspended@demo.test" },
   ];
 
   return (

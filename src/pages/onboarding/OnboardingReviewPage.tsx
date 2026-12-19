@@ -1,3 +1,7 @@
+import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
+import { ChevronDown } from "lucide-react";
+import { accountCopy } from "@/i18n/account";
+import { DataPurposeButton } from "@/components/pickers/DataPurposeContent";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { onboardingApi } from "@/api";
@@ -12,9 +16,9 @@ import { useOnboarding } from "@/state/onboarding";
 import { useSession } from "@/state/session";
 
 export default function OnboardingReviewPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { session, markOnboardingCompleted } = useSession();
-  const { draft, setStep } = useOnboarding();
+  const { draft, setStep, updateFields } = useOnboarding();
   const navigate = useNavigate();
   const { state } = useLocation();
   const previous = state?.fromBasic
@@ -108,8 +112,8 @@ export default function OnboardingReviewPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-3 border-b pb-5">
-        <Avatar className="size-16 shrink-0 border border-white shadow-sm">
+      <div className="flex items-center gap-3 border-b pb-5 max-[359px]:gap-2">
+        <Avatar className="size-[60px] shrink-0 border border-white shadow-sm max-[359px]:size-[48px]">
           <AvatarImage
             src={(draft.avatarUrl ?? profile?.avatarUrl) || undefined}
             alt={name}
@@ -135,7 +139,7 @@ export default function OnboardingReviewPage() {
         <Button
           variant="link"
           disabled={saving}
-          className="h-11 px-2 text-base"
+          className="min-h-11 px-2 text-base max-[359px]:px-0"
           aria-label={t.review.editBasic}
           onClick={() => navigate("/onboarding/basic")}
         >
@@ -166,11 +170,41 @@ export default function OnboardingReviewPage() {
           </div>
         ))}
       </dl>
-      <p className="border-t pt-4 text-[15px] text-cuw-secondary">
-        {draft.visibility === "members_only"
-          ? t.review.visibilityShare
-          : t.review.visibilityHidden}
-      </p>
+      <div className="space-y-2 border-t pt-4">
+        <ProfileVisibility
+          value={draft.visibility}
+          onChange={(visibility) => updateFields({ visibility })}
+          disabled={saving}
+        />
+        {draft.visibility === "members_only" && (
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
+              {t.review.directoryPreview}
+              <ChevronDown
+                className="size-5 shrink-0 group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <div className="space-y-2 rounded-xl bg-cuw-blue-soft p-4 text-[15px] text-cuw-secondary">
+              <div className="flex items-center gap-3">
+                <Avatar className="size-12 shrink-0">
+                  <AvatarImage src={draft.avatarUrl || undefined} alt="" />
+                  <AvatarFallback>{initials(name)}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-semibold text-cuw-navy">{name}</p>
+                  <p>
+                    {t.common.cohortPrefix} {profile?.cohortLabel}
+                  </p>
+                </div>
+              </div>
+              <p>{accountCopy[language].cardFriends}</p>
+              <p>{t.review.newProfileAudience}</p>
+            </div>
+          </details>
+        )}
+        <DataPurposeButton />
+      </div>
     </AdaptivePortalLayout>
   );
 }

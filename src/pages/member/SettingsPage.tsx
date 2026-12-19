@@ -1,10 +1,10 @@
+import { ScheduleBack } from "./ScheduleLink";
 import { useMemberGroup, visibleRooms } from "./useMemberGroup";
 import { alertLabels, useAlerts, type AlertPrefs } from "./notifications";
 import { roomTitle } from "@/i18n/memberChat";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  ArrowLeft,
   Bell,
   ChevronRight,
   CircleHelp,
@@ -78,7 +78,6 @@ function AlertSettings() {
       document.getElementById("alerts")?.scrollIntoView({ block: "start" });
   }, [hash]);
   const labels = alertLabels[language];
-  const [values, setValues] = useState(prefs);
   const [result, setResult] = useState<"saved" | "error">();
   return (
     <section
@@ -86,7 +85,7 @@ function AlertSettings() {
       className="scroll-mt-20 border-b border-cuw-line pb-5 mb-5"
     >
       <h2 className="text-lg font-semibold">{labels.settings}</h2>
-      {(Object.keys(values) as (keyof AlertPrefs)[]).map((key) => (
+      {(Object.keys(prefs) as (keyof AlertPrefs)[]).map((key) => (
         <label
           key={key}
           className="flex min-h-14 cursor-pointer items-center justify-between gap-2 px-1"
@@ -94,29 +93,27 @@ function AlertSettings() {
           <span>{labels[key]}</span>
           <Switch
             className="me-1"
-            checked={values[key]}
+            checked={prefs[key]}
             onCheckedChange={(v) => {
-              setValues({ ...values, [key]: v });
-              setResult(undefined);
+              try {
+                save({ ...prefs, [key]: v });
+                setResult("saved");
+              } catch {
+                setResult("error");
+              }
             }}
           />
         </label>
       ))}
-      <Button
-        className="min-h-11"
-        onClick={() => {
-          try {
-            save(values);
-            setResult("saved");
-          } catch {
-            setResult("error");
-          }
-        }}
-      >
-        {labels.save}
-      </Button>
       {result && (
-        <p role="status" className="pt-2">
+        <p
+          role={result === "saved" ? "status" : "alert"}
+          className={
+            result === "saved"
+              ? "pt-2 text-cuw-green"
+              : "pt-2 text-cuw-red-text"
+          }
+        >
           {result === "saved"
             ? labels.saved
             : communityCopy[language].saveError}
@@ -198,13 +195,11 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
       <header className="flex items-center gap-1">
-        <Link
-          to="/account"
-          aria-label={community.backToAccount}
-          className="-ml-2 grid size-11 place-items-center rounded-full text-cuw-blue active:bg-cuw-blue-soft"
-        >
-          <ArrowLeft size={21} aria-hidden="true" />
-        </Link>
+        <ScheduleBack
+          iconOnly
+          fallback="/account"
+          label={community.backToAccount}
+        />
         <h1 className="text-[22px] font-semibold">{copy.settings}</h1>
       </header>
       <CommunityPanel>

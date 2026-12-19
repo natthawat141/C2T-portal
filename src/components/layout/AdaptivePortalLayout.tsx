@@ -10,6 +10,7 @@ import { PauseSetupButton } from "@/components/pickers/PauseContent";
 import { EntryLanguageSwitcher } from "@/components/pickers/LanguagePickerContent";
 import { RouteTransition } from "@/components/common/RouteTransition";
 import { LiveMemberPreviewCard } from "@/components/onboarding/LiveMemberPreviewCard";
+import { DraftStatus } from "@/components/onboarding/DraftStatus";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useI18n } from "@/i18n";
@@ -215,6 +216,7 @@ export function AdaptivePortalLayout({
                 <RouteTransition>{children}</RouteTransition>
               </div>
             </main>
+            {activeStepperKey && <DraftStatus />}
             {footer && (
               <footer className="flex shrink-0 flex-row-reverse items-center gap-3 border-t bg-white px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:px-8 md:py-5">
                 {footer}

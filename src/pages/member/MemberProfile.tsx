@@ -51,7 +51,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
         <Cover form={profile} />
         <Link
           to="/account/settings"
-          className="absolute top-3 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 font-medium text-cuw-blue shadow-sm hover:bg-white"
+          className="absolute top-2 right-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white/95 px-3 text-[16px] font-medium sm:top-3 sm:right-4 sm:px-4 sm:text-base text-cuw-blue shadow-sm hover:bg-white"
         >
           <Settings size={18} aria-hidden="true" />
           {account.settings}
@@ -59,7 +59,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
       </div>
       <div className="px-5 sm:px-7">
         <div className="flex items-end justify-between gap-2">
-          <Avatar className="relative -mt-11 size-24 border-[3px] border-white bg-white sm:size-28">
+          <Avatar className="relative -mt-[min(2.75rem,12vw)] size-[min(6rem,26vw)] border-[3px] border-white bg-white sm:size-28">
             <AvatarImage src={profile.avatarUrl || undefined} alt="" />
             <AvatarFallback className="bg-cuw-blue-soft text-xl">
               {initials(profile.displayName)}
@@ -67,7 +67,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           </Avatar>
           <Button
             variant="secondary"
-            className="mt-3 min-h-11 rounded-full px-4 text-[15px]"
+            className="mt-3 h-auto min-h-[44px] min-w-0 rounded-full px-3 py-2 text-[15px] whitespace-normal sm:px-4"
             asChild
           >
             <Link to="/account/edit">

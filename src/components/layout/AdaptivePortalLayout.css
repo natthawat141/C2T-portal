@@ -3,6 +3,30 @@
   min-width: 2.75rem;
 }
 
+/* Keep controls usable when root text is enlarged on a narrow phone. */
+.c2t-setup > header,
+.c2t-setup main {
+  container-type: inline-size;
+}
+@container (width < 20rem) {
+  .c2t-entry-bar[data-setup-step] {
+    padding-inline: 10px;
+  }
+  .c2t-entry-bar[data-setup-step] button {
+    min-width: 44px;
+  }
+  .c2t-entry-bar[data-setup-step] button[data-variant="secondary"] {
+    padding-inline: 10px;
+  }
+  .c2t-entry-bar[data-setup-step] button[data-variant="secondary"] svg,
+  .c2t-entry-bar[data-setup-step] button span[lang] {
+    display: none;
+  }
+  .c2t-setup main .c2t-setup-content {
+    padding-inline: 16px;
+  }
+}
+
 /* Keep the wordmark centred between independent controls, or omit it
    when there is only room for the two actions. */
 @media (width < 48rem) {

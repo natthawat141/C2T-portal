@@ -39,8 +39,16 @@ export default function AccessStatusPage({
       const res = await authApi.checkStatus();
       if (res.status === "approved" && res.profile) {
         hydrateDraft(res.existingDraft, res.profile.registeredName);
-        setVerifiedAccess(res);
-        navigate("/welcome");
+        const resume = setVerifiedAccess(res);
+        navigate(
+          resume ??
+            (res.onboardingCompleted
+              ? "/home"
+              : res.existingDraft?.pausedAtStep
+                ? "/onboarding/resume"
+                : "/welcome"),
+          { replace: true },
+        );
         return;
       }
       setStillPendingMsg(t.accessStatus.pendingStillNotice);

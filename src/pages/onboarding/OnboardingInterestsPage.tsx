@@ -1,3 +1,4 @@
+import { ClearSection } from "@/components/onboarding/ClearSection";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import type { OnboardingStep } from "@/api/types";
@@ -12,6 +13,11 @@ export default function OnboardingInterestsPage() {
   const { t } = useI18n();
   const { draft, setStep, updateFields } = useOnboarding();
   const navigate = useNavigate();
+  const hasDetails = !!(
+    draft.interestsTopics.trim() ||
+    draft.networkingGoals.trim() ||
+    draft.profileBio.trim()
+  );
 
   useEffect(() => {
     setStep("interests");
@@ -29,25 +35,14 @@ export default function OnboardingInterestsPage() {
       onNavigateStep={handleStepNavigate}
       onBack={() => navigate("/onboarding/work")}
       footer={
-        <>
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => navigate("/onboarding/review")}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[160px]"
-          >
-            {t.common.next}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => navigate("/onboarding/review")}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[140px]"
-          >
-            {t.common.skipSection}
-          </Button>
-        </>
+        <Button
+          type="button"
+          size="lg"
+          onClick={() => navigate("/onboarding/review")}
+          className="w-full md:w-auto md:min-w-[180px]"
+        >
+          {hasDetails ? t.common.next : t.common.skipSection}
+        </Button>
       }
     >
       <div className="flex flex-col gap-1 w-full">
@@ -127,6 +122,17 @@ export default function OnboardingInterestsPage() {
       <p className="m-0 text-[15px] leading-6 text-muted-foreground">
         {t.interests.note}
       </p>
+      {hasDetails && (
+        <ClearSection
+          onClear={() =>
+            updateFields({
+              interestsTopics: "",
+              networkingGoals: "",
+              profileBio: "",
+            })
+          }
+        />
+      )}
     </AdaptivePortalLayout>
   );
 }

@@ -27,6 +27,7 @@ const PENDING_CONTACT_KEY = "cuw.pending-contact.v1";
 interface SessionState {
   contact: string;
   contactMasked: string;
+  resendAt: number;
   verified: boolean;
   status: AccessStatus | null;
   profile: MemberProfile | null;
@@ -37,6 +38,7 @@ interface SessionState {
 const emptySession: SessionState = {
   contact: "",
   contactMasked: "",
+  resendAt: 0,
   verified: false,
   status: null,
   profile: null,
@@ -66,6 +68,10 @@ function readPendingContact(): SessionState {
       ...emptySession,
       contact: stored.contact,
       contactMasked: stored.contactMasked,
+      resendAt:
+        "resendAt" in stored && typeof stored.resendAt === "number"
+          ? stored.resendAt
+          : 0,
     };
   } catch {
     return emptySession;
@@ -88,7 +94,11 @@ function verifiedState(result: SessionResponse): SessionState {
 
 interface SessionContextValue {
   session: SessionState;
-  setPendingContact: (contact: string, contactMasked: string) => void;
+  setPendingContact: (
+    contact: string,
+    contactMasked: string,
+    cooldownSeconds?: number,
+  ) => void;
   setVerifiedAccess: (payload: StatusCheckResult) => Path | undefined;
   markOnboardingCompleted: (displayName: string, avatarUrl?: string) => void;
   seedDemoAccess: (
@@ -113,7 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   >("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const ready = restoreStatus === "ready";
-  const { contact, contactMasked, verified } = session;
+  const { contact, contactMasked, verified, resendAt } = session;
 
   useEffect(() => {
     return startPortalRead(
@@ -132,7 +142,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!verified && contact) {
         sessionStorage.setItem(
           PENDING_CONTACT_KEY,
-          JSON.stringify({ contact, contactMasked }),
+          JSON.stringify({ contact, contactMasked, resendAt }),
         );
       } else {
         sessionStorage.removeItem(PENDING_CONTACT_KEY);
@@ -140,7 +150,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // OTP entry remains usable in the current page with storage disabled.
     }
-  }, [ready, contact, contactMasked, verified]);
+  }, [ready, contact, contactMasked, verified, resendAt]);
 
   useEffect(() => {
     const memberId = session.profile?.memberId;
@@ -170,8 +180,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ]);
 
   const setPendingContact = useCallback(
-    (contact: string, contactMasked: string) => {
-      setSession({ ...emptySession, contact, contactMasked });
+    (contact: string, contactMasked: string, cooldownSeconds = 0) => {
+      setSession({
+        ...emptySession,
+        contact,
+        contactMasked,
+        resendAt: Date.now() + cooldownSeconds * 1000,
+      });
     },
     [],
   );

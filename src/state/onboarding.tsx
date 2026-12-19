@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useState,
   type ReactNode,
 } from "react";
 import { onboardingApi } from "@/api";
@@ -111,6 +112,8 @@ function draftReducer(
 
 interface OnboardingContextValue {
   draft: OnboardingDraft;
+  draftStatus: "idle" | "saving" | "saved" | "error";
+  retryDraft: () => void;
   hydrateDraft: (
     draft: SavedOnboardingDraft | null | undefined,
     registeredName?: string,
@@ -136,27 +139,41 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       : createInitialDraft(session.profile?.registeredName, language),
   );
 
+  const [lastWrite, setLastWrite] = useState<{
+    draft: OnboardingDraft;
+    result: "saved" | "error";
+  }>();
+  const canSave =
+    !!session.contact &&
+    session.verified &&
+    session.status === "approved" &&
+    !session.onboardingCompleted;
+  const draftStatus = !canSave
+    ? "idle"
+    : lastWrite?.draft === draft
+      ? lastWrite.result
+      : "saving";
+  const retryDraft = useCallback(() => {
+    dispatch({ type: "SET_FIELD", patch: {} });
+  }, []);
+
   useEffect(() => {
-    if (!session.contact || !session.verified || session.status !== "approved")
-      return;
-    if (session.onboardingCompleted) return;
+    if (!canSave) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void onboardingApi.saveDraft(draft, controller.signal).catch(() => {
-        // An explicit save or completion reports any failure to the member.
-      });
+      const finish = (result: "saved" | "error") => {
+        if (!controller.signal.aborted) setLastWrite({ draft, result });
+      };
+      void onboardingApi.saveDraft(draft, controller.signal).then(
+        () => finish("saved"),
+        () => finish("error"),
+      );
     }, 400);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [
-    draft,
-    session.contact,
-    session.verified,
-    session.status,
-    session.onboardingCompleted,
-  ]);
+  }, [draft, canSave]);
 
   const hydrateDraft = useCallback(
     (
@@ -208,6 +225,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         return "saveError";
       }
       dispatch({ type: "HYDRATE", draft: snapshot });
+      setLastWrite({ draft: snapshot, result: "saved" });
       try {
         await clearSession();
       } catch {
@@ -229,6 +247,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OnboardingContextValue>(
     () => ({
       draft,
+      draftStatus,
+      retryDraft,
       hydrateDraft,
       setStep,
       updateFields,
@@ -239,6 +259,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     }),
     [
       draft,
+      draftStatus,
+      retryDraft,
       hydrateDraft,
       setStep,
       updateFields,

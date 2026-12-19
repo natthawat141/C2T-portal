@@ -33,6 +33,7 @@ export const zh: Dictionary = {
     photoAlt: "课程商业交流现场", // TODO verify
     contactLabel: "手机号或电子邮箱", // TODO verify
     contactPlaceholder: "已登记的联系方式", // TODO verify
+    invalidContact: "请检查邮箱格式，或输入 8 至 15 位电话号码。",
     contactError: "请输入已登记的手机号或电子邮箱", // TODO verify
     submit: "获取验证码", // TODO verify
     contactTeam: "联系团队", // TODO verify
@@ -61,9 +62,21 @@ export const zh: Dictionary = {
   loginHelp: {
     navTitle: "联系 C2T 团队", // TODO verify
     title: "协助您登录", // TODO verify
-    body: "如尚未收到邀请或无法登录，请通过课程官方渠道联系我们的团队。", // TODO verify
-    note: "正式联系方式待团队确认", // TODO verify
-    backAction: "返回登录", // TODO verify
+    body: "请通过以下方式联系团队。请勿向任何人透露验证码。",
+    note: "请将以下信息发给邀请您参加课程的联系人，或直接回复邀请消息。",
+    open: "在线联系 C2T",
+    message: "您好，我无法登录 C2T，能帮我核实一下账号权限吗？",
+    copy: "复制消息",
+    copied: "已复制。请将消息粘贴到与课程联系人的对话中。",
+    manual: "请长按消息并选择复制。",
+  },
+  draft: {
+    saving: "正在保存…",
+    saved: "草稿已保存",
+    error: "草稿尚未保存，请重试后再离开。",
+    discard: "最新修改尚未保存，确定离开吗？",
+    clear: "清空本页内容",
+    confirmClear: "确定清空本页的所有信息吗？",
   },
   verify: {
     navTitle: "身份验证", // TODO verify
@@ -150,11 +163,11 @@ export const zh: Dictionary = {
     subtitle: "您可以填写职位和公司，也可以跳过此步骤。",
     careerLabel: "职业类别（选填）", // TODO verify
     orgLabel: "公司 / 机构（选填）", // TODO verify
-    orgPlaceholder: "填写机构名称（选填）", // TODO verify
+    orgPlaceholder: "填写机构名称", // TODO verify
     positionLabel: "职位（选填）", // TODO verify
-    positionPlaceholder: "填写职位（选填）", // TODO verify
+    positionPlaceholder: "填写职位", // TODO verify
     industryLabel: "所属行业（选填）", // TODO verify
-    industryPlaceholder: "填写行业（选填）", // TODO verify
+    industryPlaceholder: "填写行业", // TODO verify
     note: "职务由会员自行填写，未经 C2T 认证。",
   },
   careerPicker: {
@@ -198,7 +211,7 @@ export const zh: Dictionary = {
       "显示名称用于在 C2T 中识别您的身份。填写过程中系统会自动保存草稿。照片、生日、性别、所在城市、职业和兴趣均为选填项，用于完善资料及提供会员服务。",
     sharingTitle: "其他会员可见的信息",
     sharingBody:
-      "新用户的资料默认不显示在会员名录中。您可以在“我的”中修改可见范围。发布动态或聊天时，其他人可能看到您的名称和照片。设置资料并不代表同意向合作伙伴共享个人信息。",
+      "课程团队保存您的资料与会员名录的展示设置相互独立。您可以在确认前选择公开范围，也可以稍后在“我的”中调整。即使隐藏资料，同届学员仍可在聊天中搜索您的姓名并发消息。帖子和聊天中可能显示您的姓名和照片。",
     rightsTitle: "修改资料及行使权利",
     rightsBody:
       "您可以在“我的”中修改个人资料。如需申请删除或限制使用个人信息，请打开“设置”或通过帮助中心联系工作人员。",
@@ -215,9 +228,12 @@ export const zh: Dictionary = {
     interestsTitle: "兴趣与人脉需求", // TODO verify
     interestsEmpty: "未填写",
     visibilityHidden:
-      "您的资料暂不显示在会员名录中。您可以在“我的”中设置可见范围。",
+      "您的个人资料和学员证已对其他会员隐藏。同届学员仍可在聊天中搜索您的姓名并给您发消息。",
     visibilityShare:
-      "已获批准的会员可以查找您的资料。您可以在“我的”中修改可见范围。",
+      "已获批准的会员可以查看您的姓名、照片、届别和会员编号。只有已确认的好友可以查看您的学员证。",
+    directoryPreview: "预览他人能看到的资料",
+    newProfileAudience:
+      "职业信息、个人简介和所在地默认隐藏，您可以在“我的”中选择分享。",
     submit: "保存并进入俱乐部", // TODO verify
   },
   done: {
@@ -344,7 +360,7 @@ export const zh: Dictionary = {
     workUnset: "尚未填写职业信息", // TODO verify
     interestsUnset: "尚未填写兴趣与简介", // TODO verify
     visibilityPublic: "对已批准俱乐部会员展示", // TODO verify
-    visibilityPrivate: "对其他会员隐藏", // TODO verify
+    visibilityPrivate: "不列入会员名录",
   },
   stepNames: {
     basic: "个人资料",

@@ -19,6 +19,7 @@ export default function ApprovedWelcomePage() {
   if (!session.verified || session.status !== "approved" || !session.profile) {
     return <Navigate to="/login" replace />;
   }
+  if (session.onboardingCompleted) return <Navigate to="/home" replace />;
 
   const profile = session.profile;
   const name =

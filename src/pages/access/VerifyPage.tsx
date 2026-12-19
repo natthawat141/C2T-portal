@@ -7,6 +7,8 @@ import { authApi } from "@/api";
 import { isLocalDemo } from "@/api/portal";
 import skyline from "@/assets/art/sino-thai-skyline-hero.png";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
+import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
+import { LoginHelpContent } from "@/components/pickers/LoginHelpContent";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
@@ -21,7 +23,7 @@ import { useSession } from "@/state/session";
 
 export default function VerifyPage() {
   const { t } = useI18n();
-  const { session, setVerifiedAccess } = useSession();
+  const { session, setVerifiedAccess, setPendingContact } = useSession();
   const { hydrateDraft } = useOnboarding();
   const navigate = useNavigate();
 
@@ -30,16 +32,16 @@ export default function VerifyPage() {
   const [hasOtpError, setHasOtpError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const cooldown = Math.max(0, Math.ceil((session.resendAt - now) / 1000));
   const [hasResent, setHasResent] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldown]);
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown, now]);
 
   if (!session.contact) {
     return <Navigate to="/login" replace />;
@@ -81,7 +83,7 @@ export default function VerifyPage() {
       }
 
       if (result.onboardingCompleted) {
-        navigate("/onboarding/returning");
+        navigate("/home", { replace: true });
         return;
       }
 
@@ -105,7 +107,12 @@ export default function VerifyPage() {
       const result = await authApi.requestOtp(session.contact);
       setCode("");
       setHasOtpError(false);
-      setCooldown(result.resendCooldownSeconds);
+      setNow(Date.now());
+      setPendingContact(
+        result.contact,
+        result.contactMasked,
+        result.resendCooldownSeconds,
+      );
       setHasResent(true);
       toast.success(t.verify.resentNotice);
     } catch {
@@ -126,7 +133,7 @@ export default function VerifyPage() {
         <h2 className="m-0 text-[24px] leading-[34px] font-semibold text-cuw-navy">
           {t.verify.title}
         </h2>
-        <p className="m-0 text-base leading-relaxed text-muted-foreground">
+        <p className="m-0 text-base leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
           {t.verify.subtitle}
           {session.contactMasked ? ` (${session.contactMasked})` : ""}
         </p>
@@ -222,13 +229,23 @@ export default function VerifyPage() {
         size="sm"
         disabled={cooldown > 0 || resending || submitting}
         onClick={handleResend}
-        className="h-11 w-full text-base font-medium text-slate-600 hover:text-cuw-navy"
+        className="min-h-11 h-auto w-full whitespace-normal text-base font-medium text-slate-600 hover:text-cuw-navy disabled:opacity-100"
       >
         {cooldown > 0
           ? t.verify.resendCooldown.replace("{seconds}", String(cooldown))
           : t.verify.resend}
       </Button>
 
+      <Button type="button" variant="outline" onClick={() => setHelpOpen(true)}>
+        {t.common.contactTeam}
+      </Button>
+      <ResponsiveOverlay
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        title={t.loginHelp.navTitle}
+      >
+        <LoginHelpContent onClose={() => setHelpOpen(false)} />
+      </ResponsiveOverlay>
       {isLocalDemo && (
         <p className="text-center text-[15px] text-cuw-secondary">
           {t.login.demoCode}

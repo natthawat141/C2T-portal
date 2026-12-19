@@ -1,3 +1,4 @@
+import { ClearSection } from "@/components/onboarding/ClearSection";
 import { useEffect } from "react";
 import {
   BadgeCheck,
@@ -36,6 +37,13 @@ export default function OnboardingWorkPage() {
   const { t } = useI18n();
   const { draft, setStep, updateFields, setCareer } = useOnboarding();
   const navigate = useNavigate();
+  const hasDetails =
+    draft.career !== "other" ||
+    !!(
+      draft.industry.trim() ||
+      draft.organization.trim() ||
+      draft.position.trim()
+    );
 
   useEffect(() => {
     setStep("work");
@@ -53,25 +61,14 @@ export default function OnboardingWorkPage() {
       onNavigateStep={handleStepNavigate}
       onBack={() => navigate("/onboarding/basic")}
       footer={
-        <>
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => navigate("/onboarding/interests")}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[160px]"
-          >
-            {t.common.next}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => navigate("/onboarding/interests")}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[140px]"
-          >
-            {t.common.skipSection}
-          </Button>
-        </>
+        <Button
+          type="button"
+          size="lg"
+          onClick={() => navigate("/onboarding/interests")}
+          className="w-full md:w-auto md:min-w-[180px]"
+        >
+          {hasDetails ? t.common.next : t.common.skipSection}
+        </Button>
       }
     >
       <div className="flex flex-col gap-1 w-full">
@@ -180,6 +177,18 @@ export default function OnboardingWorkPage() {
       <p className="m-0 text-[15px] leading-6 text-muted-foreground">
         {t.work.note}
       </p>
+      {hasDetails && (
+        <ClearSection
+          onClear={() =>
+            updateFields({
+              career: "other",
+              industry: "",
+              organization: "",
+              position: "",
+            })
+          }
+        />
+      )}
     </AdaptivePortalLayout>
   );
 }

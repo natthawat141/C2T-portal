@@ -5,8 +5,9 @@ import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { publicLink } from "@/pages/access/contact";
 
-const noticeUrl = import.meta.env.VITE_PRIVACY_NOTICE_URL?.trim();
+const noticeUrl = publicLink(import.meta.env.VITE_PRIVACY_NOTICE_URL);
 
 export function DataPurposeButton({ className }: { className?: string }) {
   const { t } = useI18n();
@@ -66,7 +67,7 @@ export function DataPurposeContent({ onClose }: { onClose: () => void }) {
             <p>{body}</p>
           </section>
         ))}
-        {noticeUrl?.startsWith("https://") && (
+        {noticeUrl && (
           <a
             href={noticeUrl}
             target="_blank"

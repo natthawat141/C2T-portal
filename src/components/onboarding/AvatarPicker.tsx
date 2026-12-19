@@ -115,7 +115,7 @@ export function AvatarPicker({
             onClick={() => input.current?.click()}
             variant="outline"
             aria-describedby={hint}
-            className="h-11 gap-2 px-3 text-base"
+            className="max-w-full min-h-11 gap-2 px-3 py-2 text-base [overflow-wrap:anywhere]"
           >
             {busy ? <Spinner /> : <Camera aria-hidden="true" />}
             {value ? photo.change : photo.add}
