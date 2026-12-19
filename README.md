@@ -2,6 +2,8 @@
 
 The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.
 
+[Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md)
+
 ## Local preview
 
 Requires Node.js 20.19+ or 22.12+.
@@ -40,7 +42,7 @@ Conversations use the HTTP API and refresh active data every few seconds. The se
 | 03 Chats and member care | `/chats`, search, new conversations, group settings, media and 12 ChinThai Essentials stickers | Polling. Translations cover sample phrases only. |
 | 04 Message actions | Open message options to reply, react, hide a message locally or recall your own message | Server keeps per-viewer removal and recall history in memory. |
 | 05 Events | `/events`, `/events?passes=1`, `/events?create=group` | RSVP and cancellation work locally. No admission QR or live check-in. |
-| 06 Weekly reflection | `/programme/reflection`, draft, review, submit, read-only answers | Sample deadline seven days after each session. |
+| 06 Weekly reflection | `/programme/reflection`, single-screen rating and optional comments, draft, submit, read-only answers | Sample deadline seven days after each session. |
 | 07 Community feed | `/feed`, post to club or friends, attach a photo, comment, react, edit, delete and report | Reports remain in local server memory. |
 | 08 Directory and profiles | `/members`, `/friends`, `/account/edit`, friend requests, remove friend, block, cover and visibility | Public profile visibility gates the bio and location settings. Birthday stays private. |
 | 09 Student card | Me → Open student card → Show full screen (`/account/card`) | The mock issues a sequential ID in each cohort on first successful onboarding. Numbers reset with the demo server. |
@@ -57,7 +59,7 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 ## Mobile web pilot
 
 - **Session recovery** uses a full-screen C2T prompt when a member request returns 401. Signing in with the same approved, onboarded account restores the previous route and filters in the current tab. Reloading clears the return path. Unsaved input is never replayed. The initial session check and programme resources allow 15 seconds per read. Members can retry failed session checks and agenda loads.
-- **Home** prioritizes the next commitment, RM chat and the earliest open weekly reflection. The primary action opens the featured appointment. Secondary tools sit under More services. The RM row respects the message preview preference. Up to three more classes or invitations appear in chronological order, with the nearest outstanding required activity included if it falls later. The group, student card, invitations and help are accessible directly. Add to calendar offers a local `.ics` download or opens Google Calendar for confirmation. The portal does not sync calendars.
+- **Home** prioritizes the next commitment, RM chat and the earliest open weekly reflection. The full-width hero has one action that opens the appointment. On mobile, the shortcuts are Schedule, My group once assigned, Events and Members. The student card, documents, attendance and help are below the appointments. The RM row uses the inbox layout and respects the message preview preference. The portrait from the [Figma Home reference](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=384-1980) appears only in the local mock. Up to three more classes or invitations appear in chronological order, with the nearest outstanding required activity included if it falls later. In the appointment details, Add to calendar offers a local `.ics` download or opens Google Calendar for confirmation. The portal does not sync calendars.
 - **Notifications** opens a mobile sheet or a desktop popover. The bell dot follows unread chats allowed by the member's settings. The preview shows up to two conversations and three open requests. The full list at `/updates` adds scheduled items and the latest document. Viewing the preview keeps messages unread. Opening a conversation marks it read. These are in-app reminders from the current data, with no operating-system push notifications.
 - **Schedule** includes classes, required activities even before RSVP, and accepted events. Unanswered optional invitations are at `/events?pending=1`. Long upcoming lists show the next three appointments and everything left today in Bangkok, keeping a single remaining item visible. The expander includes a count of outstanding required RSVPs. Learning places weekly reflections in deadline order. Members expand the question or rating action to choose a class or event. Submitted answers are separate from open actions. Materials and attendance are always available.
 - **My group** uses published scores from the group endpoint. Three short, distinct leading entries get a podium. Ties use competition ranking (1, 1, 3). The current group stays visible outside the top three. A missing score publication or group assignment has its own empty state. Demo history is illustrative and activities do not automatically award points.
@@ -106,7 +108,9 @@ npm run format:check
 npm run lint
 npm run build
 npm run test:contract
-npm run test:browser
+npm run review:mobile
 ```
 
-Run the browser suite against an active preview. Set `CHROME_PATH` for a locally installed Chrome or `PREVIEW_URL` to point to another preview. Set `SHOT_DIR` to save screenshots during the suite.
+The [mobile review script](scripts/review-mobile.mjs) starts an independent loopback Vite server with the in-memory mock API, runs both Playwright suites, writes screenshots to a temporary directory and closes the server. It refuses a configured remote API. Set `CHROME_PATH` for an installed Chrome or use the Chromium version installed for Playwright. Set `SHOT_DIR` to keep images in a specific review directory outside the repo.
+
+For an existing disposable local mock, `npm run test:browser` runs the same checks against `PREVIEW_URL` (default port 8775). These checks write synthetic accounts, chat messages, posts and RSVPs. Keep them off shared or production data.

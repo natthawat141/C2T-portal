@@ -1,97 +1,53 @@
-# ChinThai Exclusive Member Portal — Design System Standard (`DESIGN.md`)
+# C2T Member Portal · การออกแบบหน้าสมาชิก
 
-> Authoritative design tokens, surface rules, matte mineral action controls, editorial typography, and Web Chat architecture for `/portal`. Every screen and component must conform to this document so UI remains cohesive across desktop, tablet, and mobile.
+เวอร์ชัน 0.2.0 ใช้กับเว็บสมาชิก C2T บนมือถือ แท็บเล็ต และเดสก์ท็อป ผู้เรียนเป็นผู้บริหารที่ต้องตามนัดระหว่างงาน ดูข้อมูลก่อนเข้าเรียน และติดต่อคนรู้จักได้ต่อหลังจบหลักสูตร สมาชิกบางคนใช้แอปไม่คล่อง ทางไปต่อจึงต้องมองเห็นได้โดยไม่ต้องเดาว่าต้องปัดหรือกดค้างตรงไหน
 
----
+## เมื่อสมาชิกเปิด Home
 
-## 1. Visual Direction & Color System
+ในจอแรกต้องตอบได้ว่า **นัดอะไร เมื่อไร ที่ไหน ต้องทำอะไร และถามใครได้** ตามลำดับ
 
-The portal balances **architectural quiet luxury** (porcelain paper grounds, fine hairlines, restrained Prussian blue ink) with crisp mobile-first executive legibility.
+1. ใช้นัดหลักเป็นภาพเต็มความกว้างบนมือถือ วางชื่อ เวลา สถานที่ และปุ่มหลักบนส่วนเข้มของภาพสีน้ำ ปรับปุ่มตามสถานะจริง เช่น เตรียมเข้าเรียน ยืนยันการเข้าร่วม หรือดูรายละเอียด เมื่อไม่มีนัดให้บอกว่าจะเห็นข้อมูลเมื่อไรและยังเข้าถึงทีมดูแลได้
+2. แสดงห้องทีมดูแลสมาชิก (RM) เป็นแถวเดียวกับกล่องแชต ประกอบด้วยภาพ ชื่อ เวลา ข้อความหนึ่งบรรทัดและจำนวนที่ยังไม่อ่าน แตะทั้งแถวเพื่อเปิดห้อง ซ่อนตัวอย่างข้อความบน Home และการแจ้งเตือนตามการตั้งค่า รูปจาก Figma ใช้กับเดโมเท่านั้น
+3. แสดงแบบประเมินที่ยังตอบได้และใกล้ปิดก่อน เก็บร่างได้ เมื่อส่งแล้วเอาออกจากงานค้าง คำตอบเดิมกลับไปอ่านได้ที่การเรียนรู้
+4. ให้ตารางเรียนอยู่ซ้ายสุดในทางลัด ตามด้วยกลุ่มของฉันเมื่อมีทีม กิจกรรม และสมาชิก ตามด้วยนัดและคำเชิญที่เหลือ หลีกเลี่ยงการซ้ำนัดหลัก
+5. บัตรผู้เรียน เอกสาร การเข้าเรียน และศูนย์ช่วยเหลืออยู่ถัดจากรายการนัดบนมือถือ ดูไฟล์และเพิ่มปฏิทินได้จากรายละเอียดนัด บนจอกว้างแยกงานของสมาชิกกับรายการนัดเป็นสองคอลัมน์
 
-[Shared tokens](src/shared/ui/tokens.ts) supply the Tamagui controls and the CSS variables installed by `src/main.tsx`. The shared button has a 48 px minimum height (44 px compact), with a 16 px label and 24 px line height. Pass a unitless line-height ratio on web and a numeric height on native.
+ใช้ [HomePage](src/pages/member/HomePage.tsx) และ [กฎเรียงนัด](src/shared/agenda.ts) เป็นหลัก รายการตัวอย่างสำหรับทดสอบอยู่ใน [แผนตามช่วงหลักสูตร](COHORT-UX-PLAN.md)
 
-| Role                | Token                     | Hex       | Usage                                                                       |
-| :------------------ | :------------------------ | :-------- | :-------------------------------------------------------------------------- |
-| Canvas              | `--surface-canvas`        | `#F7F9FB` | Application shell background                                                |
-| Elevated Card       | `--surface-card`          | `#FFFFFF` | Cards, inbox pane, drawers, sheets                                          |
-| Subtle Surface      | `--surface-subtle`        | `#F2F5F9` | Inset panels, thread pills, secondary chips                                 |
-| Primary Ink         | `--ink-primary`           | `#111C2E` | Headings, executive names, primary body                                     |
-| Secondary Ink       | `--ink-secondary`         | `#526174` | Subtitles, timestamps, field help                                           |
-| Muted Ink           | `--ink-muted`             | `#687689` | Captions, read receipts, placeholders                                       |
-| Primary Action Fill | `--action-primary-bg`     | `#1B2E4B` | **Matte Mineral Prussian Blue** for primary CTAs, active nav, unread badges |
-| Primary Hover Fill  | `--action-primary-hover`  | `#243D63` | Primary action hover                                                        |
-| Primary Active Fill | `--action-primary-active` | `#14233A` | Tactile press detent                                                        |
-| Primary Border      | `--action-primary-border` | `#162640` | Crisp outer edge (`1px`)                                                    |
-| Brand Accent        | `--brand-accent`          | `#1D3A63` | Active tab rings, focus indicators, editorial accents                       |
-| Brand Accent Soft   | `--brand-accent-soft`     | `#EEF3F9` | Selected thread wash, soft badge tint                                       |
-| Hairline Border     | `--border-hairline`       | `#E2E8F0` | Cards, pane dividers, message bubbles                                       |
-| Control Border      | `--border-control`        | `#D5DDE7` | Inputs, outline buttons, search bars                                        |
-| Control Surface     | `--control-surface`       | `#F8FAFC` | Input, select, textarea, and verification code surfaces                     |
-| Control Edge        | `--control-edge`          | `#8291A6` | Form control baseline and hover border                                      |
-| Control Focus       | `--control-focus`         | `#36577D` | Focus outline for buttons and forms                                         |
+| สถานการณ์ | สิ่งที่สมาชิกเห็น |
+| --- | --- |
+| ยังไม่ประกาศนัด | ข้อความสั้น ทีมดูแล และทางลัดที่ใช้ได้ แยกจากกรณีโหลดไม่สำเร็จซึ่งต้องลองใหม่ได้ |
+| สัปดาห์แรก | ตารางเรียน กิจกรรม สมาชิก ซ่อนทางเข้ากลุ่ม ห้องทีมและอันดับที่ยังไม่เปิด |
+| มีแบบประเมินแต่ยังไม่แบ่งทีม | เปิดให้ตอบได้ทันที ช่วงเวลาของแบบประเมินเป็นอิสระจากการจัดทีม |
+| จัดทีมแล้ว ยังไม่ประกาศอันดับ | เห็นเพื่อนร่วมกลุ่มและห้องทีม ครั้งแรกที่ไม่มีแบบประเมินค้างให้ชวนไปดูเพื่อน แล้วใช้ทางลัดกลุ่มหลังเข้าชม |
+| มีคะแนนเผยแพร่ | แสดงผู้ชนะกลางแท่นเมื่อมีสามอันดับที่แตกต่างกัน รองรับคะแนนเท่ากันและทีมผู้ใช้อยู่นอกสามอันดับแรก |
 
----
+## พฤติกรรมแต่ละส่วน
 
-## 2. Typography
+| ส่วน | หลักที่ต้องรักษา |
+| --- | --- |
+| เข้าใช้ | ให้เลือกภาษาในครั้งแรก เปลี่ยนภาษาแล้วเก็บสิ่งที่พิมพ์ไว้ ปุ่มย้อนกลับต้องแยกจากเครื่องหมาย C2T หัวข้อบนมือถือใช้ตัวอ่านง่าย |
+| ตั้งค่าโปรไฟล์ | ใช้แถบความคืบหน้าแบบบาง ระบุขั้นที่กำลังทำ กรอกเฉพาะที่จำเป็นได้ ทำต่อภายหลังต้องอธิบายการบันทึกและออกจากระบบ แจ้งข้อผิดพลาดใกล้ช่อง |
+| กำหนดการ | นัดหมาย กิจกรรม การเรียนรู้ แยกหน้าที่ชัด ดูช่วงเวลาในนัดหมาย ดูและตอบคำเชิญในกิจกรรม ดูสิ่งที่ต้องส่งและเอกสารในการเรียนรู้ ย้อนกลับแล้วรักษาตัวกรองและตำแหน่ง |
+| แบบประเมิน | ให้คะแนน เขียนเพิ่มได้ ขอให้ RM ติดต่อกลับได้ แสดงข้อมูลผู้รับคำตอบก่อนส่ง เก็บร่างและเปิดอ่านคำตอบเดิมได้ หากลิงก์เก่าใช้ไม่ได้ ให้บอกทางออก |
+| เครือข่าย | ฟีดและรายชื่อเต็มความกว้าง แตะช่องเขียนเพื่อเปิดตัวแก้ไขเต็มจอ เห็นผู้ชมก่อนโพสต์ คำขอเพื่อนอยู่ในหน้าสมาชิก กลุ่มหลักสูตรแยกจากห้องแชตที่สร้างเอง |
+| แชต | ใช้ [ConversationPreview](src/components/chat/ConversationPreview.tsx) ทั้งในกล่องข้อความ หน้าแรก และการแจ้งเตือน ห้องสนทนาบนมือถือใช้เต็มจอ แสดงชื่อห้อง ปุ่มกลับและช่องพิมพ์ การปักหมุด ปิดเสียง และตั้งชื่อเล่นเข้าถึงผ่านเมนูได้ด้วย |
+| ฉัน | ชื่อและภาพนำ บัตรผู้เรียนเป็นเมนูรอง หน้าแสดงบัตรใช้เวกเตอร์ที่มีชื่อและรหัส เปิดดูเต็มจอได้ เคารพสิทธิ์การดูบัตรของเพื่อน การออกจากระบบอยู่ในการตั้งค่า |
+| ความช่วยเหลือและการแจ้งเตือน | กลับไปยังต้นทางที่เข้ามาได้ เมื่อเปิดรายการแจ้งเตือนยังคงสถานะข้อความจนกว่าจะเข้าห้อง ปิดแผงแล้วย้ายโฟกัสกลับปุ่มเดิม |
 
-- **Editorial Brand & Language Voice:** `Cormorant Editorial` (for `ENG` / `TH` / `中文` codes, monogram marks, and ceremonial headers) paired with `Noto Serif Thai Editorial` when Thai serif accents appear.
-- **UI & Executive Readability:** `Inter` + `Noto Sans Thai` + `Noto Sans SC` (tabular numerals, generous Thai tone-mark leading `>= 1.55`, zero overlapping vowel/diacritic clipping).
-- **Scale & Weight:**
-  - Page Titles (`20px–26px`, `font-semibold`, tight `-0.015em` tracking)
-  - Section Headings (`16px–18px`, `font-semibold`)
-  - Body & Chat Bubbles (`14px–15px`, `leading-[1.6]`)
-  - Micro Labels / Timestamps (`11px–12px`, `tabular-nums`)
+## รูปแบบที่ใช้ร่วมกัน
 
----
+- บนมือถือเก็บแถบล่างห้าตำแหน่ง หน้าหลัก กำหนดการ เครือข่าย แชต ฉัน แต่ละหน้ามีแถบควบคุมหลักเพียงชุดเดียว ใช้แถบนำทางด้านบนบนจอกว้างตั้งแต่ 1024px
+- ใช้สีน้ำเงินและภาพวาดไทย–จีนกับช่วงที่ช่วยจำสถานที่หรือกลุ่มได้ ให้พื้นที่อ่านและแบบฟอร์มสะอาด ห้ามใส่คำโปรยตกแต่งเหนือหัวข้อ หลีกเลี่ยงกรอบซ้อน เงาหนัก และเส้นคั่นทุกช่อง
+- ใช้ [ค่าสีและขนาดร่วม](src/shared/ui/tokens.ts) กับ [ตัวแปรสำหรับเว็บ](src/styles/tokens.css) พื้นหน้า #F4F6FA พื้นเนื้อหา #FFFFFF ตัวอักษร #111C2E ข้อความรอง #556477 ปุ่มหลัก #163966 สถานะเลือก #194984 และเส้นแบ่ง #192C4815
+- ตัวอักษรใช้งานใช้ Inter และ Noto Sans Thai พร้อมฟอนต์จีนของระบบ ข้อความหลัก 16px ระยะบรรทัดราว 24px หัวข้อบนมือถือ 24–30px ปุ่มปกติสูง 48px มุม 14px พื้นที่แตะอย่างน้อย 44 × 44px ไอคอนนำทางใช้เส้น 1.65 และ 1.85 เมื่อเลือก
+- บนมือถือใช้แผงเลื่อนจากล่างสำหรับตัวเลือกสั้น บนจอกว้างใช้เมนูข้างปุ่ม แตะแล้วตอบสนองทันที เคลื่อนไหวสั้นและเคารพ reduced motion ข้อผิดพลาดต้องไม่พึ่งสีเพียงอย่างเดียว
+- เมื่อกำลังโหลด แสดงโครงใกล้เคียงเนื้อหาจริง เมื่อข้อมูลว่างให้อธิบายสิ่งถัดไป เมื่อหมดเซสชันบอกให้เข้าสู่ระบบและรักษาหน้าเดิมตามเงื่อนไข อย่าแสดงข้อความสำเร็จของรอบก่อนทับหน้าถัดไป
 
-## 3. Matte Mineral Action Controls (`.cuw-btn-primary`, `.cuw-btn-outline`, `.cuw-btn-link`)
+## สิ่งที่ใช้เทียบ
 
-- **Primary surface** uses solid Prussian blue, a single dark edge, and 6 px corners. Hover and press change the fill.
-- **Welcome action** places the arrow in a trailing column with a fine divider. The arrow moves 2 px on hover when motion is enabled.
-- **Outline buttons** use a white surface and a fine blue-gray edge. Text actions underline on hover and keyboard focus.
-- **Keyboard focus** uses a 2 px Prussian outline with an offset around the control.
+[Home ใน Figma](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=384-1980) ให้บริบทสมาชิก ทีมดูแล และช่วงที่ยังไม่มีนัด [LINE](https://guide.line.me/ja/communication/pin.html) เป็นตัวอย่างการอ่านห้องแชตและสถานะปักหมุด [Airbnb Trips](https://news.airbnb.com/product-releases/airbnb-2025-summer-release) เป็นตัวอย่างการจัดประสบการณ์รอบนัดถัดไป ภาพสีน้ำและโทนสีน้ำเงินเป็นของ C2T
 
----
+## ก่อนอนุมัติรอบใช้งานจริง
 
-## 4. Luxury Editorial Language Switcher (`LuxuryLanguageSwitcher`)
-
-Modeled after the brand's editorial landing navigation:
-
-- **Trigger:** Bare, borderless circular Globe icon button (`size-9 rounded-full`, zero boxed outline, zero text code or chevron) with subtle Prussian hover tint.
-- **Desktop (`>= 768px`):** Anchored `Popover` (`w-[264px]`, hairline border, refined drop shadow).
-- **Mobile (`< 768px`):** Bottom `Drawer` with comfortable touch rows (`min-h-12`).
-- **Selection Motion:** Active & hovered language items reveal a center-out expanding hairline underline (`.cuw-lang-choice-text::after`, `scaleX(0) -> scaleX(1)`, `360ms`) in Prussian ink (`#1B2E4B`).
-
----
-
-## 5. Onboarding Shell & Form Controls
-
-- **Single-Row Navbar (`AdaptivePortalLayout`):** The C2T bar pairs a compact language switcher with a distinct “Finish later” button on all four steps. At 640–767 px Back sits on the left and C2T is centred. Narrower step screens omit the logo to keep the full Back label. At 768 px and above Back moves into the step row. Confirmation names the step to resume and makes sign-out explicit. Cancelling keeps the current form open. The local development build may also show the QA navigator. No center pill clusters, green checkmarks, or redundant second hero strip.
-- **Ambient Workspace & Utility Row:** Atmospheric Sino-Thai watercolor horizon wash behind a rounded porcelain workspace card (`rounded-[16px]`), paired above with a sculpted pill/circle Back button (`ChevronLeft`) and quiet Prussian underline editorial step rail (`01`–`04`).
-- **Form surfaces** share a cool porcelain fill, 6 px corners, and a defined baseline. Active fields turn white and gain a single 2 px focus edge. Invalid fields use the danger border and fill. Full-size text fields use 16 px input text on mobile.
-- **Live Member Preview Card:** Top member badge backed by gentle architectural arrival silk wash (`sino-thai-welcome-arrival.png`) cleanly anchored inside the desktop right rail.
-
----
-
-- **Single-choice menus** use [ChoiceSelect](src/components/ui/select.tsx) for labelled options. Use the compact filter variant to refine lists and the field variant inside forms. The selected row keeps its checkmark as focus moves. Menu rows are at least 48 px high and wrap long labels. On narrow screens the background dims while the menu is open. Respect reduced motion when opening, closing and changing the filtered list.
-
-## 6. Member Shell, Programme & Messages
-
-- **Navigation** keeps Home, Schedule, Community, Chats and Me at the top on desktop and at the bottom below 1024 px. On small screens, only Home carries the brand bar, alerts and language control. A focused chat hides the bottom navigation.
-- **Home** leads with the next appointment, preparation and member services.
-- **Programme and Community** use the same three-part Konsta segmented control. The selected label is bold on a sliding white background. Hide icons when space is tight and keep every label visible. Agenda, Events and Learning cover planning and preparation. Feed, Members and My group cover social tasks. Chats remains a primary destination and opens directly from a member or team. On phones the new post editor occupies the full screen. Group standings show the top three scores with the winner in the middle when names fit and ranks are distinct. For ties and longer names, use the ranked list. Below 768 px, score history, teammates and extra services open in a bottom sheet. Members can drag down or use the close button. Closing restores focus to the trigger.
-- **Me** starts with the profile cover. Language, notification settings, visibility and help are direct actions. The student card shows the name and issued ID, with the cohort and registration order explained outside the card when expanded.
-- **Messages** fill the width directly beneath the desktop navbar, with separate scroll areas for the Inbox and message history. Below 1024 px the focused room occupies the full available screen. The room header and composer frame the scrollable history. Text uses 16 px with generous line spacing and a wide bubble. The composer includes file upload and the ChinThai Essentials sticker picker.
-
-The two three-way menus use the same visual treatment and selection cue. This applies [W3C guidance on consistent navigation for older users](https://www.w3.org/WAI/older-users/developing/) to the portal. The choice of three destinations is a product decision. We target [44 × 44 CSS pixels for primary touch controls](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) and [reflow at 320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
-
-For a moderated walkthrough, ask members to locate the next session, retrieve its files, accept a friend request, share a photo only with friends and find the score difference before opening team chat. Record the first tap, wrong turns, completion without hints and whether the chosen audience is understood. Browser tests cannot establish how actual members perform these tasks.
-
----
-
-## 7. Explicit Anti-Patterns (Prohibited)
-
-1. **No glossy/plastic gradients or specular glare sweeps:** Never use vertical lighter-to-darker glossy button gradients, white top inset bevel highlights (`inset 0 1px 0 rgba(255,255,255,0.2+)`), or diagonal specular shine animations on controls.
-2. **No default black fills (`#000` / `#09090b`) on primary buttons** and **no default neon HTML blue (`#2563EB`) focus/hover states**.
-3. **No unrequested decorative eyebrows/kickers** above headings (`<badge>WELCOME</badge>` above `สวัสดีครับ`) — begin directly with the real heading and factual metadata.
-4. **No default-UI centered floating card traps** — use generous split architectural panels on desktop and full-width padded mobile surfaces.
+ตรวจภาพและการกดตาม [AGENTS.md](AGENTS.md) แล้วลองกับผู้เรียนเป้าหมายโดยไม่ชี้ปุ่ม ให้หานัดถัดไป ถาม RM ตอบคำเชิญ หาเพื่อนร่วมทีม และส่งแบบประเมิน จดว่าติดที่ไหน กดย้อนหรือขอความช่วยเหลือตอนไหน การทดสอบอัตโนมัติยังตอบแทนผู้เรียนจริงไม่ได้
