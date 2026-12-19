@@ -1,0 +1,363 @@
+.op-app {
+  --op-space: clamp(20px, 2.5vw, 44px);
+  color: #16283f;
+  background: #f4f6fa;
+  min-height: 100dvh;
+}
+.op-app .mantine-AppShell-navbar,
+.op-menu {
+  border: 0;
+  background: #102944;
+  color: white;
+}
+.op-menu .mantine-Drawer-body {
+  height: 100%;
+}
+.op-side {
+  background: linear-gradient(156deg, #163759, #102843 70%);
+  color: white;
+  padding: 0 16px 22px;
+  overflow: auto;
+}
+.op-logo {
+  min-height: 68px;
+  margin: 0 10px 16px;
+}
+.op-logo img {
+  filter: brightness(0) invert(1);
+}
+.op-logo .mantine-Text {
+  border-left: 1px solid #ffffff4a;
+  padding-left: 12px;
+  color: #d9e5f9;
+  line-height: 1.2;
+}
+.op-side .mantine-NavLink-root {
+  color: #dae5f4;
+  min-height: 46px;
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+.op-side .mantine-NavLink-root:hover {
+  background: #ffffff14;
+}
+.op-side .mantine-NavLink-root[data-active] {
+  background: #2e60a5;
+  color: white;
+}
+.op-side .mantine-NavLink-label {
+  font-size: 15px;
+  font-weight: 500;
+}
+.op-side .mantine-NavLink-section[data-position="left"] {
+  margin-inline-end: 13px;
+}
+.op-side .op-cohort {
+  background: #ffffff0e;
+  border: 1px solid #ffffff30;
+  margin-bottom: 17px;
+}
+.op-cohort .mantine-NavLink-label {
+  font-weight: 650;
+  color: white;
+}
+.op-cohort .mantine-NavLink-description {
+  color: #c7d4e9;
+  font-size: 13px;
+}
+.op-bar {
+  padding: 0 var(--op-space) 0 calc(var(--op-space) - 12px);
+}
+.op-finder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 0 10px 0 14px;
+  height: 42px;
+  background: #f3f5f9;
+  color: #53647b;
+  font-size: 14px;
+  width: min(330px, 32vw);
+}
+.op-finder kbd {
+  margin-left: auto;
+}
+.op-main {
+  padding: 30px var(--op-space) 50px;
+  margin: auto;
+  max-width: 1540px;
+}
+.op-heading {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  row-gap: 3px;
+  margin-bottom: 25px;
+}
+.op-heading button {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.op-heading p {
+  grid-column: 1;
+}
+.op-board {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.88fr) minmax(0, 1.36fr);
+  align-items: start;
+  gap: clamp(16px, 1.6vw, 28px);
+}
+.op-main .mantine-Paper-root {
+  border-color: #dee5ed;
+  box-shadow: 0 3px 8px #142d4f05;
+}
+.op-queue,
+.op-detail,
+.op-sample {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.op-queue .mantine-Tabs-tab {
+  min-height: 60px;
+  padding: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #56677d;
+}
+.op-queue .mantine-Tabs-tab[data-active] {
+  color: #2056ac;
+}
+.op-queue .op-row {
+  min-height: 92px;
+  padding: 16px 18px;
+  border-inline-start: 3px solid transparent;
+}
+.op-row + .op-row {
+  border-top: 1px solid #e9edf3;
+}
+.op-row[data-active] {
+  background: #eff5fe;
+  border-inline-start-color: #285db3;
+}
+.op-row .mantine-NavLink-body {
+  min-width: 0;
+}
+.op-row .mantine-NavLink-label {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.op-row .mantine-NavLink-description {
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 5px;
+  color: #54657b;
+}
+.op-row .mantine-NavLink-section[data-position="left"] {
+  margin-inline-end: 14px;
+}
+.op-row .mantine-NavLink-section[data-position="right"] {
+  color: #60728c;
+}
+.op-art {
+  padding: 26px 28px;
+  font-size: 15px;
+  background:
+    linear-gradient(
+      90deg,
+      white 10%,
+      #fffffff7 38%,
+      #ffffffc9 63%,
+      transparent 88%
+    ),
+    url("../../assets/art/c2t-roundtable.webp") right center/auto 100% no-repeat;
+}
+.op-art .mantine-Title {
+  max-width: 72%;
+  line-height: 1.3;
+  font-size: 25px;
+  letter-spacing: -0.45px;
+  color: #102f53;
+  margin-bottom: 8px;
+}
+.op-art .mantine-Group-root {
+  max-width: 75%;
+  color: #334e6e;
+}
+.op-art svg {
+  color: #456789;
+}
+.op-body {
+  padding: 20px 28px 24px;
+}
+.op-footer {
+  padding: 18px 28px;
+}
+.op-sample .op-art :is(.mantine-Title, .mantine-Group-root) {
+  max-width: none;
+}
+.mantine-Drawer-title,
+.mantine-Modal-title {
+  font-size: 20px;
+  font-weight: 650;
+}
+.op-menu .mantine-Drawer-body {
+  min-height: 100dvh;
+}
+:is(.op-app, .op-side, .mantine-Drawer-body, .mantine-Modal-body)
+  :focus-visible {
+  outline: 3px solid #4196ed;
+  outline-offset: 1px;
+}
+@media (max-width: 74em) {
+  .op-body,
+  .op-art,
+  .op-footer {
+    padding-inline: 20px;
+  }
+  .op-queue .op-row {
+    padding-inline: 13px;
+  }
+  .op-board {
+    grid-template-columns: minmax(305px, 0.84fr) minmax(0, 1.2fr);
+  }
+  .op-art .mantine-Title {
+    font-size: 23px;
+  }
+}
+@media (max-width: 47.99em) {
+  .op-app {
+    --op-space: 14px;
+  }
+  .op-main {
+    padding-top: 18px;
+  }
+  .op-bar {
+    gap: 4px;
+    padding-left: 8px;
+  }
+  .op-bar button,
+  .op-heading button {
+    height: 44px;
+    padding-inline: 11px;
+  }
+  .op-finder {
+    width: 44px;
+    background: none;
+  }
+  .op-finder kbd,
+  .op-finder span {
+    display: none;
+  }
+  .op-heading {
+    margin-bottom: 18px;
+    row-gap: 10px;
+  }
+  .op-heading button {
+    grid-row: 1;
+  }
+  .op-heading p {
+    grid-column: 1/-1;
+  }
+  .op-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op-queue .mantine-Tabs-tab {
+    min-height: 54px;
+    font-size: 14px;
+  }
+  .op-queue .op-row {
+    min-height: 84px;
+  }
+  .op-body,
+  .op-art,
+  .op-footer {
+    padding: 18px;
+  }
+  .op-art {
+    padding-bottom: 98px;
+    background:
+      linear-gradient(
+        white calc(100% - 104px),
+        #ffffffc9 calc(100% - 97px),
+        transparent calc(100% - 66px)
+      ),
+      url("../../assets/art/c2t-roundtable.webp") right bottom/auto 174px
+        no-repeat;
+  }
+  .op-art .mantine-Title,
+  .op-art .mantine-Group-root {
+    max-width: none;
+  }
+  .op-footer button {
+    width: 100%;
+  }
+  .op-body .mantine-Select-input {
+    height: 44px;
+  }
+}
+@media (max-width: 22em) {
+  .op-bar .mantine-Group-root svg {
+    display: none;
+  }
+  .op-body,
+  .op-art,
+  .op-footer {
+    padding-inline: 13px;
+  }
+  .op-row .mantine-NavLink-section[data-position="left"] {
+    margin-inline-end: 9px;
+  }
+}
+.op-board.op-single {
+  grid-template-columns: minmax(0, 830px);
+}
+.op-inspector {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-side .mantine-NavLink-root:focus-visible {
+  outline-color: white;
+  outline-offset: -3px;
+}
+.op-bar .mantine-ActionIcon-root {
+  color: #345374;
+}
+.op-app .mantine-Button-root,
+.mantine-Modal-body .mantine-Button-root,
+.mantine-Drawer-body .mantine-Button-root {
+  min-height: 44px;
+}
+.op-sample .op-art {
+  padding: 18px 18px 115px;
+  background:
+    linear-gradient(white calc(100% - 120px), transparent calc(100% - 76px)),
+    url("../../assets/art/c2t-roundtable.webp") center bottom/100% auto
+      no-repeat;
+}
+.op-art .mantine-Group-root {
+  overflow-wrap: anywhere;
+}
+
+.op-row .mantine-NavLink-description,
+.op-art .mantine-Text-root {
+  text-wrap: pretty;
+}
+.op-main .mantine-Title {
+  text-wrap: balance;
+}
+@media (max-width: 22em) {
+  .op-body .mantine-Title {
+    font-size: 17px !important;
+  }
+  .op-sample .op-art {
+    padding: 14px 14px 104px;
+    background-image:
+      linear-gradient(white calc(100% - 103px), transparent calc(100% - 62px)),
+      url("../../assets/art/c2t-roundtable.webp");
+  }
+  .mantine-Drawer-body .mantine-Button-root {
+    padding-inline: 10px;
+  }
+}

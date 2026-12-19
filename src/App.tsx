@@ -136,8 +136,8 @@ function PortalFrame() {
   );
 }
 
-const router = createBrowserRouter(
-  createRoutesFromElements(
+function createMemberRoutes() {
+  return createRoutesFromElements(
     <Route element={<PortalFrame />}>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route
@@ -330,8 +330,34 @@ const router = createBrowserRouter(
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Route>,
-  ),
-);
+  );
+}
+
+// Only local mock builds can load the staff demo, outside the member session provider.
+const memberRoutes = createMemberRoutes();
+const staffPreview =
+  import.meta.env.DEV &&
+  !import.meta.env.VITE_API_BASE_URL?.trim() &&
+  import.meta.env.VITE_ENABLE_MOCK_API !== "false";
+if (staffPreview) {
+  const Admin = lazy(() => import("./pages/admin/AdminPage"));
+  memberRoutes.unshift({
+    id: "staff-preview",
+    path: "/admin",
+    element: (
+      <Suspense
+        fallback={
+          <div role="status" lang="th" className="p-8">
+            กำลังเปิดพื้นที่ทำงาน…
+          </div>
+        }
+      >
+        <Admin />
+      </Suspense>
+    ),
+  });
+}
+const router = createBrowserRouter(memberRoutes);
 
 export default function App() {
   return (
