@@ -6,7 +6,7 @@
 
 ## ตรวจหน้าบ้านรอบนี้
 
-หน้าเว็บสมาชิกเวอร์ชัน 0.2.0 ใช้ [ลำดับหน้าจอใน DESIGN.md](DESIGN.md) ภาพใน Figma ด้านล่างเป็นจุดอ้างอิงของขั้นตอนเดิม ส่วนการตั้งค่าในหลังบ้านยังเป็นข้อเสนอ
+หน้าเว็บสมาชิกเวอร์ชัน 0.2.1 ใช้ [ลำดับหน้าจอใน DESIGN.md](DESIGN.md) ภาพใน Figma ด้านล่างเป็นจุดอ้างอิงของขั้นตอนเดิม ส่วนการตั้งค่าในหลังบ้านยังเป็นข้อเสนอ
 
 [แบบมือถือใน Figma รวม 15 เฟรม](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=382-6486) · [ลองกดจากสัปดาห์แรก](https://www.figma.com/proto/gOROgtgk2LcnC7ZmTJiSrI/C2T?page-id=382%3A6486&node-id=384-1980) · [ลองกดหลังเปิดทีม](https://www.figma.com/proto/gOROgtgk2LcnC7ZmTJiSrI/C2T?page-id=382%3A6486&node-id=384-2109)
 
