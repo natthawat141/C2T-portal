@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, LifeBuoy } from "lucide-react";
+import { ArrowLeft, MessageCircle } from "lucide-react";
+import { programmeCopy } from "@/i18n/programme";
 import { accountCopy } from "@/i18n/account";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -102,20 +103,31 @@ export default function SupportPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-6">
-      <Button asChild variant="ghost" className="-ml-2 mb-5">
+      <Button asChild variant="ghost" className="-ml-2 mb-2">
         <Link to={request ? "/account/settings" : "/chats"}>
           <ArrowLeft aria-hidden="true" />
           {request ? accountCopy[language].settings : copy.back}
         </Link>
       </Button>
       <header className="mb-6">
-        <span className="mb-4 inline-flex size-12 items-center justify-center rounded-cuw-control bg-cuw-blue-soft text-cuw-blue">
-          <LifeBuoy aria-hidden="true" size={22} />
-        </span>
-        <h1 className="m-0 text-3xl font-semibold leading-tight text-cuw-navy">
-          {copy.title}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-cuw-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
+            {copy.title}
+          </h1>
+          {!canManage && load === "ready" && (
+            <Button
+              asChild
+              variant="secondary"
+              className="min-h-11 rounded-full px-4 text-[15px]"
+            >
+              <Link to="/chats/rm-concierge">
+                <MessageCircle aria-hidden />
+                {programmeCopy[language].rm}
+              </Link>
+            </Button>
+          )}
+        </div>
+        <p className="mt-2 text-base leading-6 text-cuw-secondary">
           {copy.intro}
         </p>
       </header>
@@ -129,7 +141,7 @@ export default function SupportPage() {
         {!canManage && load === "ready" && (
           <form
             onSubmit={send}
-            className="grid gap-5 rounded-cuw-12 border border-cuw-line bg-white p-5 sm:p-6"
+            className="grid gap-5 rounded-2xl bg-white p-4 sm:p-6"
           >
             <h2 className="m-0 text-lg font-semibold text-cuw-navy">
               {copy.newRequest}
@@ -193,7 +205,7 @@ export default function SupportPage() {
         )}
         <section
           aria-labelledby="support-history"
-          className="self-start rounded-cuw-12 border border-cuw-line bg-white p-5 sm:p-6"
+          className="self-start rounded-2xl bg-white p-4 sm:p-6"
         >
           <h2
             id="support-history"

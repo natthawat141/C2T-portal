@@ -9,11 +9,10 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { programmeApi } from "@/api/portal";
-import { ChatAvatar } from "@/components/chat/ChatAvatar";
+import { ConversationPreview } from "@/components/chat/ConversationPreview";
 import { useI18n } from "@/i18n";
-import { communityCopy } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
-import { roomTitle } from "@/i18n/memberChat";
+import { chatTranslation, memberChatCopy } from "@/i18n/memberChat";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
 import {
   appointmentPath,
@@ -33,15 +32,12 @@ function Notice({
   icon,
   title,
   children,
-  count,
 }: {
   to: string;
   icon: ReactNode;
   title: string;
   children?: ReactNode;
-  count?: number;
 }) {
-  const { language } = useI18n();
   return (
     <Link
       to={to}
@@ -54,23 +50,11 @@ function Notice({
         </p>
         {children}
       </div>
-      {count ? (
-        <span className="min-w-6 rounded-full bg-cuw-blue px-1.5 text-center text-sm leading-6 font-semibold text-white">
-          <span aria-hidden>{count}</span>
-          <span className="sr-only">
-            {communityCopy[language].unreadMessages.replace(
-              "{count}",
-              String(count),
-            )}
-          </span>
-        </span>
-      ) : (
-        <ChevronRight
-          aria-hidden
-          size={18}
-          className="shrink-0 text-cuw-secondary"
-        />
-      )}
+      <ChevronRight
+        aria-hidden
+        size={18}
+        className="shrink-0 text-cuw-secondary"
+      />
     </Link>
   );
 }
@@ -307,24 +291,24 @@ export default function NotificationList({
               total={threads.length}
             />
           </Heading>
-          {visibleThreads.map((thread) => (
-            <Notice
-              key={thread.id}
-              title={roomTitle(thread, language)}
-              to={"/chats/" + encodeURIComponent(thread.id)}
-              icon={<ChatAvatar thread={thread} className="size-11" />}
-              count={thread.unread}
-            >
-              {thread.lastMessage && (
-                <>
-                  {!prefs.hide && (
-                    <p className="truncate">{thread.lastMessage.text}</p>
-                  )}
-                  <Time date={thread.lastMessage.createdAt} />
-                </>
-              )}
-            </Notice>
-          ))}
+          {visibleThreads.map((thread) => {
+            const text = !prefs.hide && thread.lastMessage?.text;
+            return (
+              <Link
+                key={thread.id}
+                to={"/chats/" + encodeURIComponent(thread.id)}
+                className="-mx-2 flex min-h-[74px] items-center gap-3 rounded-xl px-2 py-2 hover:bg-cuw-surface active:bg-cuw-blue-soft"
+              >
+                <ConversationPreview thread={thread}>
+                  {!text
+                    ? alertLabels[language].unread
+                    : text === "Sent a sticker"
+                      ? memberChatCopy[language].quoteSticker
+                      : (chatTranslation(text, language) ?? text)}
+                </ConversationPreview>
+              </Link>
+            );
+          })}
         </section>
       )}
       {prefs.schedule ? (

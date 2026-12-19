@@ -12,12 +12,10 @@ import type { ReactNode } from "react";
 // last message here as this row also appears outside the signed-in inbox.
 export function ConversationPreview({
   thread,
-  title,
   children,
   inbox = false,
 }: {
   thread: ChatThread;
-  title?: string;
   children: ReactNode;
   inbox?: boolean;
 }) {
@@ -47,7 +45,7 @@ export function ConversationPreview({
             dir="auto"
             className="min-w-0 truncate text-[17px] leading-6 font-semibold text-cuw-navy"
           >
-            {title ?? roomTitle(thread, language)}
+            {roomTitle(thread, language)}
           </span>
           {thread.muted && (
             <BellOff

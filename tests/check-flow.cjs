@@ -371,7 +371,7 @@ async function next(page, target) {
       .click();
 
     // Chat deep link, draft isolation, CJK composition, retry with the same client ID.
-    await page.getByRole("link", { name: /แชตกับทีมดูแล/ }).click();
+    await page.getByRole("link", { name: /ทีมดูแลสมาชิก \(RM\)/ }).click();
     await page.waitForURL("**/chats/rm-concierge");
     const composer = page.getByRole("textbox", { name: "พิมพ์ข้อความ..." });
     await composer.fill("สอบถามเรื่องเอกสารครับ");

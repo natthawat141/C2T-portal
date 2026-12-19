@@ -333,7 +333,7 @@ export function CardViewer({
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="h-dvh w-screen max-w-none place-content-center overflow-auto rounded-none bg-[#050f1e] p-0 text-white sm:max-w-none"
+        className="h-dvh w-screen max-w-none place-content-center overflow-auto rounded-none bg-[radial-gradient(ellipse_at_top,#21436a,#071930_65%)] p-0 text-white sm:max-w-none"
       >
         <div className="w-[min(92vw,46rem,128dvh)] max-h-dvh space-y-4 overflow-y-auto py-4">
           <div className="flex items-center justify-between gap-2">

@@ -54,7 +54,7 @@ function RoomToggle({ thread }: { thread: ChatThread }) {
           {roomTitle(thread, language)}
         </span>
         <Switch
-          className="me-1 scale-125"
+          className="me-1"
           checked={!muted}
           disabled={status === "saving"}
           onCheckedChange={change}
@@ -93,7 +93,7 @@ function AlertSettings() {
         >
           <span>{labels[key]}</span>
           <Switch
-            className="me-1 scale-125"
+            className="me-1"
             checked={values[key]}
             onCheckedChange={(v) => {
               setValues({ ...values, [key]: v });
@@ -194,14 +194,19 @@ export default function SettingsPage() {
   const { group } = useMemberGroup();
   const threads = useProgrammeResource(chatApi.listThreads);
   const row =
-    "flex min-h-14 items-center gap-3 font-medium text-cuw-blue hover:underline";
+    "flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft";
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
-      <Link to="/account" className="inline-flex min-h-11 items-center gap-2">
-        <ArrowLeft size={18} aria-hidden="true" />
-        {community.backToAccount}
-      </Link>
-      <h1 className="text-3xl font-semibold">{copy.settings}</h1>
+      <header className="flex items-center gap-1">
+        <Link
+          to="/account"
+          aria-label={community.backToAccount}
+          className="-ml-2 grid size-11 place-items-center rounded-full text-cuw-blue active:bg-cuw-blue-soft"
+        >
+          <ArrowLeft size={21} aria-hidden="true" />
+        </Link>
+        <h1 className="text-[22px] font-semibold">{copy.settings}</h1>
+      </header>
       <CommunityPanel>
         <div className="-my-2 divide-y divide-cuw-line">
           {[

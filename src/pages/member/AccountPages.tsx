@@ -306,7 +306,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             <Button
               type="submit"
               disabled={busy || status === "saving" || !form.displayName.trim()}
-              className={privacy ? "min-h-12 w-full text-base" : "min-h-11"}
+              className="min-h-12 w-full text-base"
             >
               {status === "saving"
                 ? copy.saving
@@ -371,7 +371,7 @@ export function MemberCardPage() {
     <div className="mx-auto w-full max-w-xl space-y-4 px-4 py-4">
       <div className="flex items-center gap-2">
         <ScheduleBack iconOnly fallback="/account" label={copy.backToAccount} />
-        <h1 className="text-2xl font-semibold text-cuw-navy">
+        <h1 className="text-[22px] font-semibold text-cuw-navy">
           {copy.memberCard}
         </h1>
       </div>

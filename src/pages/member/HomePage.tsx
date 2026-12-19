@@ -56,7 +56,6 @@ import "./HomePage.css";
 const homeCopy = {
   en: {
     start: "Give feedback",
-    chat: "Chat with your RM",
     read: "New messages",
     upcoming: "Coming up",
     past: "Past classes and events",
@@ -75,7 +74,6 @@ const homeCopy = {
   },
   th: {
     start: "เริ่มตอบ",
-    chat: "ทีมดูแลสมาชิก (RM)",
     read: "คุณมีข้อความใหม่",
     upcoming: "นัดและคำเชิญ",
     past: "ดูชั้นเรียนและกิจกรรมที่ผ่านมา",
@@ -94,7 +92,6 @@ const homeCopy = {
   },
   zh: {
     start: "填写反馈",
-    chat: "您的客户经理 (RM)",
     read: "您有新消息",
     upcoming: "日程与邀请",
     past: "往期课程与活动",
@@ -274,9 +271,7 @@ function MemberCare() {
       to={room ? chatPath(room.id) : "/chats"}
     >
       {room ? (
-        <ConversationPreview thread={room} title={home.chat}>
-          {preview}
-        </ConversationPreview>
+        <ConversationPreview thread={room}>{preview}</ConversationPreview>
       ) : (
         <>
           <MessageCircle aria-hidden className="home-symbol" />

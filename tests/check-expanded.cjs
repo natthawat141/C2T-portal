@@ -262,7 +262,7 @@ async function checkMemberTabs(page) {
     }
     const services = a.getByRole("region", { name: "Your services" });
     const careLink = services.locator('a[href="/chats/rm-concierge"]');
-    await careLink.getByText("Chat with your RM").waitFor();
+    await careLink.getByText("Member care (RM)").waitFor();
     await careLink.locator("time[datetime]").waitFor();
     await careLink.getByText("Unread messages: 2").waitFor();
     const lastMessage = careLink.getByText(/The roundtable agenda is now/);

@@ -456,9 +456,13 @@ export function roomTitle(
   language: Language,
 ) {
   if (thread.nickname) return thread.nickname;
-  if (language === "en") return thread.title;
   if (thread.id === "rm-concierge" && thread.title === "Member Concierge")
-    return language === "th" ? "ทีมดูแลสมาชิก" : "会员服务团队";
+    return {
+      en: "Member care (RM)",
+      th: "ทีมดูแลสมาชิก (RM)",
+      zh: "会员服务团队 (RM)",
+    }[language];
+  if (language === "en") return thread.title;
   if (
     thread.id === "programme-announcements" &&
     thread.title === "Programme Announcements"

@@ -51,7 +51,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
         <Cover form={profile} />
         <Link
           to="/account/settings"
-          className="absolute top-3 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 font-medium text-cuw-blue shadow-sm ring-1 ring-cuw-line/80 hover:bg-white"
+          className="absolute top-3 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 font-medium text-cuw-blue shadow-sm hover:bg-white"
         >
           <Settings size={18} aria-hidden="true" />
           {account.settings}
@@ -59,14 +59,14 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
       </div>
       <div className="px-5 sm:px-7">
         <div className="flex items-end justify-between gap-2">
-          <Avatar className="relative -mt-11 size-24 border-[5px] border-white bg-white sm:size-28">
+          <Avatar className="relative -mt-11 size-24 border-[3px] border-white bg-white sm:size-28">
             <AvatarImage src={profile.avatarUrl || undefined} alt="" />
             <AvatarFallback className="bg-cuw-blue-soft text-xl">
               {initials(profile.displayName)}
             </AvatarFallback>
           </Avatar>
           <Button
-            variant="outline"
+            variant="secondary"
             className="mt-3 min-h-11 rounded-full px-4 text-[15px]"
             asChild
           >
@@ -101,17 +101,21 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             {profile.location}
           </p>
         )}
-        <Button
-          asChild
-          className="mt-4 min-h-14 w-full justify-start gap-3 rounded-2xl px-4 text-base [&_svg]:size-5"
-        >
-          <Link to="/account/card">
-            <IdCard />
+        <div className="-mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
+          <Link
+            to="/account/card"
+            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft"
+          >
+            <IdCard className="text-cuw-blue" size={21} aria-hidden />
             {copy.viewCard}
-            <ChevronRight className="ms-auto" />
+            <ChevronRight
+              size={18}
+              className="ms-auto text-cuw-secondary"
+              aria-hidden
+            />
           </Link>
-        </Button>
-        <div className="mt-3 divide-y divide-cuw-line border-b border-cuw-line">
+        </div>
+        <div className="divide-y divide-cuw-line border-b border-cuw-line">
           <LuxuryLanguageSwitcher rowLabel={copy.language} />
           {[
             {

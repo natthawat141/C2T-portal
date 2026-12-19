@@ -72,7 +72,7 @@ export function ChatPreferences({
             id={id + key}
             disabled={pending}
             checked={checked}
-            className="mr-1 scale-125 data-unchecked:bg-slate-400"
+            className="mr-1"
             onCheckedChange={(value) => void save(() => set(thread.id, value))}
           />
         </div>
