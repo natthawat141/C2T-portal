@@ -97,7 +97,7 @@
 
 /* Touch controls for sign-in and profile setup only. */
 :is(.c2t-access, .c2t-setup) .cuw-form-control {
-  border-color: var(--border-strong);
+  border-color: var(--border-control);
   border-radius: 0.875rem;
 }
 :is(.c2t-access, .c2t-setup)
@@ -200,14 +200,6 @@
 }
 
 @media (max-width: 47.99rem) and (max-height: 640px) {
-  .c2t-setup-progress {
-    background: linear-gradient(to right, white 43%, transparent 82%);
-    min-height: 3rem;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 0.75rem;
-  }
   .c2t-setup-content {
     padding-block: 0.75rem;
   }
@@ -219,5 +211,31 @@
   }
   .c2t-access header + img {
     height: 24svh;
+  }
+}
+
+@media (width < 48rem) {
+  .c2t-access header,
+  .c2t-setup > header {
+    padding-top: env(safe-area-inset-top);
+  }
+  :is(.c2t-access main, .c2t-setup-content)
+    :is(h1, h2):is(:lang(th), :lang(zh), :lang(en)) {
+    font-family: var(--cuw-font-sans);
+    font-size: clamp(1.5rem, 6.65vw, 1.875rem);
+    font-weight: 620;
+    color: var(--ink-primary);
+    line-height: 1.36;
+  }
+  .c2t-access header + img {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 10% 80%,
+      transparent
+    );
+  }
+  .c2t-entry-bar[data-setup-step] > :last-child {
+    gap: 0.25rem;
   }
 }

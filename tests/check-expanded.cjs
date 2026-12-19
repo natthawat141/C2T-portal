@@ -353,7 +353,11 @@ async function checkMemberTabs(page) {
     assert.equal(await b.getByText("Wallet").count(), 0);
     await b.getByRole("link", { name: "Notification settings" }).waitFor();
     await b.getByRole("link", { name: /Profile visibility/ }).waitFor();
-    await b.getByRole("link", { name: "Help Center" }).waitFor();
+    await b.getByRole("link", { name: "Help Center" }).click();
+    await b.waitForURL("**/support");
+    await b.locator("main a[href='/account']").click();
+    await b.waitForURL("**/account");
+    await b.locator("main a[href='/account/edit']").waitFor();
     assert.equal(await b.locator("main a[href='/friends']").count(), 0);
     const cover = await b.locator("main img").first().boundingBox();
     assert.equal(cover.x, 0);
@@ -384,7 +388,9 @@ async function checkMemberTabs(page) {
     await b.goto("/members");
     await b.getByRole("link", { name: /Friend requests/ }).click();
     await b.waitForURL("**/friends");
-    await b.locator("main a[href='/members']").first().click();
+    await b.getByRole("heading", { name: /Friend requests/i }).waitFor();
+    await b.locator("main header a[href='/members']").first().click();
+    await b.waitForURL("**/members");
     await b.getByRole("button", { name: "My friends" }).click();
     await b.locator("main a[href='/members/wang-li']").click();
     await b.getByRole("button", { name: "Open student card" }).click();

@@ -7,8 +7,8 @@ type PreviewProps = {
 };
 
 export function LoadingPreview({ kind, label }: PreviewProps) {
-  const fill = colors["surface-subtle"];
   const home = kind === "home";
+  const fill = colors[home ? "border-control" : "surface-subtle"];
   const rows = kind === "chats" ? 5 : kind === "schedule" ? 3 : 1;
   return (
     <View
@@ -16,7 +16,7 @@ export function LoadingPreview({ kind, label }: PreviewProps) {
       aria-label={label}
       aria-busy
       {...(isWeb ? { className: "c2t-skeleton" } : {})}
-      gap={home ? 16 : 24}
+      gap={home ? 20 : 24}
       paddingVertical={home ? 8 : 18}
       paddingHorizontal={home ? 0 : 16}
     >
@@ -24,13 +24,13 @@ export function LoadingPreview({ kind, label }: PreviewProps) {
         <View gap={10}>
           <View
             backgroundColor={fill}
-            height={30}
+            height={26}
             width="70%"
             borderRadius={8}
           />
           <View
             backgroundColor={fill}
-            height={30}
+            height={26}
             width="88%"
             borderRadius={8}
           />
@@ -67,14 +67,8 @@ export function LoadingPreview({ kind, label }: PreviewProps) {
           <View
             backgroundColor={fill}
             height={48}
-            width="46%"
+            width="56%"
             borderRadius={12}
-          />
-          <View
-            backgroundColor={fill}
-            height={18}
-            width="34%"
-            borderRadius={6}
           />
         </View>
       )}

@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { programmeCopy } from "@/i18n/programme";
 import { accountCopy } from "@/i18n/account";
-import { Link, useSearchParams } from "react-router";
+import { ScheduleBack } from "@/pages/member/ScheduleLink";
+import { Link, useLocation, useSearchParams } from "react-router";
 import {
   supportApi,
   type SupportCategory,
@@ -37,6 +38,9 @@ export default function SupportPage() {
   const [attempt, setAttempt] = useState(0);
   const [params] = useSearchParams();
   const data = params.get("data");
+  const { state } = useLocation();
+  const fromSettings =
+    state?.from === "settings" || data === "access" || data === "remove";
   const request =
     data === "access" || data === "remove" ? accountCopy[language][data] : "";
   const [category, setCategory] = useState<SupportCategory>(
@@ -103,12 +107,10 @@ export default function SupportPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-6">
-      <Button asChild variant="ghost" className="-ml-2 mb-2">
-        <Link to={request ? "/account/settings" : "/chats"}>
-          <ArrowLeft aria-hidden="true" />
-          {request ? accountCopy[language].settings : copy.back}
-        </Link>
-      </Button>
+      <ScheduleBack
+        fallback={fromSettings ? "/account/settings" : "/chats"}
+        label={fromSettings ? accountCopy[language].settings : copy.back}
+      />
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">

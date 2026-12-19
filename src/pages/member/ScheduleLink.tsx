@@ -60,6 +60,7 @@ export function ScheduleBack({
   const community = communityCopy[language];
   const destinations = new Map([
     ["/home", member.home],
+    ["/account", community.backToAccount],
     ["/group", community.group],
     ["/members", community.members],
     ["/feed", community.feed],

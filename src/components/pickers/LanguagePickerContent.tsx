@@ -15,7 +15,7 @@ import "./LanguagePickerContent.css";
 
 const choices = [
   { code: "th", symbol: "TH", label: "ภาษาไทย" },
-  { code: "en", symbol: "ENG", label: "English" },
+  { code: "en", symbol: "EN", label: "English" },
   { code: "zh", symbol: "中文", label: "简体中文" },
 ] as const;
 
@@ -72,10 +72,7 @@ export function LanguagePickerContent({
                 onClick={() => select(code)}
                 aria-current={selected ? "true" : undefined}
               >
-                <span
-                  className="c2t-language-symbol font-serif-editorial"
-                  aria-hidden="true"
-                >
+                <span className="c2t-language-symbol" aria-hidden="true">
                   {symbol}
                 </span>
                 <span>{label}</span>

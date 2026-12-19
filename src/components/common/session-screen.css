@@ -123,3 +123,20 @@
     mask-composite: intersect;
   }
 }
+
+@media (width < 48rem) {
+  .c2t-session h1 {
+    font: 620 1.625rem/1.4 var(--cuw-font-sans);
+    color: var(--ink-primary);
+  }
+  .c2t-session p {
+    line-height: 1.5;
+    margin-block: 0.625rem 1.5rem;
+  }
+  .c2t-session-art {
+    height: clamp(9rem, 26svh, 17rem);
+  }
+  .c2t-session-copy button {
+    border-radius: 0.875rem;
+  }
+}

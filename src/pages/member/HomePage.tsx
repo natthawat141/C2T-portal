@@ -650,10 +650,10 @@ export function HomePage() {
                 </ScheduleLink>
               </>
             )}
-            <Link to="/support">
+            <ScheduleLink to="/support">
               <CircleHelp aria-hidden size={20} />
               {memberCopy[language].openHelpCenter}
-            </Link>
+            </ScheduleLink>
           </div>
           {desktop && (
             <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />

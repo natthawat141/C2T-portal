@@ -139,6 +139,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             },
           ].map(({ href, label, Icon, value }) => (
             <Link
+              state={href === "/support" ? { from: "/account" } : undefined}
               key={href}
               to={href}
               className="flex min-h-14 items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"

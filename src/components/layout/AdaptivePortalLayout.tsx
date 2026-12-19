@@ -4,7 +4,6 @@ import { ChevronLeft } from "lucide-react";
 import type { OnboardingStep } from "@/api/types";
 import { isLocalDemo } from "@/api/portal";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
-import skyline from "@/assets/art/sino-thai-skyline-hero.png";
 import wordmark from "@/assets/brand/c2t-wordmark.svg";
 import { DemoNavigator } from "@/components/common/DemoNavigator";
 import { PauseSetupButton } from "@/components/pickers/PauseContent";
@@ -69,7 +68,7 @@ export function AdaptivePortalLayout({
   const headerBar = (
     <div
       className={cn(
-        "c2t-entry-bar flex min-h-16 items-center gap-2",
+        "c2t-entry-bar flex min-h-14 items-center gap-2",
         access
           ? "px-4 md:min-h-20 md:px-8"
           : "mx-auto max-w-6xl px-3 md:min-h-[72px] md:px-6",
@@ -121,8 +120,8 @@ export function AdaptivePortalLayout({
               className={cn(
                 "w-full object-cover md:hidden",
                 mobileArtwork === editorial
-                  ? "h-[clamp(152px,28svh,300px)] object-[50%_60%]"
-                  : "h-[clamp(185px,34svh,350px)] object-[50%_60%]",
+                  ? "h-[clamp(145px,26svh,270px)] object-[50%_60%]"
+                  : "h-[clamp(175px,31svh,305px)] object-[50%_60%]",
               )}
             />
           )}
@@ -198,14 +197,9 @@ export function AdaptivePortalLayout({
             >
               {current > 0 && (
                 <div className="relative md:hidden">
-                  <img
-                    className="absolute inset-0 size-full object-cover object-[center_55%]"
-                    src={skyline}
-                    alt=""
-                  />
-                  <div className="c2t-setup-progress relative flex min-h-[86px] flex-col items-start justify-center bg-linear-to-r from-white via-white/40 to-transparent px-5 text-base font-medium text-cuw-blue">
+                  <div className="flex min-h-11 items-center justify-between px-5 text-[15px] font-medium text-cuw-secondary">
                     {t.common.progressLabel}
-                    <span className="text-sm tabular-nums text-cuw-secondary">
+                    <span className="tabular-nums text-cuw-blue">
                       {current} / {steps.length}
                     </span>
                   </div>
@@ -213,7 +207,7 @@ export function AdaptivePortalLayout({
                     aria-label={t.common.progressLabel}
                     aria-valuenow={progress}
                     value={progress}
-                    className="h-1 rounded-none"
+                    className="h-[3px] rounded-none"
                   />
                 </div>
               )}
