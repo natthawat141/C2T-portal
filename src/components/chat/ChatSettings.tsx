@@ -29,6 +29,8 @@ import { memberChatCopy, roomTitle } from "@/i18n/memberChat";
 import { ChatAvatar, PersonAvatar } from "./ChatAvatar";
 import { ChatMessageAttachment } from "./ChatMessageRow";
 import { chatPath } from "./chatDraft";
+import { ScheduleLink } from "@/pages/member/ScheduleLink";
+import { useProgrammeResource } from "@/pages/member/useProgrammeResource";
 
 export type SettingsView =
   "settings" | "sharedFiles" | "permissions" | "groupPeople";
@@ -173,14 +175,10 @@ export function ChatSettings({
                 </>
               )}
               {thread.kind === "direct" && thread.participant && (
-                <Link
+                <ViewableProfile
+                  memberId={thread.participant.id}
                   className={row}
-                  to={`/members/${encodeURIComponent(thread.participant.id)}`}
-                >
-                  <Contact />
-                  {copy.profile}
-                  <ChevronRight className="ml-auto size-4" />
-                </Link>
+                />
               )}
               <p className="mt-4 text-sm text-cuw-secondary">{copy.personal}</p>
             </>
@@ -283,6 +281,35 @@ export function ChatSettings({
   );
 }
 
+// Being able to message someone in this cohort does not grant profile access.
+function ViewableProfile({
+  memberId,
+  className,
+}: {
+  memberId: string;
+  className: string;
+}) {
+  const { language } = useI18n();
+  const directory = useProgrammeResource(communityApi.listMembers, true);
+  const visible =
+    directory.result &&
+    "value" in directory.result &&
+    directory.result.value.some(
+      (member) => member.id === memberId && member.relationship !== "blocked",
+    );
+  if (!visible) return null;
+  return (
+    <ScheduleLink
+      className={className}
+      to={`/members/${encodeURIComponent(memberId)}`}
+    >
+      <Contact />
+      {memberChatCopy[language].profile}
+      <ChevronRight className="ml-auto size-4" />
+    </ScheduleLink>
+  );
+}
+
 function People({ subgroup }: { subgroup: boolean }) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
@@ -339,7 +366,7 @@ function People({ subgroup }: { subgroup: boolean }) {
       <li className="py-4">{copy.speakerSelf}</li>
       {people.map((person) => (
         <li key={person.id}>
-          <Link
+          <ScheduleLink
             className="flex items-center gap-3 py-3 hover:text-cuw-blue"
             to={`/members/${encodeURIComponent(person.id)}`}
           >
@@ -350,7 +377,7 @@ function People({ subgroup }: { subgroup: boolean }) {
             />
             <span className="min-w-0 truncate">{person.displayName}</span>
             <ChevronRight className="ml-auto size-4" />
-          </Link>
+          </ScheduleLink>
         </li>
       ))}
     </ul>

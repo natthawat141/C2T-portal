@@ -1,4 +1,6 @@
 import { useContext } from "react";
+import { ScheduleLink } from "@/pages/member/ScheduleLink";
+import { isStaffRoom, careRoomReference } from "./careRoom";
 import { previewText } from "./previewText";
 import { ChatDraftContext } from "./chatDraftContext";
 import { useMemberGroup, visibleRooms } from "@/pages/member/useMemberGroup";
@@ -102,11 +104,17 @@ function ChatInbox({
   const [filter, setFilter] = useState<InboxFilter>("all");
   const term = query.trim();
   const threads = inbox.status === "ready" ? inbox.threads : [];
+  const staff = threads.some(isStaffRoom);
+  const canStart = threads.length > 0 && !staff;
+  const visibleFilters = staff
+    ? filters.filter((item) => item === "all" || item === "unread")
+    : filters;
   const [optionsId, setOptionsId] = useState<string>();
   const options = threads.find((room) => room.id === optionsId);
   const listed = listConversations(
     threads,
-    (thread) => roomTitle(thread, language),
+    (thread) =>
+      roomTitle(thread, language) + " " + careRoomReference(thread, language),
     filter,
     term,
     drafts,
@@ -117,37 +125,39 @@ function ChatInbox({
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-white"
       aria-label={t.chat.listTitle}
     >
-      <div className="shrink-0 border-b border-cuw-line px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h1 className="text-[1.75rem] font-semibold tracking-tight text-cuw-navy">
+      <div className="@container shrink-0 border-b border-cuw-line px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+          <h1 className="text-[clamp(26px,1.75rem,34px)] font-semibold tracking-tight text-cuw-navy">
             {t.chat.mobileTitle}
           </h1>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-[4px]">
             <Button
               asChild
               variant="ghost"
               size="icon"
-              className="size-11 rounded-full text-cuw-blue"
+              className="size-[44px] rounded-full text-cuw-blue"
             >
-              <Link
+              <ScheduleLink
                 to="/support"
                 title={copy.helpCenter}
                 aria-label={copy.helpCenter}
               >
                 <CircleHelp className="size-[23px]" aria-hidden="true" />
-              </Link>
+              </ScheduleLink>
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label={copy.newMessage}
-              title={copy.newMessage}
-              onClick={onNew}
-              className="h-11 rounded-full bg-cuw-blue-soft px-4 text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
-            >
-              <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
-              {copy.compose}
-            </Button>
+            {canStart && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={copy.newMessage}
+                title={copy.newMessage}
+                onClick={onNew}
+                className="min-h-[44px] rounded-full bg-cuw-blue-soft px-[12px] text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
+              >
+                <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
+                {copy.compose}
+              </Button>
+            )}
           </div>
         </div>
         <div className="relative">
@@ -160,7 +170,9 @@ function ChatInbox({
             type="search"
             dir="auto"
             aria-label={t.chat.searchThreadsPlaceholder}
-            placeholder={t.chat.searchThreadsPlaceholder}
+            placeholder={
+              { th: "ค้นหาแชต", en: "Search chats", zh: "搜索会话" }[language]
+            }
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
             className="h-11 rounded-full border-transparent bg-[#f0f3f8] pl-11 text-base"
@@ -169,9 +181,9 @@ function ChatInbox({
         <div
           role="group"
           aria-label={copy.filterLabel}
-          className="mt-1 -mx-1 flex items-center overflow-x-auto"
+          className="mt-1 -mx-1 flex flex-wrap items-center"
         >
-          {filters.map((item) => (
+          {visibleFilters.map((item) => (
             <button
               key={item}
               type="button"
@@ -180,7 +192,7 @@ function ChatInbox({
               aria-pressed={filter === item}
               onClick={() => setFilter(item)}
               className={cn(
-                "relative flex min-h-12 min-w-11 shrink-0 grow cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-[20%] before:bottom-0 before:h-0.5 before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-sm",
+                "relative flex min-h-[48px] min-w-[44px] flex-auto cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap @max-[18rem]:basis-[32%] @max-[18rem]:text-[16px] transition-colors before:absolute before:inset-x-[20%] before:bottom-0 before:h-0.5 before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-[14px]",
                 filter === item
                   ? "font-semibold text-cuw-blue before:bg-cuw-blue"
                   : "text-cuw-secondary hover:before:bg-cuw-blue-soft",
@@ -297,7 +309,7 @@ function ThreadLink({
       to={chatPath(thread.id)}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "relative flex min-h-[78px] items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
+        "relative flex min-h-[78px] py-2 items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
         selected
           ? "bg-cuw-blue-soft"
           : thread.pinned
@@ -321,7 +333,13 @@ function ThreadLink({
   );
 }
 
-function ChatOpening({ concierge }: { concierge?: ChatThread }) {
+function ChatOpening({
+  concierge,
+  staff,
+}: {
+  concierge?: ChatThread;
+  staff: boolean;
+}) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
   return (
@@ -337,11 +355,23 @@ function ChatOpening({ concierge }: { concierge?: ChatThread }) {
       />
       <div className="relative max-w-sm text-center">
         <h2 className="text-2xl font-semibold tracking-tight text-cuw-navy">
-          {copy.openingTitle}
+          {staff
+            ? {
+                th: "เลือกห้องเพื่อคุยกับสมาชิก",
+                en: "Select a member to reply",
+                zh: "选择会员进行回复",
+              }[language]
+            : copy.openingTitle}
         </h2>
-        <p className="mx-auto mt-3 max-w-[28ch] text-sm leading-6 text-cuw-secondary">
-          {copy.openingBody}
-        </p>
+        {staff ? (
+          <Button asChild variant="outline" size="lg" className="mt-5">
+            <ScheduleLink to="/support">{copy.helpCenter}</ScheduleLink>
+          </Button>
+        ) : (
+          <p className="mx-auto mt-3 max-w-[28ch] text-sm leading-6 text-cuw-secondary">
+            {copy.openingBody}
+          </p>
+        )}
         {concierge && (
           <Button asChild variant="outline" size="lg" className="mt-5">
             <Link to={chatPath(concierge.id)}>
@@ -381,7 +411,9 @@ export function MemberChatWorkspace({
   const concierge = threads.find(
     (thread) => thread.kind === "concierge" && !thread.readOnly,
   );
-  const defaultThread = wide ? (concierge ?? threads[0]) : undefined;
+  // Opening the staff inbox alone must not mark a member’s messages as read.
+  const staff = threads.some(isStaffRoom);
+  const defaultThread = wide && !staff ? (concierge ?? threads[0]) : undefined;
   const activeThread = threadId
     ? threads.find((thread) => thread.id === threadId)
     : defaultThread;
@@ -621,7 +653,7 @@ export function MemberChatWorkspace({
           <ChatThreadPanel
             key={activeThread.id}
             thread={activeThread}
-            conciergeId={concierge?.id}
+            conciergeId={staff ? undefined : concierge?.id}
             draft={drafts[activeThread.id] ?? emptyDraft}
             outgoing={outbox[activeThread.id] ?? []}
             onDraft={(patch) => changeDraft(activeThread.id, patch)}
@@ -663,14 +695,19 @@ export function MemberChatWorkspace({
             )}
           </section>
         ) : (
-          <ChatOpening concierge={concierge} />
+          <ChatOpening
+            concierge={staff ? undefined : concierge}
+            staff={staff}
+          />
         )}
       </div>
-      <NewConversationDialog
-        open={newOpen}
-        onOpenChange={setNewOpen}
-        onOpenConversation={openConversation}
-      />
+      {!staff && (
+        <NewConversationDialog
+          open={newOpen}
+          onOpenChange={setNewOpen}
+          onOpenConversation={openConversation}
+        />
+      )}
     </div>
   );
 }

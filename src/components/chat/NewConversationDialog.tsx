@@ -1,14 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  ChevronRight,
-  MessageCircle,
-  Search,
-  UsersRound,
-  X,
-} from "lucide-react";
+import { MessageCircle, Search, X } from "lucide-react";
 import { chatApi, type ChatMember, type ChatThread } from "@/api/portal";
-import { AppButton } from "@/shared/ui/AppButton";
 import { PersonAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,9 +54,6 @@ function MemberDirectory({
   const [query, setQuery] = useState("");
   const [openingId, setOpeningId] = useState<string>();
   const [openError, setOpenError] = useState(false);
-  const [group, setGroup] = useState(false);
-  const [title, setTitle] = useState("");
-  const [members, setMembers] = useState<ChatMember[]>([]);
   const q = query.trim().toLowerCase();
   const visible =
     directory.state === "loaded"
@@ -73,8 +62,6 @@ function MemberDirectory({
         )
       : [];
   const busy = !!openingId;
-  const canCreate = !busy && members.length > 0 && title.trim().length > 0;
-
   useEffect(() => {
     const request = new AbortController();
     void chatApi.listMembers(request.signal).then(
@@ -88,17 +75,12 @@ function MemberDirectory({
     return () => request.abort();
   }, [attempt]);
 
-  async function start(memberId?: string) {
-    if (busy || (!memberId && !canCreate)) return;
-    setOpeningId(memberId ?? "group");
+  async function start(memberId: string) {
+    if (busy) return;
+    setOpeningId(memberId);
     setOpenError(false);
     try {
-      const thread = memberId
-        ? await chatApi.createDirect(memberId)
-        : await chatApi.createGroup(
-            title.trim(),
-            members.map((m) => m.id),
-          );
+      const thread = await chatApi.createDirect(memberId);
       onOpenConversation(thread);
     } catch {
       setOpenError(true);
@@ -107,20 +89,11 @@ function MemberDirectory({
     }
   }
 
-  function changeMode() {
-    setGroup(!group);
-    setQuery("");
-    setOpenError(false);
-  }
-  function toggle(member: ChatMember) {
-    setMembers((current) =>
-      current.some((m) => m.id === member.id)
-        ? current.filter((m) => m.id !== member.id)
-        : [...current, member],
-    );
-    setOpenError(false);
-  }
-
+  const audienceHint = {
+    th: "คุณแชตกับเพื่อนร่วมรุ่นได้ แม้เขาจะไม่ได้เปิดโปรไฟล์ให้ดู",
+    en: "You can message people in your cohort even if their profiles are private.",
+    zh: "即使同届学员未公开个人资料，您仍可与他们私聊。",
+  }[language];
   return (
     <DialogContent
       showCloseButton={false}
@@ -134,20 +107,8 @@ function MemberDirectory({
     >
       <DialogHeader className="gap-1 text-left">
         <div className="flex items-center gap-2">
-          {group && (
-            <Button
-              variant="ghost"
-              className="-ml-2 size-11"
-              size="icon"
-              disabled={busy}
-              aria-label={copy.back}
-              onClick={changeMode}
-            >
-              <ArrowLeft className="size-5" />
-            </Button>
-          )}
           <DialogTitle className="flex-1 text-xl font-semibold">
-            {group ? copy.newGroup : copy.newMessage}
+            {copy.newMessage}
           </DialogTitle>
           <Button
             variant="ghost"
@@ -160,39 +121,10 @@ function MemberDirectory({
             <X className="size-5" />
           </Button>
         </div>
-        <DialogDescription
-          className={
-            group ? "text-[15px] leading-6 text-cuw-secondary" : "sr-only"
-          }
-        >
-          {group ? copy.groupHint : copy.newMessageDescription}
+        <DialogDescription className="text-[15px] leading-6 text-cuw-secondary">
+          {audienceHint}
         </DialogDescription>
       </DialogHeader>
-      {group ? (
-        <label className="space-y-1.5 text-base font-medium">
-          <span className="block">{copy.groupName}</span>
-          <Input
-            maxLength={60}
-            dir="auto"
-            autoComplete="off"
-            value={title}
-            disabled={busy}
-            onChange={(e) => setTitle(e.currentTarget.value)}
-            className="rounded-xl text-base"
-          />
-        </label>
-      ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={changeMode}
-          className="flex min-h-14 w-full items-center gap-3 rounded-xl bg-cuw-blue-soft px-3 text-base font-semibold text-cuw-blue hover:bg-slate-200"
-        >
-          <UsersRound className="size-5" aria-hidden="true" />
-          {copy.newGroup}
-          <ChevronRight className="ml-auto size-5" aria-hidden="true" />
-        </button>
-      )}
       <div className="relative">
         <Search
           aria-hidden="true"
@@ -207,26 +139,6 @@ function MemberDirectory({
           className="h-12 rounded-xl bg-cuw-surface pl-11 text-base"
         />
       </div>
-      {group && members.length > 0 && (
-        <div
-          aria-label={copy.selectedCount}
-          role="group"
-          className="flex min-h-11 shrink-0 items-center gap-2 overflow-x-auto"
-        >
-          {members.map((m) => (
-            <button
-              type="button"
-              key={m.id}
-              disabled={busy}
-              onClick={() => toggle(m)}
-              className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-cuw-blue-soft px-3 text-[15px] font-medium text-cuw-blue focus-visible:-outline-offset-2"
-            >
-              <span className="max-w-40 truncate">{m.displayName}</span>
-              <X aria-hidden="true" className="size-4" />
-            </button>
-          ))}
-        </div>
-      )}
       {directory.state === "loading" && (
         <p
           role="status"
@@ -258,7 +170,6 @@ function MemberDirectory({
       {!!visible.length && (
         <ul className="max-h-[min(45dvh,24rem)] min-h-16 divide-y divide-cuw-line overflow-y-auto">
           {visible.map((member) => {
-            const checked = members.some((m) => m.id === member.id);
             const person = (
               <>
                 <PersonAvatar
@@ -275,36 +186,23 @@ function MemberDirectory({
               "flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-cuw-surface disabled:opacity-60 focus-visible:-outline-offset-2";
             return (
               <li key={member.id}>
-                {group ? (
-                  <label className={row}>
-                    {person}
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={busy || (!checked && members.length >= 49)}
-                      onChange={() => toggle(member)}
-                      className="size-[22px] shrink-0 accent-cuw-blue"
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={copy.openDirect + " " + member.displayName}
+                  className={row}
+                  onClick={() => void start(member.id)}
+                >
+                  {person}
+                  {openingId === member.id ? (
+                    <Spinner aria-hidden="true" />
+                  ) : (
+                    <MessageCircle
+                      aria-hidden="true"
+                      className="size-5 text-cuw-blue"
                     />
-                  </label>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={copy.openDirect + " " + member.displayName}
-                    className={row}
-                    onClick={() => void start(member.id)}
-                  >
-                    {person}
-                    {openingId === member.id ? (
-                      <Spinner aria-hidden="true" />
-                    ) : (
-                      <MessageCircle
-                        aria-hidden="true"
-                        className="size-5 text-cuw-blue"
-                      />
-                    )}
-                  </button>
-                )}
+                  )}
+                </button>
               </li>
             );
           })}
@@ -312,21 +210,8 @@ function MemberDirectory({
       )}
       {openError && (
         <p role="alert" className="text-base text-cuw-red-text">
-          {group ? copy.groupError : copy.directError}
+          {copy.directError}
         </p>
-      )}
-      {group && (
-        <AppButton
-          disabled={!canCreate}
-          busy={busy}
-          onPress={() => void start()}
-          accessibilityLabel={copy.createGroup}
-          label={
-            members.length
-              ? `${copy.createGroup} (${members.length})`
-              : copy.createGroup
-          }
-        />
       )}
     </DialogContent>
   );

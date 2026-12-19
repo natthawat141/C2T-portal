@@ -1,14 +1,35 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { MessageCircle } from "lucide-react";
+import { SocialDialog } from "@/pages/member/SocialDialog";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  ChevronDown,
+  MessageCircle,
+  RefreshCw,
+  CheckCircle2,
+} from "lucide-react";
 import { programmeCopy } from "@/i18n/programme";
 import { accountCopy } from "@/i18n/account";
-import { ScheduleBack } from "@/pages/member/ScheduleLink";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { ScheduleBack, ScheduleLink } from "@/pages/member/ScheduleLink";
+import {
+  useOpenDetail,
+  useScheduleScroll,
+} from "@/pages/member/ScheduleScroll";
+import { useLocation, useSearchParams } from "react-router";
 import {
   supportApi,
   type SupportCategory,
   type SupportRequest,
 } from "@/api/support";
+import { useChatRefresh } from "@/components/chat/useChatRefresh";
+import { ChatDraftContext } from "@/components/chat/chatDraftContext";
+import { chatPath, emptyDraft } from "@/components/chat/chatDraft";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,25 +37,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChoiceSelect } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import { supportCopy } from "@/i18n/support";
+import { serviceCopy } from "./serviceCopy";
 
-const categories: SupportCategory[] = [
-  "programme",
-  "account",
-  "membership",
-  "other",
-];
-const statuses: SupportRequest["status"][] = [
-  "received",
-  "in_progress",
-  "resolved",
-];
+const categories: SupportCategory[] = ["membership", "account"];
+// This API cannot record an owner or a reply. Do not offer an unverified closure.
+const progressStates = ["received", "in_progress"] as const;
+const rmId = "rm-concierge";
 
 export default function SupportPage() {
   const { language } = useI18n();
   const copy = supportCopy[language];
+  const labels = serviceCopy[language];
   const [items, setItems] = useState<SupportRequest[]>([]);
   const [canManage, setCanManage] = useState(false);
-  const [load, setLoad] = useState<"pending" | "error" | "ready">("pending");
+  const [loaded, setLoaded] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [params] = useSearchParams();
   const data = params.get("data");
@@ -44,54 +62,97 @@ export default function SupportPage() {
   const request =
     data === "access" || data === "remove" ? accountCopy[language][data] : "";
   const [category, setCategory] = useState<SupportCategory>(
-    request ? "account" : "programme",
+    request ? "account" : "membership",
   );
-  const [subject, setSubject] = useState(request);
+  const [subject, setSubject] = useState<string>();
   const [description, setDescription] = useState("");
+  const [expanded, setExpanded] = useState<boolean>();
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<"received" | "error" | null>(null);
+  const [error, setError] = useState(false);
+  const [received, setReceived] = useState<SupportRequest>();
   const [changing, setChanging] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [pendingDraft, setPendingDraft] = useState(false);
+  const composer = useContext(ChatDraftContext);
+  const openDetail = useOpenDetail();
+  const receipt = useRef<HTMLDivElement>(null);
+  const title = subject ?? request;
+  const dirty = Boolean(
+    description.trim() || (subject !== undefined && subject !== request),
+  );
+  const busy = saving || changing !== null;
+  const showForm = expanded ?? Boolean(request || !items.length);
+  const filtered =
+    canManage && query.trim()
+      ? items.filter((item) =>
+          [item.senderName, item.reference].some((value) =>
+            value?.toLowerCase().includes(query.trim().toLowerCase()),
+          ),
+        )
+      : items;
+  useUnsavedChanges(dirty, labels.discard);
+  useScheduleScroll(loaded);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    supportApi.list(controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return;
+  // Pause polling during a write, abort any preceding read and re-read on completion.
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      if (busy) return;
+      try {
+        const result = await supportApi.list(signal);
+        if (signal.aborted) return;
         setItems(result.items);
         setCanManage(result.canManage);
-        setLoad("ready");
-      },
-      () => {
-        if (!controller.signal.aborted) setLoad("error");
-      },
-    );
-    return () => controller.abort();
-  }, [attempt]);
+        setLoaded(true);
+        setStale(false);
+      } catch {
+        if (!signal.aborted) setStale(true);
+      } finally {
+        if (!signal.aborted) setRefreshing(false);
+      }
+    },
+    [busy],
+  );
+  useChatRefresh(read, attempt);
+
+  useEffect(() => {
+    if (received) {
+      receipt.current?.focus({ preventScroll: true });
+      receipt.current?.scrollIntoView({ block: "center" });
+    }
+  }, [received]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || load === "pending" || !subject.trim() || !description.trim())
-      return;
+    if (saving || !loaded || !title.trim() || !description.trim()) return;
     setSaving(true);
-    setNotice(null);
+    setError(false);
     try {
-      const item = await supportApi.create({ category, subject, description });
+      const item = await supportApi.create({
+        category,
+        subject: title.trim(),
+        description: description.trim(),
+      });
       setItems((previous) => [
         item,
         ...previous.filter((entry) => entry.id !== item.id),
       ]);
-      setSubject("");
+      setSubject(undefined);
       setDescription("");
-      setNotice("received");
+      setExpanded(false);
+      setReceived(item);
     } catch {
-      setNotice("error");
+      setError(true);
     } finally {
       setSaving(false);
     }
   }
 
-  async function changeStatus(id: string, status: SupportRequest["status"]) {
-    setNotice(null);
+  async function changeStatus(
+    id: string,
+    status: (typeof progressStates)[number],
+  ) {
+    if (busy || !canManage) return;
+    setError(false);
     setChanging(id);
     try {
       const item = await supportApi.setStatus(id, status);
@@ -99,176 +160,263 @@ export default function SupportPage() {
         previous.map((entry) => (entry.id === id ? item : entry)),
       );
     } catch {
-      setNotice("error");
+      setError(true);
     } finally {
       setChanging(null);
     }
   }
 
+  function follow(reference: string) {
+    if (!composer || dirty) return;
+    const current = composer.drafts[rmId];
+    if (
+      current?.text.trim() ||
+      current?.stickerId ||
+      current?.attachment ||
+      current?.reply
+    ) {
+      if (!current.text.includes(reference)) {
+        setPendingDraft(true);
+        return;
+      }
+    } else {
+      // Only prefill the reference. The member reviews and sends it themselves.
+      composer.setDrafts((previous) => ({
+        ...previous,
+        [rmId]: {
+          ...emptyDraft,
+          text: labels.message.replace("{reference}", reference),
+        },
+      }));
+    }
+    openDetail(chatPath(rmId));
+  }
+
   return (
-    <div className="mx-auto w-full max-w-5xl pb-6">
+    <div className="mx-auto w-full max-w-4xl pb-6 [overflow-wrap:anywhere]">
+      {pendingDraft && (
+        <SocialDialog
+          title={labels.discardDraft}
+          close={() => setPendingDraft(false)}
+        >
+          <Button onClick={() => openDetail(chatPath(rmId))}>
+            {programmeCopy[language].rm}
+          </Button>
+        </SocialDialog>
+      )}
       <ScheduleBack
         fallback={fromSettings ? "/account/settings" : "/chats"}
         label={fromSettings ? accountCopy[language].settings : copy.back}
       />
-      <header className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
-            {copy.title}
-          </h1>
-          {!canManage && load === "ready" && (
-            <Button
-              asChild
-              variant="secondary"
-              className="min-h-11 rounded-full px-4 text-[15px]"
-            >
-              <Link to="/chats/rm-concierge">
-                <MessageCircle aria-hidden />
-                {programmeCopy[language].rm}
-              </Link>
-            </Button>
-          )}
-        </div>
-        <p className="mt-2 text-base leading-6 text-cuw-secondary">
-          {copy.intro}
-        </p>
+      <header className="mb-5 mt-2">
+        <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
+          {copy.title}
+        </h1>
+        {loaded && (
+          <p className="mt-2 text-base leading-6 text-cuw-secondary">
+            {canManage ? labels.staff : labels.general}
+          </p>
+        )}
+        {!canManage && (loaded || stale) && (
+          <Button asChild className="mt-3 min-h-12 w-full sm:w-fit">
+            <ScheduleLink to={chatPath(rmId)}>
+              <MessageCircle aria-hidden className="size-5" />
+              {programmeCopy[language].rm}
+            </ScheduleLink>
+          </Button>
+        )}
       </header>
-      <div
-        className={
-          canManage
-            ? "grid gap-5"
-            : "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]"
-        }
-      >
-        {!canManage && load === "ready" && (
-          <form
-            onSubmit={send}
-            className="grid gap-5 rounded-2xl bg-white p-4 sm:p-6"
-          >
+      {received && (
+        <div
+          role="status"
+          tabIndex={-1}
+          ref={receipt}
+          className="mb-4 flex items-center gap-3 rounded-2xl bg-cuw-green-soft p-4 text-cuw-navy"
+        >
+          <CheckCircle2
+            aria-hidden
+            className="size-6 shrink-0 text-cuw-green"
+          />
+          <div>
+            <p className="text-base">{copy.saved}</p>
+            <strong className="text-lg tabular-nums">
+              {received.reference}
+            </strong>
+          </div>
+        </div>
+      )}
+      <div className="grid min-w-0 gap-4">
+        {!canManage && loaded && (
+          <section className="min-w-0 rounded-2xl bg-white px-4 py-2 sm:px-6">
             <h2 className="m-0 text-lg font-semibold text-cuw-navy">
-              {copy.newRequest}
+              <button
+                type="button"
+                aria-expanded={showForm}
+                aria-controls="support-form"
+                className="flex w-full min-h-12 items-center justify-between gap-2 text-left"
+                disabled={saving}
+                onClick={() => {
+                  setExpanded(!showForm);
+                  setReceived(undefined);
+                }}
+              >
+                {copy.newRequest}
+                <ChevronDown
+                  className={showForm ? "rotate-180" : ""}
+                  aria-hidden
+                />
+              </button>
             </h2>
-            <div className="grid gap-2 text-sm font-medium">
-              <label htmlFor="support-category">{copy.category}</label>
-              <ChoiceSelect
-                id="support-category"
-                value={category}
-                onValueChange={setCategory}
-                options={categories.map((value) => ({
-                  value,
-                  label: copy.categories[value],
-                }))}
-              />
+            <div id="support-form" hidden={!showForm}>
+              <form onSubmit={send} className="grid min-w-0 gap-4 pb-3">
+                <p className="text-[15px] text-cuw-secondary">{labels.form}</p>
+                <div className="grid min-w-0 gap-2 text-base font-medium">
+                  <label htmlFor="support-category">{copy.category}</label>
+                  <ChoiceSelect
+                    id="support-category"
+                    value={category}
+                    disabled={saving}
+                    onValueChange={setCategory}
+                    options={categories.map((value) => ({
+                      value,
+                      label:
+                        value === "account"
+                          ? labels.account
+                          : copy.categories[value],
+                    }))}
+                  />
+                </div>
+                <label
+                  htmlFor="support-subject"
+                  className="grid min-w-0 gap-2 text-base font-medium"
+                >
+                  {copy.subject}
+                  <Input
+                    id="support-subject"
+                    value={title}
+                    disabled={saving}
+                    required
+                    maxLength={120}
+                    onChange={(event) => setSubject(event.target.value)}
+                  />
+                </label>
+                <label
+                  htmlFor="support-description"
+                  className="grid min-w-0 gap-2 text-base font-medium"
+                >
+                  {copy.description}
+                  <Textarea
+                    id="support-description"
+                    value={description}
+                    disabled={saving}
+                    required
+                    maxLength={3000}
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </label>
+                {error && (
+                  <p role="alert" className="text-sm text-cuw-red-text">
+                    {copy.error}
+                  </p>
+                )}
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={saving || !title.trim() || !description.trim()}
+                >
+                  {saving ? copy.sending : copy.submit}
+                </Button>
+              </form>
             </div>
-            <label
-              htmlFor="support-subject"
-              className="grid gap-2 text-sm font-medium"
-            >
-              {copy.subject}
-              <Input
-                id="support-subject"
-                value={subject}
-                required
-                maxLength={120}
-                onChange={(event) => setSubject(event.target.value)}
-              />
-            </label>
-            <label
-              htmlFor="support-description"
-              className="grid gap-2 text-sm font-medium"
-            >
-              {copy.description}
-              <Textarea
-                id="support-description"
-                value={description}
-                required
-                maxLength={3000}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </label>
-            {notice === "error" && (
-              <p role="alert" className="m-0 text-sm text-cuw-red-text">
-                {copy.error}
-              </p>
-            )}
-            {notice === "received" && (
-              <p role="status" className="m-0 text-sm text-cuw-navy">
-                {copy.saved}
-              </p>
-            )}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={saving || !subject.trim() || !description.trim()}
-            >
-              {saving ? copy.sending : copy.submit}
-            </Button>
-          </form>
+          </section>
         )}
         <section
           aria-labelledby="support-history"
-          className="self-start rounded-2xl bg-white p-4 sm:p-6"
+          className="min-w-0 rounded-2xl bg-white p-4 sm:p-6"
         >
-          <h2
-            id="support-history"
-            className="m-0 text-lg font-semibold text-cuw-navy"
-          >
-            {canManage ? copy.inbox : copy.history}
-          </h2>
-          {canManage && notice === "error" && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="support-history"
+              className="m-0 text-lg font-semibold text-cuw-navy"
+            >
+              {canManage ? copy.inbox : copy.history}
+            </h2>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-h-11 text-cuw-blue"
+              disabled={refreshing || busy}
+              onClick={() => {
+                setRefreshing(true);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              <RefreshCw
+                className={refreshing ? "motion-safe:animate-spin" : ""}
+                aria-hidden
+              />
+              {labels.refresh}
+            </Button>
+          </div>
+          {canManage && error && (
             <p role="alert" className="mt-3 text-sm text-cuw-red-text">
               {copy.error}
             </p>
           )}
-          {load === "pending" && (
-            <p role="status" className="mt-4 text-sm text-cuw-secondary">
-              {copy.loading}
+          {stale ? (
+            <p role="alert" className="mt-3 text-sm text-cuw-red-text">
+              {loaded ? labels.stale : copy.error}
+            </p>
+          ) : (
+            !loaded && (
+              <p role="status" className="mt-4 text-sm text-cuw-secondary">
+                {copy.loading}
+              </p>
+            )
+          )}
+          {canManage && !!items.length && (
+            <Input
+              type="search"
+              className="my-3"
+              value={query}
+              placeholder={labels.find}
+              aria-label={labels.find}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+          {loaded && !filtered.length && (
+            <p role="status" className="mt-4 text-base text-cuw-secondary">
+              {items.length ? labels.noMatches : copy.empty}
             </p>
           )}
-          {load === "error" && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span role="alert" className="text-sm text-cuw-red-text">
-                {copy.error}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setLoad("pending");
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                {copy.retry}
-              </Button>
-            </div>
-          )}
-          {load === "ready" && !items.length && (
-            <p className="mt-4 text-sm text-cuw-secondary">{copy.empty}</p>
-          )}
           <ul className="m-0 list-none divide-y divide-cuw-line p-0">
-            {items.map((item) => (
-              <li key={item.id} className="py-4 first:pt-4 last:pb-0">
+            {filtered.map((item) => (
+              <li key={item.id} className="py-4 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs tabular-nums text-cuw-secondary">
+                  <span className="text-[15px] font-medium tabular-nums text-cuw-blue">
                     {item.reference}
                   </span>
-                  {canManage ? (
+                  {canManage && item.status !== "resolved" ? (
                     <ChoiceSelect
                       aria-label={`${copy.requestStatus} · ${item.reference}`}
                       variant="filter"
                       size="sm"
                       value={item.status}
-                      disabled={changing !== null}
+                      disabled={busy || stale}
                       onValueChange={(value) =>
                         void changeStatus(item.id, value)
                       }
-                      options={statuses.map((value) => ({
+                      options={progressStates.map((value) => ({
                         value,
                         label: copy.statuses[value],
                       }))}
                     />
                   ) : (
-                    <Badge variant="secondary">
+                    <Badge
+                      variant="secondary"
+                      className="text-sm"
+                      aria-live="polite"
+                    >
                       {copy.statuses[item.status]}
                     </Badge>
                   )}
@@ -277,13 +425,23 @@ export default function SupportPage() {
                   {item.subject}
                 </p>
                 {item.senderName && (
-                  <p className="m-0 text-xs text-cuw-secondary">
+                  <p className="m-0 text-[15px] text-cuw-secondary">
                     {item.senderName}
                   </p>
                 )}
-                <p className="m-0 whitespace-pre-wrap break-words text-sm leading-6 text-cuw-secondary">
+                <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
                   {item.description}
                 </p>
+                {!canManage && item.status !== "resolved" && (
+                  <Button
+                    variant="secondary"
+                    className="mt-3 w-full sm:w-fit"
+                    disabled={dirty || busy}
+                    onClick={() => follow(item.reference)}
+                  >
+                    <MessageCircle aria-hidden /> {labels.follow}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

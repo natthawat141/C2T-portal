@@ -1,3 +1,4 @@
+import { careRoomReference } from "./careRoom";
 import { ScheduleBack } from "@/pages/member/ScheduleLink";
 import {
   Fragment,
@@ -447,6 +448,7 @@ export function ChatThreadPanel({
   }
 
   const name = roomTitle(thread, language);
+  const reference = careRoomReference(thread, language);
   const subtitle = thread.nickname
     ? thread.title
     : thread.participants
@@ -480,6 +482,11 @@ export function ChatThreadPanel({
           >
             {name}
           </h2>
+          {reference && (
+            <p className="text-sm leading-5 text-cuw-blue tabular-nums">
+              {reference}
+            </p>
+          )}
           {subtitle !== name && thread.kind !== "concierge" && (
             <p
               dir="auto"
@@ -488,7 +495,7 @@ export function ChatThreadPanel({
               {subtitle}
             </p>
           )}
-          {detail !== name && (
+          {!reference && detail !== name && (
             <p
               dir="auto"
               className="hidden truncate text-sm leading-5 text-cuw-secondary sm:block"

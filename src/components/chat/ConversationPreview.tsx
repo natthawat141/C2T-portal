@@ -1,3 +1,4 @@
+import { careRoomReference } from "./careRoom";
 import { BellOff, Pin } from "lucide-react";
 import type { ChatThread } from "@/api/portal";
 import { useI18n } from "@/i18n";
@@ -22,6 +23,7 @@ export function ConversationPreview({
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
   const latest = thread.lastMessage;
+  const reference = inbox && careRoomReference(thread, language);
   const unread = thread.unread > 0;
   return (
     <>
@@ -43,7 +45,12 @@ export function ConversationPreview({
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             dir="auto"
-            className="min-w-0 truncate text-[17px] leading-6 font-semibold text-cuw-navy"
+            className={cn(
+              "min-w-0 text-[17px] leading-[24px] font-semibold text-cuw-navy",
+              inbox && thread.kind === "concierge"
+                ? "line-clamp-2 [overflow-wrap:anywhere]"
+                : "truncate",
+            )}
           >
             {roomTitle(thread, language)}
           </span>
@@ -62,6 +69,11 @@ export function ConversationPreview({
             </time>
           )}
         </span>
+        {reference && (
+          <span className="text-[14px] font-medium tabular-nums text-cuw-blue">
+            {reference}
+          </span>
+        )}
         <span
           className={cn("flex min-w-0 items-center gap-2", inbox && "pr-8")}
         >

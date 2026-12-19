@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import { Link } from "react-router";
@@ -92,6 +93,14 @@ export function FeedComments({
   const total = entry.comments.length;
   const latest = entry.comments.at(-1);
   const sending = pending === "comment";
+  useUnsavedChanges(
+    Boolean(comment.trim()),
+    {
+      en: "Discard the comment you have not posted?",
+      th: "ทิ้งความคิดเห็นที่ยังไม่ได้ส่งหรือไม่",
+      zh: "放弃尚未发布的评论吗？",
+    }[language],
+  );
 
   useEffect(() => {
     if (!open) return;

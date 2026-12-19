@@ -19,7 +19,7 @@ import {
   type RelationshipAction,
   type DirectoryMemberProfile,
 } from "@/api/community";
-import { chatApi } from "@/api/portal";
+import { chatApi, PortalApiError } from "@/api/portal";
 import { PersonAvatar } from "@/components/chat/ChatAvatar";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -131,7 +131,7 @@ function RelationshipButtons({
             {!compact && (
               <Button
                 variant="ghost"
-                size="icon-lg"
+                size="icon"
                 disabled={busy}
                 aria-label={t.options}
                 onClick={() => setDialog("options")}
@@ -212,6 +212,7 @@ export function FriendsPage() {
   const { language } = useI18n();
   const t = socialCopy[language];
   const resource = useProgrammeResource(communityApi.listMembers);
+  useScheduleScroll(!!resource.result);
   return (
     <div className="mx-auto w-full max-w-5xl text-cuw-navy">
       <CommunityHeader title={t.requests} />
@@ -372,12 +373,29 @@ export function MemberProfilePage() {
   );
   const resource = useProgrammeResource(load);
   useScheduleScroll(!!resource.result);
+  const error =
+    resource.result && "error" in resource.result
+      ? resource.result.error
+      : null;
+  const unavailable =
+    error instanceof PortalApiError && [403, 404, 410].includes(error.status);
+  const message = {
+    th: "ไม่สามารถดูโปรไฟล์นี้ได้ในขณะนี้",
+    en: "This profile is unavailable.",
+    zh: "暂时无法查看此个人资料。",
+  }[language];
   return (
     <div className="mx-auto w-full max-w-[660px] text-cuw-navy">
       <CommunityHeader title={socialCopy[language].profile} />
-      <ResourceBody resource={resource}>
-        {(member) => <Profile member={member} reload={resource.retry} />}
-      </ResourceBody>
+      {unavailable ? (
+        <p role="status" className="px-5 py-6 text-base text-cuw-secondary">
+          {message}
+        </p>
+      ) : (
+        <ResourceBody resource={resource}>
+          {(member) => <Profile member={member} reload={resource.retry} />}
+        </ResourceBody>
+      )}
     </div>
   );
 }

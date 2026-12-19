@@ -66,48 +66,52 @@ export function FeedEntry({
     : entry.authorId
       ? "/members/" + encodeURIComponent(entry.authorId)
       : undefined;
+  const authorClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3";
+  const byline = (
+    <>
+      <FeedAvatar
+        name={entry.author}
+        src={entry.mine ? viewer?.avatarUrl : entry.avatarUrl}
+        team={entry.id === "programme-news"}
+      />
+      <div className="min-w-0">
+        <p className="text-base leading-snug font-semibold text-cuw-navy group-hover/author:underline [overflow-wrap:anywhere]">
+          {entry.author}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-2 text-sm leading-relaxed text-cuw-secondary">
+          <time dateTime={entry.createdAt}>
+            {formatCommunityDate(entry.createdAt, language, {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </time>
+          <span className="inline-flex items-center gap-1">
+            <LockKeyhole aria-hidden="true" className="size-3.5" />
+            {t[entry.audience]}
+          </span>
+          {entry.editedAt && <span>{t.edited}</span>}
+        </div>
+      </div>
+    </>
+  );
   return (
     <article
       aria-label={entry.author}
       className="relative min-w-0 bg-white before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-cuw-line"
     >
       <header className="flex items-start gap-2 px-4 pt-5 sm:px-5">
-        <div className="relative flex min-w-0 flex-1 items-center gap-3">
-          <FeedAvatar
-            name={entry.author}
-            src={entry.mine ? viewer?.avatarUrl : entry.avatarUrl}
-            team={entry.id === "programme-news"}
-          />
-          <div className="min-w-0">
-            <p className="text-base leading-snug font-semibold text-cuw-navy [overflow-wrap:anywhere]">
-              {profileUrl ? (
-                <Link
-                  className="hover:underline after:absolute after:inset-0"
-                  to={profileUrl}
-                >
-                  {entry.author}
-                </Link>
-              ) : (
-                entry.author
-              )}
-            </p>
-            <div className="flex flex-wrap items-center gap-x-2 text-sm leading-relaxed text-cuw-secondary">
-              <time dateTime={entry.createdAt}>
-                {formatCommunityDate(entry.createdAt, language, {
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </time>
-              <span className="inline-flex items-center gap-1">
-                <LockKeyhole aria-hidden="true" className="size-3.5" />
-                {t[entry.audience]}
-              </span>
-              {entry.editedAt && <span>{t.edited}</span>}
-            </div>
-          </div>
-        </div>
+        {profileUrl ? (
+          <Link
+            className={cn(authorClass, "group/author rounded-lg")}
+            to={profileUrl}
+          >
+            {byline}
+          </Link>
+        ) : (
+          <div className={authorClass}>{byline}</div>
+        )}
         <PostOptions
           entry={entry}
           update={update}

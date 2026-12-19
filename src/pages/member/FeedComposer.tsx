@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { Check, ChevronDown, ImagePlus, LockKeyhole, X } from "lucide-react";
 import { communityApi, type Audience, type FeedPost } from "@/api/community";
 import { Button } from "@/components/ui/button";
@@ -129,6 +130,8 @@ export function FeedComposer({
   const panel = useFeedViewport();
   const busy = status === "posting" || status === "preparing";
   const hasDraft = Boolean(draft.trim() || photo);
+  const changed = hasDraft || audience !== "club";
+  useUnsavedChanges(open && (changed || busy), t.discardHint);
 
   function clearDraft() {
     setOpen(false);
@@ -144,7 +147,7 @@ export function FeedComposer({
       openedWithPhoto.current = false;
       setOpen(true);
     } else if (!busy) {
-      if (hasDraft) setConfirmDiscard(true);
+      if (changed) setConfirmDiscard(true);
       else clearDraft();
     }
   }
@@ -246,23 +249,23 @@ export function FeedComposer({
           }}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <header className="flex shrink-0 items-center gap-2 border-b border-cuw-line pt-[max(0.625rem,env(safe-area-inset-top))] pr-4 pb-2.5 pl-2 md:pl-3">
+          <header className="flex shrink-0 items-center gap-[8px] border-b border-cuw-line pt-[max(0.625rem,env(safe-area-inset-top))] pr-[16px] pb-[10px] pl-[8px] md:pl-3">
             <DialogClose asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-11 rounded-full text-cuw-navy"
-                aria-label={hasDraft ? t.discard : t.cancel}
+                className="size-[44px] rounded-full text-cuw-navy"
+                aria-label={changed ? t.discard : t.cancel}
                 disabled={busy}
               >
                 <X aria-hidden className="size-6" />
               </Button>
             </DialogClose>
-            <DialogTitle className="min-w-0 flex-1 text-lg leading-relaxed font-semibold md:text-xl">
+            <DialogTitle className="min-w-0 flex-1 text-[clamp(18px,1.125rem,21px)] leading-relaxed font-semibold md:text-xl">
               {labels.title}
             </DialogTitle>
-            <div className="grid min-w-20 shrink-0">
+            <div className="grid min-w-[80px] shrink-0">
               <AppButton
                 compact
                 label={copy.post}

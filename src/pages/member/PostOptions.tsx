@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Ellipsis, Flag, Trash2, Pencil, UserRound } from "lucide-react";
@@ -25,7 +26,16 @@ export function PostOptions({
   const [menu, setMenu] = useState<"menu" | "edit" | "delete" | "reportPost">();
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<"idle" | "busy" | "error">("idle");
+  const [discard, setDiscard] = useState(false);
+  const changed = menu === "edit" && draft !== entry.text;
+  const discardEdit = {
+    en: "Discard changes to this post?",
+    th: "ทิ้งการแก้ไขโพสต์นี้หรือไม่",
+    zh: "放弃对此动态的修改吗？",
+  }[language];
+  useUnsavedChanges(changed, discardEdit);
   const close = () => {
+    setDiscard(false);
     setMenu(undefined);
     setStatus("idle");
   };
@@ -59,7 +69,21 @@ export function PostOptions({
       >
         <Ellipsis className="size-6" aria-hidden />
       </Button>
-      {menu === "reportPost" ? (
+      {discard ? (
+        <SocialDialog
+          title={discardEdit}
+          close={() => setDiscard(false)}
+          cancel={t.keepWriting}
+        >
+          <Button variant="destructive" onClick={close}>
+            {
+              { en: "Discard changes", th: "ทิ้งการแก้ไข", zh: "放弃修改" }[
+                language
+              ]
+            }
+          </Button>
+        </SocialDialog>
+      ) : menu === "reportPost" ? (
         <ReportDialog
           kind="feed"
           id={entry.id}
@@ -70,7 +94,7 @@ export function PostOptions({
         menu && (
           <SocialDialog
             title={t[menu]}
-            close={close}
+            close={changed ? () => setDiscard(true) : close}
             busy={busy}
             cancel={menu === "delete" ? t.keep : undefined}
           >
