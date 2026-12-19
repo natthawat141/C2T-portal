@@ -76,7 +76,7 @@ export function StudentCard({ card }: { card: StudentIdentity }) {
             fontWeight="600"
             letterSpacing="1.8"
           >
-            CHINTHAI
+            CHINA 2 THAI
           </text>
           <text x="23" y="53" fontSize="9" letterSpacing="3">
             EXCLUSIVE

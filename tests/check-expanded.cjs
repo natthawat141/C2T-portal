@@ -375,7 +375,7 @@ async function checkMemberTabs(page) {
     assert.equal(await idCard.locator("image").count(), 0);
     assert.equal(await idCard.getAttribute("viewBox"), "0 0 358 226");
     const number = (await idCard.getAttribute("aria-label")).split(" ").at(-1);
-    const foundingFace = ["CHINTHAI", "EXCLUSIVE", "I", "FOUNDING EDITION"];
+    const foundingFace = ["CHINA 2 THAI", "EXCLUSIVE", "I", "FOUNDING EDITION"];
     assert.deepEqual(await idCard.locator("text").allTextContents(), [
       ...foundingFace,
       number,
