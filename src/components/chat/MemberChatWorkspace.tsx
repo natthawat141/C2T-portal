@@ -301,7 +301,7 @@ function ThreadLink({
   const preview = latest
     ? previewText(latest.text, language) || copy.deleted
     : thread.participants?.map((p) => p.displayName).join(", ") ||
-      thread.description ||
+      previewText(thread.description ?? "", language) ||
       copy.kinds[thread.kind];
 
   return (

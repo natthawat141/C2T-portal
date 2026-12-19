@@ -476,6 +476,27 @@ export function roomTitle(
 // Exact local examples only. Conversation text never goes to a translation provider.
 const samples: Record<Language, string>[] = [
   {
+    en: "Private support from the C2T member team",
+    th: "แชตส่วนตัวกับทีมดูแลสมาชิก",
+    zh: "与会员服务团队私聊",
+  },
+  {
+    en: "Discussion for members of your cohort",
+    th: "พูดคุยกับเพื่อนร่วมรุ่น",
+    zh: "与同届学员交流",
+  },
+  {
+    en: "Updates from the programme team",
+    th: "ข่าวจากทีมหลักสูตร",
+    zh: "课程团队发布的通知",
+  },
+  {
+    en: "Your small-group discussion",
+    th: "พูดคุยกับเพื่อนในกลุ่ม",
+    zh: "小组讨论",
+  },
+  { en: "Member conversation", th: "แชตส่วนตัว", zh: "私聊" },
+  {
     en: "Thank you for your help!",
     th: "ขอบคุณสำหรับความช่วยเหลือครับ",
     zh: "谢谢你的帮助！",

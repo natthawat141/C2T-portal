@@ -1,4 +1,5 @@
 import { careRoomReference } from "./careRoom";
+import { previewText } from "./previewText";
 import { ScheduleBack } from "@/pages/member/ScheduleLink";
 import {
   Fragment,
@@ -457,7 +458,7 @@ export function ChatThreadPanel({
   const detail =
     thread.nickname || thread.participants
       ? subtitle
-      : thread.description || subtitle;
+      : previewText(thread.description ?? "", language) || subtitle;
 
   return (
     <section
