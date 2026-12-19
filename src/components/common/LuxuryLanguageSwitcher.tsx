@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Check, ChevronRight, Globe } from "lucide-react";
-import { toast } from "sonner";
 import type { Language } from "@/api/types";
 import {
   Drawer,
@@ -15,7 +14,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -51,7 +49,6 @@ export function LuxuryLanguageSwitcher({
     setLanguage(code);
     onAfterSelect?.(code);
     setOpen(false);
-    toast.success(t.rail.languageChanged);
   }
 
   const trigger = (
@@ -59,6 +56,7 @@ export function LuxuryLanguageSwitcher({
       type="button"
       aria-label={rowLabel ? undefined : t.login.changeLanguage}
       aria-expanded={open}
+      aria-live="polite"
       title={currentOpt.label}
       className={
         rowLabel
@@ -108,12 +106,10 @@ export function LuxuryLanguageSwitcher({
   const panelBody = (
     <div className="flex flex-col">
       <div className="px-4 py-3 text-left">
-        <p className="m-0 text-[14.5px] font-semibold text-cuw-navy">
+        <p className="m-0 text-[18px] font-semibold text-cuw-navy">
           {t.loginLanguage.navTitle}
         </p>
       </div>
-
-      <Separator className="bg-[var(--border-hairline)]" />
 
       <div
         role="group"
@@ -129,17 +125,12 @@ export function LuxuryLanguageSwitcher({
               aria-pressed={isSelected}
               aria-label={`${opt.editorialCode} ${opt.label}`}
               onClick={() => handleSelect(opt.code)}
-              className="cuw-lang-choice min-h-[48px] w-full flex items-center justify-between gap-3 rounded-[8px] px-3.5 py-2.5 cursor-pointer"
+              className="cuw-lang-choice min-h-14 w-full flex items-center justify-between gap-3 rounded-[14px] px-3.5 py-2 cursor-pointer"
             >
-              <span className="inline-flex items-baseline gap-3.5">
+              <span className="inline-flex items-center gap-3.5">
                 <span
                   lang={opt.langAttr}
-                  className={cn(
-                    "cuw-lang-choice-text w-10 text-left shrink-0",
-                    opt.code === "zh"
-                      ? "text-[16px] font-medium"
-                      : "font-serif-editorial text-[20px] tracking-[0.06em] font-medium",
-                  )}
+                  className="cuw-lang-choice-text grid h-10 w-12 shrink-0 place-items-center rounded-xl text-[15px] font-semibold"
                 >
                   {opt.editorialCode}
                 </span>
@@ -159,15 +150,6 @@ export function LuxuryLanguageSwitcher({
             </button>
           );
         })}
-      </div>
-
-      <div className="px-4 py-2.5 border-t border-[var(--border-hairline)] text-left">
-        <span className="text-[14px] text-muted-foreground">
-          {t.loginLanguage.currentBadge}:{" "}
-          <strong className="font-medium text-cuw-navy">
-            {currentOpt.label}
-          </strong>
-        </span>
       </div>
     </div>
   );

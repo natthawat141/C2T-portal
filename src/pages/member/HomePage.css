@@ -238,6 +238,14 @@
   }
 }
 
+@media (48rem <= width < 64rem) {
+  .home-feedback {
+    gap: 0.5rem;
+  }
+  .home-feedback .home-symbol {
+    display: none;
+  }
+}
 @media (min-width: 48rem) {
   .home-art {
     position: absolute;

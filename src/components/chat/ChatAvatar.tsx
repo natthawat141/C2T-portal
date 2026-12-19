@@ -1,7 +1,6 @@
 import { Megaphone, UsersRound } from "lucide-react";
 import type { ChatThread } from "@/api/portal";
 import roundtable from "@/assets/art/c2t-roundtable.webp";
-import rmSample from "@/assets/samples/rm-demo.jpg";
 import { isMemberDemo } from "@/api/memberPreview";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { initials } from "@/lib/initials";
@@ -62,7 +61,12 @@ export function ChatAvatar({
       <PersonAvatar
         name="RM"
         fallback="RM"
-        src={isMemberDemo ? rmSample : undefined}
+        // Use Vite's dev path so production builds never emit this sample portrait.
+        src={
+          isMemberDemo
+            ? import.meta.env.BASE_URL + "src/assets/samples/rm-demo.jpg"
+            : undefined
+        }
         className={className}
       />
     );
