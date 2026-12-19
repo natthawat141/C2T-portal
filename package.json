@@ -1,15 +1,16 @@
 {
   "name": "cuw-portal",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8775 --strictPort",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 8776 --strictPort",
-    "format": "prettier --write src tests vite.config.js eslint.config.js",
-    "format:check": "prettier --check src tests vite.config.js eslint.config.js",
+    "format": "prettier --write src tests scripts vite.config.js eslint.config.js",
+    "format:check": "prettier --check src tests scripts vite.config.js eslint.config.js",
     "test:contract": "node --test server/*.test.mjs",
+    "review:mobile": "node scripts/review-mobile.mjs",
     "test:browser": "node tests/check-flow.cjs && node tests/check-expanded.cjs",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.shared.json"
