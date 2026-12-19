@@ -1,0 +1,93 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Member {
+  id          String       @id @default(uuid())
+  displayName String
+  enrollments Enrollment[]
+}
+
+model Cohort {
+  id          String             @id @default(uuid())
+  label       String
+  enrollments Enrollment[]
+  sessions    ProgrammeSession[]
+}
+
+enum AccessStatus {
+  approved
+  pending
+  suspended
+}
+
+model Enrollment {
+  id       String           @id @default(uuid())
+  memberId String
+  cohortId String
+  status   AccessStatus     @default(pending)
+  member   Member           @relation(fields: [memberId], references: [id])
+  cohort   Cohort           @relation(fields: [cohortId], references: [id])
+  logins   LoginSession[]
+  requests SupportRequest[]
+
+  @@unique([memberId, cohortId])
+  @@index([cohortId])
+}
+
+model LoginSession {
+  tokenHash    String     @id
+  enrollmentId String
+  expiresAt    DateTime
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+  @@index([expiresAt])
+}
+
+model ProgrammeSession {
+  id          String    @id @default(uuid())
+  cohortId    String
+  cohort      Cohort    @relation(fields: [cohortId], references: [id])
+  title       String
+  description String
+  venue       String
+  startsAt    DateTime
+  endsAt      DateTime
+  publishedAt DateTime?
+
+  @@index([cohortId, startsAt])
+}
+
+enum RequestStatus {
+  received
+  in_progress
+  resolved
+}
+
+enum SupportCategory {
+  programme
+  account
+  membership
+  other
+}
+
+model SupportRequest {
+  id           String          @id @default(uuid())
+  reference    String          @unique
+  enrollmentId String
+  enrollment   Enrollment      @relation(fields: [enrollmentId], references: [id])
+  category     SupportCategory
+  subject      String
+  description  String
+  status       RequestStatus   @default(received)
+  createdAt    DateTime        @default(now())
+
+  @@index([enrollmentId, createdAt])
+}
