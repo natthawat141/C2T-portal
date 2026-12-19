@@ -62,6 +62,7 @@ export default function LoginPage() {
   }, [t, clearErrors]);
 
   async function onSubmit(values: FormValues) {
+    toast.dismiss("setup-paused");
     try {
       const result = await authApi.requestOtp(values.contact);
       setPendingContact(result.contact, result.contactMasked);

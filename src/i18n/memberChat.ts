@@ -489,7 +489,7 @@ const samples: Record<Language, string>[] = [
   },
   {
     en: "The roundtable agenda is now in My Programme. Let us know if you need any help.",
-    th: "ดูกำหนดการเสวนาได้ในหน้าหลักสูตรของฉัน หากต้องการความช่วยเหลือ แจ้งทีมได้เลยครับ",
+    th: "ดูวาระเสวนาได้ที่กำหนดการ หากต้องการให้ช่วยเตรียมตัว ทักทีมได้เลยครับ",
     zh: "圆桌会议议程已发布在“我的课程”中。如需帮助，请联系我们。",
   },
   {
@@ -504,7 +504,7 @@ const samples: Record<Language, string>[] = [
   },
   {
     en: "The roundtable schedule and agenda are available in My Programme.",
-    th: "ดูเวลาและกำหนดการเสวนาได้ในหน้าหลักสูตรของฉัน",
+    th: "เปิดตารางเรียนเพื่อดูเวลาและวาระเสวนาได้แล้วครับ",
     zh: "圆桌会议的时间与议程可在“我的课程”中查看。",
   },
 ];

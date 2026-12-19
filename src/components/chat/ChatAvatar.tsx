@@ -17,10 +17,12 @@ const swatches = [
 
 export function PersonAvatar({
   name,
+  fallback,
   src,
   className,
 }: {
   name: string;
+  fallback?: string;
   src?: string;
   className?: string;
 }) {
@@ -33,7 +35,7 @@ export function PersonAvatar({
       <AvatarFallback
         className={cn("font-semibold text-[length:inherit]", swatches[color])}
       >
-        {initials(name)}
+        {fallback ?? initials(name)}
       </AvatarFallback>
     </Avatar>
   );
@@ -59,6 +61,7 @@ export function ChatAvatar({
     return (
       <PersonAvatar
         name="RM"
+        fallback="RM"
         src={isMemberDemo ? rmSample : undefined}
         className={className}
       />

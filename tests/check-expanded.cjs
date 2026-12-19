@@ -906,6 +906,9 @@ async function checkMemberTabs(page) {
     await require("./check-member-stages.cjs")(stages, screenshot);
     await stages.context.close();
     await require("./check-session.cjs")(browser, member, screenshot);
+    const chinese = await member(browser, "Mobile", { width: 360 });
+    await require("./check-mobile.cjs")(chinese.page, screenshot);
+    await chinese.context.close();
     console.log(
       "Expanded Portal passed menus, RSVP, Feed, Profile, two-browser Chat and the staff help queue.",
     );

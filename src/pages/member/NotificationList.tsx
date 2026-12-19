@@ -12,7 +12,7 @@ import { programmeApi } from "@/api/portal";
 import { ConversationPreview } from "@/components/chat/ConversationPreview";
 import { useI18n } from "@/i18n";
 import { memberCopy } from "@/i18n/member";
-import { chatTranslation, memberChatCopy } from "@/i18n/memberChat";
+import { previewText } from "@/components/chat/previewText";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
 import {
   appointmentPath,
@@ -302,9 +302,7 @@ export default function NotificationList({
                 <ConversationPreview thread={thread}>
                   {!text
                     ? alertLabels[language].unread
-                    : text === "Sent a sticker"
-                      ? memberChatCopy[language].quoteSticker
-                      : (chatTranslation(text, language) ?? text)}
+                    : previewText(text, language)}
                 </ConversationPreview>
               </Link>
             );

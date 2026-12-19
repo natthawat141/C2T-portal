@@ -290,6 +290,9 @@ async function next(page, target) {
     await requestOtp(page, sampleContact);
     await verifyOtp(page);
     await page.waitForURL("**/onboarding/resume");
+    await page
+      .getByText("บันทึกข้อมูลและออกจากระบบแล้ว", { exact: true })
+      .waitFor({ state: "hidden", timeout: 1800 });
     const readDraft = await page.request.get(
       new URL("/api/v1/onboarding/draft", base).href,
     );

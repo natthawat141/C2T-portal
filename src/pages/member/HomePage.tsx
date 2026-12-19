@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { memberCopy, memberLocale } from "@/i18n/member";
-import { chatTranslation, memberChatCopy } from "@/i18n/memberChat";
+import { previewText } from "@/components/chat/previewText";
 
 import { programmeCopy } from "@/i18n/programme";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
@@ -253,17 +253,13 @@ function MemberCare() {
   const { concierge } = useOutletContext<{ concierge?: ChatThread }>();
   const { prefs } = useAlerts();
   const home = homeCopy[language];
-  const chat = memberChatCopy[language];
   // The staff inbox contains several members' rooms, not a personal RM.
   const room = concierge?.participant ? undefined : concierge;
   const latest = room?.lastMessage;
   const unread = room?.unread ?? 0;
   let preview = unread ? home.read : home.chatHint;
   if (!prefs.hide && latest?.text) {
-    preview =
-      latest.text === "Sent a sticker"
-        ? chat.quoteSticker
-        : (chatTranslation(latest.text, language) ?? latest.text);
+    preview = previewText(latest.text, language);
   }
   return (
     <ScheduleLink

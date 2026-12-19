@@ -80,7 +80,7 @@ export function PauseContent({
       return;
     }
     navigate("/login", { replace: true });
-    toast.success(t.pause.saved);
+    toast.success(t.pause.saved, { id: "setup-paused" });
   }
 
   function cancel() {

@@ -1,4 +1,5 @@
 import { useContext } from "react";
+import { previewText } from "./previewText";
 import { ChatDraftContext } from "./chatDraftContext";
 import { useMemberGroup, visibleRooms } from "@/pages/member/useMemberGroup";
 import {
@@ -286,7 +287,7 @@ function ThreadLink({
       draft.attachment?.file.name ||
       (draft.stickerId && copy.quoteSticker));
   const preview = latest
-    ? latest.text || copy.deleted
+    ? previewText(latest.text, language) || copy.deleted
     : thread.participants?.map((p) => p.displayName).join(", ") ||
       thread.description ||
       copy.kinds[thread.kind];
@@ -312,8 +313,6 @@ function ThreadLink({
             </span>
             {draftPreview}
           </>
-        ) : latest?.text === "Sent a sticker" ? (
-          copy.quoteSticker
         ) : (
           preview
         )}
