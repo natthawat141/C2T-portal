@@ -138,6 +138,16 @@ async function next(page, target) {
     assert.equal(await page.locator("html").getAttribute("lang"), "th");
     await page.getByRole("button", { name: "ขอรหัสยืนยัน" }).click();
     await page.getByText("กรุณากรอกเบอร์โทรศัพท์หรืออีเมลที่ลงทะเบียนไว้").waitFor();
+    const notice = page.getByRole("button", { name: "เราใช้ข้อมูลของคุณอย่างไร" });
+    async function checkNotice() {
+      await notice.click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByText("การตั้งค่าโปรไฟล์", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "ปิด", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await notice.and(page.locator(":focus")).waitFor();
+    }
+    await checkNotice();
     await verifyViewport(page, "login-mobile");
 
     await requestOtp(page, "pending@demo.test");
@@ -171,11 +181,12 @@ async function next(page, target) {
     await verifyViewport(page, "welcome-mobile");
     await welcome.click();
     await page.waitForURL("**/onboarding/basic");
-    await page.getByText("1 / 5", { exact: true }).waitFor();
+    await page.getByText("1 / 4", { exact: true }).waitFor();
 
+    await checkNotice();
     await verifyViewport(page, "basic-mobile");
     await page.getByRole("button", { name: /ข้ามอาชีพและความสนใจ/ }).click();
-    await page.waitForURL("**/onboarding/privacy");
+    await page.waitForURL("**/onboarding/review");
     await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
     await page.waitForURL("**/onboarding/basic");
     await page.setViewportSize({ width: 1440, height: 960 });
@@ -204,12 +215,73 @@ async function next(page, target) {
     await birthDate.fill(age);
     await page.getByLabel(/ชื่อที่ต้องการให้แสดง/).fill("Alex Chen QA");
     await next(page, "work");
-    await page.getByRole("button", { name: "พักไว้", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "บันทึกร่างและออก" })
+    const org = page.locator("#work-org");
+    await page.setViewportSize({ width: 689, height: 805 });
+    await verifyViewport(page, "work-689");
+    const bar = page.locator("header .c2t-entry-bar");
+    await bar.locator("img").waitFor({ state: "visible" });
+    const mark = await bar.locator("img").boundingBox();
+    const back = await bar
+      .getByRole("button", { name: "ย้อนกลับ" })
+      .boundingBox();
+    assert.ok(mark && back && mark.x - back.x - back.width >= 20);
+    assert.ok(Math.abs(mark.x + mark.width / 2 - 689 / 2) < 2);
+    await page.getByText("2 / 4", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bar.locator("img").waitFor({ state: "hidden" });
+    await org.fill("C2T Studio");
+    const pause = page.getByRole("button", { name: "ทำต่อภายหลัง", exact: true });
+    await pause.click();
+    const confirmation = page.getByRole("dialog");
+    await confirmation.getByText(/เข้าสู่ระบบอีกครั้ง.*อาชีพ/).waitFor();
+    await confirmation
+      .getByRole("button", { name: "กรอกต่อ", exact: true })
       .click();
+    await confirmation.waitFor({ state: "hidden" });
+    await pause.and(page.locator(":focus")).waitFor();
+    assert.equal(await org.inputValue(), "C2T Studio");
+    await pause.click();
+    const saveAndSignOut = confirmation.getByRole("button", {
+      name: "บันทึกและออกจากระบบ",
+    });
+    await page.route("**/api/v1/onboarding/draft", async (route) => {
+      const request = route.request();
+      if (request.method() === "PUT" && request.postDataJSON().pausedAtStep) {
+        return route.fulfill({
+          status: 503,
+          json: { title: "Save interrupted" },
+        });
+      }
+      return route.continue();
+    });
+    await saveAndSignOut.click();
+    await confirmation
+      .getByRole("alert")
+      .filter({ hasText: /บันทึกข้อมูลไม่สำเร็จ/ })
+      .waitFor();
+    assert.equal(
+      (await page.request.get(new URL("/api/v1/session", base).href)).status(),
+      200,
+    );
+    await page.unroute("**/api/v1/onboarding/draft");
+    await page.route("**/api/v1/session", async (route) => {
+      if (route.request().method() === "DELETE") {
+        return route.fulfill({
+          status: 503,
+          json: { title: "Sign-out interrupted" },
+        });
+      }
+      return route.continue();
+    });
+    await saveAndSignOut.click();
+    await confirmation
+      .getByRole("alert")
+      .filter({ hasText: /บันทึกข้อมูลแล้ว แต่ออกจากระบบไม่สำเร็จ/ })
+      .waitFor();
+    await page.unroute("**/api/v1/session");
+    await saveAndSignOut.click();
     await page.waitForURL("**/login");
+    await page.getByText("บันทึกข้อมูลและออกจากระบบแล้ว", { exact: true }).waitFor();
     const closed = await page.request.get(
       new URL("/api/v1/session", base).href,
     );
@@ -222,33 +294,35 @@ async function next(page, target) {
       new URL("/api/v1/onboarding/draft", base).href,
     );
     const draft = await readDraft.json();
+    assert.equal(draft.organization, "C2T Studio");
+    assert.equal(draft.pausedAtStep, "work");
     assert.equal(draft.birthDate, age);
     assert.match(draft.avatarUrl, /^data:image\/jpeg;base64,/);
     assert.equal(draft.preferredLanguage, "th");
     await page.getByRole("button", { name: "ดำเนินการต่อ" }).click();
     await page.waitForURL("**/onboarding/work");
+    assert.equal(await org.inputValue(), "C2T Studio");
     await page.locator("#work-career").click();
     await page.getByRole("option", { name: "ธุรกิจ / เจ้าของกิจการ" }).click();
     await next(page, "interests");
     await page.locator("#interests-topics").waitFor();
-    await next(page, "privacy");
-    await page
-      .getByRole("radio", { name: "แสดงเฉพาะสมาชิกคลับที่ได้รับอนุมัติ" })
-      .click();
-    await page.getByRole("button", { name: "อ่านรายละเอียดการใช้ข้อมูล" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "กลับไปตั้งค่า" })
-      .click();
-    await page.getByRole("button", { name: "ตรวจสอบและบันทึก" }).click();
+    await next(page, "review");
+    await page.getByText("4 / 4", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
+    await page.waitForURL("**/onboarding/interests");
+    await page.getByRole("button", { name: "ข้ามส่วนนี้" }).click();
     await page.waitForURL("**/onboarding/review");
-    await page.getByText("5 / 5", { exact: true }).waitFor();
+    await verifyViewport(page, "review-mobile");
     await page.getByRole("button", { name: /บันทึกและเข้าสู่/ }).click();
     await page.waitForURL("**/onboarding/save-error");
     await page.getByRole("button", { name: "ลองใหม่", exact: true }).click();
     await page.waitForURL("**/onboarding/done");
 
     await page.locator('img[src^="data:image/jpeg"]').first().waitFor();
+    const profile = await page.request.get(
+      new URL("/api/v1/community/profile", base).href,
+    );
+    assert.equal((await profile.json()).visibility, "hidden");
     await verifyViewport(page, "done-mobile");
     const homeSessions = page.waitForResponse(
       (response) =>
@@ -289,7 +363,7 @@ async function next(page, target) {
     await navigation()
       .getByRole("link", { name: "หน้าหลัก", exact: true })
       .click();
-    await page.getByRole("link", { name: "ดูเอกสารทั้งหมด" }).click();
+    await page.locator('main a[href="/programme/documents"]').click();
     await page.waitForURL("**/programme/documents");
     await page.getByText("Roundtable agenda", { exact: true }).waitFor();
     await navigation()
@@ -297,7 +371,7 @@ async function next(page, target) {
       .click();
 
     // Chat deep link, draft isolation, CJK composition, retry with the same client ID.
-    await page.getByRole("link", { name: "ส่งข้อความถึงทีมดูแล" }).click();
+    await page.getByRole("link", { name: /แชตกับทีมดูแล/ }).click();
     await page.waitForURL("**/chats/rm-concierge");
     const composer = page.getByRole("textbox", { name: "พิมพ์ข้อความ..." });
     await composer.fill("สอบถามเรื่องเอกสารครับ");
@@ -310,7 +384,9 @@ async function next(page, target) {
       0,
       "mobile chat has an immersive layout",
     );
-    await page.getByRole("link", { name: "กลับไปรายการแชต" }).click();
+    await page.locator('main a[href="/home"]').click();
+    await page.waitForURL("**/home");
+    await navigation().locator('a[href="/chats"]').click();
     await page.getByRole("link", { name: /Group A/ }).click();
     assert.equal(await composer.inputValue(), "");
     await page.getByRole("link", { name: "กลับไปรายการแชต" }).click();

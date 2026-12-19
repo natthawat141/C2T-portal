@@ -5,6 +5,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Include only the utility classes for the Konsta controls used in the portal. */
+@source "../../node_modules/konsta/shared/classes/SegmentedClasses.js";
+@source "../../node_modules/konsta/shared/classes/ButtonClasses.js";
+
 @font-face {
   font-family: "Cormorant Editorial";
   src: url("../assets/fonts/cormorant-medium.ttf") format("truetype");

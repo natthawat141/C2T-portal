@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Copy,
   CornerUpLeft,
   Download,
   Ellipsis,
@@ -10,6 +11,8 @@ import {
   Undo2,
   Languages,
 } from "lucide-react";
+import { toast } from "sonner";
+import { useMessageMenu } from "./useMessageMenu";
 import { ChatAvatar, PersonAvatar } from "./ChatAvatar";
 import {
   chatApi,
@@ -43,6 +46,20 @@ import {
   type ChatEntry,
   type OutgoingMessage,
 } from "./chatDraft";
+
+const clipboard = {
+  th: {
+    label: "คัดลอกข้อความ",
+    success: "คัดลอกแล้ว",
+    error: "คัดลอกข้อความไม่สำเร็จ",
+  },
+  en: {
+    label: "Copy text",
+    success: "Text copied",
+    error: "Could not copy this message.",
+  },
+  zh: { label: "复制消息", success: "已复制", error: "无法复制此消息。" },
+};
 
 const reactions = ["👍", "❤️", "😂", "🙌", "🎉", "👏"];
 
@@ -82,6 +99,20 @@ export function ChatMessageRow({
   const canTranslate = message.text && translation !== message.text;
   const mine = message.sender === "member";
   const canAct = state === "sent" && !readOnly && !message.deletedAt;
+  const menu = useMessageMenu(canAct && !working);
+  const focusComposer = useRef(false);
+  const isGroup = thread.kind === "subgroup" || thread.kind === "cohort";
+  const body = translated && translation ? translation : message.text;
+
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(body);
+      toast.success(clipboard[language].success);
+    } catch {
+      toast.error(clipboard[language].error);
+    }
+  }
+
   const timestamp = new Date(message.createdAt);
   const time = new Intl.DateTimeFormat(language, {
     hour: "2-digit",
@@ -116,9 +147,14 @@ export function ChatMessageRow({
       )}
     >
       {!mine && (
-        <div className="mr-1 size-9 shrink-0 sm:size-10">
+        <div
+          className={cn(
+            "mr-1 size-9 shrink-0 sm:size-10",
+            !isGroup && "max-sm:hidden",
+          )}
+        >
           {startGroup &&
-            (thread.kind === "subgroup" || thread.kind === "cohort" ? (
+            (isGroup ? (
               <PersonAvatar
                 name={message.senderName}
                 className="size-full text-sm"
@@ -129,9 +165,13 @@ export function ChatMessageRow({
         </div>
       )}
       <div
-        className={cn("min-w-0 max-w-[min(74%,62ch)]", mine && "text-right")}
+        className={cn(
+          "min-w-0 max-w-[min(81%,62ch)]",
+          isGroup && !mine && "max-w-[min(74%,62ch)]",
+          mine && "text-right",
+        )}
       >
-        {startGroup && !mine && thread.kind !== "direct" && (
+        {startGroup && !mine && isGroup && (
           <div
             dir="auto"
             className="mb-1 ml-1 text-sm font-semibold text-cuw-blue [overflow-wrap:anywhere]"
@@ -141,9 +181,13 @@ export function ChatMessageRow({
         )}
         <div
           dir="auto"
+          {...menu.handlers}
           className={cn(
             "w-fit min-w-0 max-w-full rounded-[19px] px-4 py-2.5 text-start text-[17px] leading-[1.55] text-cuw-navy shadow-[0_1px_3px_#172c4814]",
             mine ? "ml-auto bg-cuw-blue text-white" : "bg-white",
+            canAct &&
+              "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
+            menu.open && "ring-2 ring-cuw-blue/35",
             startGroup && (mine ? "rounded-tr-[5px]" : "rounded-tl-[5px]"),
             message.deletedAt && "italic",
             sticker &&
@@ -179,6 +223,7 @@ export function ChatMessageRow({
                   <img
                     src={sticker.src}
                     alt={sticker.label}
+                    draggable={false}
                     className={cn(
                       "size-28 max-w-full object-contain sm:size-32",
                       !message.text && !message.replyTo && !message.attachment
@@ -204,37 +249,13 @@ export function ChatMessageRow({
                     (message.stickerId || message.attachment) && "mt-2",
                   )}
                 >
-                  {translated && translation ? translation : message.text}
+                  {body}
                 </p>
               )}
             </>
           )}
         </div>
 
-        {!message.deletedAt && canTranslate && !mine && (
-          <>
-            {(translation || translated) && (
-              <button
-                type="button"
-                className="min-h-9 px-1 text-sm font-medium text-cuw-blue hover:underline"
-                onClick={() =>
-                  setTranslatedText(translated ? undefined : message.text)
-                }
-              >
-                {translated
-                  ? translation
-                    ? copy.original
-                    : copy.close
-                  : copy.translate}
-              </button>
-            )}
-            {translated && !translation && (
-              <p role="status" className="text-sm text-cuw-secondary">
-                {copy.translationMissing}
-              </p>
-            )}
-          </>
-        )}
         {groupedReactions.length > 0 && !message.deletedAt && (
           <div
             className={cn("mt-1.5 flex flex-wrap gap-1", mine && "justify-end")}
@@ -247,7 +268,7 @@ export function ChatMessageRow({
                 aria-pressed={reacted}
                 aria-label={`${copy.react} ${emoji}, ${count}`}
                 className={cn(
-                  "min-h-9 rounded-full border px-2.5 text-sm tabular-nums text-cuw-navy",
+                  "min-h-11 rounded-full border px-2.5 text-sm tabular-nums text-cuw-navy motion-safe:transition-transform motion-safe:active:scale-95",
                   reacted
                     ? "border-cuw-blue/35 bg-cuw-blue-soft"
                     : "border-cuw-line bg-white",
@@ -260,19 +281,36 @@ export function ChatMessageRow({
           </div>
         )}
 
-        {(endGroup || message.editedAt) && (
+        {(endGroup ||
+          message.editedAt ||
+          (!mine && canTranslate && translation)) && (
           <div
             className={cn(
-              "mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[13px] text-cuw-secondary",
+              "flex flex-wrap items-center gap-2.5 px-1 text-[13px] text-cuw-secondary",
+              (mine || !translation) && "mt-1",
               mine && "justify-end",
             )}
           >
+            {!message.deletedAt && !mine && canTranslate && translation && (
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-cuw-blue hover:underline"
+                onClick={() =>
+                  setTranslatedText(translated ? undefined : message.text)
+                }
+              >
+                <Languages aria-hidden="true" className="size-4" />
+                {translated ? copy.original : copy.translate}
+              </button>
+            )}
             {message.editedAt && !message.deletedAt && (
               <span>{copy.edited}</span>
             )}
-            <time title={dateTime} dateTime={message.createdAt}>
-              {time}
-            </time>
+            {(endGroup || message.editedAt) && (
+              <time title={dateTime} dateTime={message.createdAt}>
+                {time}
+              </time>
+            )}
             {mine &&
               !message.deletedAt &&
               (state === "sent" ? (
@@ -290,6 +328,11 @@ export function ChatMessageRow({
               ))}
           </div>
         )}
+        {translated && !translation && !message.deletedAt && !mine && (
+          <p role="status" className="text-sm text-cuw-secondary">
+            {copy.translationMissing}
+          </p>
+        )}
         {entry.state === "failed" && (
           <Button
             type="button"
@@ -303,7 +346,11 @@ export function ChatMessageRow({
       </div>
 
       {canAct && (
-        <DropdownMenu>
+        <DropdownMenu
+          modal={false}
+          open={menu.open}
+          onOpenChange={menu.setOpen}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -312,13 +359,21 @@ export function ChatMessageRow({
               disabled={working}
               aria-label={copy.actions}
               title={copy.actions}
-              className="size-10 self-center rounded-full text-cuw-secondary hover:bg-white"
+              className={cn(
+                "size-11 rounded-full text-cuw-secondary hover:bg-white",
+                startGroup && !mine && isGroup && "mt-6",
+              )}
             >
               <Ellipsis aria-hidden="true" className="size-5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            align={mine ? "end" : "start"}
+            align={mine ? "start" : "end"}
+            collisionPadding={10}
+            onCloseAutoFocus={(e) => {
+              if (focusComposer.current) e.preventDefault();
+              focusComposer.current = false;
+            }}
             className="w-[min(19rem,calc(100vw-1.5rem))] min-w-[17rem] rounded-xl [&>[role=menuitem]]:min-h-11 [&>[role=menuitem]]:text-base"
           >
             <p className="px-2 pt-1 text-xs text-cuw-secondary">
@@ -339,7 +394,7 @@ export function ChatMessageRow({
                   key={emoji}
                   aria-label={`${copy.react} ${emoji}`}
                   className={cn(
-                    "min-h-11 min-w-10 justify-center px-1 text-xl",
+                    "min-h-11 flex-1 justify-center px-1 text-xl motion-safe:transition-transform motion-safe:active:scale-95",
                     groupedReactions.some(
                       (item) => item.emoji === emoji && item.reacted,
                     ) && "bg-cuw-blue-soft",
@@ -351,10 +406,21 @@ export function ChatMessageRow({
               ))}
             </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onReply(message)}>
+            <DropdownMenuItem
+              onSelect={() => {
+                focusComposer.current = true;
+                onReply(message);
+              }}
+            >
               <CornerUpLeft aria-hidden="true" />
               {copy.reply}
             </DropdownMenuItem>
+            {body && navigator.clipboard && (
+              <DropdownMenuItem onSelect={() => void copyText()}>
+                <Copy aria-hidden="true" />
+                {clipboard[language].label}
+              </DropdownMenuItem>
+            )}
             {!mine && canTranslate && (
               <DropdownMenuItem
                 onSelect={() =>
@@ -371,7 +437,12 @@ export function ChatMessageRow({
             )}
             {mine && (
               <>
-                <DropdownMenuItem onSelect={() => onEdit(message)}>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    focusComposer.current = true;
+                    onEdit(message);
+                  }}
+                >
                   <Pencil aria-hidden="true" />
                   {copy.edit}
                 </DropdownMenuItem>

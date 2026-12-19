@@ -16,6 +16,7 @@ import { isLocalDemo } from "@/api/portal";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
+import { DataPurposeButton } from "@/components/pickers/DataPurposeContent";
 import { LoginHelpContent } from "@/components/pickers/LoginHelpContent";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +90,7 @@ export default function LoginPage() {
           <p className="text-[17px] leading-relaxed text-cuw-secondary">
             {t.login.subtitle}
           </p>
+          <DataPurposeButton className="max-md:self-center" />
         </div>
 
         <form

@@ -1,0 +1,96 @@
+// Member-facing records. Keep HTTP, session storage and environment flags in the app.
+export interface ProgrammeDocument {
+  id: string;
+  title: string;
+  description: string;
+  fileName: string;
+  mimeType: string;
+  publishedAt: string;
+  sessionId?: string;
+}
+
+export interface ProgrammeSession {
+  id: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  venue: string;
+  speaker?: string;
+  documentIds: string[];
+  questionSubmitted?: boolean;
+  feedbackSubmitted?: boolean;
+  reflectionClosesAt?: string;
+  reflectionStatus?: "pending" | "draft" | "submitted";
+}
+
+export interface MemberEvent {
+  category: "programme" | "group" | "networking";
+  required: boolean;
+  feedbackSubmitted?: boolean;
+  points?: number;
+  agenda?: string[];
+  id: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  venue: string;
+  coverStyle?: "city" | "river";
+  rsvp: "going" | "not_going" | null;
+}
+
+export type FeedReaction = "like" | "love" | "applause";
+
+export type Audience = "club" | "friends";
+export interface FeedComment {
+  authorId?: string;
+  mine: boolean;
+  avatarUrl?: string;
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface FeedPost {
+  authorId?: string;
+  cohortLabel?: string;
+  audience: Audience;
+  editedAt?: string;
+  mine: boolean;
+  avatarUrl?: string;
+  hasPhoto: boolean;
+  reaction?: FeedReaction;
+  reactionCounts: Record<FeedReaction, number>;
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  likeCount: number;
+  liked: boolean;
+  comments: FeedComment[];
+}
+
+export interface ChatThread {
+  id: string;
+  title: string;
+  description: string;
+  kind: "concierge" | "cohort" | "subgroup" | "direct" | "announcement";
+  pinned: boolean;
+  readOnly: boolean;
+  unread: number;
+  muted: boolean;
+  lastMessage?: { text: string; createdAt: string };
+  participant?: ChatMember;
+  /** Private direct-chat alias for this viewer. The original title stays intact. */
+  nickname?: string;
+  /** Present only in user-created groups. Includes this member. */
+  participants?: ChatMember[];
+}
+
+export interface ChatMember {
+  id: string;
+  displayName: string;
+  avatarUrl?: string;
+}

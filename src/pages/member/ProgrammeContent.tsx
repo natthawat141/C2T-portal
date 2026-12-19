@@ -2,36 +2,39 @@ import { programmeCopy } from "@/i18n/programme";
 import { useProgrammeResource } from "./useProgrammeResource";
 import { useCallback, useState, type ReactNode } from "react";
 import {
-  ArrowRight,
+  ChevronRight,
   CalendarClock,
   Download,
   FileText,
   MapPin,
 } from "lucide-react";
-import { Link } from "react-router";
+import { ScheduleLink } from "./ScheduleLink";
+import { scheduleCopy, formatProgrammeDate } from "./ScheduleCopy";
 import { programmeApi, type ProgrammeDocument } from "@/api/portal";
-import type { Language } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { appointmentPath, type Appointment } from "./agenda";
+import { appointmentPath, isRequiredPending, type Appointment } from "./agenda";
 import { communityCopy } from "@/i18n/community";
 import { useI18n } from "@/i18n";
-import { memberCopy, memberLocale } from "@/i18n/member";
+import { memberCopy } from "@/i18n/member";
 import { cn } from "@/lib/utils";
 
 export function ResourceBody<T>({
   resource,
   children,
   missingMessage,
+  loadingPreview,
 }: {
   resource: ReturnType<typeof useProgrammeResource<T>>;
   children: (value: T) => ReactNode;
   missingMessage?: string;
+  loadingPreview?: ReactNode;
 }) {
   const { language } = useI18n();
   const copy = memberCopy[language];
   const { result, retry } = resource;
 
+  if (!result && loadingPreview) return loadingPreview;
   if (!result)
     return (
       <p
@@ -69,17 +72,6 @@ export function ResourceBody<T>({
   return children(result.value);
 }
 
-function formatProgrammeDate(
-  value: string,
-  language: Language,
-  options: Intl.DateTimeFormatOptions,
-) {
-  return new Intl.DateTimeFormat(memberLocale[language], {
-    timeZone: "Asia/Bangkok",
-    ...options,
-  }).format(new Date(value));
-}
-
 export function SessionDate({ session }: { session: Appointment }) {
   const { language } = useI18n();
   return (
@@ -112,18 +104,23 @@ export function SessionMeta({ session }: { session: Appointment }) {
     hour: "2-digit",
     minute: "2-digit",
   });
+  const sameDay =
+    formatProgrammeDate(session.startsAt, language, { dateStyle: "short" }) ===
+    formatProgrammeDate(session.endsAt, language, { dateStyle: "short" });
   const end = formatProgrammeDate(session.endsAt, language, {
+    ...(!sameDay && ({ day: "numeric", month: "short" } as const)),
     hour: "2-digit",
     minute: "2-digit",
   });
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm leading-5 text-cuw-secondary">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] leading-5.5 text-cuw-secondary">
       <span className="inline-flex items-center gap-1.5">
         <CalendarClock
           aria-hidden="true"
           className="size-4 shrink-0 text-cuw-blue"
         />
-        {start}–{end}
+        {formatProgrammeDate(session.startsAt, language, { weekday: "short" })}{" "}
+        · {start}–{end}
       </span>
       <span className="inline-flex min-w-0 items-start gap-1.5">
         <MapPin
@@ -138,35 +135,80 @@ export function SessionMeta({ session }: { session: Appointment }) {
   );
 }
 
-export function SessionRow({ session }: { session: Appointment }) {
+export function SessionRow({
+  session,
+  now,
+  eventList = false,
+}: {
+  session: Appointment;
+  now: number;
+  eventList?: boolean;
+}) {
   const { language } = useI18n();
-  const copy = memberCopy[language];
+  const t = scheduleCopy[language];
+  const event = communityCopy[language];
+  const started = Date.parse(session.startsAt) <= now;
+  const live = started && Date.parse(session.endsAt) > now;
+  const waiting = !started && isRequiredPending(session);
+  let status = "";
+  if ("rsvp" in session) {
+    const kind = session.required
+      ? programmeCopy[language].required
+      : event.events;
+    const response = session.rsvp === "going" ? event.going : event.notGoing;
+    if (eventList && !session.required)
+      status = session.rsvp
+        ? response
+        : started
+          ? ""
+          : programmeCopy[language].pending;
+    else
+      status = waiting
+        ? t.required
+        : session.rsvp
+          ? kind + " · " + response
+          : kind;
+  }
   return (
-    <li className="relative flex min-w-0 items-start gap-3 border-b border-cuw-line px-3 py-4 last:border-b-0 sm:gap-4 sm:px-5 sm:py-5">
-      <SessionDate session={session} />
-      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-        <Link
-          to={appointmentPath(session)}
-          className="inline-flex items-center gap-2 rounded-cuw-control text-[16px] leading-6 font-semibold text-cuw-navy [overflow-wrap:anywhere] hover:text-cuw-blue hover:underline hover:underline-offset-4 after:absolute after:inset-0 sm:text-lg"
-        >
-          <span>
+    <li>
+      <ScheduleLink
+        to={appointmentPath(session)}
+        className="flex items-start gap-3 px-4 py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
+      >
+        <SessionDate session={session} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-[17px] leading-snug font-semibold [overflow-wrap:anywhere]">
             {session.title}
-            {"rsvp" in session ? (
-              <span className="block text-sm font-medium text-cuw-green">
-                {communityCopy[language].events} ·{" "}
-                {communityCopy[language].going}
-              </span>
-            ) : (
-              <span className="sr-only"> · {copy.sessionDetails}</span>
-            )}
-          </span>
-          <ArrowRight
-            aria-hidden="true"
-            className="size-4 shrink-0 text-cuw-blue"
-          />
-        </Link>
-        <SessionMeta session={session} />
-      </div>
+            <span className="sr-only">
+              {" "}
+              ·{" "}
+              {"rsvp" in session
+                ? event.viewEvent
+                : memberCopy[language].sessionDetails}
+            </span>
+          </div>
+          <SessionMeta session={session} />
+          {(live || status) && (
+            <div
+              className={cn(
+                "text-[15px] font-medium",
+                waiting
+                  ? "text-[#875218]"
+                  : live || ("rsvp" in session && session.rsvp === "going")
+                    ? "text-cuw-green"
+                    : "text-cuw-secondary",
+              )}
+            >
+              {[live && t.active, status].filter(Boolean).join(" · ")}
+            </div>
+          )}
+        </div>
+        <ChevronRight
+          aria-hidden
+          size={19}
+          className="shrink-0 self-center text-cuw-secondary"
+        />
+      </ScheduleLink>
     </li>
   );
 }

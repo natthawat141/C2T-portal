@@ -127,7 +127,13 @@ paths:
     post:
       operationId: completeOnboarding
       summary: Submit the current member's onboarding
-      description: Repeat submissions after completion return the original completion timestamp.
+      description: >
+        Repeat submissions after completion return the original completion timestamp.
+        The in-memory preview uses the first successful completion by an approved
+        student as registration. It assigns the next number in that cohort after
+        pre-enrolled fixtures. Staff, drafts, failures and repeats consume no number.
+        Preview assignments reset with the server. Production requires the programme
+        registrar's enrolment records.
       requestBody: { $ref: "#/components/requestBodies/OnboardingDraft" }
       responses:
         "200":
@@ -208,7 +214,9 @@ components:
         - visibility
         - updatedAt
       properties:
-        step: { enum: [basic, work, interests, privacy, review] }
+        step:
+          description: New drafts use basic, work, interests or review. Older privacy drafts resume at review.
+          enum: [basic, work, interests, privacy, review]
         displayName: { type: string, maxLength: 2048 }
         avatarUrl: { type: string, maxLength: 96000, description: "Resized JPEG data URL or empty to remove the photo" }
         birthDate: { type: string, format: date }
@@ -236,5 +244,7 @@ components:
         networkingGoals: { type: string, maxLength: 2048 }
         profileBio: { type: string, maxLength: 2048 }
         visibility: { enum: [members_only, hidden] }
-        pausedAtStep: { enum: [basic, work, interests, privacy, review] }
+        pausedAtStep:
+          description: The former privacy step is accepted for backwards compatibility and resumes at review.
+          enum: [basic, work, interests, privacy, review]
         updatedAt: { type: string, format: date-time }

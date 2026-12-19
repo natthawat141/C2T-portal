@@ -1,0 +1,122 @@
+import { lazy, Suspense, useState } from "react";
+import { Link } from "react-router";
+import { Bell, ChevronRight, Settings, X } from "lucide-react";
+import { useI18n } from "@/i18n";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { LoadingPreview } from "@/shared/ui/LoadingPreview";
+import { memberCopy } from "@/i18n/member";
+import { alertLabels } from "./notifications";
+import type { MessageAlerts } from "./useChatUnread";
+
+const NotificationList = lazy(() => import("./NotificationList"));
+
+export function NotificationSettingsLink() {
+  const { language } = useI18n();
+  return (
+    <Link
+      to="/account/settings#alerts"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-cuw-blue hover:bg-cuw-surface active:bg-cuw-blue-soft"
+      aria-label={alertLabels[language].settings}
+    >
+      <Settings size={21} aria-hidden />
+    </Link>
+  );
+}
+
+export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
+  const { language, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const desktop = useIsDesktop();
+  const copy = alertLabels[language];
+  const hasUnread = alerts.threads.length > 0;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={copy.title}
+      aria-description={hasUnread ? copy.unread : undefined}
+      className="relative grid size-11 place-items-center rounded-full text-cuw-secondary hover:bg-cuw-surface aria-expanded:bg-cuw-blue-soft aria-expanded:text-cuw-blue motion-safe:transition-transform motion-safe:active:scale-90"
+    >
+      <Bell size={22} aria-hidden />
+      {hasUnread && (
+        <span
+          className="absolute top-2 right-2 size-3 rounded-full border-2 border-white bg-cuw-blue"
+          aria-hidden
+        />
+      )}
+    </button>
+  );
+  const heading = "min-w-0 flex-1 text-xl font-semibold text-cuw-navy";
+  const content = (
+    <>
+      <div className="flex shrink-0 items-center gap-1 px-4 py-2">
+        {desktop ? (
+          <h2 className={heading}>{copy.title}</h2>
+        ) : (
+          <DrawerTitle className={heading}>{copy.title}</DrawerTitle>
+        )}
+        <NotificationSettingsLink />
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-cuw-blue-soft text-cuw-blue active:bg-cuw-line"
+          aria-label={t.common.close}
+        >
+          <X size={21} aria-hidden />
+        </button>
+      </div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-4">
+        <Suspense
+          fallback={
+            <LoadingPreview
+              kind="schedule"
+              label={memberCopy[language].loading}
+            />
+          }
+        >
+          <NotificationList alerts={alerts} compact />
+        </Suspense>
+      </div>
+      <Link
+        to="/updates"
+        className="mt-1 flex shrink-0 items-center justify-center gap-2 border-t border-cuw-line px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-base font-semibold text-cuw-blue hover:bg-cuw-surface active:bg-cuw-blue-soft"
+      >
+        {copy.all}
+        <ChevronRight size={18} aria-hidden />
+      </Link>
+    </>
+  );
+  if (desktop)
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverContent
+          aria-label={copy.title}
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          className="max-h-[min(42rem,var(--radix-popover-content-available-height))] w-[26rem] gap-0 overflow-hidden rounded-3xl p-0 pt-1 shadow-xl"
+        >
+          {content}
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <Drawer open={open} onOpenChange={setOpen}>
+      <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+      <DrawerContent aria-describedby={undefined} className="member-panel">
+        {content}
+      </DrawerContent>
+    </Drawer>
+  );
+}

@@ -14,7 +14,7 @@ import type {
   Language,
   OnboardingDraft,
   OnboardingStep,
-  VisibilityOption,
+  SavedOnboardingDraft,
 } from "../api/types";
 import { useI18n } from "../i18n";
 import { useSession } from "./session";
@@ -42,13 +42,25 @@ function createInitialDraft(
   };
 }
 
+function restoreDraft(
+  existing: SavedOnboardingDraft,
+  preferredLanguage: Language,
+): OnboardingDraft {
+  return {
+    ...existing,
+    step: existing.step === "privacy" ? "review" : existing.step,
+    pausedAtStep:
+      existing.pausedAtStep === "privacy" ? "review" : existing.pausedAtStep,
+    preferredLanguage,
+  };
+}
+
 type DraftAction =
   | { type: "HYDRATE"; draft: OnboardingDraft }
   | { type: "SET_STEP"; step: OnboardingStep }
   | { type: "SET_FIELD"; patch: Partial<OnboardingDraft> }
   | { type: "SET_GENDER"; gender: GenderOption; genderSelfText?: string }
   | { type: "SET_CAREER"; career: CareerOption }
-  | { type: "SET_VISIBILITY"; visibility: VisibilityOption }
   | { type: "RESET"; registeredName?: string; preferredLanguage?: Language };
 
 function draftReducer(
@@ -62,6 +74,7 @@ function draftReducer(
       return {
         ...state,
         step: action.step,
+        pausedAtStep: state.pausedAtStep ? action.step : undefined,
         updatedAt: new Date().toISOString(),
       };
     case "SET_FIELD":
@@ -86,12 +99,6 @@ function draftReducer(
         career: action.career,
         updatedAt: new Date().toISOString(),
       };
-    case "SET_VISIBILITY":
-      return {
-        ...state,
-        visibility: action.visibility,
-        updatedAt: new Date().toISOString(),
-      };
     case "RESET":
       return createInitialDraft(
         action.registeredName,
@@ -105,15 +112,16 @@ function draftReducer(
 interface OnboardingContextValue {
   draft: OnboardingDraft;
   hydrateDraft: (
-    draft: OnboardingDraft | null | undefined,
+    draft: SavedOnboardingDraft | null | undefined,
     registeredName?: string,
   ) => void;
   setStep: (step: OnboardingStep) => void;
   updateFields: (patch: Partial<OnboardingDraft>) => void;
   setGender: (gender: GenderOption, genderSelfText?: string) => void;
   setCareer: (career: CareerOption) => void;
-  setVisibility: (visibility: VisibilityOption) => void;
-  saveAndExit: (step: OnboardingStep) => Promise<void>;
+  saveAndExit: (
+    step: OnboardingStep,
+  ) => Promise<"saveError" | "signOutError" | null>;
   resetDraft: () => void;
 }
 
@@ -124,7 +132,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const { language } = useI18n();
   const [draft, dispatch] = useReducer(draftReducer, undefined, () =>
     session.existingDraft
-      ? { ...session.existingDraft, preferredLanguage: language }
+      ? restoreDraft(session.existingDraft, language)
       : createInitialDraft(session.profile?.registeredName, language),
   );
 
@@ -135,7 +143,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void onboardingApi.saveDraft(draft, controller.signal).catch(() => {
-        // An explicit Save & exit or completion reports any failure to the member.
+        // An explicit save or completion reports any failure to the member.
       });
     }, 400);
     return () => {
@@ -151,11 +159,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   ]);
 
   const hydrateDraft = useCallback(
-    (existing: OnboardingDraft | null | undefined, registeredName?: string) => {
+    (
+      existing: SavedOnboardingDraft | null | undefined,
+      registeredName?: string,
+    ) => {
       if (existing) {
         dispatch({
           type: "HYDRATE",
-          draft: { ...existing, preferredLanguage: language },
+          draft: restoreDraft(existing, language),
         });
         return;
       }
@@ -183,11 +194,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "SET_CAREER", career });
   }, []);
 
-  const setVisibility = useCallback((visibility: VisibilityOption) => {
-    dispatch({ type: "SET_VISIBILITY", visibility });
-  }, []);
-
-  const saveAndExit = useCallback(
+  const saveAndExit = useCallback<OnboardingContextValue["saveAndExit"]>(
     async (step: OnboardingStep) => {
       const snapshot = {
         ...draft,
@@ -195,9 +202,18 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         pausedAtStep: step,
         updatedAt: new Date().toISOString(),
       };
-      await onboardingApi.saveDraft(snapshot);
+      try {
+        await onboardingApi.saveDraft(snapshot);
+      } catch {
+        return "saveError";
+      }
       dispatch({ type: "HYDRATE", draft: snapshot });
-      await clearSession();
+      try {
+        await clearSession();
+      } catch {
+        return "signOutError";
+      }
+      return null;
     },
     [draft, clearSession],
   );
@@ -218,7 +234,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       updateFields,
       setGender,
       setCareer,
-      setVisibility,
       saveAndExit,
       resetDraft,
     }),
@@ -229,7 +244,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       updateFields,
       setGender,
       setCareer,
-      setVisibility,
       saveAndExit,
       resetDraft,
     ],

@@ -175,7 +175,7 @@ function validatedProfile(input, now) {
 
 function fixtures(now) {
   const dates = (offset, hour) => {
-    const date = new Date(now + offset * day);
+    const date = new Date(now + offset * day + 7 * 3_600_000);
     date.setUTCHours(hour - 7, 0, 0, 0);
     return date.toISOString();
   };
@@ -367,12 +367,14 @@ function responsePost(post, memberId, profiles, network) {
 
 export function createCommunityMockMiddleware({
   resolveMembership,
+  getStudentId,
   saveMemberProfile,
   listMemberProfiles,
   listApprovedMembers,
   now = Date.now,
 }) {
-  const { events, attendance, initialPosts } = fixtures(now());
+  const created = now();
+  const { events, attendance, initialPosts } = fixtures(created);
   const rsvps = new Map();
   const eventFeedback = new Map();
   const groupEvents = new Map();
@@ -388,7 +390,7 @@ export function createCommunityMockMiddleware({
           network.isFriend(viewer, post.authorId)),
     );
   }
-  function members(request, viewer, cohortLabel) {
+  function members(request, viewer, cohortLabel, groupId) {
     const shared = listMemberProfiles?.(request) ?? [];
     // A request explicitly shares only the sender's chat identity, never a private profile.
     const known = (listApprovedMembers?.() ?? [])
@@ -399,6 +401,7 @@ export function createCommunityMockMiddleware({
       )
       .map(({ id, displayName }) => ({ id, displayName }));
     return [...directory, ...shared, ...known]
+      .filter((item) => !groupId || item.groupIds?.includes(groupId))
       .map((item) => network.project(viewer, item, cohortLabel))
       .filter(Boolean);
   }
@@ -526,6 +529,7 @@ export function createCommunityMockMiddleware({
         const withRsvp = (event) => ({
           ...event,
           rsvp: rsvps.get(`${memberId}:${event.id}`) ?? null,
+          feedbackSubmitted: eventFeedback.has(JSON.stringify([memberId, event.id])),
         });
         if (rest.length === 0) {
           allowedMethod(request, response, ["GET", "POST"]);
@@ -599,23 +603,38 @@ export function createCommunityMockMiddleware({
         return feed(request, response, rest, member, profile);
       case "members": {
         const [id, action] = rest;
-        const directoryForViewer = () =>
-          members(request, memberId, profile.cohortLabel);
+        const directoryForViewer = members(
+          request,
+          memberId,
+          profile.cohortLabel,
+        );
         if (rest.length === 0) {
           allowedMethod(request, response, ["GET"]);
-          return send(response, 200, directoryForViewer());
+          return send(response, 200, directoryForViewer);
         }
-        const target = findRecord(directoryForViewer(), id);
+        const target = findRecord(directoryForViewer, id);
         if (rest.length === 1) {
           allowedMethod(request, response, ["GET"]);
           const profiles = new Map(
-            directoryForViewer().map((item) => [item.id, item]),
+            directoryForViewer.map((item) => [item.id, item]),
           );
           const recent = visiblePosts(memberId)
             .filter((post) => post.authorId === id)
             .slice(0, 3)
             .map((post) => responsePost(post, memberId, profiles, network));
-          return send(response, 200, { ...target, recent });
+          const studentId = network.isFriend(memberId, id)
+            ? getStudentId?.(memberId, id)
+            : undefined;
+          return send(response, 200, {
+            ...target,
+            recent,
+            ...(studentId && {
+              studentCard: {
+                displayName: target.displayName.trim(),
+                studentId,
+              },
+            }),
+          });
         }
         if (rest.length === 2 && action === "relationship") {
           allowedMethod(request, response, ["PUT"]);
@@ -647,6 +666,9 @@ export function createCommunityMockMiddleware({
         }
         allowedMethod(request, response, ["GET"]);
         if (feature === "membership-card") {
+          const studentId = getStudentId?.(memberId);
+          if (!studentId)
+            return send(response, 200, { status: "not_eligible" });
           const { displayName, cohortLabel, tierLabel } = profile;
           return send(response, 200, {
             displayName,
@@ -655,7 +677,9 @@ export function createCommunityMockMiddleware({
             status: "active",
             position: profile.position,
             avatarUrl: profile.avatarUrl,
-            studentId: `C2T-${cohortLabel}-${memberId.slice(0, 8).toUpperCase()}`,
+            studentId,
+            cardAudience:
+              profile.visibility === "members_only" ? "friends" : "hidden",
             cardNumber: `F${cohortLabel}-${memberId.slice(-8).toUpperCase()}`,
             membershipNumber: `CUW-${cohortLabel}-${memberId.slice(0, 8).toUpperCase()}`,
           });
@@ -670,17 +694,19 @@ export function createCommunityMockMiddleware({
             description: "Your discussion group for the Founding Cohort.",
             chatThreadId: "group-a",
             cohortLabel: profile.cohortLabel,
+            rankingStatus: "published",
+            rankingUpdatedAt: new Date(created).toISOString(),
             leaderboard: [
-              { title: "Group A", score: 95 },
-              { title: "Group B", score: 92 },
-              { title: "Group C", score: 88 },
-              { title: "Group D", score: 85 },
+              { groupId: "group-a", title: "Group A", score: 95 },
+              { groupId: "group-b", title: "Group B", score: 92 },
+              { groupId: "group-c", title: "Group C", score: 88 },
+              { groupId: "group-d", title: "Group D", score: 85 },
             ],
             history: [
-              { reason: "attendance", delta: 3 },
-              { reason: "opening", delta: 92 },
+              { reason: "attendance", delta: 3, occurredAt: new Date(created - 4 * day).toISOString() },
+              { reason: "opening", delta: 92, occurredAt: new Date(created - 7 * day).toISOString() },
             ],
-            members: members(request, memberId, profile.cohortLabel).filter(
+            members: members(request, memberId, profile.cohortLabel, "group-a").filter(
               (item) =>
                 item.relationship !== "blocked" &&
                 item.cohortLabel === profile.cohortLabel &&

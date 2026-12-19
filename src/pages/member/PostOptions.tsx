@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n";
 import { socialCopy } from "@/i18n/social";
 import { communityCopy, feedText } from "@/i18n/community";
 import { SocialDialog, ReportDialog } from "./SocialDialog";
+
 export function PostOptions({
   entry,
   update,
@@ -46,7 +47,9 @@ export function PostOptions({
       <Button
         variant="ghost"
         size="icon"
-        className="ml-auto size-11 shrink-0 rounded-full"
+        className="-mr-1 ml-auto size-11 shrink-0 rounded-full text-cuw-navy"
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(menu)}
         aria-label={t.menu + " · " + entry.author}
         disabled={disabled}
         onClick={() => {
@@ -54,7 +57,7 @@ export function PostOptions({
           setMenu("menu");
         }}
       >
-        <Ellipsis />
+        <Ellipsis className="size-6" aria-hidden />
       </Button>
       {menu === "reportPost" ? (
         <ReportDialog
@@ -71,7 +74,7 @@ export function PostOptions({
             busy={busy}
             cancel={menu === "delete" ? t.keep : undefined}
           >
-            <p className="text-sm text-cuw-secondary">
+            <p className="text-[15px] text-cuw-secondary">
               {entry.author} · {t[entry.audience]}
             </p>
             {menu === "menu" && (
@@ -81,36 +84,45 @@ export function PostOptions({
                 )}
                 {entry.mine ? (
                   <>
-                    <Button variant="outline" onClick={() => setMenu("edit")}>
-                      <Pencil />
+                    <Button
+                      variant="outline"
+                      className="min-h-12 gap-2 text-base"
+                      onClick={() => setMenu("edit")}
+                    >
+                      <Pencil aria-hidden className="size-5" />
                       {t.edit}
                     </Button>
                     <Button
                       variant="ghost"
-                      className="text-cuw-red-text"
+                      className="min-h-12 gap-2 text-base text-cuw-red-text"
                       onClick={() => setMenu("delete")}
                     >
-                      <Trash2 />
+                      <Trash2 aria-hidden className="size-5" />
                       {t.delete}
                     </Button>
                   </>
                 ) : (
                   <>
                     {entry.authorId && (
-                      <Button asChild variant="outline">
+                      <Button
+                        asChild
+                        variant="outline"
+                        className="min-h-12 gap-2 text-base"
+                      >
                         <Link
                           to={`/members/${encodeURIComponent(entry.authorId)}`}
                         >
-                          <UserRound />
+                          <UserRound aria-hidden className="size-5" />
                           {t.view}
                         </Link>
                       </Button>
                     )}
                     <Button
                       variant="outline"
+                      className="min-h-12 gap-2 text-base"
                       onClick={() => setMenu("reportPost")}
                     >
-                      <Flag />
+                      <Flag aria-hidden className="size-5" />
                       {t.reportPost}
                     </Button>
                   </>
@@ -121,7 +133,7 @@ export function PostOptions({
               <>
                 <Textarea
                   rows={4}
-                  className="text-base"
+                  className="max-h-64 text-base"
                   aria-label={t.edit}
                   maxLength={1000}
                   disabled={busy}
@@ -129,6 +141,7 @@ export function PostOptions({
                   onChange={(e) => setDraft(e.target.value)}
                 />
                 <Button
+                  className="min-h-12 text-base"
                   disabled={busy || (!draft.trim() && !entry.hasPhoto)}
                   onClick={save}
                 >
@@ -139,13 +152,20 @@ export function PostOptions({
             {menu === "delete" && (
               <>
                 <p>{t.deleteHint}</p>
-                <Button variant="destructive" disabled={busy} onClick={save}>
+                <Button
+                  variant="destructive"
+                  className="min-h-12 text-base"
+                  disabled={busy}
+                  onClick={save}
+                >
                   {t.confirmDelete}
                 </Button>
               </>
             )}
             {status === "error" && (
-              <p role="alert">{communityCopy[language].saveError}</p>
+              <p role="alert" className="text-cuw-red-text">
+                {communityCopy[language].saveError}
+              </p>
             )}
           </SocialDialog>
         )

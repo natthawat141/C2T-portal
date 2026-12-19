@@ -9,7 +9,7 @@ export const en: Dictionary = {
     skipSection: "Skip this step", // TODO verify
     save: "Save", // TODO verify
     edit: "Edit", // TODO verify
-    pause: "Save & exit", // TODO verify
+    pause: "Finish later",
     continue: "Continue", // TODO verify
     retry: "Try again", // TODO verify
     requestError: "We couldn’t complete that request. Please try again.",
@@ -30,7 +30,8 @@ export const en: Dictionary = {
   },
   login: {
     title: "Sign in to C2T",
-    subtitle: "Enter your registered phone number or email to receive a code.",
+    subtitle:
+      "We use your registered phone number or email to verify your membership and send a sign-in code.",
     photoAlt: "Executive networking session in the programme", // TODO verify
     contactLabel: "Phone number or email", // TODO verify
     contactPlaceholder: "Registered contact details", // TODO verify
@@ -109,10 +110,11 @@ export const en: Dictionary = {
     large: "Please choose a photo under 8 MB.",
   },
   basic: {
-    skipDetails: "Skip work and interests, go to privacy",
+    skipDetails: "Skip work and interests",
     navTitle: "Basic information", // TODO verify
     title: "Your profile",
-    subtitle: "Only your display name is required.",
+    subtitle:
+      "Only your display name is required. Your draft saves automatically.",
     registeredMeta: "Registered name · Cohort {cohort}", // TODO verify
     registeredHint: "If your name is incorrect, contact our care team.", // TODO verify
     displayNameLabel: "Display name *", // TODO verify
@@ -161,7 +163,7 @@ export const en: Dictionary = {
     positionPlaceholder: "Enter position (optional)", // TODO verify
     industryLabel: "Industry (Optional)", // TODO verify
     industryPlaceholder: "Enter industry (optional)", // TODO verify
-    note: "Career details are self-reported and do not represent official verification by C2T.", // TODO verify
+    note: "C2T does not verify the role you enter.",
   },
   careerPicker: {
     navTitle: "Career track", // TODO verify
@@ -190,60 +192,41 @@ export const en: Dictionary = {
     goalsPlaceholder: "e.g. Find partners or share insights ...", // TODO verify
     bioLabel: "Short profile introduction", // TODO verify
     bioPlaceholder: "Write a brief introduction ...", // TODO verify
-    note: "You can add or update this later. This does not authorise sharing with BD or partners.", // TODO verify
-  },
-  privacy: {
-    navTitle: "Privacy", // TODO verify
-    title: "Choose what you share", // TODO verify
-    subtitle: "Details visible to other approved members", // TODO verify
-    clubBasicTitle: "Basic club identity", // TODO verify
-    clubBasicBody:
-      "Display name · Cohort · Member status for approved club members", // TODO verify
-    visibilitySectionTitle: "Photo, career, city and introduction", // TODO verify
-    optionShare: "Show only to approved club members", // TODO verify
-    optionHidden: "Do not show to other members", // TODO verify
-    privateCareTitle: "Private details for member care", // TODO verify
-    privateCareBody1:
-      "Phone, email, gender, and interests for RM support are never shared with other members automatically.", // TODO verify
-    privateCareBody2:
-      "Any BD or partner introduction requires separate purpose verification.", // TODO verify
-    dataPurposeLink: "Read how your data is used", // TODO verify
-    submit: "Review & save", // TODO verify
+    note: "You can edit these details later in Me.",
   },
   dataPurpose: {
-    navTitle: "Data usage", // TODO verify
-    title: "How your data is used", // TODO verify
-    subtitle:
-      "System principles summary · Formal policy must be published before launch.", // TODO verify
-    card1Title: "Membership & service", // TODO verify
-    card1Body:
-      "Verify eligibility and coordinate programme sessions, events, and assigned care.", // TODO verify
-    card2Title: "Networking & profile", // TODO verify
-    card2Body:
-      "Only shows fields you permit to club members; never published externally by default.", // TODO verify
-    card3Title: "Data sharing", // TODO verify
-    card3Body:
-      "No automatic sharing with BD or partners; purpose and permission are always checked first.", // TODO verify
-    footerNote:
-      "You can edit your profile, visibility, and exercise data rights anytime later.", // TODO verify
-    backButton: "Back to settings", // TODO verify
+    navTitle: "Personal data",
+    title: "How we use your data",
+    preview:
+      "Use sample details in this demo. Account and profile data reset when the server restarts.",
+    accessTitle: "Signing in",
+    accessBody:
+      "We need your registered phone number or email to verify membership and send a sign-in code.",
+    profileTitle: "Your profile",
+    profileBody:
+      "Your display name identifies you. We save your draft as you type. Optional details such as your photo, birthday, gender, city, work and interests help us provide member services.",
+    sharingTitle: "What others can see",
+    sharingBody:
+      "You can opt into the directory in Me. Your name and photo may appear in posts and chats. We do not automatically share data with partners.",
+    rightsTitle: "Your choices",
+    rightsBody:
+      "Edit your profile in Me. To request deletion or restrict use of your data, open Settings.",
+    fullNotice: "Read the full privacy notice",
   },
   review: {
     navTitle: "Review profile", // TODO verify
     title: "Review your profile",
-    subtitle: "Review your name and preferences before first entry.", // TODO verify
+    subtitle: "Check your details and make any changes before saving.",
     metaTemplate: "Cohort {cohort} · Display name", // TODO verify
     editBasic: "Edit basic info", // TODO verify
     workTitle: "Work & career", // TODO verify
     workEmpty: "Not specified",
     interestsTitle: "Interests & Networking", // TODO verify
     interestsEmpty: "Not specified",
-    visibilityTitle: "Visibility", // TODO verify
     visibilityHidden:
-      "Photo, career, city and introduction hidden from other club members", // TODO verify
+      "Your profile is hidden from the member directory. You can make it visible in Me.",
     visibilityShare:
-      "Photo, career, city and introduction visible to approved members", // TODO verify
-    note: "Saves your preferences only; does not authorise partner data sharing.", // TODO verify
+      "Approved members can find your profile. You can change this in Me.",
     submit: "Save & enter club", // TODO verify
   },
   done: {
@@ -264,12 +247,17 @@ export const en: Dictionary = {
     retry: "Retry", // TODO verify
   },
   pause: {
-    navTitle: "Pause setup", // TODO verify
-    title: "Save draft for later", // TODO verify
-    lastStepPrefix: "Last step:", // TODO verify
-    note: "Drafts are stored only for authorised accounts. Club access opens once setup is finished.", // TODO verify
-    saveAndExit: "Save draft & exit", // TODO verify
-    continueSetup: "Continue setup", // TODO verify
+    navTitle: "Pause setup",
+    title: "Finish your profile later?",
+    note: "We’ll save your details and sign you out. When you sign back in, you can continue from “{step}”.",
+    saveAndExit: "Save and sign out",
+    continueSetup: "Keep editing",
+    saving: "Saving…",
+    saved: "Progress saved. You’re signed out.",
+    saveError:
+      "We couldn’t save your changes. Keep this page open and try again.",
+    signOutError:
+      "Your progress was saved, but we couldn’t sign you out. Please try again.",
   },
   resume: {
     navTitle: "Resume setup", // TODO verify
@@ -355,8 +343,7 @@ export const en: Dictionary = {
       basic: "1. Basic Info", // TODO verify
       work: "2. Work & Career", // TODO verify
       interests: "3. Interests & Networking", // TODO verify
-      privacy: "4. Privacy", // TODO verify
-      review: "5. Review Profile", // TODO verify
+      review: "4. Review Profile", // TODO verify
       done: "Setup Complete (/onboarding/done)", // TODO verify
       saveError: "Save Error (/onboarding/save-error)", // TODO verify
       resume: "Resume Draft (/onboarding/resume)", // TODO verify
@@ -377,7 +364,6 @@ export const en: Dictionary = {
     basic: "Profile",
     work: "Work",
     interests: "Interests",
-    privacy: "Privacy", // TODO verify
     review: "Review",
   },
   chat: {

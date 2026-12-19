@@ -1,31 +1,47 @@
-import { Link } from "react-router";
+import { useMemberGroup } from "./useMemberGroup";
+import { MemberAction } from "./MemberAction";
+import { MemberPanel } from "@/components/common/MemberPanel";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
+import { useEffect, useState, type ReactNode } from "react";
+
 import {
-  CalendarCheck,
   CalendarPlus,
   ChevronDown,
   ChevronRight,
   ClipboardList,
   Headphones,
+  History,
   MessageCircle,
   Trophy,
   UsersRound,
+  type LucideIcon,
 } from "lucide-react";
-import groupArt from "@/assets/art/c2t-roundtable.webp";
+import groupArt from "@/assets/art/garden.webp";
 import { PersonAvatar } from "@/components/chat/ChatAvatar";
 import { communityApi, type MemberGroup } from "@/api/community";
 import { useI18n } from "@/i18n";
-import { communityCopy } from "@/i18n/community";
+import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
-import { NetworkNav, MemberList } from "./CommunityContent";
-import { ResourceBody } from "./ProgrammeContent";
+import { programmeCopy } from "@/i18n/programme";
+import { getStandings } from "@/shared/standings";
+import { MemberList } from "./CommunityContent";
+import { ResourceBody, SessionDate, SessionMeta } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
+import { appointmentPath, byStartTime, useAgendaTime } from "./agenda";
+import { ScheduleLink } from "./ScheduleLink";
+import { useScheduleScroll } from "./ScheduleScroll";
+import "./GroupHub.css";
 
 const groupCopy = {
   en: {
     pending: "Your group has not been assigned yet.",
-    points: "Group points",
-    history: "Rankings & score history",
-    empty: "No points recorded yet.",
+    points: (n: number) => (n === 1 ? "point" : "points"),
+    history: "Score history",
+    standing: (rank: number, tied: boolean) =>
+      `Your group · ${tied ? "Tied " : ""}#${rank}`,
+    leading: (n: number) => `Ahead by ${n} ${n === 1 ? "point" : "points"}`,
+    behind: (n: number, r: number) =>
+      `${n} ${n === 1 ? "point" : "points"} to tie #${r}`,
     chat: "Group chat",
     events: "Group activities",
     create: "Create group activity",
@@ -35,12 +51,24 @@ const groupCopy = {
     attendance: "Attendance",
     opening: "Opening balance",
     rank: "Cohort rank",
+    updated: "Updated",
+    teammates: "Teammates",
+    next: "Next group activity",
+    none: "No upcoming group activities.",
+    all: "View all",
+    others: "Other activities and help",
+    more: "All standings",
+    less: "Show less",
+    current: "Happening now",
   },
   th: {
     pending: "ทีมหลักสูตรจะแจ้งเมื่อจัดกลุ่มเสร็จ",
-    points: "คะแนนสะสมกลุ่ม",
-    history: "อันดับและประวัติคะแนน",
-    empty: "ยังไม่มีรายการคะแนน",
+    points: () => "คะแนน",
+    history: "ประวัติคะแนน",
+    standing: (rank: number, tied: boolean) =>
+      `ทีมเราอันดับ ${rank}${tied ? " ร่วม" : ""}`,
+    leading: (n: number) => `นำอยู่ ${n} คะแนน`,
+    behind: (n: number, r: number) => `อีก ${n} คะแนนจะเสมออันดับ ${r}`,
     chat: "แชตกลุ่ม",
     events: "กิจกรรมของกลุ่ม",
     create: "สร้างกิจกรรมกลุ่ม",
@@ -50,12 +78,24 @@ const groupCopy = {
     attendance: "การเข้าเรียน",
     opening: "ยอดยกมา",
     rank: "อันดับในรุ่น",
+    updated: "อัปเดต",
+    teammates: "เพื่อนร่วมกลุ่ม",
+    next: "กิจกรรมกลุ่มถัดไป",
+    none: "ยังไม่มีกิจกรรมกลุ่มที่กำลังจะมาถึง",
+    all: "ดูทั้งหมด",
+    others: "กิจกรรมอื่นและความช่วยเหลือ",
+    more: "ดูทุกอันดับ",
+    less: "แสดงน้อยลง",
+    current: "กำลังจัดอยู่",
   },
   zh: {
     pending: "尚未分组，分组后我们会通知您。",
-    points: "小组积分",
-    history: "排名和积分记录",
-    empty: "暂无积分记录",
+    points: () => "分",
+    history: "积分记录",
+    standing: (rank: number, tied: boolean) =>
+      `我的小组${tied ? "并列" : ""}第${rank}名`,
+    leading: (n: number) => `领先${n}分`,
+    behind: (n: number, r: number) => `再得${n}分即可追平第${r}名`,
     chat: "群聊",
     events: "小组活动",
     create: "创建小组活动",
@@ -65,81 +105,286 @@ const groupCopy = {
     attendance: "出勤",
     opening: "初始积分",
     rank: "本期排名",
+    updated: "更新于",
+    teammates: "其他组员",
+    next: "下一场小组活动",
+    none: "暂无即将举行的小组活动。",
+    all: "查看全部",
+    others: "其他活动和帮助",
+    more: "全部排名",
+    less: "收起",
+    current: "正在进行",
   },
 };
+
+function Disclosure({
+  icon: Icon,
+  label,
+  preview,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  preview?: ReactNode;
+  children: ReactNode;
+}) {
+  const desktop = useIsDesktop();
+  if (!desktop)
+    return (
+      <MemberPanel
+        className="team-drawer-row"
+        title={label}
+        leading={<Icon aria-hidden size={20} />}
+        preview={preview}
+      >
+        {children}
+      </MemberPanel>
+    );
+  return (
+    <details className="group border-t border-cuw-line px-4 sm:px-6">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 font-medium text-cuw-blue focus-visible:outline-2 focus-visible:outline-cuw-blue [&::-webkit-details-marker]:hidden">
+        <Icon size={21} aria-hidden className="shrink-0" />
+        <span className="me-auto">{label}</span>
+        {preview}
+        <ChevronDown
+          size={19}
+          aria-hidden
+          className="shrink-0 group-open:rotate-180"
+        />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 function Standings({ group }: { group: MemberGroup }) {
   const { language } = useI18n();
   const labels = groupCopy[language];
-  const index = group.leaderboard.findIndex((row) => row.title === group.title);
-  if (index < 0)
-    return <p className="py-4 text-cuw-secondary">{labels.empty}</p>;
+  const { rows, rank, gap, tied, targetRank } = getStandings(group);
+  const [expanded, setExpanded] = useState(false);
+  // Reserve three distinct podium positions only when everyone fits.
+  const podium =
+    rows.length >= 3 &&
+    rows
+      .slice(0, 3)
+      .every(
+        (row) =>
+          !row.tied &&
+          [...row.title].length <= 10 &&
+          String(row.score).length <= 5,
+      );
+  const visible =
+    expanded || rows.length <= 4
+      ? rows
+      : rows.filter((row, index) => index < 3 || row.own);
   return (
-    <details className="group py-1">
-      <summary className="flex cursor-pointer list-none items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-cuw-blue [&::-webkit-details-marker]:hidden">
-        <Trophy size={22} aria-hidden className="shrink-0 text-[#96601f]" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium text-cuw-blue">
-            {labels.history}
-          </span>
-          <span className="mt-1 flex flex-wrap gap-x-2 min-[360px]:gap-x-4 gap-y-1 text-sm text-cuw-secondary tabular-nums">
-            <span>
-              {labels.points}{" "}
-              <strong className="text-base text-cuw-navy">
-                {group.leaderboard[index].score}
-              </strong>
-            </span>
-            <span>
-              {labels.rank}{" "}
-              <strong className="text-base text-cuw-navy">
-                {index + 1} / {group.leaderboard.length}
-              </strong>
-            </span>
-          </span>
-        </span>
-        <ChevronDown
-          aria-hidden
-          size={19}
-          className="shrink-0 text-cuw-blue group-open:rotate-180"
-        />
-      </summary>
-      <ol
-        aria-label={labels.rank}
-        className="border-y border-cuw-line py-2 tabular-nums"
-      >
-        {group.leaderboard.map((item, i) => (
-          <li
-            key={item.title}
-            className="flex justify-between gap-3 px-3 py-2 [overflow-wrap:anywhere] aria-[current=true]:bg-cuw-blue-soft aria-[current=true]:font-semibold"
-            aria-current={index === i ? "true" : undefined}
+    <section className="team-board min-w-0 tabular-nums">
+      <div className="team-rank-title flex flex-wrap items-center justify-between gap-x-2 px-4 pt-4 sm:px-6">
+        <h3 className="flex items-center gap-2 text-lg font-semibold">
+          <Trophy aria-hidden size={21} className="text-[#946221]" />
+          {labels.rank}
+        </h3>
+        {group.rankingUpdatedAt && (
+          <time
+            dateTime={group.rankingUpdatedAt}
+            className="text-sm text-cuw-secondary"
           >
-            <span>
-              {i + 1}. {item.title}
-            </span>
-            <span>{item.score}</span>
-          </li>
-        ))}
-      </ol>
-      <ul aria-label={labels.points} className="px-3 py-2 tabular-nums">
-        {group.history.map((row, i) => (
-          <li key={i} className="flex justify-between py-1">
-            {labels[row.reason]}
-            <span>
-              {row.delta > 0 ? "+" : ""}
-              {row.delta}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
+            {labels.updated}{" "}
+            {formatCommunityDate(group.rankingUpdatedAt, language, {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </time>
+        )}
+      </div>
+      <>
+        {rank !== null && (
+          <p className="flex flex-wrap items-baseline gap-x-2 px-4 pt-1 text-[15px] text-cuw-secondary sm:px-6 sm:text-base">
+            <strong className="font-semibold text-cuw-blue">
+              {labels.standing(rank, tied)}
+            </strong>
+            {gap !== null && gap > 0 && (
+              <span>
+                {targetRank
+                  ? labels.behind(gap, targetRank)
+                  : labels.leading(gap)}
+              </span>
+            )}
+          </p>
+        )}
+        <ol
+          id="group-rankings"
+          role="list"
+          aria-label={labels.rank}
+          className="team-standings"
+          data-podium={podium}
+        >
+          {visible.map((row, i) => (
+            <li
+              key={row.groupId ?? row.title + "-" + i}
+              aria-current={row.own || undefined}
+              value={row.rank}
+              className={podium && i < 3 ? "team-podium" : "team-rank-row"}
+            >
+              <span className="team-rank">
+                {podium && i < 3
+                  ? { en: "Rank ", th: "อันดับ ", zh: "第 " }[language]
+                  : ""}
+                {row.rank}
+                {podium && i < 3 && language === "zh" && " 名"}
+              </span>
+              <span className="team-name">
+                {row.title}
+                {row.own && (
+                  <span className="sr-only">
+                    {" "}
+                    · {communityCopy[language].group}
+                  </span>
+                )}
+              </span>
+              <span className="team-score">
+                <strong>{row.score}</strong> {labels.points(row.score)}
+              </span>
+            </li>
+          ))}
+        </ol>
+        {rows.length > 4 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls="group-rankings"
+            className="mx-auto flex min-h-11 items-center gap-1 text-base font-medium text-cuw-blue"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? labels.less : labels.more}
+            <ChevronDown
+              size={17}
+              aria-hidden
+              className={expanded ? "rotate-180" : ""}
+            />
+          </button>
+        )}
+      </>
+      {group.history.length > 0 && (
+        <Disclosure icon={History} label={labels.history}>
+          <ul aria-label={labels.history} className="team-history pb-3">
+            {group.history.map((row, i) => (
+              <li
+                key={i}
+                className="flex items-center justify-between gap-3 py-2 text-cuw-secondary"
+              >
+                <div>
+                  <p>{labels[row.reason]}</p>
+                  {row.occurredAt && (
+                    <time className="text-[15px]" dateTime={row.occurredAt}>
+                      {formatCommunityDate(row.occurredAt, language)}
+                    </time>
+                  )}
+                </div>
+                <span className="rounded-full bg-cuw-blue-soft px-3 py-1 font-semibold text-cuw-navy tabular-nums">
+                  {row.delta > 0 ? "+" : ""}
+                  {row.delta}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+    </section>
+  );
+}
+
+function Activities({ ranked }: { ranked: boolean }) {
+  const { language } = useI18n();
+  const labels = groupCopy[language];
+  const events = useProgrammeResource(communityApi.listEvents);
+  const items =
+    events.result && "value" in events.result ? events.result.value : [];
+  const now = useAgendaTime(items);
+  const next = items
+    .filter(
+      (e) =>
+        e.category === "group" &&
+        Date.parse(e.endsAt) > now &&
+        (e.rsvp !== "not_going" || e.required),
+    )
+    .sort(byStartTime)[0];
+  const t = programmeCopy[language];
+  const current = next && Date.parse(next.startsAt) <= now;
+  return (
+    <section className="team-activities px-4 py-2 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3 className="text-lg font-semibold">
+          {current ? labels.events : labels.next}
+        </h3>
+        <ScheduleLink
+          to="/events?category=group"
+          aria-label={labels.events}
+          className="inline-flex min-h-11 items-center gap-1 font-medium text-cuw-blue"
+        >
+          {labels.all}
+          <ChevronRight aria-hidden size={17} />
+        </ScheduleLink>
+      </div>
+      <ResourceBody resource={events}>
+        {() =>
+          next ? (
+            <ScheduleLink
+              to={appointmentPath(next)}
+              className="team-event flex items-center gap-3 py-2 hover:text-cuw-blue"
+            >
+              <SessionDate session={next} />
+              <div className="min-w-0 flex-1 text-[15px] text-cuw-secondary [overflow-wrap:anywhere]">
+                <h4 className="text-[17px] font-semibold text-cuw-navy">
+                  {next.title}
+                </h4>
+                <SessionMeta session={next} />
+                <p className="font-medium text-cuw-blue">
+                  {[
+                    next.required && t.required,
+                    current
+                      ? labels.current
+                      : next.rsvp === "going"
+                        ? communityCopy[language].going
+                        : next.rsvp === "not_going"
+                          ? communityCopy[language].notGoing
+                          : t.pending,
+                    ranked &&
+                      next.points != null &&
+                      next.points + " " + labels.points(next.points),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <ChevronRight
+                aria-hidden
+                size={19}
+                className="shrink-0 text-cuw-blue"
+              />
+            </ScheduleLink>
+          ) : (
+            <p className="py-2 text-cuw-secondary">{labels.none}</p>
+          )
+        }
+      </ResourceBody>
+      <MemberAction secondary to="/events?create=group">
+        <CalendarPlus aria-hidden size={20} />
+        {labels.create}
+      </MemberAction>
+    </section>
   );
 }
 
 function Overview({ group }: { group: MemberGroup }) {
   const { language } = useI18n();
   const labels = groupCopy[language];
+  const ranked =
+    group.rankingStatus === "published" && group.leaderboard.length > 0;
+  const longName = [...group.title].length > 10;
   const links = [
-    { to: "/events?category=group", icon: CalendarCheck, label: labels.events },
-    { to: "/events?create=group", icon: CalendarPlus, label: labels.create },
     {
       to: "/events?category=programme",
       icon: ClipboardList,
@@ -154,69 +399,97 @@ function Overview({ group }: { group: MemberGroup }) {
   ];
   return (
     <>
-      <section className="relative isolate flex min-h-44 flex-col items-start justify-center overflow-hidden border-b border-cuw-line px-5 py-5 sm:min-h-52 sm:px-8">
+      <section className="team-cover mx-4 pt-4 sm:mx-6">
         <img
           src={groupArt}
           alt=""
-          className="pointer-events-none absolute inset-y-0 right-0 -z-20 h-full w-[86%] object-cover object-[right_76%] sm:w-3/4"
+          className="h-[clamp(5rem,26vw,12rem)] w-full rounded-2xl object-cover object-[center_54%]"
         />
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-white from-25% via-white/85 via-40% to-transparent to-70%" />
-        <h2 className="max-w-[62%] text-[clamp(1.7rem,5vw,2.25rem)] font-semibold text-cuw-navy [overflow-wrap:anywhere]">
-          {group.title}
-        </h2>
-        <p className="text-cuw-secondary">
-          {memberCopy[language].cohort} {group.cohortLabel}
-        </p>
-        <Link
-          to={"/chats/" + encodeURIComponent(group.chatThreadId)}
-          className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 font-semibold text-white hover:bg-cuw-blue"
-        >
-          <MessageCircle size={20} aria-hidden />
-          {labels.chat}
-        </Link>
-      </section>
-      <div className="px-4 sm:px-6 lg:grid lg:grid-cols-2 lg:gap-10 lg:pt-4">
-        <div className="divide-y divide-cuw-line border-b border-cuw-line lg:border-b-0">
-          <details className="group">
-            <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-2 font-medium text-cuw-blue focus-visible:outline-2 focus-visible:outline-cuw-blue [&::-webkit-details-marker]:hidden">
-              <UsersRound size={22} aria-hidden className="shrink-0" />
-              {communityCopy[language].members} ({group.members.length})
-              <span className="ml-auto flex -space-x-2 group-open:invisible">
-                {group.members.slice(0, 3).map((person) => (
-                  <PersonAvatar
-                    key={person.id}
-                    name={person.displayName}
-                    src={person.avatarUrl}
-                    className="size-8 text-xs ring-2 ring-white"
-                  />
-                ))}
-              </span>
-              <ChevronDown
-                size={19}
-                aria-hidden
-                className="shrink-0 group-open:rotate-180"
-              />
-            </summary>
-            <MemberList items={group.members} />
-          </details>
-          <Standings group={group} />
-        </div>
-        <div className="divide-y divide-cuw-line">
-          {links.map(({ to, icon: Icon, label }) => (
-            <Link
-              className="flex min-h-16 items-center gap-3 font-medium text-cuw-blue hover:bg-cuw-surface"
-              key={to}
-              to={to}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="min-w-0 flex-1 basis-32">
+            <h2
+              className={
+                longName ? "text-xl font-semibold" : "text-2xl font-semibold"
+              }
             >
-              <Icon className="shrink-0" size={22} aria-hidden />
-              {label}
-              <ChevronRight
-                className="ms-auto shrink-0"
-                size={19}
-                aria-hidden
-              />
-            </Link>
-          ))}
+              {group.title}
+            </h2>
+            <p className="mt-0.5 text-[15px] text-cuw-secondary">
+              {memberCopy[language].cohort} {group.cohortLabel}
+            </p>
+          </div>
+          <MemberAction
+            appointment
+            to={"/chats/" + encodeURIComponent(group.chatThreadId)}
+          >
+            <MessageCircle aria-hidden size={19} />
+            {labels.chat}
+          </MemberAction>
+        </div>
+      </section>
+      {ranked ? (
+        <Disclosure
+          icon={UsersRound}
+          label={labels.teammates + " (" + group.members.length + ")"}
+          preview={
+            <span
+              aria-hidden
+              className="flex -space-x-2 group-open:hidden max-[360px]:hidden"
+            >
+              {group.members.slice(0, 3).map((person) => (
+                <PersonAvatar
+                  key={person.id}
+                  name={person.displayName}
+                  src={person.avatarUrl}
+                  className="size-8 text-xs ring-2 ring-white"
+                />
+              ))}
+            </span>
+          }
+        >
+          <MemberList items={group.members} />
+        </Disclosure>
+      ) : (
+        <section className="border-t border-cuw-line px-4 py-3 sm:px-6">
+          <h3 className="mb-1 text-lg font-semibold">{labels.teammates}</h3>
+          {group.members.length > 0 ? (
+            <MemberList items={group.members} />
+          ) : (
+            <p className="text-cuw-secondary py-3">
+              {
+                {
+                  en: "Your teammates will appear here once added.",
+                  th: "รายชื่อเพื่อนจะปรากฏเมื่อมีคนเข้ากลุ่ม",
+                  zh: "有成员加入后，可在此查看组员。",
+                }[language]
+              }
+            </p>
+          )}
+        </section>
+      )}
+      <div
+        className={
+          ranked
+            ? "team-content divide-y divide-cuw-line lg:grid lg:grid-cols-[1.15fr_1fr] lg:divide-x lg:divide-y-0"
+            : "team-content"
+        }
+      >
+        {ranked && <Standings group={group} />}
+        <div className="min-w-0">
+          <Activities ranked={ranked} />
+          <Disclosure label={labels.others} icon={ClipboardList}>
+            {links.map(({ to, icon: Icon, label }) => (
+              <ScheduleLink
+                className="flex min-h-13 items-center gap-3 py-2 text-cuw-blue hover:underline"
+                key={to}
+                to={to}
+              >
+                <Icon aria-hidden size={20} />
+                {label}
+                <ChevronRight aria-hidden size={18} className="ms-auto" />
+              </ScheduleLink>
+            ))}
+          </Disclosure>
         </div>
       </div>
     </>
@@ -225,17 +498,33 @@ function Overview({ group }: { group: MemberGroup }) {
 
 export function GroupPage() {
   const { language } = useI18n();
-  const resource = useProgrammeResource(communityApi.getGroup);
+  const resource = useMemberGroup();
+  const { group, markSeen } = resource;
+  useEffect(() => {
+    if (group) markSeen(group.id);
+  }, [group, markSeen]);
+  useScheduleScroll(!!resource.result);
   return (
     <>
-      <NetworkNav title={communityCopy[language].group} />
-      <div className="mx-auto w-full max-w-5xl pb-6 text-cuw-navy [&>p]:px-4">
+      <div className="team-hub mx-auto w-full max-w-5xl pb-6 text-cuw-navy [&>p]:px-4">
         <ResourceBody resource={resource}>
           {(group) =>
             group ? (
               <Overview group={group} />
             ) : (
-              <p className="py-6">{groupCopy[language].pending}</p>
+              <div className="px-5 py-8">
+                <h1 className="text-xl font-semibold">
+                  {groupCopy[language].pending}
+                </h1>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <MemberAction to="/home">
+                    {memberCopy[language].home}
+                  </MemberAction>
+                  <MemberAction secondary to="/chats/rm-concierge">
+                    {groupCopy[language].care}
+                  </MemberAction>
+                </div>
+              </div>
             )
           }
         </ResourceBody>

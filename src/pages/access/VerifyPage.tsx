@@ -61,7 +61,11 @@ export default function VerifyPage() {
       }
 
       hydrateDraft(result.existingDraft, result.profile?.registeredName);
-      setVerifiedAccess(result);
+      const resume = setVerifiedAccess(result);
+      if (resume) {
+        navigate(resume, { replace: true });
+        return;
+      }
 
       if (result.status === "pending") {
         navigate("/status/pending");

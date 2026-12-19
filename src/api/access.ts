@@ -3,6 +3,7 @@ import type {
   OnboardingDraft,
   RequestOtpResponse,
   SaveOnboardingResult,
+  SavedOnboardingDraft,
   SessionResponse,
   StatusCheckResult,
   VerifyOtpResult,
@@ -44,7 +45,9 @@ export const authApi = {
 
 export const onboardingApi = {
   loadDraft(signal?: AbortSignal) {
-    return apiRequest<OnboardingDraft | null>("/onboarding/draft", { signal });
+    return apiRequest<SavedOnboardingDraft | null>("/onboarding/draft", {
+      signal,
+    });
   },
   saveDraft(draft: OnboardingDraft, signal?: AbortSignal) {
     return apiRequest<void>("/onboarding/draft", {

@@ -1,14 +1,37 @@
-import { programmeCopy } from "@/i18n/programme";
-import { communityCopy } from "@/i18n/community";
-import { ProgrammeFeedback } from "./ProgrammeFeedback";
-import { useCallback, useState } from "react";
-import { ArrowLeft, ArrowRight, GraduationCap } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router";
-import { byStartTime, appointmentPath, useMemberAgenda } from "./agenda";
+import { HomeCalendarAction } from "./HomeCalendarAction";
+import { Fragment, useCallback } from "react";
+import {
+  CalendarClock,
+  CalendarDays,
+  History,
+  ChevronDown,
+  ChevronRight,
+  Mail,
+} from "lucide-react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import { agendaPreview, agendaBoundaries } from "@/shared/agenda";
 import { programmeApi } from "@/api/portal";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { LoadingPreview } from "@/shared/ui/LoadingPreview";
 import { memberCopy } from "@/i18n/member";
+import { programmeCopy } from "@/i18n/programme";
+import {
+  byStartTime,
+  appointmentPath,
+  useMemberAgenda,
+  useAgendaTime,
+  getAgenda,
+  isScheduled,
+  documentsForSession,
+  type Appointment,
+} from "./agenda";
 import {
   DocumentList,
   ResourceBody,
@@ -16,173 +39,215 @@ import {
   SessionMeta,
   SessionRow,
 } from "./ProgrammeContent";
+import { ProgrammeFeedback } from "./ProgrammeFeedback";
 import { ProgrammeHeader } from "./ProgrammeHeader";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useProgrammeResource } from "./useProgrammeResource";
+import { Resources, ScheduleLearning } from "./ScheduleLearning";
+import { ScheduleBack, ScheduleLink } from "./ScheduleLink";
+import { useScheduleScroll, useScheduleAnchor } from "./ScheduleScroll";
+import { scheduleCopy, formatProgrammeDate } from "./ScheduleCopy";
+
+function AppointmentList({
+  items,
+  now,
+  upcoming,
+}: {
+  items: Appointment[];
+  now: number;
+  upcoming: boolean;
+}) {
+  const { language } = useI18n();
+  const labels = scheduleCopy[language];
+  const { pathname, search, state } = useLocation();
+  const navigate = useNavigate();
+  const expanded = state?.expanded === true;
+  const { nextWeek, followingWeek } = agendaBoundaries(now);
+  const { limit, hidden, required } = agendaPreview(items, now);
+  const compact = upcoming && hidden > 0;
+  const toggle = () =>
+    navigate(
+      { pathname, search },
+      {
+        replace: true,
+        state: { ...state, expanded: !expanded, scrollY: window.scrollY },
+      },
+    );
+  const groups = new Map<string, Appointment[]>();
+  for (const item of compact && !expanded ? items.slice(0, limit) : items) {
+    const time = Date.parse(item.startsAt);
+    const group =
+      upcoming && time < nextWeek
+        ? labels.thisWeek
+        : upcoming && time < followingWeek
+          ? labels.nextWeek
+          : upcoming && items.length <= 4
+            ? labels.later
+            : formatProgrammeDate(item.startsAt, language, {
+                month: "long",
+                year: "numeric",
+              });
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(item);
+  }
+  return Array.from(groups, ([group, rows]) => (
+    <section key={group}>
+      <h2 className="bg-cuw-surface px-4 py-2 font-semibold text-cuw-blue sm:px-6">
+        {group}
+      </h2>
+      <ul className="divide-y divide-cuw-line">
+        {rows.map((session) => (
+          <Fragment key={appointmentPath(session)}>
+            <SessionRow session={session} now={now} />
+            {compact && session === items[limit - 1] && (
+              <li>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={toggle}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 px-4 py-2 font-medium text-cuw-blue hover:bg-cuw-blue-soft/60"
+                >
+                  {expanded
+                    ? labels.fewer
+                    : labels.moreAppointments(hidden, required)}
+                  <ChevronDown
+                    size={18}
+                    aria-hidden
+                    className={expanded ? "shrink-0 rotate-180" : "shrink-0"}
+                  />
+                </button>
+              </li>
+            )}
+          </Fragment>
+        ))}
+      </ul>
+    </section>
+  ));
+}
 
 export function ProgrammePage() {
   const { language } = useI18n();
   const copy = memberCopy[language];
+  const t = programmeCopy[language];
+  const labels = scheduleCopy[language];
   const { sessions, invitations, now, loading, failed, retry } =
     useMemberAgenda();
-  const [filter, setFilter] = useState<"upcoming" | "past" | "all">("upcoming");
-  const filters = {
-    upcoming: copy.upcomingSessions,
-    past: copy.pastSessions,
-    all: copy.allSessions,
-  } as const;
-
-  const t = programmeCopy[language];
-  const [params] = useSearchParams();
-  if (params.has("learning")) {
-    const items = [
-      ...[...sessions]
-        .sort(byStartTime)
-        .filter((s) => Date.parse(s.startsAt) > now)
-        .map((s) => [t.preClass, s.title, appointmentPath(s)]),
-      [copy.learningMaterials, copy.materialsSummary, "/programme/documents"],
-      ...sessions
-        .filter((s) => Date.parse(s.endsAt) <= now)
-        .map((s) => [t.feedback, s.title, appointmentPath(s)]),
-      ...invitations
-        .filter(
-          (e) => e.category === "networking" && Date.parse(e.endsAt) <= now,
-        )
-        .map((e) => [t.network, e.title, appointmentPath(e)]),
-      [
-        communityCopy[language].attendance,
-        communityCopy[language].attendanceSummary,
-        "/programme/attendance",
-      ],
-    ];
-    return (
-      <div className="space-y-4">
-        <ProgrammeHeader title={t.learning} description={t.learnMore} />
-        <Button asChild variant="link">
-          <Link to="/programme">
-            <ArrowLeft />
-            {copy.backToSchedule}
-          </Link>
-        </Button>
-        {loading && <p role="status">{copy.loading}</p>}
-        {failed && (
-          <div role="alert">
-            {copy.loadError}
-            <Button variant="link" onClick={retry}>
-              {copy.retry}
-            </Button>
-          </div>
-        )}
-        <ul className="divide-y divide-cuw-line rounded-cuw-12 border border-cuw-line bg-white">
-          {items.map(([label, description, url]) => (
-            <li key={url}>
-              <Link
-                to={url}
-                className="flex items-center justify-between gap-2 p-4 text-cuw-navy hover:bg-cuw-blue-soft"
-              >
-                <div className="min-w-0">
-                  <strong className="font-semibold">{label}</strong>
-                  <p className="mt-1 text-sm text-cuw-secondary [overflow-wrap:anywhere]">
-                    {description}
-                  </p>
-                </div>
-                <ArrowRight className="size-4 shrink-0" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  const confirmed = invitations.filter((event) => event.rsvp === "going");
-  const appointments = [...sessions, ...confirmed]
-    .filter(({ endsAt }) => {
-      if (filter === "all") return true;
-      const past = Date.parse(endsAt) <= now;
-      return filter === "past" ? past : !past;
-    })
-    .sort(byStartTime);
-  if (filter === "past") appointments.reverse();
+  const [params, setParams] = useSearchParams();
+  useScheduleScroll(!loading);
+  const learning = params.has("learning");
+  const period = params.get("period");
+  const filter = period === "all" || period === "past" ? period : "upcoming";
+  const filters = [
+    { value: "upcoming", label: copy.upcomingSessions, icon: CalendarClock },
+    { value: "past", label: copy.pastSessions, icon: History },
+    { value: "all", label: copy.allSessions, icon: CalendarDays },
+  ];
+  const { confirmed, pending, reflections } = getAgenda(
+    sessions,
+    invitations,
+    now,
+  );
+  const items =
+    filter === "upcoming"
+      ? confirmed
+      : [...sessions, ...invitations]
+          .filter(
+            (item) =>
+              isScheduled(item) &&
+              (filter === "all" || Date.parse(item.endsAt) <= now),
+          )
+          .sort(byStartTime);
+  if (filter === "past") items.reverse();
 
   return (
     <div className="lg:space-y-5">
       <ProgrammeHeader
-        title={copy.schedule}
-        description={copy.programmeSummary}
+        title={learning ? t.learning : copy.agenda}
+        description={learning ? t.learnMore : labels.summary}
+        action={
+          !learning && (
+            <ChoiceSelect
+              variant="filter"
+              size="sm"
+              className="max-w-[56%]"
+              aria-label={copy.sessionFilter}
+              value={filter}
+              options={filters}
+              onValueChange={(value) =>
+                setParams(value === "upcoming" ? {} : { period: value })
+              }
+            />
+          )
+        }
       />
-      <section
-        aria-labelledby="programme-schedule-title"
-        className="-mx-4 bg-white sm:-mx-7 lg:mx-0 lg:rounded-2xl lg:border lg:border-cuw-line"
-      >
-        <div className="flex items-center border-b border-cuw-line px-4 py-4 sm:px-5">
-          <h2 id="programme-schedule-title" className="sr-only">
-            {copy.schedule}
-          </h2>
-          <div
-            role="group"
-            aria-label={copy.sessionFilter}
-            className="flex w-full gap-1 rounded-[15px] bg-cuw-blue-soft p-1 sm:max-w-md"
-          >
-            {(["upcoming", "past", "all"] as const).map((key) => (
-              <Button
-                key={key}
-                type="button"
-                variant="ghost"
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className="min-h-11 flex-1 rounded-xl px-1 text-[15px] text-cuw-secondary aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-cuw-blue aria-pressed:shadow-sm"
-              >
-                {filters[key]}
-              </Button>
-            ))}
-          </div>
-        </div>
-        <div className="px-1.5 sm:px-0">
+      <div className="-mx-4 grid items-start gap-2 bg-cuw-surface sm:-mx-7 lg:mx-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5 lg:bg-transparent">
+        <section
+          aria-label={
+            learning
+              ? t.learning
+              : filters.find((f) => f.value === filter)?.label
+          }
+          className="min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line"
+        >
           {failed && (
-            <div className="flex items-center gap-3 p-4">
-              <p role="alert" className="text-sm text-cuw-red-text">
-                {copy.loadError}
-              </p>
-              <Button type="button" variant="outline" onClick={retry}>
+            <div className="flex items-center gap-3 p-4" role="alert">
+              {copy.loadError}
+              <Button variant="outline" onClick={retry}>
                 {copy.retry}
               </Button>
             </div>
           )}
           {loading ? (
-            <p role="status" className="p-4 text-sm text-cuw-secondary">
-              {copy.loading}
-            </p>
-          ) : appointments.length ? (
-            <ul>
-              {appointments.map((session) => (
-                <SessionRow key={appointmentPath(session)} session={session} />
-              ))}
-            </ul>
+            <LoadingPreview kind="schedule" label={copy.loading} />
+          ) : learning ? (
+            <ScheduleLearning
+              sessions={sessions}
+              invitations={invitations}
+              now={now}
+              reflections={reflections}
+            />
           ) : (
-            !failed && (
-              <p className="px-4 py-5 text-sm leading-6 text-cuw-secondary sm:px-5">
-                {filter === "upcoming"
-                  ? copy.noUpcoming
-                  : filter === "past"
-                    ? copy.noPastSessions
-                    : copy.noSessions}
-              </p>
-            )
+            <div
+              key={filter}
+              className="motion-safe:animate-in motion-safe:fade-in-50 motion-safe:slide-in-from-top-1 motion-safe:duration-200"
+            >
+              {filter !== "past" && pending.length > 0 && (
+                <ScheduleLink
+                  to="/events?pending=1"
+                  className="flex min-h-14 items-center gap-2 px-4 py-2 font-medium text-[#875218] hover:bg-[#faf6ee] sm:px-6"
+                >
+                  <Mail size={20} aria-hidden />
+                  {labels.invitations} ({pending.length})
+                  <ChevronRight size={19} aria-hidden className="ms-auto" />
+                </ScheduleLink>
+              )}
+              {items.length ? (
+                <AppointmentList
+                  items={items}
+                  now={now}
+                  upcoming={filter === "upcoming"}
+                />
+              ) : (
+                !failed && (
+                  <p className="px-4 py-5 text-cuw-secondary sm:px-6">
+                    {filter === "upcoming"
+                      ? labels.upcomingEmpty
+                      : filter === "past"
+                        ? copy.noPastSessions
+                        : copy.noSessions}
+                  </p>
+                )
+              )}
+            </div>
           )}
+        </section>
+        <div className={learning ? "" : "hidden lg:block"}>
+          <Resources
+            learning={learning}
+            showReflections={!learning && reflections.length > 0}
+          />
         </div>
-        <Link
-          to="/programme?learning=1"
-          className="flex min-h-16 items-center gap-3 border-t border-cuw-line px-5 py-4 text-cuw-blue hover:bg-cuw-blue-soft"
-        >
-          <GraduationCap aria-hidden="true" size={23} />
-          <span className="flex-1">
-            <strong className="font-semibold">{t.learning}</strong>
-            <span className="block text-sm text-cuw-secondary">
-              {t.learnMore}
-            </span>
-          </span>
-          <ArrowRight aria-hidden="true" size={18} />
-        </Link>
-      </section>
+      </div>
     </div>
   );
 }
@@ -226,22 +291,24 @@ export function ProgrammeSessionPage() {
   );
   const sessionResource = useProgrammeResource(loadSession);
   const documentsResource = useProgrammeResource(programmeApi.listDocuments);
+  const result = sessionResource.result;
+  const now = useAgendaTime(result && "value" in result ? [result.value] : []);
+  useScheduleScroll(!!result);
+  const materials = useScheduleAnchor(
+    "session-materials-title",
+    !!result && !!documentsResource.result,
+  );
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <Button asChild variant="link" className="min-h-11 px-0">
-        <Link to="/programme">
-          <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-          {copy.backToSchedule}
-        </Link>
-      </Button>
+    <div className="space-y-3 sm:space-y-5 max-sm:-mt-3">
+      <ScheduleBack fallback="/programme" label={copy.backToSchedule} />
       <ResourceBody
         resource={sessionResource}
         missingMessage={copy.missingSession}
       >
         {(session) => (
           <>
-            <header className="rounded-cuw-12 border border-cuw-line bg-white px-5 py-6 sm:px-7 sm:py-8">
+            <header className="rounded-2xl bg-white p-4 sm:p-6">
               <div className="flex min-w-0 items-start gap-3 sm:gap-5">
                 <SessionDate session={session} />
                 <div className="min-w-0 flex-1">
@@ -258,11 +325,16 @@ export function ProgrammeSessionPage() {
                   )}
                 </div>
               </div>
+              {Date.parse(session.startsAt) > now && (
+                <div className="mt-4 max-w-sm">
+                  <HomeCalendarAction item={session} />
+                </div>
+              )}
             </header>
             {session.description && (
               <section
                 aria-labelledby="session-overview-title"
-                className="rounded-cuw-12 border border-cuw-line bg-white px-5 py-5 sm:px-7"
+                className="rounded-2xl bg-white p-4 sm:px-6"
               >
                 <h2
                   id="session-overview-title"
@@ -270,7 +342,7 @@ export function ProgrammeSessionPage() {
                 >
                   {copy.sessionSummary}
                 </h2>
-                <p className="mt-2 max-w-[80ch] text-sm leading-7 whitespace-pre-line text-cuw-secondary">
+                <p className="mt-2 max-w-[80ch] text-base leading-7 whitespace-pre-line text-cuw-secondary">
                   {session.description}
                 </p>
               </section>
@@ -281,36 +353,39 @@ export function ProgrammeSessionPage() {
             >
               <h2
                 id="session-materials-title"
-                className="border-b border-cuw-line px-4 py-4 text-lg font-semibold text-cuw-navy sm:px-5"
+                ref={materials}
+                tabIndex={-1}
+                className="scroll-mt-4 lg:scroll-mt-24 border-b border-cuw-line px-4 py-4 text-lg font-semibold text-cuw-navy sm:px-5"
               >
                 {copy.learningMaterials}
               </h2>
               <ResourceBody resource={documentsResource}>
                 {(documents) => (
                   <DocumentList
-                    documents={documents.filter((document) =>
-                      session.documentIds.includes(document.id),
-                    )}
+                    documents={documentsForSession(session, documents)}
                   />
                 )}
               </ResourceBody>
             </section>
-            {Date.parse(session.startsAt) > Date.now() && (
+            {Date.parse(session.startsAt) > now && (
               <ProgrammeFeedback id={session.id} kind="preClass" />
             )}
-            {Date.parse(session.endsAt) <= Date.now() && (
+            {Date.parse(session.endsAt) <= now && (
               <ProgrammeFeedback id={session.id} kind="feedback" />
             )}
             <Button asChild variant="link">
-              <Link to="/chats/rm-concierge">{programmeCopy[language].rm}</Link>
+              <ScheduleLink to="/chats/rm-concierge">
+                {programmeCopy[language].rm}
+              </ScheduleLink>
             </Button>
-            {Date.parse(session.endsAt) < Date.now() && (
+            {(session.reflectionStatus === "submitted" ||
+              getAgenda([session], [], now).reflections.length > 0) && (
               <Button asChild variant="outline" className="min-h-11">
-                <Link
+                <ScheduleLink
                   to={`/programme/reflection?session=${encodeURIComponent(session.id)}`}
                 >
                   {copy.reflection}
-                </Link>
+                </ScheduleLink>
               </Button>
             )}
           </>

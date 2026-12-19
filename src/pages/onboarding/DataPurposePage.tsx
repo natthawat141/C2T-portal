@@ -11,12 +11,12 @@ export default function DataPurposePage() {
     <AdaptivePortalLayout
       variant="onboarding"
       navTitle={t.dataPurpose.navTitle}
-      onBack={() => navigate("/onboarding/privacy")}
+      onBack={() => navigate("/onboarding/review")}
     >
       <h2 className="m-0 text-[24px] leading-[34px] font-semibold text-cuw-navy">
         {t.dataPurpose.title}
       </h2>
-      <DataPurposeContent onClose={() => navigate("/onboarding/privacy")} />
+      <DataPurposeContent onClose={() => navigate("/onboarding/review")} />
     </AdaptivePortalLayout>
   );
 }

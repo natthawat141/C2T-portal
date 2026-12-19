@@ -381,6 +381,9 @@ paths:
     get:
       operationId: getOwnMembershipCard
       summary: Read the current member's card
+      description: >
+        Read-only. An approved account without an issued student ID receives
+        not_eligible. Only active cards return identifying details.
       responses:
         "200":
           description: Success
@@ -474,7 +477,15 @@ components:
         - required
       properties:
         category: { type: string, enum: [programme, group, networking] }
-        required: { type: boolean }
+        required:
+          type: boolean
+          description: A required event stays on the schedule regardless of RSVP.
+        feedbackSubmitted:
+          type: boolean
+          description: Whether this viewer has already sent networking feedback.
+        points:
+          type: number
+          description: Potential group points for this activity when published by the programme team.
         agenda: { type: array, items: { type: string } }
         id:
           type: string
@@ -709,10 +720,35 @@ components:
           enum:
             - hidden
             - members_only
-    MembershipCard:
+    StudentId:
+      type: string
+      pattern: '^[0-9]{2,}-[0-9]{4,}$'
+      example: "01-0001"
+      description: >
+        Programme cohort and registration sequence, separate from membership and
+        card numbers. Production must use the registrar's permanent assignment.
+    StudentCard:
       type: object
+      additionalProperties: false
+      required: [displayName, studentId]
+      properties:
+        displayName: { type: string }
+        studentId: { $ref: "#/components/schemas/StudentId" }
+    MembershipCard:
+      oneOf:
+        - $ref: "#/components/schemas/ActiveMembershipCard"
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [revoked, not_eligible] }
+    ActiveMembershipCard:
+      type: object
+      additionalProperties: false
       required:
         - displayName
+        - studentId
+        - cardAudience
         - cohortLabel
         - tierLabel
         - membershipNumber
@@ -723,7 +759,8 @@ components:
       properties:
         avatarUrl: { type: string, maxLength: 96000 }
         position: { type: string }
-        studentId: { type: string, description: Programme student identifier issued by the registrar }
+        studentId: { $ref: "#/components/schemas/StudentId" }
+        cardAudience: { type: string, enum: [hidden, friends] }
         cardNumber: { type: string }
         displayName:
           type: string
@@ -733,12 +770,7 @@ components:
           type: string
         membershipNumber:
           type: string
-        status:
-          type: string
-          enum:
-            - active
-            - revoked
-            - not_eligible
+        status: { type: string, const: active }
     AttendanceRecord:
       type: object
       required:
@@ -801,12 +833,20 @@ components:
         - history
       properties:
         cohortLabel: { type: string }
+        rankingStatus:
+          type: string
+          enum: [pending, published]
+          description: Pending scores must not be ranked. Published scores may include ties.
+        rankingUpdatedAt: { type: string, format: date-time }
         leaderboard:
           type: array
           items:
             type: object
             required: [title, score]
             properties:
+              groupId:
+                type: string
+                description: Stable group identity. New providers should include it for every team.
               title: { type: string }
               score: { type: number }
         history:
@@ -817,6 +857,7 @@ components:
             properties:
               reason: { type: string, enum: [attendance, opening] }
               delta: { type: number }
+              occurredAt: { type: string, format: date-time }
         id:
           type: string
         title:

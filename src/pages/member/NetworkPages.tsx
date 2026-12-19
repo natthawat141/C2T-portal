@@ -1,6 +1,7 @@
+import { useOpenDetail, useScheduleScroll } from "./ScheduleScroll";
 import { useMemberDetails } from "./useMemberDetails";
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -9,13 +10,14 @@ import {
   MessageCircle,
   Ban,
   UserPlus,
+  UserMinus,
   UsersRound,
 } from "lucide-react";
 import {
   communityApi,
   type DirectoryMember,
   type RelationshipAction,
-  type FeedPost,
+  type DirectoryMemberProfile,
 } from "@/api/community";
 import { chatApi } from "@/api/portal";
 import { PersonAvatar } from "@/components/chat/ChatAvatar";
@@ -24,6 +26,7 @@ import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { socialCopy } from "@/i18n/social";
 import { CommunityHeader, MemberList } from "./CommunityContent";
+import { CardViewer } from "./StudentCard";
 import { FeedEntry } from "./FeedPage";
 import { ResourceBody } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
@@ -39,11 +42,11 @@ function RelationshipButtons({
   compact?: boolean;
 }) {
   const { language } = useI18n();
-  const navigate = useNavigate();
+  const navigate = useOpenDetail();
   const t = socialCopy[language];
   const copy = communityCopy[language];
   const [dialog, setDialog] = useState<
-    "options" | "block" | "cancel" | "report"
+    "options" | "block" | "cancel" | "report" | "unfriend"
   >();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -158,6 +161,15 @@ function RelationshipButtons({
             <p className="font-medium">{member.displayName}</p>
             {dialog === "options" ? (
               <>
+                {state === "friends" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setDialog("unfriend")}
+                  >
+                    <UserMinus />
+                    {t.unfriend}
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setDialog("block")}>
                   <Ban />
                   {t.block}
@@ -169,13 +181,23 @@ function RelationshipButtons({
               </>
             ) : (
               <>
-                <p>{dialog === "cancel" ? t.cancelHint : t.blockHint}</p>
+                <p>
+                  {dialog === "cancel"
+                    ? t.cancelHint
+                    : dialog === "unfriend"
+                      ? t.unfriendHint
+                      : t.blockHint}
+                </p>
                 <Button
                   disabled={busy}
                   variant="destructive"
                   onClick={() => act(dialog)}
                 >
-                  {dialog === "cancel" ? t.cancelRequest : t.confirmBlock}
+                  {dialog === "cancel"
+                    ? t.cancelRequest
+                    : dialog === "unfriend"
+                      ? t.unfriend
+                      : t.confirmBlock}
                 </Button>
                 {warning}
               </>
@@ -246,7 +268,7 @@ function Profile({
   member,
   reload,
 }: {
-  member: DirectoryMember & { recent: FeedPost[] };
+  member: DirectoryMemberProfile;
   reload: () => void;
 }) {
   const { language } = useI18n();
@@ -290,7 +312,7 @@ function Profile({
             {location && (
               <p className="text-sm text-cuw-secondary">{location}</p>
             )}
-            {member.memberNumber && (
+            {member.memberNumber && !member.studentCard && (
               <p className="text-sm text-cuw-secondary">
                 {copy.memberNumber} · {member.memberNumber}
               </p>
@@ -298,6 +320,9 @@ function Profile({
           </>
         )}
         <RelationshipButtons member={member} reload={reload} />
+        {member.relationship === "friends" && member.studentCard && (
+          <CardViewer card={member.studentCard} friend />
+        )}
         {!blocked && !member.canMessage && (
           <p className="text-sm text-cuw-secondary">{t.cross}</p>
         )}
@@ -346,6 +371,7 @@ export function MemberProfilePage() {
     [memberId],
   );
   const resource = useProgrammeResource(load);
+  useScheduleScroll(!!resource.result);
   return (
     <div className="mx-auto w-full max-w-[660px] text-cuw-navy">
       <CommunityHeader title={socialCopy[language].profile} />

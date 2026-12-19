@@ -1,12 +1,22 @@
+import { useMemberGroup, visibleRooms } from "./useMemberGroup";
 import { useEffect, useState } from "react";
 import { enabled, useAlerts } from "./notifications";
 import { chatApi, type ChatThread } from "@/api/portal";
 
 const refreshInterval = 4_000;
 
+export type MessageAlerts = {
+  threads: ChatThread[];
+  status: "loading" | "ready" | "failed";
+  retry: () => void;
+};
+
 export function useChatUnread(pathname: string) {
-  const [rooms, setRooms] = useState<ChatThread[]>([]);
+  const [allRooms, setRooms] = useState<ChatThread[]>([]);
+  const rooms = visibleRooms(allRooms, useMemberGroup().group);
   const { prefs } = useAlerts();
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<MessageAlerts["status"]>("loading");
 
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -25,9 +35,11 @@ export function useChatUnread(pathname: string) {
         const threads = await chatApi.listThreads(active.signal);
         if (!active.signal.aborted) {
           setRooms(threads);
+          setStatus("ready");
         }
       } catch {
-        // The previous count remains usable until the next successful refresh.
+        // Keep the last known messages and badge while retrying.
+        if (!active.signal.aborted) setStatus("failed");
       } finally {
         if (!active.signal.aborted && document.visibilityState === "visible") {
           timer = window.setTimeout(() => void refresh(), refreshInterval);
@@ -46,14 +58,18 @@ export function useChatUnread(pathname: string) {
       stop();
       document.removeEventListener("visibilitychange", syncVisibility);
     };
-  }, [pathname]);
+  }, [pathname, attempt]);
 
   return {
     unreadCount: rooms.reduce(
       (sum, room) => sum + (room.muted ? 0 : room.unread),
       0,
     ),
-    hasAlerts: rooms.some((room) => room.unread > 0 && enabled(room, prefs)),
+    alerts: {
+      threads: rooms.filter((room) => room.unread > 0 && enabled(room, prefs)),
+      status,
+      retry: () => setAttempt((n) => n + 1),
+    },
     concierge: rooms.find((room) => room.kind === "concierge"),
   };
 }

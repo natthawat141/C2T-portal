@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { ChatDraftContext } from "./chatDraftContext";
+import { useMemberGroup, visibleRooms } from "@/pages/member/useMemberGroup";
 import {
   useCallback,
   useEffect,
@@ -10,7 +13,6 @@ import {
   ArrowUpRight,
   BellOff,
   CircleHelp,
-  Ellipsis,
   SquarePen,
   Pin,
   Search,
@@ -26,6 +28,15 @@ import {
 } from "@/api/portal";
 import art from "@/assets/art/c2t-bridge.webp";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
+import { AppButton } from "@/shared/ui/AppButton";
+import { LoadingPreview } from "@/shared/ui/LoadingPreview";
+import { InboxRow } from "./InboxRow";
+import {
+  filters,
+  inboxTime,
+  listConversations,
+  type InboxFilter,
+} from "@/shared/inboxModel";
 import { ChatPreferences } from "./ChatPreferences";
 import { ChatAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
@@ -53,14 +64,6 @@ interface MemberChatWorkspaceProps {
   onUnreadCountChange?: (count: number) => void;
 }
 
-type InboxFilter = "all" | "unread" | "groups" | "direct" | "announcements";
-const filters: InboxFilter[] = [
-  "all",
-  "unread",
-  "groups",
-  "direct",
-  "announcements",
-];
 const pendingInbox: InboxState = { status: "loading" };
 
 function useVisualViewportHeight(active: boolean) {
@@ -77,21 +80,6 @@ function useVisualViewportHeight(active: boolean) {
   }, [active]);
 
   return height;
-}
-
-function matchFilter(thread: ChatThread, filter: InboxFilter) {
-  switch (filter) {
-    case "all":
-      return true;
-    case "unread":
-      return thread.unread > 0;
-    case "groups":
-      return thread.kind === "cohort" || thread.kind === "subgroup";
-    case "direct":
-      return thread.kind === "direct" || thread.kind === "concierge";
-    case "announcements":
-      return thread.kind === "announcement";
-  }
 }
 
 function ChatInbox({
@@ -113,29 +101,17 @@ function ChatInbox({
   const copy = memberChatCopy[language];
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
-  const term = query.trim().toLowerCase();
+  const term = query.trim();
   const threads = inbox.status === "ready" ? inbox.threads : [];
   const [optionsId, setOptionsId] = useState<string>();
   const options = threads.find((room) => room.id === optionsId);
-  const listed = threads
-    .filter((thread) => matchFilter(thread, filter))
-    .filter((thread) =>
-      [
-        thread.title,
-        ...(thread.participants?.map((member) => member.displayName) ?? []),
-        roomTitle(thread, language),
-        thread.description,
-        thread.lastMessage?.text,
-        drafts[thread.id]?.text,
-        drafts[thread.id]?.attachment?.file.name,
-      ].some((value) => value?.toLowerCase().includes(term)),
-    )
-    .sort(
-      (left, right) =>
-        Number(right.pinned) - Number(left.pinned) ||
-        (right.lastMessage ? Date.parse(right.lastMessage.createdAt) : 0) -
-          (left.lastMessage ? Date.parse(left.lastMessage.createdAt) : 0),
-    );
+  const listed = listConversations(
+    threads,
+    (thread) => roomTitle(thread, language),
+    filter,
+    term,
+    drafts,
+  );
 
   return (
     <section
@@ -144,7 +120,7 @@ function ChatInbox({
     >
       <div className="shrink-0 border-b border-cuw-line px-4 pt-2 sm:px-5">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h1 className="text-[1.625rem] font-semibold tracking-tight text-cuw-navy">
+          <h1 className="text-[1.75rem] font-bold tracking-tight text-cuw-navy">
             {t.chat.mobileTitle}
           </h1>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -168,7 +144,7 @@ function ChatInbox({
               aria-label={copy.newMessage}
               title={copy.newMessage}
               onClick={onNew}
-              className="h-11 rounded-xl bg-cuw-blue-soft px-3 text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-[#dfe9f6]"
+              className="h-11 rounded-full bg-cuw-blue px-4 text-[15px] font-semibold text-white shadow-none hover:bg-cuw-navy hover:text-white motion-safe:active:scale-95"
             >
               <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
               {copy.compose}
@@ -188,13 +164,13 @@ function ChatInbox({
             placeholder={t.chat.searchThreadsPlaceholder}
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
-            className="h-11 rounded-xl border-transparent bg-[#f0f3f8] pl-11 text-base"
+            className="h-11 rounded-full border-transparent bg-[#f0f3f8] pl-11 text-base"
           />
         </div>
         <div
           role="group"
           aria-label={copy.filterLabel}
-          className="my-1 flex items-center gap-0.5 overflow-x-auto max-[359px]:-mx-1"
+          className="mt-1 -mx-1 flex items-center overflow-x-auto"
         >
           {filters.map((item) => (
             <button
@@ -205,9 +181,9 @@ function ChatInbox({
               aria-pressed={filter === item}
               onClick={() => setFilter(item)}
               className={cn(
-                "relative isolate flex min-h-11 min-w-11 shrink-0 grow cursor-pointer items-center justify-center px-1 text-[15px] max-[370px]:text-sm font-medium whitespace-nowrap before:absolute before:inset-x-0 before:inset-y-1 before:-z-10 before:rounded-full focus-visible:-outline-offset-2",
+                "relative flex min-h-12 min-w-11 shrink-0 grow cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-1 before:bottom-0 before:h-[3px] before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-sm",
                 filter === item
-                  ? "text-white before:bg-cuw-blue font-semibold"
+                  ? "font-bold text-cuw-blue before:bg-cuw-blue"
                   : "text-cuw-secondary hover:before:bg-cuw-blue-soft",
               )}
             >
@@ -217,14 +193,12 @@ function ChatInbox({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
+      <div
+        data-member-scroll=""
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4"
+      >
         {inbox.status === "loading" && (
-          <p
-            role="status"
-            className="flex items-center gap-2 px-5 pt-6 text-base text-cuw-secondary"
-          >
-            <Spinner aria-hidden="true" /> {copy.loadingInbox}
-          </p>
+          <LoadingPreview kind="chats" label={copy.loadingInbox} />
         )}
         {inbox.status === "error" && (
           <div
@@ -248,22 +222,18 @@ function ChatInbox({
         )}
         <ul>
           {listed.map((thread) => (
-            <li key={thread.id} className="relative">
+            <InboxRow
+              key={thread.id}
+              thread={thread}
+              onOptions={() => setOptionsId(thread.id)}
+              onUpdate={onUpdate}
+            >
               <ThreadLink
                 thread={thread}
                 draft={drafts[thread.id]}
                 selected={thread.id === selectedThreadId}
               />
-              <button
-                type="button"
-                className="absolute right-1 bottom-2 grid size-11 cursor-pointer place-items-center rounded-full text-cuw-secondary hover:bg-cuw-blue-soft hover:text-cuw-blue sm:right-2"
-                onClick={() => setOptionsId(thread.id)}
-                aria-label={copy.options + " · " + roomTitle(thread, language)}
-                aria-haspopup="dialog"
-              >
-                <Ellipsis className="size-[22px]" aria-hidden="true" />
-              </button>
-            </li>
+            </InboxRow>
           ))}
         </ul>
       </div>
@@ -288,13 +258,10 @@ function ChatInbox({
             </div>
           </div>
           <ChatPreferences thread={options} onUpdate={onUpdate} />
-          <Button
-            type="button"
-            className="min-h-12 rounded-xl text-base"
-            onClick={() => setOptionsId(undefined)}
-          >
-            {copy.done}
-          </Button>
+          <AppButton
+            label={copy.done}
+            onPress={() => setOptionsId(undefined)}
+          />
         </ResponsiveOverlay>
       )}
     </section>
@@ -313,24 +280,7 @@ function ThreadLink({
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
   const latest = thread.lastMessage;
-  const timestamp = latest && new Date(latest.createdAt);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  const time =
-    timestamp &&
-    (timestamp.toDateString() === today.toDateString()
-      ? timestamp.toLocaleTimeString(language, {
-          hour: "2-digit",
-          minute: "2-digit",
-          hourCycle: "h23",
-        })
-      : timestamp.toDateString() === yesterday.toDateString()
-        ? copy.yesterday
-        : timestamp.toLocaleDateString(language, {
-            day: "numeric",
-            month: "short",
-          }));
+  const time = latest && inboxTime(latest.createdAt, language, copy.yesterday);
   const draftPreview =
     !selected &&
     draft &&
@@ -349,16 +299,18 @@ function ThreadLink({
       to={chatPath(thread.id)}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "relative flex min-h-[88px] items-center gap-3 px-3 max-[359px]:gap-2.5 transition-colors focus-visible:-outline-offset-2 sm:px-5",
+        "relative flex min-h-[84px] items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
         selected
           ? "bg-cuw-blue-soft shadow-[inset_3px_0_var(--brand-accent)]"
-          : "hover:bg-cuw-surface active:bg-cuw-blue-soft",
+          : thread.pinned
+            ? "bg-[#f3f7fc] hover:bg-cuw-blue-soft"
+            : "hover:bg-cuw-surface active:bg-cuw-blue-soft",
       )}
     >
       <span className="relative shrink-0">
         <ChatAvatar thread={thread} className="max-[359px]:size-12" />
         {thread.pinned && (
-          <span className="absolute -right-0.5 -bottom-0.5 grid size-[22px] place-items-center rounded-full border-2 border-white bg-[#e1ebf7] text-cuw-blue">
+          <span className="absolute -right-0.5 -bottom-0.5 grid size-[22px] place-items-center rounded-full border-2 border-white bg-cuw-blue text-white">
             <Pin
               aria-label={t.chat.pinnedLabel}
               className="size-3 rotate-45 fill-current"
@@ -366,7 +318,7 @@ function ThreadLink({
           </span>
         )}
       </span>
-      <span className="flex min-h-[88px] min-w-0 flex-1 flex-col justify-center gap-1 border-b border-cuw-line/75 py-3">
+      <span className="flex min-h-[84px] min-w-0 flex-1 flex-col justify-center gap-1 border-b border-cuw-line/75 py-3">
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             dir="auto"
@@ -388,7 +340,9 @@ function ThreadLink({
               dateTime={latest.createdAt}
               className={cn(
                 "ml-auto shrink-0 text-[13px] tabular-nums",
-                unread ? "font-semibold text-cuw-blue" : "text-cuw-secondary",
+                unread && !thread.muted
+                  ? "font-semibold text-[#205cad]"
+                  : "text-cuw-secondary",
               )}
             >
               {time}
@@ -419,7 +373,10 @@ function ThreadLink({
           {unread && (
             <span
               aria-label={`${thread.unread} ${t.chat.unreadBadge}`}
-              className="inline-flex h-[23px] min-w-[23px] shrink-0 items-center justify-center rounded-full bg-cuw-blue px-1.5 text-[13px] font-bold tabular-nums text-white"
+              className={cn(
+                "inline-flex h-[23px] min-w-[23px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-bold tabular-nums text-white",
+                thread.muted ? "bg-cuw-secondary" : "bg-[#205cad]",
+              )}
             >
               {thread.unread}
             </span>
@@ -474,14 +431,19 @@ export function MemberChatWorkspace({
   const copy = memberChatCopy[language];
   const [inbox, setInbox] = useState<InboxState>(pendingInbox);
   const [inboxRequest, setInboxRequest] = useState(0);
-  const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
-  const [outbox, setOutbox] = useState<Record<string, OutgoingMessage[]>>({});
+  const composer = useContext(ChatDraftContext);
+  if (!composer) throw new Error("Missing chat draft provider");
+  const { drafts, setDrafts, outbox, setOutbox } = composer;
   const [newOpen, setNewOpen] = useState(false);
   const inboxEpoch = useRef(0);
   const pendingRead = useRef(new Set<string>());
   const pendingSend = useRef(new Set<string>());
   const focusedHeight = useVisualViewportHeight(Boolean(threadId));
-  const threads = inbox.status === "ready" ? inbox.threads : [];
+  const membership = useMemberGroup();
+  const threads =
+    inbox.status === "ready"
+      ? visibleRooms(inbox.threads, membership.group)
+      : [];
   const concierge = threads.find(
     (thread) => thread.kind === "concierge" && !thread.readOnly,
   );
@@ -713,7 +675,7 @@ export function MemberChatWorkspace({
           )}
         >
           <ChatInbox
-            inbox={inbox}
+            inbox={inbox.status === "ready" ? { ...inbox, threads } : inbox}
             selectedThreadId={activeThread?.id}
             drafts={drafts}
             retry={retryInbox}
@@ -744,7 +706,7 @@ export function MemberChatWorkspace({
                 {t.chat.backToInbox}
               </Link>
             </Button>
-            {inbox.status === "loading" ? (
+            {!membership.result || inbox.status === "loading" ? (
               <p
                 role="status"
                 className="flex items-center gap-2 text-sm text-cuw-secondary"

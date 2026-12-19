@@ -1,3 +1,4 @@
+import { useMemberGroup, visibleRooms } from "./useMemberGroup";
 import { alertLabels, useAlerts, type AlertPrefs } from "./notifications";
 import { roomTitle } from "@/i18n/memberChat";
 import { useEffect, useState } from "react";
@@ -6,8 +7,7 @@ import {
   ArrowLeft,
   Bell,
   ChevronRight,
-  Files,
-  Globe,
+  CircleHelp,
   LockKeyhole,
   LogOut,
   UserRoundPen,
@@ -22,6 +22,7 @@ import {
   DialogDescription,
   DialogClose,
 } from "@/components/ui/dialog";
+import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/state/session";
 import { useI18n } from "@/i18n";
@@ -190,6 +191,7 @@ export default function SettingsPage() {
   const { language } = useI18n();
   const copy = accountCopy[language];
   const community = communityCopy[language];
+  const { group } = useMemberGroup();
   const threads = useProgrammeResource(chatApi.listThreads);
   const row =
     "flex min-h-14 items-center gap-3 font-medium text-cuw-blue hover:underline";
@@ -214,22 +216,23 @@ export default function SettingsPage() {
               label: community.visibility,
             },
             {
-              url: "/account#profile-language",
-              icon: Globe,
-              label: community.language,
-            },
-            {
-              url: "/programme/documents",
-              icon: Files,
-              label: memberCopy[language].learningMaterials,
+              url: "/support",
+              icon: CircleHelp,
+              label: memberCopy[language].openHelpCenter,
             },
           ].map(({ url, icon: Icon, label }) => (
-            <Link to={url} key={url} className={row}>
+            <Link
+              to={url}
+              key={url}
+              state={{ from: "settings" }}
+              className={row}
+            >
               <Icon size={20} aria-hidden="true" />
               {label}
               <ChevronRight size={18} className="ms-auto" aria-hidden="true" />
             </Link>
           ))}
+          <LuxuryLanguageSwitcher rowLabel={community.language} />
         </div>
       </CommunityPanel>
       <CommunityPanel label={copy.alerts}>
@@ -244,7 +247,7 @@ export default function SettingsPage() {
         <ResourceBody resource={threads}>
           {(rooms) => (
             <ul className="mt-3 divide-y divide-cuw-line">
-              {rooms.map((r) => (
+              {visibleRooms(rooms, group).map((r) => (
                 <RoomToggle key={r.id} thread={r} />
               ))}
             </ul>

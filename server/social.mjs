@@ -2,6 +2,7 @@
 export const socialDirectory = [
   {
     id: "wang-li",
+    groupIds: ["group-a"],
     displayName: "Wang Li",
     cohortLabel: "01",
     memberNumber: "CUW-0027",
@@ -68,6 +69,7 @@ function createSocialNetwork() {
       cancel: ["outgoing", "none", "none"],
       accept: ["incoming", "friends", "friends"],
       decline: ["incoming", "none", "none"],
+      unfriend: ["friends", "none", "none"],
       block: [current, "blocked", "none"],
       unblock: ["blocked", "none", "none"],
     };

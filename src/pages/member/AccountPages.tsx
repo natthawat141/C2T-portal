@@ -1,12 +1,6 @@
+import { ScheduleBack } from "./ScheduleLink";
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  ArrowLeft,
-  ChevronRight,
-  Check,
-  Maximize2,
-  BadgeCheck,
-  X,
-} from "lucide-react";
+import { ChevronRight, Check, LockKeyhole } from "lucide-react";
 import {
   ProfileOverview,
   ProfileOptions,
@@ -18,23 +12,10 @@ import {
   communityApi,
   type AccountProfile,
   type EditableProfile,
-  type MembershipCard,
 } from "@/api/community";
 import type { Language, VisibilityOption } from "@/api/types";
-import bridge from "@/assets/art/c2t-bridge.webp";
-import wordmark from "@/assets/brand/c2t-wordmark.svg";
 import { AvatarPicker } from "@/components/onboarding/AvatarPicker";
-import {
-  Dialog,
-  DialogTrigger,
-  DialogContent,
-  DialogTitle,
-  DialogClose,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { accountCopy, profileLabels } from "@/i18n/account";
-import { initials } from "@/lib/initials";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -48,9 +29,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
-import { memberCopy } from "@/i18n/member";
 import { useSession } from "@/state/session";
-import { CommunityPanel } from "./CommunityContent";
+import { StudentCard, CardViewer } from "./StudentCard";
 import { ResourceBody } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
 
@@ -78,7 +58,14 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     "idle" | "saving" | "saved" | "error" | "invalid-date"
   >("idle");
   const [busy, setBusy] = useState(false);
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const privacy = hash === "#profile-visibility";
+  const back =
+    privacy && state?.from === "card"
+      ? "/account/card"
+      : privacy && state?.from === "settings"
+        ? "/account/settings"
+        : "/account";
   useEffect(() => {
     if (!hash.startsWith("#profile-")) return;
     const field = document.getElementById(hash.slice(1));
@@ -125,7 +112,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
         position: form.position,
         location: form.location,
         profileBio: form.profileBio,
-        preferredLanguage: language,
+        preferredLanguage: privacy ? profile.preferredLanguage : language,
         visibility: form.visibility,
         birthDate: form.birthDate,
       });
@@ -143,7 +130,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
           onboardingCompleted: session.onboardingCompleted,
         });
       }
-      if (language !== updated.preferredLanguage)
+      if (!privacy && language !== updated.preferredLanguage)
         setLanguage(updated.preferredLanguage);
       setStatus("saved");
     } catch {
@@ -155,9 +142,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   return (
     <div className="text-cuw-navy">
       <header className="flex items-center justify-between px-4 py-2 sm:px-6">
-        <h1 className="text-xl font-semibold">{account.edit}</h1>
+        <h1 className="text-xl font-semibold">
+          {privacy ? copy.visibility : account.edit}
+        </h1>
         <Link
-          to="/account"
+          to={back}
           className="inline-flex min-h-11 items-center text-cuw-blue"
           onClick={(e) => {
             if (dirty && !window.confirm(labels.discard)) e.preventDefault();
@@ -166,11 +155,13 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
           {status === "saved" ? account.close : account.cancel}
         </Link>
       </header>
-      <CoverEditor form={form} patch={patch} />
+      {!privacy && <CoverEditor form={form} patch={patch} />}
       <section className="px-4 py-5 sm:px-6">
-        <p className="mb-5 text-[15px] text-cuw-secondary">
-          {copy.registeredName} · {profile.registeredName}
-        </p>
+        {!privacy && (
+          <p className="mb-5 text-[15px] text-cuw-secondary">
+            {copy.registeredName} · {profile.registeredName}
+          </p>
+        )}
         <form
           onSubmit={submit}
           className="space-y-5 [&_label]:text-[15px] [&_input]:text-base [&_button[role=combobox]]:text-base"
@@ -178,91 +169,111 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             if (status === "saved") setStatus("idle");
           }}
         >
-          <AvatarPicker
-            value={form.avatarUrl ?? ""}
-            name={form.displayName}
-            disabled={status === "saving"}
-            onBusyChange={setBusy}
-            onChange={(avatarUrl) => {
-              setForm((data) => ({ ...data, avatarUrl }));
-              setStatus("idle");
-            }}
-          />
-          <FieldGroup className="grid min-w-0 gap-4 sm:grid-cols-2">
-            {textFields.map(({ key, label, maxLength, ...attributes }) => (
-              <Field key={key} className="min-w-0">
-                <FieldLabel htmlFor={`profile-${key}`}>{label}</FieldLabel>
-                <Input
-                  id={`profile-${key}`}
-                  maxLength={maxLength}
-                  value={form[key]}
-                  {...attributes}
+          {!privacy && (
+            <>
+              <AvatarPicker
+                value={form.avatarUrl ?? ""}
+                name={form.displayName}
+                disabled={status === "saving"}
+                onBusyChange={setBusy}
+                onChange={(avatarUrl) => {
+                  setForm((data) => ({ ...data, avatarUrl }));
+                  setStatus("idle");
+                }}
+              />
+              <FieldGroup className="grid min-w-0 gap-4 sm:grid-cols-2">
+                {textFields.map(({ key, label, maxLength, ...attributes }) => (
+                  <Field key={key} className="min-w-0">
+                    <FieldLabel htmlFor={`profile-${key}`}>{label}</FieldLabel>
+                    <Input
+                      id={`profile-${key}`}
+                      maxLength={maxLength}
+                      value={form[key]}
+                      {...attributes}
+                      onChange={(event) =>
+                        setForm((data) => ({
+                          ...data,
+                          [key]: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                ))}
+              </FieldGroup>
+              <ProfileOptions form={form} patch={patch} />
+              <Field>
+                <FieldLabel htmlFor="profile-bio">{copy.bio}</FieldLabel>
+                <Textarea
+                  id="profile-bio"
+                  maxLength={800}
+                  value={form.profileBio}
                   onChange={(event) =>
-                    setForm((data) => ({ ...data, [key]: event.target.value }))
+                    setForm((data) => ({
+                      ...data,
+                      profileBio: event.target.value,
+                    }))
                   }
                 />
               </Field>
-            ))}
-          </FieldGroup>
-          <ProfileOptions form={form} patch={patch} />
-          <Field>
-            <FieldLabel htmlFor="profile-bio">{copy.bio}</FieldLabel>
-            <Textarea
-              id="profile-bio"
-              maxLength={800}
-              value={form.profileBio}
-              onChange={(event) =>
-                setForm((data) => ({ ...data, profileBio: event.target.value }))
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="profile-birthday">{copy.birthDate}</FieldLabel>
-            <Input
-              id="profile-birthday"
-              type="date"
-              aria-describedby="profile-birthday-hint"
-              max={maxDate}
-              value={form.birthDate ?? ""}
-              onChange={(event) =>
-                setForm((data) => ({
-                  ...data,
-                  birthDate: event.target.value || null,
-                }))
-              }
-            />
-            <p
-              id="profile-birthday-hint"
-              className="text-xs leading-5 text-cuw-secondary"
-            >
-              {copy.birthDateHint}
-            </p>
-          </Field>
-          <FieldGroup className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <Field className="min-w-0">
-              <FieldLabel htmlFor="profile-language">
-                {copy.language}
-              </FieldLabel>
-              <Select
-                value={language}
-                onValueChange={(value: Language) => {
-                  setLanguage(value);
-                  setStatus("idle");
-                }}
-              >
-                <SelectTrigger id="profile-language" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="th">ภาษาไทย</SelectItem>
-                  <SelectItem value="zh">简体中文</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
+              <Field>
+                <FieldLabel htmlFor="profile-birthday">
+                  {copy.birthDate}
+                </FieldLabel>
+                <Input
+                  id="profile-birthday"
+                  type="date"
+                  aria-describedby="profile-birthday-hint"
+                  max={maxDate}
+                  value={form.birthDate ?? ""}
+                  onChange={(event) =>
+                    setForm((data) => ({
+                      ...data,
+                      birthDate: event.target.value || null,
+                    }))
+                  }
+                />
+                <p
+                  id="profile-birthday-hint"
+                  className="text-xs leading-5 text-cuw-secondary"
+                >
+                  {copy.birthDateHint}
+                </p>
+              </Field>
+            </>
+          )}
+          <FieldGroup
+            className={
+              privacy
+                ? "grid min-w-0 gap-4"
+                : "grid min-w-0 gap-4 sm:grid-cols-2"
+            }
+          >
+            {!privacy && (
+              <Field className="min-w-0">
+                <FieldLabel htmlFor="profile-language">
+                  {copy.language}
+                </FieldLabel>
+                <Select
+                  value={language}
+                  onValueChange={(value: Language) => {
+                    setLanguage(value);
+                    setStatus("idle");
+                  }}
+                >
+                  <SelectTrigger id="profile-language" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="th">ภาษาไทย</SelectItem>
+                    <SelectItem value="zh">简体中文</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field className="min-w-0">
               <FieldLabel htmlFor="profile-visibility">
-                {copy.visibility}
+                {privacy ? account.visibilityQuestion : copy.visibility}
               </FieldLabel>
               <Select
                 value={form.visibility}
@@ -283,6 +294,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                   </SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-[15px] text-cuw-secondary">
+                {form.visibility === "hidden"
+                  ? account.cardHidden
+                  : account.cardFriends}
+              </p>
             </Field>
           </FieldGroup>
           <VisibilityOptions form={form} patch={patch} />
@@ -290,9 +306,13 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             <Button
               type="submit"
               disabled={busy || status === "saving" || !form.displayName.trim()}
-              className="min-h-11"
+              className={privacy ? "min-h-12 w-full text-base" : "min-h-11"}
             >
-              {status === "saving" ? copy.saving : copy.saveProfile}
+              {status === "saving"
+                ? copy.saving
+                : privacy
+                  ? account.saveVisibility
+                  : copy.saveProfile}
             </Button>
             {status === "saved" && (
               <p
@@ -341,81 +361,16 @@ function AccountView({ editing }: { editing: boolean }) {
   );
 }
 
-function IdentityCard({ card }: { card: MembershipCard }) {
-  const { language, t } = useI18n();
-  const copy = communityCopy[language];
-  return (
-    <article className="relative isolate flex min-h-56 w-full flex-col justify-between gap-6 overflow-hidden rounded-[1.25rem] bg-[#132f4f] p-[clamp(1rem,4vw,2rem)] text-white shadow-lg sm:aspect-[1.65]">
-      <img
-        src={bridge}
-        alt=""
-        className="absolute inset-0 -z-20 size-full object-cover opacity-45 mix-blend-luminosity"
-      />
-      <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#0c2544] via-[#0c2544]/75 to-[#0c2544]/40" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <img
-          src={wordmark}
-          alt={t.brand}
-          className="h-7 brightness-0 invert sm:h-9"
-        />
-        <span className="text-[15px] font-medium text-[#f4dbad] sm:text-lg">
-          {card.tierLabel}
-        </span>
-      </div>
-      <div className="flex items-center gap-3 sm:gap-5">
-        <Avatar className="size-14 border-2 border-[#f8ebd2] sm:size-20">
-          <AvatarImage src={card.avatarUrl || undefined} alt="" />
-          <AvatarFallback className="bg-[#f8ebd2] text-xl font-semibold text-cuw-navy">
-            {initials(card.displayName)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0">
-          <p className="text-[clamp(1.3rem,4vw,2rem)] leading-tight font-semibold [overflow-wrap:anywhere]">
-            {card.displayName}
-          </p>
-          {card.position && (
-            <p className="mt-1 text-base [overflow-wrap:anywhere]">
-              {card.position}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/35 pt-3 text-[15px]">
-        <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
-          <span className="text-sm text-white/85">
-            {card.studentId
-              ? accountCopy[language].studentId
-              : accountCopy[language].number}
-          </span>
-          <strong className="text-base font-semibold tracking-wide tabular-nums">
-            {card.studentId ?? card.cardNumber}
-          </strong>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <BadgeCheck size={19} aria-hidden="true" />
-          {copy.cardStatus}
-        </span>
-      </div>
-    </article>
-  );
-}
-
 export function MemberCardPage() {
   const { language } = useI18n();
   const copy = communityCopy[language];
-  const member = memberCopy[language];
+
   const account = accountCopy[language];
   const resource = useProgrammeResource(communityApi.getCard);
   return (
     <div className="mx-auto w-full max-w-xl space-y-4 px-4 py-4">
       <div className="flex items-center gap-2">
-        <Link
-          to="/account"
-          aria-label={copy.backToAccount}
-          className="-ml-2 grid size-11 place-items-center rounded-full text-cuw-blue hover:bg-cuw-blue-soft"
-        >
-          <ArrowLeft size={22} aria-hidden="true" />
-        </Link>
+        <ScheduleBack iconOnly fallback="/account" label={copy.backToAccount} />
         <h1 className="text-2xl font-semibold text-cuw-navy">
           {copy.memberCard}
         </h1>
@@ -437,66 +392,31 @@ export function MemberCardPage() {
             </div>
           ) : (
             <>
-              <IdentityCard card={card} />
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button className="min-h-12 w-full rounded-xl text-base">
-                    <Maximize2 aria-hidden="true" />
-                    {account.full}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent
-                  showCloseButton={false}
-                  className="h-dvh w-screen max-w-none place-content-center rounded-none bg-[#081c33] text-white sm:max-w-none"
+              <StudentCard card={card} />
+              <div className="pt-2">
+                <CardViewer card={card} />
+                <Link
+                  to="/account#profile-visibility"
+                  state={{ from: "card" }}
+                  className="mt-3 flex min-h-14 items-center gap-3 py-3 text-[15px] leading-6 text-cuw-secondary hover:text-cuw-blue"
                 >
-                  <div className="w-[min(92vw,44rem)] max-h-[95dvh] space-y-4 overflow-auto">
-                    <div className="flex items-center justify-between">
-                      <DialogTitle>{copy.memberCard}</DialogTitle>
-                      <DialogClose asChild>
-                        <Button variant="secondary" className="min-h-11">
-                          <X aria-hidden="true" />
-                          {account.close}
-                        </Button>
-                      </DialogClose>
-                    </div>
-                    <IdentityCard card={card} />
-                    <DialogDescription className="text-center text-base text-slate-200">
-                      {account.purpose}
-                    </DialogDescription>
-                  </div>
-                </DialogContent>
-              </Dialog>
-              <CommunityPanel label={copy.memberCard}>
-                <dl className="divide-y divide-cuw-line">
-                  {[
-                    [account.number, card.cardNumber],
-                    [member.cohort, card.cohortLabel],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex flex-wrap justify-between gap-x-2 py-3 first:pt-0"
-                    >
-                      <dt className="text-cuw-secondary">{label}</dt>
-                      <dd className="font-semibold text-cuw-navy">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <details className="border-t border-cuw-line">
-                  <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-medium text-cuw-green">
-                    <BadgeCheck aria-hidden="true" size={18} />
-                    {account.verified}
-                    <ChevronRight
-                      className="ms-auto in-open:rotate-90"
-                      size={18}
-                      aria-hidden="true"
-                    />
-                  </summary>
-                  <p className="pb-3 text-sm text-cuw-secondary">
-                    {account.verifyHint}
-                  </p>
-                </details>
-                <p className="text-sm text-cuw-secondary">{account.purpose}</p>
-              </CommunityPanel>
+                  <LockKeyhole
+                    aria-hidden="true"
+                    size={18}
+                    className="shrink-0"
+                  />
+                  <span className="grow">
+                    {card.cardAudience === "friends"
+                      ? account.cardFriends
+                      : account.cardHidden}
+                  </span>
+                  <ChevronRight
+                    size={18}
+                    className="shrink-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </div>
             </>
           )
         }

@@ -406,9 +406,16 @@ export function createPortalMockApi({
           const memberId =
             membership?.memberId ?? demoClientId(request, response);
           const sessions = programmeData.sessions.map((item) => {
-            if (Date.parse(item.endsAt) >= now()) return item;
+            const submitted = (kind) =>
+              responses.has(JSON.stringify([memberId, item.id, kind]));
+            const result = {
+              ...item,
+              questionSubmitted: submitted("question"),
+              feedbackSubmitted: submitted("feedback"),
+            };
+            if (Date.parse(item.endsAt) >= now()) return result;
             const saved = reflections.get(JSON.stringify([memberId, item.id]));
-            return { ...item, reflectionStatus: saved?.status ?? "pending" };
+            return { ...result, reflectionStatus: saved?.status ?? "pending" };
           });
           programme(request, response, rest, { ...programmeData, sessions });
         } else {
@@ -465,6 +472,7 @@ export function portalMockApiPlugin() {
     server.middlewares.use(
       createCommunityMockMiddleware({
         resolveMembership: access.resolveMembership,
+        getStudentId: access.getStudentId,
         saveMemberProfile: access.saveMemberProfile,
         listApprovedMembers: access.listApprovedMembers,
         listMemberProfiles: access.listMemberProfiles,

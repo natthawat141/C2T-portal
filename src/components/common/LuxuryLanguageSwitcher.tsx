@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Globe } from "lucide-react";
+import { Check, ChevronRight, Globe } from "lucide-react";
 import { toast } from "sonner";
 import type { Language } from "@/api/types";
 import {
@@ -33,9 +33,11 @@ const LANG_OPTIONS: Array<{
 
 export function LuxuryLanguageSwitcher({
   compact = false,
+  rowLabel,
   onAfterSelect,
 }: {
   compact?: boolean;
+  rowLabel?: string;
   onAfterSelect?: (code: Language) => void;
 }) {
   const { language, setLanguage, t } = useI18n();
@@ -55,23 +57,51 @@ export function LuxuryLanguageSwitcher({
   const trigger = (
     <button
       type="button"
-      aria-label={t.login.changeLanguage}
+      aria-label={rowLabel ? undefined : t.login.changeLanguage}
       aria-expanded={open}
       title={currentOpt.label}
-      className={cn(
-        "group relative inline-flex h-11 gap-1 px-2 items-center justify-center rounded-full border-0 bg-transparent text-[#5B697C] hover:bg-[#1B2E4B]/[0.06] hover:text-[var(--action-primary-bg)] focus:outline-none focus-visible:shadow-[0_0_0_2px_#ffffff,0_0_0_3.5px_rgba(27,46,75,0.45)] transition-colors duration-200 cursor-pointer shrink-0",
-        compact && "px-1",
-        open && "bg-[var(--brand-accent-soft)] text-[var(--action-primary-bg)]",
-      )}
+      className={
+        rowLabel
+          ? "flex min-h-14 w-full items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"
+          : cn(
+              "group relative inline-flex h-11 gap-1 px-2 items-center justify-center rounded-full border-0 bg-transparent text-[#5B697C] hover:bg-[#1B2E4B]/[0.06] hover:text-[var(--action-primary-bg)] focus:outline-none focus-visible:shadow-[0_0_0_2px_#ffffff,0_0_0_3.5px_rgba(27,46,75,0.45)] transition-colors duration-200 cursor-pointer shrink-0",
+              compact && "px-1",
+              open &&
+                "bg-[var(--brand-accent-soft)] text-[var(--action-primary-bg)]",
+            )
+      }
     >
       <Globe
         aria-hidden="true"
         strokeWidth={1.5}
-        className="size-[18px] shrink-0"
+        className={
+          rowLabel
+            ? "size-[21px] shrink-0 text-cuw-blue"
+            : "size-[18px] shrink-0"
+        }
       />
-      <span className="text-sm font-semibold" lang={currentOpt.langAttr}>
-        {currentOpt.editorialCode}
-      </span>
+      {rowLabel ? (
+        <>
+          <span className="flex flex-1 flex-wrap justify-between gap-x-2">
+            <span>{rowLabel}</span>
+            <span
+              className="text-[15px] font-normal text-cuw-secondary"
+              lang={currentOpt.langAttr}
+            >
+              {currentOpt.label}
+            </span>
+          </span>
+          <ChevronRight
+            size={18}
+            className="shrink-0 text-cuw-secondary"
+            aria-hidden="true"
+          />
+        </>
+      ) : (
+        <span className="text-sm font-semibold" lang={currentOpt.langAttr}>
+          {currentOpt.editorialCode}
+        </span>
+      )}
     </button>
   );
 

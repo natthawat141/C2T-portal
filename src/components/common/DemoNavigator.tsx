@@ -101,7 +101,6 @@ export function DemoNavigator({
         { label: t.demoNav.items.basic, path: "/onboarding/basic" },
         { label: t.demoNav.items.work, path: "/onboarding/work" },
         { label: t.demoNav.items.interests, path: "/onboarding/interests" },
-        { label: t.demoNav.items.privacy, path: "/onboarding/privacy" },
         { label: t.demoNav.items.review, path: "/onboarding/review" },
         {
           label: t.demoNav.items.done,

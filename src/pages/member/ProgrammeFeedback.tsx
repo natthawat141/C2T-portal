@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { useScheduleAnchor } from "./ScheduleScroll";
 import { communityApi } from "@/api/community";
 import {
   programmeApi,
@@ -106,6 +107,7 @@ function FeedbackForm({
   const [consent, setConsent] = useState(false);
   const [contact, setContact] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
+  const heading = useScheduleAnchor(kind);
   const pre = kind === "preClass";
   const valid = pre ? consent && !!answer.trim() : !!rating;
   async function submit(event: FormEvent) {
@@ -136,7 +138,14 @@ function FeedbackForm({
   }
   return (
     <CommunityPanel label={t[kind]}>
-      <h2 className="mb-4 text-lg font-semibold text-cuw-navy">{t[kind]}</h2>
+      <h2
+        id={kind}
+        ref={heading}
+        tabIndex={-1}
+        className="mb-4 scroll-mt-4 text-lg font-semibold text-cuw-navy lg:scroll-mt-24"
+      >
+        {t[kind]}
+      </h2>
       {result ? (
         <div className="space-y-3 text-sm text-cuw-navy">
           <p role="status" className="font-medium text-cuw-green">
@@ -159,7 +168,12 @@ function FeedbackForm({
           )}
           <div className="flex flex-wrap gap-2">
             <Button asChild>
-              <Link to="/programme?learning=1">{t.learning}</Link>
+              <Link
+                to="/programme?learning=1"
+                state={{ learningPanel: "answers" }}
+              >
+                {t.learning}
+              </Link>
             </Button>
           </div>
         </div>

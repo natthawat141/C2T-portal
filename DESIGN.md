@@ -8,21 +8,23 @@
 
 The portal balances **architectural quiet luxury** (porcelain paper grounds, fine hairlines, restrained Prussian blue ink) with crisp mobile-first executive legibility.
 
+[Shared tokens](src/shared/ui/tokens.ts) supply the Tamagui controls and the CSS variables installed by `src/main.tsx`. The shared button has a 48 px minimum height (44 px compact), with a 16 px label and 24 px line height. Pass a unitless line-height ratio on web and a numeric height on native.
+
 | Role                | Token                     | Hex       | Usage                                                                       |
 | :------------------ | :------------------------ | :-------- | :-------------------------------------------------------------------------- |
-| Canvas              | `--bg-canvas`             | `#F5F6FA` | Application shell background                                                |
-| Elevated Card       | `--bg-card`               | `#FFFFFF` | Cards, inbox pane, drawers, sheets                                          |
-| Subtle Surface      | `--bg-subtle`             | `#EEF1F6` | Inset panels, thread pills, secondary chips                                 |
+| Canvas              | `--surface-canvas`        | `#F7F9FB` | Application shell background                                                |
+| Elevated Card       | `--surface-card`          | `#FFFFFF` | Cards, inbox pane, drawers, sheets                                          |
+| Subtle Surface      | `--surface-subtle`        | `#F2F5F9` | Inset panels, thread pills, secondary chips                                 |
 | Primary Ink         | `--ink-primary`           | `#111C2E` | Headings, executive names, primary body                                     |
-| Secondary Ink       | `--ink-secondary`         | `#5B697C` | Subtitles, timestamps, field help                                           |
-| Muted Ink           | `--ink-muted`             | `#8390A2` | Captions, read receipts, placeholders                                       |
+| Secondary Ink       | `--ink-secondary`         | `#526174` | Subtitles, timestamps, field help                                           |
+| Muted Ink           | `--ink-muted`             | `#687689` | Captions, read receipts, placeholders                                       |
 | Primary Action Fill | `--action-primary-bg`     | `#1B2E4B` | **Matte Mineral Prussian Blue** for primary CTAs, active nav, unread badges |
 | Primary Hover Fill  | `--action-primary-hover`  | `#243D63` | Primary action hover                                                        |
 | Primary Active Fill | `--action-primary-active` | `#14233A` | Tactile press detent                                                        |
 | Primary Border      | `--action-primary-border` | `#162640` | Crisp outer edge (`1px`)                                                    |
 | Brand Accent        | `--brand-accent`          | `#1D3A63` | Active tab rings, focus indicators, editorial accents                       |
 | Brand Accent Soft   | `--brand-accent-soft`     | `#EEF3F9` | Selected thread wash, soft badge tint                                       |
-| Hairline Border     | `--border-hairline`       | `#E6EAEF` | Cards, pane dividers, message bubbles                                       |
+| Hairline Border     | `--border-hairline`       | `#E2E8F0` | Cards, pane dividers, message bubbles                                       |
 | Control Border      | `--border-control`        | `#D5DDE7` | Inputs, outline buttons, search bars                                        |
 | Control Surface     | `--control-surface`       | `#F8FAFC` | Input, select, textarea, and verification code surfaces                     |
 | Control Edge        | `--control-edge`          | `#8291A6` | Form control baseline and hover border                                      |
@@ -64,20 +66,26 @@ Modeled after the brand's editorial landing navigation:
 
 ## 5. Onboarding Shell & Form Controls
 
-- **Single-Row Navbar (`AdaptivePortalLayout`):** Minimal `h-16` top bar containing `ChinThai Exclusive` on the left and `Save & exit` and the language control on the right. The local development build may also show the QA navigator. No center pill clusters, green checkmarks, or redundant second hero strip.
-- **Ambient Workspace & Utility Row:** Atmospheric Sino-Thai watercolor horizon wash behind a rounded porcelain workspace card (`rounded-[16px]`), paired above with a sculpted pill/circle Back button (`ChevronLeft`) and quiet Prussian underline editorial step rail (`01`–`05`).
+- **Single-Row Navbar (`AdaptivePortalLayout`):** The C2T bar pairs a compact language switcher with a distinct “Finish later” button on all four steps. At 640–767 px Back sits on the left and C2T is centred. Narrower step screens omit the logo to keep the full Back label. At 768 px and above Back moves into the step row. Confirmation names the step to resume and makes sign-out explicit. Cancelling keeps the current form open. The local development build may also show the QA navigator. No center pill clusters, green checkmarks, or redundant second hero strip.
+- **Ambient Workspace & Utility Row:** Atmospheric Sino-Thai watercolor horizon wash behind a rounded porcelain workspace card (`rounded-[16px]`), paired above with a sculpted pill/circle Back button (`ChevronLeft`) and quiet Prussian underline editorial step rail (`01`–`04`).
 - **Form surfaces** share a cool porcelain fill, 6 px corners, and a defined baseline. Active fields turn white and gain a single 2 px focus edge. Invalid fields use the danger border and fill. Full-size text fields use 16 px input text on mobile.
 - **Live Member Preview Card:** Top member badge backed by gentle architectural arrival silk wash (`sino-thai-welcome-arrival.png`) cleanly anchored inside the desktop right rail.
 
 ---
 
+- **Single-choice menus** use [ChoiceSelect](src/components/ui/select.tsx) for labelled options. Use the compact filter variant to refine lists and the field variant inside forms. The selected row keeps its checkmark as focus moves. Menu rows are at least 48 px high and wrap long labels. On narrow screens the background dims while the menu is open. Respect reduced motion when opening, closing and changing the filtered list.
+
 ## 6. Member Shell, Programme & Messages
 
 - **Navigation** keeps Home, Schedule, Community, Chats and Me at the top on desktop and at the bottom below 1024 px. On small screens, only Home carries the brand bar, alerts and language control. A focused chat hides the bottom navigation.
 - **Home** leads with the next appointment, preparation and member services.
-- **Programme and Community** use a single shortcut row with a navy selected icon, label and underline. The agenda keeps date and venue together and filters by upcoming or past appointments. Member and group lists run edge to edge on phones.
-- **Me** starts with the profile cover. Settings is on the cover, and the student card opens from the profile with an explicit back link and a full-screen option.
+- **Programme and Community** use the same three-part Konsta segmented control. The selected label is bold on a sliding white background. Hide icons when space is tight and keep every label visible. Agenda, Events and Learning cover planning and preparation. Feed, Members and My group cover social tasks. Chats remains a primary destination and opens directly from a member or team. On phones the new post editor occupies the full screen. Group standings show the top three scores with the winner in the middle when names fit and ranks are distinct. For ties and longer names, use the ranked list. Below 768 px, score history, teammates and extra services open in a bottom sheet. Members can drag down or use the close button. Closing restores focus to the trigger.
+- **Me** starts with the profile cover. Language, notification settings, visibility and help are direct actions. The student card shows the name and issued ID, with the cohort and registration order explained outside the card when expanded.
 - **Messages** fill the width directly beneath the desktop navbar, with separate scroll areas for the Inbox and message history. Below 1024 px the focused room occupies the full available screen. The room header and composer frame the scrollable history. Text uses 16 px with generous line spacing and a wide bubble. The composer includes file upload and the ChinThai Essentials sticker picker.
+
+The two three-way menus use the same visual treatment and selection cue. This applies [W3C guidance on consistent navigation for older users](https://www.w3.org/WAI/older-users/developing/) to the portal. The choice of three destinations is a product decision. We target [44 × 44 CSS pixels for primary touch controls](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) and [reflow at 320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+
+For a moderated walkthrough, ask members to locate the next session, retrieve its files, accept a friend request, share a photo only with friends and find the score difference before opening team chat. Record the first tap, wrong turns, completion without hints and whether the chosen audience is understood. Browser tests cannot establish how actual members perform these tasks.
 
 ---
 

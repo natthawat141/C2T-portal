@@ -1,14 +1,16 @@
 import { useMemberDetails } from "./useMemberDetails";
 import { socialCopy } from "@/i18n/social";
-import { useState } from "react";
+import { useScheduleScroll } from "./ScheduleScroll";
+import { ScheduleLink } from "./ScheduleLink";
 import { ChevronRight, UserRoundPlus, Search } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useOutletContext } from "react-router";
 import { communityApi, type AttendanceRecord } from "@/api/community";
 import { Input } from "@/components/ui/input";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { cn } from "@/lib/utils";
-import { CommunityPanel, MemberList, NetworkNav } from "./CommunityContent";
+import { CommunityPanel, MemberList } from "./CommunityContent";
 import { ResourceBody } from "./ProgrammeContent";
 import { ProgrammeHeader } from "./ProgrammeHeader";
 import { useProgrammeResource } from "./useProgrammeResource";
@@ -107,34 +109,26 @@ export function MembersPage() {
   const resource = useProgrammeResource(communityApi.listMembers);
   const t = socialCopy[language];
   const details = useMemberDetails();
-  const [cohort, setCohort] = useState("");
-  const [query, setQuery] = useState("");
+  type Directory = { cohort: string; query: string; friendsOnly: boolean };
+  const { directory, setDirectory } = useOutletContext<{
+    directory: Directory;
+    setDirectory: (state: Directory) => void;
+  }>();
+  const { cohort, query, friendsOnly } = directory;
+  useScheduleScroll(!!resource.result);
   const lower = query.trim().toLocaleLowerCase();
-
-  const placeholder = {
-    en: "Name, company or role",
-    th: "ชื่อ บริษัท หรือตำแหน่ง",
-    zh: copy.findMembers,
+  const labels = {
+    en: {
+      search: "Search by name or company",
+      cohorts: "All cohorts",
+    },
+    th: { search: "ชื่อหรือบริษัท", cohorts: "ทุกรุ่น" },
+    zh: { search: "姓名或公司", cohorts: "全部期别" },
   }[language];
 
   return (
     <>
-      <NetworkNav title={copy.members} />
-      <section className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4 sm:px-6 sm:pt-6">
-        <div className="relative">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-cuw-secondary"
-          />
-          <Input
-            type="search"
-            aria-label={copy.findMembers}
-            placeholder={placeholder}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="rounded-2xl border-transparent bg-cuw-blue-soft pl-12 text-base placeholder:text-cuw-secondary"
-          />
-        </div>
+      <section className="mx-auto w-full max-w-3xl px-3 pb-6 pt-3 text-cuw-navy min-[360px]:px-4 sm:px-6 sm:pt-5">
         <ResourceBody resource={resource}>
           {(members) => {
             const visible = members.filter(
@@ -150,64 +144,113 @@ export function MembersPage() {
             const incoming = visible.filter(
               (item) => item.relationship === "incoming",
             ).length;
+            const results = visible.filter((member) => {
+              if (friendsOnly && member.relationship !== "friends")
+                return false;
+              if (cohort && member.cohortLabel !== cohort) return false;
+              if (!lower) return true;
+              const localized = details(member);
+              return [
+                member.displayName,
+                member.position,
+                member.organization,
+                member.industry,
+                member.career,
+                localized.career,
+                localized.position,
+              ]
+                .join(" ")
+                .toLocaleLowerCase()
+                .includes(lower);
+            });
             return (
               <>
-                <div
-                  role="group"
-                  aria-label={t.cohort}
-                  className="flex flex-wrap items-center gap-1.5 py-3 sm:gap-3"
-                >
-                  {["", ...cohorts].map((value) => (
-                    <button
-                      type="button"
-                      key={value}
-                      className="min-h-11 rounded-full border border-cuw-line px-2.5 text-[15px] font-medium text-cuw-secondary hover:border-cuw-blue aria-pressed:border-cuw-blue aria-pressed:bg-cuw-blue-soft aria-pressed:text-cuw-blue min-[380px]:px-4 sm:text-base"
-                      aria-pressed={cohort === value}
-                      onClick={() => setCohort(value)}
-                    >
-                      {value
-                        ? t.cohort + " " + (Number(value) || value)
-                        : t.all}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <div className="relative min-w-0 flex-1">
+                    <Search
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-cuw-secondary"
+                    />
+                    <Input
+                      type="search"
+                      aria-label={copy.findMembers}
+                      placeholder={labels.search}
+                      value={query}
+                      onChange={(event) =>
+                        setDirectory({
+                          ...directory,
+                          query: event.target.value,
+                        })
+                      }
+                      className="rounded-full! border-transparent! bg-cuw-blue-soft/60! pl-10 pr-2 text-base shadow-none! placeholder:text-cuw-secondary focus-visible:ring-2 focus-visible:ring-cuw-blue"
+                    />
+                  </div>
                 </div>
-                <Link
-                  className="flex min-h-16 items-center gap-3 border-y border-cuw-line font-medium text-cuw-blue hover:bg-cuw-surface"
-                  to="/friends"
-                >
-                  <span className="grid w-12 place-items-center sm:w-14">
-                    <UserRoundPlus aria-hidden size={23} />
-                  </span>
-                  {t.requests}
-                  {incoming > 0 && (
-                    <span className="rounded-full bg-cuw-blue px-2 py-0.5 text-sm font-semibold tabular-nums text-white">
-                      {incoming}
-                    </span>
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-cuw-line py-3 text-[15px] font-medium min-[380px]:text-base">
+                  <div
+                    className="flex items-center gap-1"
+                    role="group"
+                    aria-label={copy.members}
+                  >
+                    {[false, true].map((friends) => (
+                      <button
+                        key={String(friends)}
+                        type="button"
+                        className="min-h-11 rounded-xl bg-cuw-blue-soft/60 px-2.5 text-cuw-blue hover:bg-cuw-blue-soft aria-pressed:bg-primary aria-pressed:text-white min-[410px]:px-3 sm:px-4"
+                        aria-pressed={friendsOnly === friends}
+                        onClick={() =>
+                          setDirectory({ ...directory, friendsOnly: friends })
+                        }
+                      >
+                        {friends ? t.myFriends : t.all}
+                      </button>
+                    ))}
+                  </div>
+                  {cohorts.length > 1 && (
+                    <ChoiceSelect
+                      aria-label={t.cohort}
+                      variant="filter"
+                      className="ms-auto min-h-11 max-[359px]:gap-1 max-[359px]:px-2"
+                      value={cohort}
+                      onValueChange={(value) =>
+                        setDirectory({ ...directory, cohort: value })
+                      }
+                      options={[
+                        { value: "", label: labels.cohorts },
+                        ...cohorts.map((value) => ({
+                          value,
+                          label: `${t.cohort} ${Number(value) || value}`,
+                        })),
+                      ]}
+                    />
                   )}
-                  <ChevronRight
-                    className="ml-auto size-5 shrink-0"
-                    aria-hidden
-                  />
-                </Link>
-                <MemberList
-                  showCohort={!cohort}
-                  items={visible.filter(
-                    (member) =>
-                      (!cohort || member.cohortLabel === cohort) &&
-                      [
-                        member.displayName,
-                        member.position,
-                        member.organization,
-                        member.industry,
-                        member.career,
-                        details(member).career,
-                        details(member).position,
-                      ]
-                        .join(" ")
-                        .toLocaleLowerCase()
-                        .includes(lower),
-                  )}
-                />
+                  <ScheduleLink
+                    to="/friends"
+                    aria-label={
+                      incoming ? `${t.requests} (${incoming})` : t.requests
+                    }
+                    className="flex min-h-12 w-full items-center gap-3 text-cuw-blue hover:underline"
+                  >
+                    <UserRoundPlus aria-hidden size={21} />
+                    {t.requests}
+                    {incoming > 0 && (
+                      <span className="min-w-6 rounded-full bg-cuw-blue px-1.5 text-center text-sm leading-6 font-semibold text-white tabular-nums">
+                        {incoming}
+                      </span>
+                    )}
+                    <ChevronRight size={19} aria-hidden className="ms-auto" />
+                  </ScheduleLink>
+                </div>
+                {friendsOnly && !lower && !cohort && !results.length ? (
+                  <p
+                    role="status"
+                    className="py-6 text-center text-cuw-secondary"
+                  >
+                    {t.noFriends}
+                  </p>
+                ) : (
+                  <MemberList showCohort={!cohort} items={results} />
+                )}
               </>
             );
           }}

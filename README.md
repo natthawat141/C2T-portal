@@ -15,11 +15,11 @@ Open [the local Portal](http://127.0.0.1:8775/login). Enter a synthetic contact 
 
 - A contact containing `pending`, `none`, or `suspended` opens the corresponding access screen.
 - A contact containing `savefail` exercises the first-save error and retry. Use a new synthetic address to repeat the scenario.
-- The Vite development build exposes the QA screen chooser when sign-in or onboarding is opened with `?demo=1`. The desktop navigation and mobile bottom bar share Home, Schedule, Community, Chats, and Me. On mobile the C2T bar with alerts and language lives on Home. Conversation screens show only the room controls. Home highlights the current or next confirmed appointment and relevant materials. Home links to the pending weekly reflection or its saved draft until closing. After submission, members can review their answers. Community links the feed, directory, and group.
-- Choose English, Thai or Simplified Chinese on the first visit. The browser remembers the selection. Use the globe during sign-in or setup to change language without losing typed text, or [preview the language screen](http://127.0.0.1:8775/login/language). Photos are cropped to a square in the client and saved as a small JPEG. Me lets members update their photo and open a full-screen student card. Settings contains profile visibility, language, chat notification switches, help with personal data, and sign-out confirmation. Muted rooms are excluded from the navigation count.
+- The Vite development build exposes the QA screen chooser when sign-in or onboarding is opened with `?demo=1`. The desktop navigation and mobile bottom bar share Home, Schedule, Community, Chats, and Me. On mobile the C2T bar with alerts and language lives on Home. Conversation screens show only the room controls. Home highlights the current or next scheduled appointment, with a direct link to the RM conversation. Class materials are available in the session details and Documents. Home links to the pending weekly reflection or its saved draft until closing. After submission, members can review their answers. Community links the feed, directory, and group.
+- Choose English, Thai or Simplified Chinese on the first visit. The browser remembers the selection. Use the globe during sign-in or setup to change language without losing typed text, or [preview the language screen](http://127.0.0.1:8775/login/language). Photos are cropped to a square in the client and saved as a small JPEG. Me gives direct access to the student card, app language, alert preferences, profile visibility and help. Settings contains profile visibility, language, chat notification switches, help with personal data, and sign-out confirmation. Muted rooms are excluded from the navigation count.
 - The local demo uses a sample image from the previous programme in the club feed. Use synthetic data for all tests. Shared profiles can show an avatar in the directory, direct chats and posts. A hidden profile does not suppress the name on authored messages or posts.
-- Schedule combines classes and accepted events. Open Events to manage invitations, or switch to Learning materials, Attendance, and Weekly reflection. Upcoming and past sessions have separate views and session details. The preview stores a private draft or submission for each member and completed session in memory.
-- **View event** opens a shareable member URL with the event details and RSVP. The listing and detail view read the same member response. Feed supports text or photo posts, full-size photo viewing, three reactions and comments.
+- Schedule combines classes and accepted events. Events manages invitations. Learning gathers materials, attendance, weekly reflection, pre-class questions and feedback. The period selector on Agenda filters upcoming, past or all appointments. The preview stores a private draft or submission for each member and completed session in memory.
+- **View event** opens a shareable member URL with the event details and RSVP. The listing and detail view read the same member response. Opening the composer from the feed or choosing a photo brings up the audience switch and publish action. The discard prompt protects unsent changes while the composer is open. The feed supports full-size photos, three reactions and comments.
 
 ### Try conversations with two accounts
 
@@ -42,11 +42,33 @@ Conversations use the HTTP API and refresh active data every few seconds. The se
 | 05 Events | `/events`, `/events?passes=1`, `/events?create=group` | RSVP and cancellation work locally. No admission QR or live check-in. |
 | 06 Weekly reflection | `/programme/reflection`, draft, review, submit, read-only answers | Sample deadline seven days after each session. |
 | 07 Community feed | `/feed`, post to club or friends, attach a photo, comment, react, edit, delete and report | Reports remain in local server memory. |
-| 08 Directory and profiles | `/members`, `/friends`, `/account/edit`, member requests, block, cover and visibility | Public profile visibility gates the bio and location settings. Birthday stays private. |
-| 09 Student card | Me → Open student card → Show full screen (`/account/card`) | The preview generates a sample `studentId`. For a real enrolment the programme supplies that identifier separately from the card and membership numbers. |
+| 08 Directory and profiles | `/members`, `/friends`, `/account/edit`, friend requests, remove friend, block, cover and visibility | Public profile visibility gates the bio and location settings. Birthday stays private. |
+| 09 Student card | Me → Open student card → Show full screen (`/account/card`) | The mock issues a sequential ID in each cohort on first successful onboarding. Numbers reset with the demo server. |
 | 10 Settings and updates | `/updates`, `/account/settings`, `/support` | Per-device alert preferences filter in-app updates. No push delivery. |
 
 The [community contract](contracts/community.openapi.yaml) covers group events, posts, feedback and profiles. The [social contract](contracts/social.openapi.yaml) covers member relationships, post edits and reports. The [chat contract](contracts/chat.openapi.yaml) covers private media, chat preferences, groups, deletion and reactions. All are referenced by the main specification.
+
+## Student ID and sharing
+
+- In the preview, Wang Li is the first fixture in cohort 01 and holds `01-0001`. A new enrolment receives the next number. Sign-in, retries and card views never consume a new number. Production needs a persistent registrar-issued sequence with unique constraints per enrolment and per cohort number. Treat the ID as a display value, never as an authentication factor.
+- Open **Community → Members → My friends → Wang Li → Open student card**. Only enrolled, confirmed friends can see a shared card. The individual profile returns the display name and student ID. Lists omit the card. Choosing **Me → Profile visibility → Only me**, blocking, or removing the friend prevents subsequent reads. A card that has already been viewed or saved cannot be recalled.
+- The SVG face in [StudentCard.tsx](src/pages/member/StudentCard.tsx) has a nominal 85.6 × 54 mm trim size, editable text and vector artwork. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
+
+## Mobile web pilot
+
+- **Session recovery** uses a full-screen C2T prompt when a member request returns 401. Signing in with the same approved, onboarded account restores the previous route and filters in the current tab. Reloading clears the return path. Unsaved input is never replayed. The initial session check and programme resources allow 15 seconds per read. Members can retry failed session checks and agenda loads.
+- **Home** prioritizes the next commitment, RM chat and the earliest open weekly reflection. The primary action opens the featured appointment. Secondary tools sit under More services. The RM row respects the message preview preference. Up to three more classes or invitations appear in chronological order, with the nearest outstanding required activity included if it falls later. The group, student card, invitations and help are accessible directly. Add to calendar offers a local `.ics` download or opens Google Calendar for confirmation. The portal does not sync calendars.
+- **Notifications** opens a mobile sheet or a desktop popover. The bell dot follows unread chats allowed by the member's settings. The preview shows up to two conversations and three open requests. The full list at `/updates` adds scheduled items and the latest document. Viewing the preview keeps messages unread. Opening a conversation marks it read. These are in-app reminders from the current data, with no operating-system push notifications.
+- **Schedule** includes classes, required activities even before RSVP, and accepted events. Unanswered optional invitations are at `/events?pending=1`. Long upcoming lists show the next three appointments and everything left today in Bangkok, keeping a single remaining item visible. The expander includes a count of outstanding required RSVPs. Learning places weekly reflections in deadline order. Members expand the question or rating action to choose a class or event. Submitted answers are separate from open actions. Materials and attendance are always available.
+- **My group** uses published scores from the group endpoint. Three short, distinct leading entries get a podium. Ties use competition ranking (1, 1, 3). The current group stays visible outside the top three. A missing score publication or group assignment has its own empty state. Demo history is illustrative and activities do not automatically award points.
+- **Feed** opens a full-screen mobile post editor, a comment sheet and a zoomable photo viewer. Switching tabs preserves the reading position on Home, Feed, Members and My group. Tap the active tab to return to the top.
+- **Chats** lets members swipe left to pin or mute a conversation and hold a message to reply or react. The visible options buttons keep the same actions available without gestures.
+
+[Shared code](src/shared/) contains the UI primitives, colour tokens, domain types, agenda selection, inbox filters and feed state with injected API actions. The member layout supplies `MemberUIProvider` from `@tamagui/core`. Keep web routing, scrolling, browser storage, focus, file downloads and pointer gestures in the web layer. Run `npm run typecheck` to check both the portal and the shared folder with an ES2022-only library target and React types.
+
+The web layer uses Konsta iOS-style controls for member actions and section tabs, Motion for the bottom navigation and Vaul for mobile sheets. Keep these web components outside `src/shared`. The standalone manifest opens `/home` through the existing session guard, with the original `/login` identifier retained for earlier installs. The app still needs a network connection.
+
+A separate Metro 0.88.2 smoke check bundled the shared controls and logic for React Native 0.89.1 on iOS and Android. Native navigation, platform integrations and on-device UI testing remain future work. The runnable project here is the web portal.
 
 ## Source ownership
 
@@ -60,6 +82,12 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 | HTTP clients and shared response types        | `src/api/access.ts`, `src/api/portal.ts`, `src/api/types.ts`      |
 | Shared controls, theme and translations       | `src/components/ui/`, `src/styles/`, `src/i18n/`                  |
 | API contracts and Vite preview fixtures       | `contracts/`, `server/`                                           |
+
+## Profile setup and data use
+
+Profile → Work → Interests → Review. Skipping the two optional sections goes directly to Review. Older links and paused drafts for `privacy` resume at Review with the existing visibility setting. New profiles start hidden from the member directory. Members can opt in under Me → Profile visibility. This setting controls visibility, independently of draft storage and any permission for further use.
+
+The sign-in and basic profile screens open a summary before the OTP request and profile entry. It is a preview, not an approved privacy notice. Configure `VITE_PRIVACY_NOTICE_URL` with the approved HTTPS notice URL for the full text. Before using real records, verify the controller and contact details, purposes and applicable legal bases, required and optional fields, retention periods, recipients and rights channels. Review any separate consents independently. See [Thailand’s Personal Data Protection Act, sections 19 and 22–24](https://www.nso.go.th/nsoweb/storage/contents_detail/2023/20230303151816_15280.pdf#page=1).
 
 ## Backend integration
 

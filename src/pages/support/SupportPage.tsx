@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import { supportCopy } from "@/i18n/support";
 
@@ -133,22 +134,18 @@ export default function SupportPage() {
             <h2 className="m-0 text-lg font-semibold text-cuw-navy">
               {copy.newRequest}
             </h2>
-            <label className="grid gap-2 text-sm font-medium">
-              {copy.category}
-              <select
-                className="cuw-form-control min-h-12 px-4"
+            <div className="grid gap-2 text-sm font-medium">
+              <label htmlFor="support-category">{copy.category}</label>
+              <ChoiceSelect
+                id="support-category"
                 value={category}
-                onChange={(event) =>
-                  setCategory(event.target.value as SupportCategory)
-                }
-              >
-                {categories.map((key) => (
-                  <option key={key} value={key}>
-                    {copy.categories[key]}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onValueChange={setCategory}
+                options={categories.map((value) => ({
+                  value,
+                  label: copy.categories[value],
+                }))}
+              />
+            </div>
             <label
               htmlFor="support-subject"
               className="grid gap-2 text-sm font-medium"
@@ -242,24 +239,20 @@ export default function SupportPage() {
                     {item.reference}
                   </span>
                   {canManage ? (
-                    <select
+                    <ChoiceSelect
                       aria-label={`${copy.requestStatus} · ${item.reference}`}
-                      className="cuw-form-control min-h-10 px-3"
+                      variant="filter"
+                      size="sm"
                       value={item.status}
                       disabled={changing !== null}
-                      onChange={(event) =>
-                        void changeStatus(
-                          item.id,
-                          event.target.value as SupportRequest["status"],
-                        )
+                      onValueChange={(value) =>
+                        void changeStatus(item.id, value)
                       }
-                    >
-                      {statuses.map((status) => (
-                        <option key={status} value={status}>
-                          {copy.statuses[status]}
-                        </option>
-                      ))}
-                    </select>
+                      options={statuses.map((value) => ({
+                        value,
+                        label: copy.statuses[value],
+                      }))}
+                    />
                   ) : (
                     <Badge variant="secondary">
                       {copy.statuses[item.status]}

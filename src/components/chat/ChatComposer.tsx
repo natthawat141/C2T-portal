@@ -123,7 +123,7 @@ export function ChatComposer({
   return (
     <form
       onSubmit={submit}
-      className="shrink-0 border-t border-cuw-line bg-white px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4"
+      className="shrink-0 border-t border-cuw-line bg-white px-2.5 pt-2.5 max-[359px]:px-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-3"
     >
       {editing ? (
         <ComposerContext
@@ -155,6 +155,7 @@ export function ChatComposer({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
+                    className="size-11 rounded-full"
                     aria-label={copy.removeSticker}
                     onClick={() => onSetSticker(undefined)}
                   >
@@ -210,6 +211,7 @@ export function ChatComposer({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
+                    className="size-11 rounded-full"
                     aria-label={copy.removeAttachment}
                     onClick={onRemoveAttachment}
                   >
@@ -221,9 +223,9 @@ export function ChatComposer({
           )}
         </>
       )}
-      <div className="mx-auto flex max-w-[70rem] items-end gap-1 sm:gap-3">
+      <div className="mx-auto flex max-w-[70rem] items-end gap-2 max-[359px]:gap-1 sm:gap-3">
         {!editing && (
-          <div className="flex shrink-0 items-center gap-0.5 pb-0.5">
+          <div className="shrink-0 pb-0.5">
             <input
               ref={fileInput}
               hidden
@@ -243,7 +245,7 @@ export function ChatComposer({
                   size="icon"
                   title={copy.attachment}
                   aria-label={copy.attachment}
-                  className="size-11 rounded-full text-cuw-blue"
+                  className="size-11 rounded-full bg-cuw-blue-soft text-cuw-blue motion-safe:active:scale-95"
                 >
                   <Paperclip
                     aria-hidden="true"
@@ -308,6 +310,33 @@ export function ChatComposer({
                 </div>
               </PopoverContent>
             </Popover>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 items-end rounded-[24px] border border-transparent bg-[#f0f4f9] pr-0.5 focus-within:border-cuw-blue focus-within:bg-white focus-within:ring-1 focus-within:ring-cuw-blue">
+          <Textarea
+            ref={editor}
+            rows={1}
+            dir="auto"
+            enterKeyHint="send"
+            aria-label={editing ? copy.editing : t.chat.composerPlaceholder}
+            aria-describedby={tooLong ? statusId : undefined}
+            aria-invalid={tooLong || undefined}
+            placeholder={t.chat.composerPlaceholder}
+            value={text}
+            maxLength={messageLimit * 2}
+            className="max-h-[min(8rem,30dvh)] min-h-[46px] min-w-0 flex-1 overflow-y-auto rounded-[24px] border-0 bg-transparent py-2.5 pr-1 pl-4 text-base leading-[26px] max-[359px]:pl-2.5 focus:bg-transparent focus:outline-none"
+            onChange={(event) =>
+              (editing ? onChangeEdit : onDraftText)(event.currentTarget.value)
+            }
+            onKeyDown={handleKey}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+            }}
+          />
+          {!editing && (
             <Popover open={stickersOpen} onOpenChange={setStickersOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -316,7 +345,7 @@ export function ChatComposer({
                   size="icon"
                   title={copy.addSticker}
                   aria-label={copy.addSticker}
-                  className="size-11 rounded-full text-cuw-blue"
+                  className="mb-px size-11 rounded-full text-cuw-blue hover:bg-cuw-blue-soft motion-safe:active:scale-95"
                 >
                   <Sticker
                     aria-hidden="true"
@@ -373,36 +402,17 @@ export function ChatComposer({
                 </div>
               </PopoverContent>
             </Popover>
-          </div>
-        )}
-        <Textarea
-          ref={editor}
-          rows={1}
-          dir="auto"
-          enterKeyHint="send"
-          aria-label={editing ? copy.editing : t.chat.composerPlaceholder}
-          aria-describedby={tooLong ? statusId : undefined}
-          aria-invalid={tooLong || undefined}
-          placeholder={t.chat.composerPlaceholder}
-          value={text}
-          maxLength={messageLimit * 2}
-          className="max-h-[min(8rem,30dvh)] min-h-12 min-w-0 flex-1 overflow-y-auto rounded-[24px] border-[#dbe4ef] bg-[#f1f5fa] px-4 py-2.5 text-base"
-          onChange={(event) =>
-            (editing ? onChangeEdit : onDraftText)(event.currentTarget.value)
-          }
-          onKeyDown={handleKey}
-          onCompositionStart={() => {
-            composing.current = true;
-          }}
-          onCompositionEnd={() => {
-            composing.current = false;
-          }}
-        />
+          )}
+        </div>
         <Button
           type="submit"
+          variant="ghost"
           disabled={disabled}
           aria-label={editing ? copy.saveEdit : t.chat.sendButton}
-          className="size-12 rounded-full px-0 text-base sm:w-auto sm:min-w-12 sm:px-5"
+          onPointerDown={(e) => {
+            if (document.activeElement === editor.current) e.preventDefault();
+          }}
+          className="size-12 rounded-full bg-cuw-blue px-0 text-base font-semibold text-white hover:bg-cuw-navy hover:text-white motion-safe:transition-transform motion-safe:enabled:active:scale-90 disabled:bg-cuw-blue-soft disabled:text-cuw-secondary disabled:opacity-100 sm:w-auto sm:min-w-12 sm:px-5"
         >
           {savingEdit ? (
             <Spinner aria-hidden="true" />
@@ -454,6 +464,7 @@ function ComposerContext({
         onClick={onDismiss}
         variant="ghost"
         size="icon-sm"
+        className="size-11 rounded-full"
       >
         <X aria-hidden="true" />
       </Button>

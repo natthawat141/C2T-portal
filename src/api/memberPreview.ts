@@ -1,0 +1,50 @@
+import type { MemberGroup } from "./community";
+import type { ProgrammeSession } from "@/shared/models";
+
+// The local demo normally assigns every sample member a team and a survey.
+// Only subtract data for design review. Never grant membership or add tasks.
+function readPreview() {
+  if (
+    !import.meta.env.DEV ||
+    import.meta.env.VITE_API_BASE_URL?.trim() ||
+    import.meta.env.VITE_ENABLE_MOCK_API === "false"
+  )
+    return;
+  const key = "c2t.preview";
+  const mode = new URLSearchParams(location.search).get("preview");
+  try {
+    if (mode === "active") sessionStorage.removeItem(key);
+    if (
+      mode === "before" ||
+      mode === "first-week" ||
+      mode === "team" ||
+      mode === "survey"
+    )
+      sessionStorage.setItem(key, mode);
+    return sessionStorage.getItem(key);
+  } catch {
+    return mode;
+  }
+}
+
+const mode = readPreview();
+
+export function previewSchedule<T>(rows: T[]): T[] {
+  return mode === "before" ? [] : rows;
+}
+
+export function previewGroup(group: MemberGroup | null): MemberGroup | null {
+  if (mode === "before" || mode === "first-week" || mode === "survey")
+    return null;
+  if (mode !== "team" || !group) return group;
+  return { ...group, rankingStatus: "pending", leaderboard: [], history: [] };
+}
+
+export function previewSession(session: ProgrammeSession): ProgrammeSession {
+  if (mode !== "first-week" && mode !== "team") return session;
+  return {
+    ...session,
+    reflectionStatus: undefined,
+    reflectionClosesAt: undefined,
+  };
+}

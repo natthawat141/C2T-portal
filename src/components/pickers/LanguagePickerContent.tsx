@@ -108,7 +108,11 @@ export function ChooseLanguageFirst({ children }: { children: ReactNode }) {
   );
 }
 
-export function EntryLanguageSwitcher() {
+export function EntryLanguageSwitcher({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   const { language, t } = useI18n();
   const current = choices.find((item) => item.code === language);
   const [open, setOpen] = useState(false);
@@ -118,15 +122,23 @@ export function EntryLanguageSwitcher() {
         <button
           type="button"
           aria-label={t.login.changeLanguage}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 font-medium text-cuw-blue hover:bg-cuw-blue-soft"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 font-medium text-cuw-blue hover:bg-cuw-blue-soft"
         >
           <Globe aria-hidden="true" size={19} strokeWidth={1.5} />
-          <span lang={language} className="max-[365px]:hidden">
-            {current?.label}
-          </span>
-          <span lang={language} className="min-[365px]:hidden">
-            {current?.symbol}
-          </span>
+          {compact ? (
+            <span lang={language} className="max-[359px]:hidden">
+              {language === "zh" ? "中文" : language.toUpperCase()}
+            </span>
+          ) : (
+            <>
+              <span lang={language} className="max-[365px]:hidden">
+                {current?.label}
+              </span>
+              <span lang={language} className="min-[365px]:hidden">
+                {current?.symbol}
+              </span>
+            </>
+          )}
         </button>
       </DialogTrigger>
       <DialogContent

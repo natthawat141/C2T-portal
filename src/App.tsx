@@ -3,7 +3,7 @@ import { MotionConfig } from "motion/react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { Toaster } from "@/components/ui/sonner";
-import { Spinner } from "@/components/ui/spinner";
+import { PortalLoading } from "@/components/common/SessionScreen";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ChooseLanguageFirst } from "@/components/pickers/LanguagePickerContent";
 import { LanguageProvider } from "@/i18n";
@@ -11,12 +11,12 @@ import AccessStatusPage from "@/pages/access/AccessStatusPage";
 import ApprovedWelcomePage from "@/pages/access/ApprovedWelcomePage";
 import LoginHelpPage from "@/pages/access/LoginHelpPage";
 import LoginLanguagePage from "@/pages/access/LoginLanguagePage";
-import LoginPage from "@/pages/access/LoginPage";
-import VerifyPage from "@/pages/access/VerifyPage";
 import { RequireApproved } from "@/pages/onboarding/RequireApproved";
 import { OnboardingProvider } from "@/state/onboarding";
 import { SessionProvider } from "@/state/session";
 
+const LoginPage = lazy(() => import("@/pages/access/LoginPage"));
+const VerifyPage = lazy(() => import("@/pages/access/VerifyPage"));
 const MemberPortalLayout = lazy(
   () => import("@/components/layout/MemberPortalLayout"),
 );
@@ -94,9 +94,6 @@ const OnboardingInterestsPage = lazy(
 const OnboardingLanguagePage = lazy(
   () => import("@/pages/onboarding/OnboardingLanguagePage"),
 );
-const OnboardingPrivacyPage = lazy(
-  () => import("@/pages/onboarding/OnboardingPrivacyPage"),
-);
 const OnboardingReviewPage = lazy(
   () => import("@/pages/onboarding/OnboardingReviewPage"),
 );
@@ -114,16 +111,10 @@ export default function App() {
       <MotionConfig reducedMotion="user">
         <TooltipProvider>
           <LanguageProvider>
-            <SessionProvider>
-              <OnboardingProvider>
-                <BrowserRouter>
-                  <Suspense
-                    fallback={
-                      <div className="grid min-h-dvh place-items-center">
-                        <Spinner />
-                      </div>
-                    }
-                  >
+            <BrowserRouter>
+              <SessionProvider>
+                <OnboardingProvider>
+                  <Suspense fallback={<PortalLoading />}>
                     <Routes>
                       <Route
                         path="/"
@@ -222,7 +213,7 @@ export default function App() {
                         path="/onboarding/privacy"
                         element={
                           <RequireApproved>
-                            <OnboardingPrivacyPage />
+                            <Navigate to="/onboarding/review" replace />
                           </RequireApproved>
                         }
                       />
@@ -347,16 +338,16 @@ export default function App() {
                       />
                     </Routes>
                   </Suspense>
-                </BrowserRouter>
-                <Toaster
-                  position="top-center"
-                  offset={{ top: 16 }}
-                  mobileOffset={{ top: 58 }}
-                  theme="light"
-                  richColors
-                />
-              </OnboardingProvider>
-            </SessionProvider>
+                  <Toaster
+                    position="top-center"
+                    offset={{ top: 16 }}
+                    mobileOffset={{ top: 58 }}
+                    theme="light"
+                    richColors
+                  />
+                </OnboardingProvider>
+              </SessionProvider>
+            </BrowserRouter>
           </LanguageProvider>
         </TooltipProvider>
       </MotionConfig>

@@ -90,6 +90,49 @@ test("session and networking responses enforce timing, consent and member isolat
     await call(path, { body: { ...body, rating: 1 }, status: 409 });
     assert.equal(await call(path, { member: "other" }), null);
   }
+  for (const member of ["first", "other"]) {
+    const sent = member === "first";
+    const sessions = await call("/programme/sessions", { member });
+    const events = await call("/community/events", { member });
+    assert.equal(
+      sessions.find((row) => row.id === "programme-roundtable")
+        .questionSubmitted,
+      sent,
+    );
+    assert.equal(
+      sessions.find((row) => row.id === "founding-briefing").feedbackSubmitted,
+      sent,
+    );
+    assert.equal(
+      events.find((row) => row.id === "executive-networking").feedbackSubmitted,
+      sent,
+    );
+    assert.equal(
+      (await call("/programme/sessions/programme-roundtable", { member }))
+        .questionSubmitted,
+      sent,
+    );
+  }
+});
+
+test("rankings identify the member group and provide dated, reconcilable points", async (t) => {
+  const { call } = await fixture(t);
+  const group = await call("/community/group");
+  assert.equal(group.rankingStatus, "published");
+  const ids = group.leaderboard.map((entry) => entry.groupId);
+  assert.equal(new Set(ids).size, ids.length);
+  const own = group.leaderboard.find((entry) => entry.groupId === group.id);
+  assert.equal(
+    own.score,
+    group.history.reduce((n, row) => n + row.delta, 0),
+  );
+  assert.ok(
+    group.history.every(
+      (entry) =>
+        Date.parse(entry.occurredAt) <= Date.parse(group.rankingUpdatedAt),
+    ),
+  );
+  assert.equal(await call("/community/group", { group: "none" }), null);
 });
 
 test("weekly response accepts a rating alone and locks drafts at the deadline", async (t) => {

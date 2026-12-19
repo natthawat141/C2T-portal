@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { startPortalRead } from "@/api/startPortalRead";
 
 type Result<T> = { value: T } | { error: unknown };
 
 export function useProgrammeResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
+  refreshOnResume = false,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
@@ -13,20 +15,28 @@ export function useProgrammeResource<T>(
   }>();
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    load(controller.signal).then(
-      (value) => {
-        if (!controller.signal.aborted)
-          setResponse({ load, attempt, result: { value } });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted)
-          setResponse({ load, attempt, result: { error } });
-      },
-    );
-    return () => controller.abort();
-  }, [attempt, load]);
+    const read = () =>
+      startPortalRead(
+        load,
+        (value) => setResponse({ load, attempt, result: { value } }),
+        (error) => setResponse({ load, attempt, result: { error } }),
+      );
+    let cancel = read();
+    if (!refreshOnResume) return cancel;
+    // Background checks keep the current form mounted until new data arrives.
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      cancel();
+      cancel = read();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      cancel();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [attempt, load, refreshOnResume]);
 
   return {
     result:

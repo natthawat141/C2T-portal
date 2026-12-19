@@ -15,8 +15,7 @@ export type CareerOption =
 
 export type VisibilityOption = "members_only" | "hidden";
 
-export type OnboardingStep =
-  "basic" | "work" | "interests" | "privacy" | "review";
+export type OnboardingStep = "basic" | "work" | "interests" | "review";
 
 export interface MemberProfile {
   memberId: string;
@@ -48,6 +47,15 @@ export interface OnboardingDraft {
   updatedAt: string;
 }
 
+// Drafts saved before the four-step flow can still refer to the retired step.
+export type SavedOnboardingDraft = Omit<
+  OnboardingDraft,
+  "step" | "pausedAtStep"
+> & {
+  step: OnboardingStep | "privacy";
+  pausedAtStep?: OnboardingStep | "privacy";
+};
+
 export interface RequestOtpResponse {
   contact: string;
   contactMasked: string;
@@ -59,7 +67,7 @@ export type VerifyOtpResult =
       ok: true;
       status: AccessStatus;
       profile?: MemberProfile;
-      existingDraft?: OnboardingDraft | null;
+      existingDraft?: SavedOnboardingDraft | null;
       onboardingCompleted?: boolean;
     }
   | {
@@ -70,7 +78,7 @@ export type VerifyOtpResult =
 export interface StatusCheckResult {
   status: AccessStatus;
   profile?: MemberProfile;
-  existingDraft?: OnboardingDraft | null;
+  existingDraft?: SavedOnboardingDraft | null;
   onboardingCompleted?: boolean;
 }
 
@@ -96,7 +104,7 @@ export interface AuthApi {
 }
 
 export interface OnboardingApi {
-  loadDraft(contact: string): Promise<OnboardingDraft | null>;
+  loadDraft(contact: string): Promise<SavedOnboardingDraft | null>;
   saveDraft(contact: string, draft: OnboardingDraft): Promise<void>;
   saveOnboarding(
     contact: string,

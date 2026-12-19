@@ -1,3 +1,4 @@
+import { ScheduleBack } from "@/pages/member/ScheduleLink";
 import {
   Fragment,
   useCallback,
@@ -9,7 +10,6 @@ import {
 } from "react";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   BellOff,
   LockKeyhole,
@@ -446,25 +446,29 @@ export function ChatThreadPanel({
     setDeleting(null);
   }
 
+  const name = roomTitle(thread, language);
+  const subtitle = thread.nickname
+    ? thread.title
+    : thread.participants
+      ? copy.groupPeople + " · " + thread.participants.length
+      : copy.kinds[thread.kind];
+  const detail =
+    thread.nickname || thread.participants
+      ? subtitle
+      : thread.description || subtitle;
+
   return (
     <section
       aria-labelledby="chat-thread-title"
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#edf3fa]"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#eff4fa]"
     >
-      <header className="flex min-h-[70px] shrink-0 items-center gap-1 border-b border-cuw-line bg-white px-1.5 py-2 sm:min-h-20 sm:gap-3 sm:px-6">
-        <Button
-          asChild
-          variant="ghost"
-          size="icon-lg"
-          className="size-11 rounded-full text-cuw-blue lg:hidden"
-        >
-          <Link to="/chats" aria-label={t.chat.backToInbox}>
-            <ArrowLeft className="size-6" aria-hidden="true" />
-          </Link>
-        </Button>
+      <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-cuw-line bg-white px-1.5 py-2 sm:min-h-[72px] sm:gap-3 sm:px-6">
+        <div className="lg:hidden">
+          <ScheduleBack iconOnly fallback="/chats" label={t.chat.backToInbox} />
+        </div>
         <ChatAvatar
           thread={thread}
-          className="mr-1.5 size-11 sm:mr-0 sm:size-12"
+          className="mr-1.5 size-11 max-[375px]:hidden sm:mr-0 sm:size-12"
         />
         <div className="min-w-0 flex-1">
           <h2
@@ -472,32 +476,31 @@ export function ChatThreadPanel({
             ref={title}
             tabIndex={-1}
             dir="auto"
-            className="truncate text-[17px] font-semibold leading-6 text-cuw-navy focus:outline-none sm:text-lg"
+            className="line-clamp-2 text-[17px] font-semibold leading-6 text-cuw-navy [overflow-wrap:anywhere] focus:outline-none sm:line-clamp-1 sm:text-lg"
           >
-            {roomTitle(thread, language)}
+            {name}
           </h2>
-          <p
-            dir="auto"
-            className="truncate text-sm leading-5 text-cuw-secondary"
-          >
-            {thread.nickname ? (
-              thread.title
-            ) : thread.participants ? (
-              copy.groupPeople + " · " + thread.participants.length
-            ) : (
-              <>
-                <span className="sm:hidden">{copy.kinds[thread.kind]}</span>
-                <span className="hidden sm:inline">
-                  {thread.description || copy.kinds[thread.kind]}
-                </span>
-              </>
-            )}
-          </p>
+          {subtitle !== name && thread.kind !== "concierge" && (
+            <p
+              dir="auto"
+              className="truncate text-sm leading-5 text-cuw-secondary sm:hidden"
+            >
+              {subtitle}
+            </p>
+          )}
+          {detail !== name && (
+            <p
+              dir="auto"
+              className="hidden truncate text-sm leading-5 text-cuw-secondary sm:block"
+            >
+              {detail}
+            </p>
+          )}
         </div>
         {thread.muted && (
           <BellOff
             aria-label={copy.muted}
-            className="size-4 shrink-0 text-cuw-secondary max-sm:hidden"
+            className="size-4 shrink-0 text-cuw-secondary"
           />
         )}
         {(thread.kind === "cohort" || thread.kind === "subgroup") && (
@@ -568,11 +571,11 @@ export function ChatThreadPanel({
         </div>
       )}
 
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#edf3fa]">
+      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
         <img
           src={bridge}
           alt=""
-          className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[75%] w-full object-cover object-bottom opacity-[0.16] mix-blend-multiply sm:object-contain"
+          className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[60%] w-full object-cover object-bottom opacity-[0.18] mix-blend-multiply sm:object-contain"
         />
         <div
           ref={scrollArea}
@@ -590,7 +593,7 @@ export function ChatThreadPanel({
           role="log"
           aria-label={roomTitle(thread, language)}
           aria-busy={history.status === "loading"}
-          className="h-full overflow-y-auto overscroll-contain px-2.5 py-4 sm:px-6 sm:py-5 lg:px-[4%]"
+          className="h-full overflow-y-auto overscroll-contain px-3.5 py-4 sm:px-6 sm:py-5 lg:px-[4%]"
         >
           {history.status === "loading" && (
             <p
@@ -666,7 +669,7 @@ export function ChatThreadPanel({
                 <Fragment key={entry.key}>
                   {(!prior || new Date(prior).toDateString() !== marker) && (
                     <li className="mt-6 flex items-center justify-center first:mt-0">
-                      <span className="rounded-full bg-[#dce7f3] px-3.5 py-1 text-[13px] font-medium text-[#425877]">
+                      <span className="rounded-full bg-white/80 px-3.5 py-1 text-[13px] font-semibold text-cuw-secondary">
                         {formatDate(marker, language, copy)}
                       </span>
                     </li>

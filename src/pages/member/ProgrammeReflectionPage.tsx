@@ -1,3 +1,4 @@
+import { getAgenda } from "./agenda";
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/api/portal";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import { memberCopy, memberLocale } from "@/i18n/member";
 import { programmeCopy } from "@/i18n/programme";
@@ -336,42 +338,60 @@ export function ProgrammeReflectionPage() {
         <ResourceBody resource={resource}>
           {(sessions) => {
             const now = Date.now();
-            const eligible = sessions
-              .filter(({ endsAt }) => Date.parse(endsAt) < now)
-              .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+            const eligible = [
+              ...getAgenda(sessions, [], now).reflections,
+              ...sessions
+                .filter(
+                  (session) =>
+                    session.reflectionStatus === "submitted" &&
+                    Date.parse(session.endsAt) <= now,
+                )
+                .sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt)),
+            ];
             const selected =
-              eligible.find(({ id }) => id === requestedId) ?? eligible[0];
+              requestedId === null
+                ? eligible[0]
+                : eligible.find(({ id }) => id === requestedId);
 
             if (!selected)
               return (
-                <p className="text-sm text-cuw-secondary">
-                  {copy.noPastSessions}
+                <p role="status" className="text-cuw-secondary">
+                  {
+                    {
+                      th: "ขณะนี้ไม่มีแบบประเมินนี้ให้ตอบ",
+                      en: "This reflection is not available.",
+                      zh: "此问卷暂不可用。",
+                    }[language]
+                  }
                 </p>
               );
 
+            const options = eligible.map((session) => ({
+              value: session.id,
+              label: `${dateFormat.format(Date.parse(session.startsAt))} · ${session.title}`,
+            }));
             return (
               <div className="max-w-2xl">
-                <label
-                  htmlFor="reflection-session"
-                  className="mb-1.5 block text-sm font-semibold text-cuw-navy"
-                >
-                  {copy.reflectionSession}
-                </label>
-                <select
-                  id="reflection-session"
-                  className="cuw-form-control min-h-11 w-full px-3"
-                  value={selected.id}
-                  onChange={(event) =>
-                    setParams({ session: event.target.value })
-                  }
-                >
-                  {eligible.map((session) => (
-                    <option key={session.id} value={session.id}>
-                      {dateFormat.format(Date.parse(session.startsAt))} ·{" "}
-                      {session.title}
-                    </option>
-                  ))}
-                </select>
+                {options.length === 1 ? (
+                  <p className="text-base font-semibold text-cuw-navy [overflow-wrap:anywhere]">
+                    {options[0].label}
+                  </p>
+                ) : (
+                  <>
+                    <label
+                      htmlFor="reflection-session"
+                      className="mb-1.5 block text-sm font-semibold text-cuw-navy"
+                    >
+                      {copy.reflectionSession}
+                    </label>
+                    <ChoiceSelect
+                      id="reflection-session"
+                      value={selected.id}
+                      onValueChange={(session) => setParams({ session })}
+                      options={options}
+                    />
+                  </>
+                )}
                 {selected.reflectionClosesAt && (
                   <p className="mt-2 text-xs text-cuw-secondary">
                     {programmeCopy[language].deadline}{" "}

@@ -131,6 +131,103 @@ async function assertFullScreenChat(page) {
   );
 }
 
+async function checkMemberTabs(page) {
+  const nav = page.getByRole("navigation", { name: "Member navigation" });
+  const tab = (href) => nav.locator(`a[href="${href}"]`);
+  const prepare = page.getByRole("link", { name: "Prepare for class" });
+  await prepare.waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Add to calendar" }).count(),
+    0,
+  );
+  await prepare.click();
+  const calendar = page.getByRole("button", {
+    name: "Add to calendar",
+    exact: true,
+  });
+  await calendar.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const height = (await calendar.boundingBox()).height;
+  assert.ok(
+    height >= 44 && height < 70,
+    "Keep the universal action a single touch target",
+  );
+  const badge = tab("/chats").getByText(/^[1-9]\d*\+?$/);
+  const badgeHeight = (await badge.boundingBox()).height;
+  assert.ok(
+    badgeHeight >= 14 && badgeHeight < 28,
+    "Unread count fits its badge",
+  );
+  await calendar.click();
+  const sheet = page.getByRole("dialog", { name: "Add to calendar" });
+  const file = await sheet
+    .locator('a[download="C2T.ics"]')
+    .getAttribute("href");
+  const details = decodeURIComponent(file.split(",")[1]);
+  assert.match(details, /SUMMARY:Sino–Thai Executive Roundtable/);
+  assert.match(details, /DTSTART:\d{8}T\d{6}Z/);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("aria-label") === "Add to calendar",
+  );
+  await page.locator('main a[href="/home"]').click();
+  await prepare.waitFor();
+  // The group shortcut and the two sets of tabs share one reading position per view.
+  const myGroup = page.locator('main a[href="/group"]');
+  await page.locator('main a[href="/chats/rm-concierge"]').waitFor();
+  await page.locator("#home-feedback").waitFor();
+  await myGroup.evaluate(async (link) => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, (image) => image.decode()));
+    link.scrollIntoView({ block: "center", behavior: "instant" });
+  });
+  const initialY = await page.evaluate(() => scrollY);
+  assert.ok(initialY > 0);
+  await myGroup.click();
+  const history = page.getByRole("button", { name: "Score history" });
+  await history.waitFor();
+  const switcher = page.locator('nav:has(a[href="/members"])');
+  const barHeight = (await switcher.boundingBox()).height;
+  const teamY = await page.evaluate(() => {
+    scrollTo(0, 80);
+    return scrollY;
+  });
+  await switcher.getByRole("link", { name: "Members", exact: true }).click();
+  await page.waitForURL("**/members");
+  assert.equal((await switcher.boundingBox()).height, barHeight);
+  await switcher.getByRole("link", { name: "My group", exact: true }).click();
+  await history.waitFor();
+  await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, teamY);
+  await tab("/home").click();
+  await prepare.waitFor();
+  await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, initialY);
+  await tab("/home").click();
+  await page.waitForFunction(() => scrollY === 0);
+  await tab("/feed").click();
+  await page.getByRole("button", { name: "View full photo" }).first().waitFor();
+  await page.evaluate(() => window.scrollTo(0, 240));
+  await page.waitForFunction(() => scrollY >= 240);
+  await tab("/chats").click();
+  const room = page.locator('a[href="/chats/rm-concierge"]').first();
+  await room.waitFor();
+  const { x, y, width, height: rowHeight } = await room.boundingBox();
+  await page.mouse.move(x + width * 0.7, y + rowHeight / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width * 0.25, y + rowHeight / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Unpin", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Mute", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/chats");
+  await tab("/feed").click();
+  await page.waitForFunction(() => Math.abs(scrollY - 240) < 2);
+  await tab("/feed").click();
+  await page.waitForFunction(() => scrollY === 0);
+  await tab("/home").click();
+  await prepare.waitFor();
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
@@ -164,6 +261,33 @@ async function assertFullScreenChat(page) {
       await nav.locator(`a[href="${route}"]`).waitFor();
     }
     const services = a.getByRole("region", { name: "Your services" });
+    const careLink = services.locator('a[href="/chats/rm-concierge"]');
+    await careLink.getByText("Chat with your RM").waitFor();
+    await careLink.locator("time[datetime]").waitFor();
+    await careLink.getByText("Unread messages: 2").waitFor();
+    const lastMessage = careLink.getByText(/The roundtable agenda is now/);
+    assert.equal(
+      await lastMessage.count(),
+      0,
+      "Previews are private by default",
+    );
+    const previewPreference = (hide) =>
+      a.evaluate(
+        ({ id, hide }) => {
+          const key = "c2t.alerts." + id;
+          if (hide) localStorage.removeItem(key);
+          else localStorage.setItem(key, JSON.stringify({ hide: false }));
+          window.dispatchEvent(new Event("c2t-alerts"));
+        },
+        { id: avery.id, hide },
+      );
+    await previewPreference(false);
+    await lastMessage.waitFor();
+    await previewPreference(true);
+    await lastMessage.waitFor({ state: "detached" });
+    await services.locator('a[href="/account/card"]').waitFor();
+    await services.locator('a[href="/support"]').waitFor();
+    await services.locator("summary").getByText("More services").click();
     for (const route of [
       "/programme",
       "/programme/documents",
@@ -189,8 +313,34 @@ async function assertFullScreenChat(page) {
       5,
     );
     await screenshot(b, "full-menu-mobile");
-    await b.getByRole("link", { name: "Notifications", exact: true }).click();
-    await b.getByRole("link", { name: "Notification settings" }).click();
+    await checkMemberTabs(b);
+    const bell = b.getByRole("button", { name: "Notifications", exact: true });
+    const notifications = b.getByRole("dialog", {
+      name: "Notifications",
+      exact: true,
+    });
+    await bell.click();
+    await notifications.locator('a[href="/chats/rm-concierge"]').waitFor();
+    await notifications
+      .locator('a[href^="/programme/reflection?session="]')
+      .first()
+      .waitFor();
+    assert.equal(
+      await notifications.getByText(/The roundtable agenda is now/).count(),
+      0,
+      "Notifications respect hidden previews",
+    );
+    assert.equal(new URL(b.url()).pathname, "/home");
+    await notifications
+      .getByRole("link", { name: "All notifications" })
+      .click();
+    await b.waitForURL("**/updates");
+    await b.locator("main a[href='/chats/rm-concierge']").waitFor();
+    await b.getByRole("link", { name: "Back to Home", exact: true }).click();
+    await bell.click();
+    await notifications
+      .getByRole("link", { name: "Notification settings" })
+      .click();
     await b.getByRole("switch", { name: "Classes & events" }).click();
     await b.getByRole("button", { name: "Save on this device" }).click();
     await b.getByText("Saved on this device", { exact: true }).waitFor();
@@ -201,6 +351,10 @@ async function assertFullScreenChat(page) {
     await b.getByRole("link", { name: "Edit profile" }).waitFor();
     assert.equal(await b.getByRole("banner").count(), 0);
     assert.equal(await b.getByText("Wallet").count(), 0);
+    await b.getByRole("link", { name: "Notification settings" }).waitFor();
+    await b.getByRole("link", { name: /Profile visibility/ }).waitFor();
+    await b.getByRole("link", { name: "Help Center" }).waitFor();
+    assert.equal(await b.locator("main a[href='/friends']").count(), 0);
     const cover = await b.locator("main img").first().boundingBox();
     assert.equal(cover.x, 0);
     assert.equal(cover.width, 390);
@@ -208,15 +362,69 @@ async function assertFullScreenChat(page) {
       .getByRole("link", { name: "Open student card", exact: true })
       .click();
     await b.getByRole("button", { name: "Show full screen" }).waitFor();
-    await b.getByText("Student ID", { exact: true }).first().waitFor();
-    await b
-      .locator("article")
-      .getByText(/^C2T-01-/)
-      .waitFor();
+    const idCard = b.locator("main article svg[role=img]");
+    await idCard.waitFor();
+    assert.match(
+      await idCard.getAttribute("aria-label"),
+      /Student ID 01-\d{4}$/,
+    );
+    assert.equal(await idCard.locator("image").count(), 0);
+    assert.deepEqual(
+      (await idCard.locator("text").allTextContents()).slice(0, 1),
+      [rin.name],
+    );
     await screenshot(b, "student-id");
+    await b
+      .getByRole("link", { name: "Only you can see your student card." })
+      .click();
+    await b.locator("#profile-visibility:focus").waitFor();
+    assert.equal(await b.locator("#profile-displayName").count(), 0);
+    await b.getByRole("link", { name: "Cancel", exact: true }).click();
+    await b.waitForURL("**/account/card");
+    await b.goto("/members");
+    await b.getByRole("link", { name: /Friend requests/ }).click();
+    await b.waitForURL("**/friends");
+    await b.locator("main a[href='/members']").first().click();
+    await b.getByRole("button", { name: "My friends" }).click();
+    await b.locator("main a[href='/members/wang-li']").click();
+    await b.getByRole("button", { name: "Open student card" }).click();
+    await b
+      .getByRole("dialog")
+      .getByRole("img", { name: /Wang Li, Student ID 01-0001/ })
+      .waitFor();
+    await screenshot(b, "friend-card");
+    await b.keyboard.press("Escape");
+    await b.getByRole("button", { name: "Profile options" }).click();
+    await b.getByRole("button", { name: "Remove friend" }).click();
+    await b
+      .getByRole("dialog", { name: "Remove friend" })
+      .getByRole("button", { name: "Remove friend" })
+      .click();
+    await b.getByRole("button", { name: "Add friend" }).waitFor();
+    assert.equal(
+      await b.getByRole("button", { name: "Open student card" }).count(),
+      0,
+    );
+    await b.goto("/members/lin-mei");
+    await b.getByRole("heading", { name: "Lin Mei", exact: true }).waitFor();
+    assert.equal(
+      await b.getByRole("button", { name: "Open student card" }).count(),
+      0,
+    );
     await b.goto("/group");
-    await b.getByText("Rankings & score history").click();
+    const leaderboard = b.getByRole("list", { name: "Cohort rank" });
+    await leaderboard.locator('li[aria-current="true"]').waitFor();
+    assert.ok((await leaderboard.locator("li").count()) > 1);
+    assert.equal(await b.getByText("Opening balance").isVisible(), false);
+    await screenshot(b, "team-ranking");
+    await b.getByText("Score history").click();
     await b.getByText("Opening balance").waitFor();
+    const historySheet = b.getByRole("dialog", { name: "Score history" });
+    await historySheet.getByRole("button", { name: "Close" }).click();
+    await historySheet.waitFor({ state: "hidden" });
+    await b.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === "Score history",
+    );
     await b.getByRole("link", { name: "Create group activity" }).click();
     for (const [name, value] of Object.entries({
       title: "Group meeting " + run,
@@ -230,7 +438,9 @@ async function assertFullScreenChat(page) {
     await b.locator('main form button[type="submit"]').click();
     await b.getByRole("heading", { name: "Group meeting " + run }).waitFor();
     await a.goto("/events?category=group");
-    await a.getByRole("heading", { name: "Group meeting " + run }).waitFor();
+    await a
+      .getByRole("link", { name: new RegExp("Group meeting " + run) })
+      .waitFor();
     await a.goto("/home");
 
     await b
@@ -238,18 +448,48 @@ async function assertFullScreenChat(page) {
       .getByRole("link", { name: "Schedule", exact: true })
       .click();
     const programmeNav = b.getByRole("navigation", { name: "My programme" });
-    for (const destination of [
-      "Schedule",
+    await programmeNav.waitFor();
+    assert.deepEqual(await programmeNav.getByRole("link").allTextContents(), [
+      "Agenda",
       "Events",
+      "Learning",
+    ]);
+    await programmeNav.getByRole("link", { name: "Learning" }).click();
+    await programmeNav
+      .locator('a[aria-current="page"][href*="learning"]')
+      .waitFor();
+    for (const destination of [
       "Learning materials",
       "Attendance",
-      "Weekly reflection",
+      "Open form",
     ]) {
-      await programmeNav
+      await b
+        .getByRole("main")
         .getByRole("link", { name: destination, exact: true })
         .waitFor();
     }
-    await b.getByRole("button", { name: "Past", exact: true }).click();
+    await screenshot(b, "learning-hub");
+    await programmeNav.getByRole("link", { name: "Agenda" }).click();
+    const period = b.getByRole("combobox", { name: "Filter sessions" });
+    await period.click();
+    const menu = b.getByRole("listbox");
+    await menu.waitFor();
+    const options = menu.getByRole("option");
+    assert.deepEqual(await options.allTextContents(), [
+      "Upcoming",
+      "Past",
+      "All",
+    ]);
+    assert.equal(await options.first().getAttribute("data-state"), "checked");
+    await b.keyboard.press("ArrowDown");
+    await b.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await b.locator('[role="combobox"]:focus').waitFor();
+    assert.equal(await period.innerText(), "Upcoming");
+    await period.press("Enter");
+    await menu.getByRole("option", { name: "Past" }).click();
+    await b.waitForURL("**/programme?period=past");
+    await period.getByText("Past", { exact: true }).waitFor();
     await b.getByRole("link", { name: /Founding Cohort Briefing/ }).click();
     await b.getByRole("link", { name: "Weekly reflection" }).click();
     await b.getByRole("button", { name: "Start reflection" }).click();
@@ -290,9 +530,16 @@ async function assertFullScreenChat(page) {
       .getByRole("link", { name: "Events" })
       .click();
     await a.getByRole("heading", { name: "Events", exact: true }).waitFor();
+    const eventFilter = a.getByRole("combobox", { name: "Events" });
+    await eventFilter.click();
+    await a.getByRole("option", { name: "Invitations" }).click();
+    await a.waitForURL("**/events?pending=1");
+    await eventFilter.getByText("Invitations", { exact: true }).waitFor();
+    await eventFilter.click();
+    await a.getByRole("option", { name: "All events" }).click();
+    await a.waitForURL("**/events");
     await a
-      .getByRole("link", { name: "View event", exact: true })
-      .first()
+      .getByRole("link", { name: /Founding Member Roundtable.*View event/ })
       .click();
     await a.waitForURL("**/events/member-roundtable");
     await a
@@ -319,8 +566,8 @@ async function assertFullScreenChat(page) {
       .waitFor();
     await a.getByRole("link", { name: "Back to events" }).click();
     await a
-      .getByRole("button", { name: "Cancel RSVP", exact: true })
-      .first()
+      .locator('main a[href="/events/member-roundtable"]')
+      .getByText("Going", { exact: true })
       .waitFor();
     assert.equal(
       await b.getByRole("button", { name: "Cancel RSVP", exact: true }).count(),
@@ -345,6 +592,11 @@ async function assertFullScreenChat(page) {
     await nav.getByRole("link", { name: "Community" }).click();
     await a.getByText("Programme Office", { exact: true }).waitFor();
     await screenshot(a, "social-feed-desktop");
+    assert.equal(
+      await a.getByRole("button", { name: "Publish post" }).count(),
+      0,
+    );
+    await a.getByRole("button", { name: "Write a post", exact: true }).click();
     await a
       .getByRole("textbox", { name: "Write a post", exact: true })
       .fill(`Welcome to our cohort ${run}`);
@@ -356,6 +608,27 @@ async function assertFullScreenChat(page) {
     await b
       .getByText(`Welcome to our cohort ${run}`, { exact: true })
       .waitFor();
+    await b.getByRole("button", { name: "Write a post", exact: true }).click();
+    const composer = b.getByRole("dialog", { name: "Create post" });
+    const postText = composer.getByRole("textbox", { name: "Write a post" });
+    await postText.fill("My draft");
+    await composer.getByRole("button", { name: /Who can see/ }).click();
+    await b.getByRole("button", { name: /Friends only/ }).click();
+    await composer
+      .getByRole("button", { name: "Discard post", exact: true })
+      .click();
+    await b.getByRole("button", { name: "Keep writing" }).click();
+    assert.equal(await postText.inputValue(), "My draft");
+    await composer
+      .getByRole("button", { name: /Who can see.*Friends only/ })
+      .waitFor();
+    await screenshot(b, "composer-mobile");
+    await b.keyboard.press("Escape");
+    await b
+      .getByRole("dialog", { name: "Discard post" })
+      .getByRole("button", { name: "Discard post" })
+      .click();
+    await composer.waitFor({ state: "hidden" });
     const memberPost = b.getByRole("article", {
       name: avery.name,
       exact: true,
@@ -395,6 +668,8 @@ async function assertFullScreenChat(page) {
       .first()
       .getByRole("button", { name: "View full photo" });
     await photo.click();
+    await b.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await b.getByRole("button", { name: "Fit to screen", exact: true }).click();
     await b.getByRole("button", { name: "Close photo" }).click();
     await a.goto("/account");
     await a.getByRole("link", { name: "Edit profile" }).click();
@@ -436,10 +711,12 @@ async function assertFullScreenChat(page) {
     await a.getByRole("link", { name: "Open student card" }).click();
     await a.waitForURL("**/account/card");
     await a.getByRole("button", { name: "Show full screen" }).click();
-    await a
+    const expandedCard = a
       .getByRole("dialog")
-      .locator('img[src^="data:image/jpeg"]')
-      .waitFor();
+      .getByRole("img", { name: /Student ID 01-/ });
+    await expandedCard.waitFor();
+    assert.equal(await expandedCard.locator("image").count(), 0);
+    assert.equal(await a.getByRole("dialog").locator("img").count(), 0);
     await screenshot(a, "card-fullscreen");
     await a.keyboard.press("Escape");
     assert.equal(await a.getByText("1983-06-12", { exact: true }).count(), 0);
@@ -472,16 +749,22 @@ async function assertFullScreenChat(page) {
       .getByRole("dialog")
       .getByRole("button", { name: new RegExp(rin.name) })
       .click();
-    await a
-      .getByRole("textbox", { name: "Write a message..." })
-      .fill(`Private test ${run}`);
+    // Desktop already has a concierge composer while the direct room opens.
+    const directRoom = a.getByRole("region", { name: rin.name, exact: true });
+    const draft = directRoom.getByRole("textbox", {
+      name: "Write a message...",
+    });
+    await draft.fill(`Private test ${run}`);
     await assertFullScreenChat(a);
     await a.setViewportSize({ width: 1024, height: 760 });
     await assertFullScreenChat(a);
     await a.setViewportSize({ width: 1440, height: 920 });
     const room = new URL(a.url()).pathname;
     assert.match(room, /^\/chats\/direct-/);
-    await a.getByRole("button", { name: "Send message", exact: true }).click();
+    assert.equal(await draft.inputValue(), `Private test ${run}`);
+    await directRoom
+      .getByRole("button", { name: "Send message", exact: true })
+      .click();
     await b.locator(`a[href="${room}"]`).click();
     await assertFullScreenChat(b);
     await b
@@ -602,13 +885,22 @@ async function assertFullScreenChat(page) {
     const requestControl = rm.getByRole("combobox", {
       name: new RegExp(items[0].reference),
     });
-    await requestControl.selectOption("in_progress");
+    await requestControl.click();
+    await rm.getByRole("option", { name: "In progress" }).click();
+    await requestControl.getByText("In progress").waitFor();
     await rm.reload();
     await requestControl.waitFor();
-    assert.equal(await requestControl.inputValue(), "in_progress");
+    assert.equal(await requestControl.innerText(), "In progress");
     await a.reload();
     await a.getByText("In progress", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
+    const audit = await member(browser, "Agenda", { width: 390 });
+    await require("./check-agenda.cjs")(audit, screenshot);
+    await audit.context.close();
+    const stages = await member(browser, "Stages", { width: 390 });
+    await require("./check-member-stages.cjs")(stages, screenshot);
+    await stages.context.close();
+    await require("./check-session.cjs")(browser, member, screenshot);
     console.log(
       "Expanded Portal passed menus, RSVP, Feed, Profile, two-browser Chat and the staff help queue.",
     );

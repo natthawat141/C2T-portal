@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { chatApi, type ChatMember, type ChatThread } from "@/api/portal";
+import { AppButton } from "@/shared/ui/AppButton";
 import { PersonAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -315,17 +316,17 @@ function MemberDirectory({
         </p>
       )}
       {group && (
-        <Button
-          type="button"
+        <AppButton
           disabled={!canCreate}
-          onClick={() => void start()}
-          className="min-h-12 rounded-xl text-base"
-          aria-label={copy.createGroup}
-        >
-          {busy && <Spinner />}
-          {copy.createGroup}{" "}
-          {members.length > 0 && <span>({members.length})</span>}
-        </Button>
+          busy={busy}
+          onPress={() => void start()}
+          accessibilityLabel={copy.createGroup}
+          label={
+            members.length
+              ? `${copy.createGroup} (${members.length})`
+              : copy.createGroup
+          }
+        />
       )}
     </DialogContent>
   );

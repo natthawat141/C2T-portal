@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { socialDirectory } from "./social.mjs";
 
 const cookieName = "cuw-demo-access";
 const apiPath = "/api/v1";
@@ -158,6 +159,35 @@ function validDraft(draft) {
 export function createAccessMockMiddleware() {
   const sessions = new Map();
   const accounts = new Map();
+  const students = new Map();
+  const cohortCounts = new Map();
+
+  // The preview has no registrar. Seed earlier enrolments, then issue numbers
+  // synchronously at first successful onboarding, never on sign-in or card view.
+  function registerStudent(id, cohortLabel, account) {
+    if (students.has(id)) return;
+    const sequence = (cohortCounts.get(cohortLabel) ?? 0) + 1;
+    cohortCounts.set(cohortLabel, sequence);
+    students.set(id, {
+      studentId: `${cohortLabel}-${String(sequence).padStart(4, "0")}`,
+      account,
+    });
+  }
+  for (const { id, cohortLabel } of socialDirectory)
+    registerStudent(id, cohortLabel);
+
+  function getStudentId(viewerId, targetId = viewerId) {
+    const student = students.get(targetId);
+    if (!student || !students.has(viewerId)) return;
+    // Use the current profile so switching to hidden revokes sharing immediately.
+    if (
+      viewerId !== targetId &&
+      student.account &&
+      student.account.profile?.visibility !== "members_only"
+    )
+      return;
+    return student.studentId;
+  }
 
   function currentSession(request, now = Date.now()) {
     const key = sessionKey(request);
@@ -353,6 +383,12 @@ export function createAccessMockMiddleware() {
           locationAudience: "hidden",
         };
         account.draft = undefined;
+        if (session.contact !== "care@demo.test")
+          registerStudent(
+            account.id,
+            memberProfile(account).cohortLabel,
+            account,
+          );
       }
       return json(response, 200, {
         ok: true,
@@ -402,6 +438,7 @@ export function createAccessMockMiddleware() {
       .map(([, account]) => ({
         id: account.id,
         displayName: account.profile.displayName || "Member",
+        groupIds: ["group-a"],
         avatarUrl: account.profile.avatarUrl ?? "",
         cohortLabel: "01",
         memberNumber: `CUW-01-${account.id.slice(0, 8).toUpperCase()}`,
@@ -419,6 +456,7 @@ export function createAccessMockMiddleware() {
   return {
     middleware,
     resolveMembership,
+    getStudentId,
     listApprovedMembers,
     listMemberProfiles,
     saveMemberProfile,

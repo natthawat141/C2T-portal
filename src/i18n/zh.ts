@@ -10,7 +10,7 @@ export const zh: Dictionary = {
     skipSection: "跳过此部分", // TODO verify
     save: "保存", // TODO verify
     edit: "编辑", // TODO verify
-    pause: "暂存退出", // TODO verify
+    pause: "稍后继续",
     continue: "继续", // TODO verify
     retry: "重试", // TODO verify
     contactTeam: "联系团队", // TODO verify
@@ -29,7 +29,7 @@ export const zh: Dictionary = {
   },
   login: {
     title: "登录 C2T",
-    subtitle: "使用注册手机号或邮箱接收验证码。",
+    subtitle: "我们会使用您注册的手机号或邮箱核实会员身份并发送登录验证码。",
     photoAlt: "课程商业交流现场", // TODO verify
     contactLabel: "手机号或电子邮箱", // TODO verify
     contactPlaceholder: "已登记的联系方式", // TODO verify
@@ -104,10 +104,10 @@ export const zh: Dictionary = {
     large: "请选择不超过 8 MB 的图片。",
   },
   basic: {
-    skipDetails: "跳过职业和兴趣，前往隐私设置",
+    skipDetails: "跳过职业和兴趣",
     navTitle: "基本信息", // TODO verify
     title: "个人资料",
-    subtitle: "仅需填写显示名称。",
+    subtitle: "仅需填写显示名称。系统会自动保存草稿。",
     registeredMeta: "登记姓名 · 第 {cohort} 期", // TODO verify
     registeredHint: "如姓名有误，请联系专属顾问团队修改", // TODO verify
     displayNameLabel: "显示名称 *", // TODO verify
@@ -155,7 +155,7 @@ export const zh: Dictionary = {
     positionPlaceholder: "填写职位（选填）", // TODO verify
     industryLabel: "所属行业（选填）", // TODO verify
     industryPlaceholder: "填写行业（选填）", // TODO verify
-    note: "职业信息由会员自行填写，不代表 C2T 官方职务认证", // TODO verify
+    note: "职务由会员自行填写，未经 C2T 认证。",
   },
   careerPicker: {
     navTitle: "职业类别", // TODO verify
@@ -183,51 +183,41 @@ export const zh: Dictionary = {
     goalsPlaceholder: "例如：寻找合作伙伴、交流行业经验 ...", // TODO verify
     bioLabel: "个人简介", // TODO verify
     bioPlaceholder: "简短介绍自己 ...", // TODO verify
-    note: "日后可随时补充或修改，此项不代表授权向 BD 或第三方共享资料", // TODO verify
-  },
-  privacy: {
-    navTitle: "隐私设置", // TODO verify
-    title: "自主选择共享范围", // TODO verify
-    subtitle: "决定向其他已认证会员展示哪些资料", // TODO verify
-    clubBasicTitle: "俱乐部基础信息", // TODO verify
-    clubBasicBody: "显示名称 · 期别 · 会员状态（仅对已批准会员可见）", // TODO verify
-    visibilitySectionTitle: "头像、职业、城市与个人简介", // TODO verify
-    optionShare: "仅对已批准的俱乐部会员展示", // TODO verify
-    optionHidden: "不对其他会员展示", // TODO verify
-    privateCareTitle: "专属服务私密信息", // TODO verify
-    privateCareBody1:
-      "电话、邮箱、性别及兴趣偏好仅用于 RM 服务，不会自动对其他会员公开。", // TODO verify
-    privateCareBody2: "向 BD 或合作伙伴推荐前会另行核实用途与授权。", // TODO verify
-    dataPurposeLink: "查看数据使用说明", // TODO verify
-    submit: "核对并保存", // TODO verify
+    note: "您可以稍后在“我的”中修改这些信息。",
   },
   dataPurpose: {
-    navTitle: "数据使用说明", // TODO verify
-    title: "您的数据将如何使用", // TODO verify
-    subtitle: "系统原则摘要 · 正式上线前将提供完整隐私政策", // TODO verify
-    card1Title: "会员资格与服务", // TODO verify
-    card1Body: "用于核实会员资格，协调课程、活动与专属顾问服务。", // TODO verify
-    card2Title: "社交与个人资料", // TODO verify
-    card2Body: "仅向会员展示您允许公开的字段，默认不对外公开。", // TODO verify
-    card3Title: "信息共享规范", // TODO verify
-    card3Body: "不会自动向 BD 或合作伙伴转发信息，每次均需核对用途与授权。", // TODO verify
-    footerNote: "您可随时修改资料、调整展示范围或行使数据相关权利。", // TODO verify
-    backButton: "返回设置", // TODO verify
+    navTitle: "个人信息使用说明",
+    title: "我们如何使用您的信息",
+    preview:
+      "此演示系统将账号和个人资料保存在内存中，直至服务器重启。请使用虚拟信息。",
+    accessTitle: "登录",
+    accessBody:
+      "我们会使用您注册的手机号或邮箱核实会员身份并发送验证码。若两者均不提供，将无法登录。",
+    profileTitle: "个人资料",
+    profileBody:
+      "显示名称用于在 C2T 中识别您的身份。填写过程中系统会自动保存草稿。照片、生日、性别、所在城市、职业和兴趣均为选填项，用于完善资料及提供会员服务。",
+    sharingTitle: "其他会员可见的信息",
+    sharingBody:
+      "新用户的资料默认不显示在会员名录中。您可以在“我的”中修改可见范围。发布动态或聊天时，其他人可能看到您的名称和照片。设置资料并不代表同意向合作伙伴共享个人信息。",
+    rightsTitle: "修改资料及行使权利",
+    rightsBody:
+      "您可以在“我的”中修改个人资料。如需申请删除或限制使用个人信息，请打开“设置”或通过帮助中心联系工作人员。",
+    fullNotice: "阅读完整隐私声明",
   },
   review: {
     navTitle: "核对资料", // TODO verify
     title: "确认个人资料",
-    subtitle: "首次使用前请核对您的姓名与设置", // TODO verify
+    subtitle: "请在保存前核对并修改个人资料。",
     metaTemplate: "第 {cohort} 期 · 显示名称", // TODO verify
     editBasic: "修改基本信息", // TODO verify
     workTitle: "职业信息", // TODO verify
     workEmpty: "未填写",
     interestsTitle: "兴趣与人脉需求", // TODO verify
     interestsEmpty: "未填写",
-    visibilityTitle: "信息展示范围", // TODO verify
-    visibilityHidden: "不在俱乐部内展示头像、职业、城市与个人简介", // TODO verify
-    visibilityShare: "向已批准会员展示头像、职业、城市与个人简介", // TODO verify
-    note: "仅保存您的设置，不构成向合作伙伴共享资料的授权", // TODO verify
+    visibilityHidden:
+      "您的资料暂不显示在会员名录中。您可以在“我的”中设置可见范围。",
+    visibilityShare:
+      "已获批准的会员可以查找您的资料。您可以在“我的”中修改可见范围。",
     submit: "保存并进入俱乐部", // TODO verify
   },
   done: {
@@ -247,12 +237,15 @@ export const zh: Dictionary = {
     retry: "重试", // TODO verify
   },
   pause: {
-    navTitle: "暂存设置", // TODO verify
-    title: "可先保存草稿", // TODO verify
-    lastStepPrefix: "当前步骤：", // TODO verify
-    note: "草稿仅保存在已授权账号下，完成资料设置后才可进入俱乐部。", // TODO verify
-    saveAndExit: "保存草稿并退出", // TODO verify
-    continueSetup: "继续设置", // TODO verify
+    navTitle: "暂停填写",
+    title: "稍后再完善个人资料吗？",
+    note: "我们会保存您填写的内容并退出登录。下次登录后，您可以从“{step}”这一步继续。",
+    saveAndExit: "保存并退出登录",
+    continueSetup: "继续填写",
+    saving: "正在保存…",
+    saved: "已保存进度并退出登录",
+    saveError: "未能保存您的更改。请保持此页面打开并重试。",
+    signOutError: "进度已保存，但未能退出登录。请重试。",
   },
   resume: {
     navTitle: "继续设置资料", // TODO verify
@@ -336,8 +329,7 @@ export const zh: Dictionary = {
       basic: "1. 基本信息", // TODO verify
       work: "2. 职业信息", // TODO verify
       interests: "3. 兴趣与需求", // TODO verify
-      privacy: "4. 隐私设置", // TODO verify
-      review: "5. 核对资料", // TODO verify
+      review: "4. 核对资料", // TODO verify
       done: "设置完成 (/onboarding/done)", // TODO verify
       saveError: "保存失败 (/onboarding/save-error)", // TODO verify
       resume: "继续上次草稿 (/onboarding/resume)", // TODO verify
@@ -358,7 +350,6 @@ export const zh: Dictionary = {
     basic: "个人资料",
     work: "职业",
     interests: "兴趣",
-    privacy: "隐私设置", // TODO verify
     review: "确认",
   },
   chat: {

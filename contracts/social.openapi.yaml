@@ -55,6 +55,11 @@ paths:
     get:
       operationId: getMember
       summary: View a directory profile and its latest visible posts
+      description: >
+        Only an enrolled friend can see an issued student card on an individual
+        profile shared with members. Hidden profiles, pending requests, blocks
+        and ended friendships never return a card. Directory and group lists
+        always omit student cards.
       responses:
         "200":
           description: Only fields visible to the viewer are included
@@ -65,7 +70,13 @@ paths:
                   - $ref: "./community.openapi.yaml#/components/schemas/DirectoryMember"
                   - type: object
                     required: [recent]
+                    if: { required: [studentCard] }
+                    then:
+                      properties:
+                        relationship: { const: friends }
                     properties:
+                      studentCard:
+                        $ref: "./community.openapi.yaml#/components/schemas/StudentCard"
                       recent:
                         type: array
                         maxItems: 3
@@ -79,6 +90,7 @@ paths:
       summary: Change a relationship from the authenticated member's side
       description: >
         Only the sender can cancel and only the recipient can accept or decline.
+        Either friend can unfriend the other, ending card access for both.
         Blocking removes requests and friendship. Unblocking does not restore them.
       requestBody:
         required: true
@@ -88,7 +100,7 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [request, cancel, accept, decline, block, unblock] }
+                action: { type: string, enum: [request, cancel, accept, decline, unfriend, block, unblock] }
       responses:
         "204": { description: Updated }
         "409": { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }

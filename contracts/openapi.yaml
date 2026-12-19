@@ -533,6 +533,12 @@ components:
           type: string
         speaker:
           type: string
+        questionSubmitted:
+          type: boolean
+          description: Pre-class question submitted by this member.
+        feedbackSubmitted:
+          type: boolean
+          description: Session feedback submitted by this member, separate from the weekly reflection.
         reflectionClosesAt:
           type: string
           format: date-time

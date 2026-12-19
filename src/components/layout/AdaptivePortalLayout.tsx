@@ -7,6 +7,7 @@ import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import skyline from "@/assets/art/sino-thai-skyline-hero.png";
 import wordmark from "@/assets/brand/c2t-wordmark.svg";
 import { DemoNavigator } from "@/components/common/DemoNavigator";
+import { PauseSetupButton } from "@/components/pickers/PauseContent";
 import { EntryLanguageSwitcher } from "@/components/pickers/LanguagePickerContent";
 import { RouteTransition } from "@/components/common/RouteTransition";
 import { LiveMemberPreviewCard } from "@/components/onboarding/LiveMemberPreviewCard";
@@ -16,13 +17,7 @@ import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import "./AdaptivePortalLayout.css";
 
-const steps: OnboardingStep[] = [
-  "basic",
-  "work",
-  "interests",
-  "privacy",
-  "review",
-];
+const steps: OnboardingStep[] = ["basic", "work", "interests", "review"];
 
 export function AdaptivePortalLayout({
   variant,
@@ -31,7 +26,7 @@ export function AdaptivePortalLayout({
   onBack,
   activeStepperKey,
   onNavigateStep,
-  onPause,
+  pauseDisabled,
   showLivePreview = true,
   panelImage = editorial,
   contentWidth = "default",
@@ -44,7 +39,7 @@ export function AdaptivePortalLayout({
   onBack?: () => void;
   activeStepperKey?: OnboardingStep;
   onNavigateStep?: (step: OnboardingStep) => void;
-  onPause?: () => void;
+  pauseDisabled?: boolean;
   showLivePreview?: boolean;
   panelImage?: string;
   contentWidth?: "default" | "wide";
@@ -54,25 +49,9 @@ export function AdaptivePortalLayout({
   const { t } = useI18n();
   const [params] = useSearchParams();
   const current = activeStepperKey ? steps.indexOf(activeStepperKey) + 1 : 0;
+  const progress = (current / steps.length) * 100;
   const access = variant === "access";
-  const controls = (
-    <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-      {onPause && (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onPause}
-          className="h-11 px-2 text-base text-cuw-blue"
-        >
-          {t.common.pause}
-        </Button>
-      )}
-      {isLocalDemo && params.get("demo") === "1" && (
-        <DemoNavigator variant="compact" />
-      )}
-      <EntryLanguageSwitcher />
-    </div>
-  );
+  const showDemo = isLocalDemo && params.get("demo") === "1";
 
   const back = onBack && (
     <Button
@@ -80,11 +59,42 @@ export function AdaptivePortalLayout({
       aria-label={t.common.back}
       onClick={onBack}
       variant="ghost"
-      className="size-11 gap-1 px-0 text-base text-cuw-blue sm:w-auto sm:pr-2"
+      className="min-h-11 min-w-11 gap-1 px-0 text-base text-cuw-blue sm:pr-2"
     >
       <ChevronLeft aria-hidden="true" className="size-[22px]" />
-      <span className="hidden sm:inline">{t.common.back}</span>
+      {t.common.back}
     </Button>
+  );
+
+  const headerBar = (
+    <div
+      className={cn(
+        "c2t-entry-bar flex min-h-16 items-center gap-2",
+        access
+          ? "px-4 md:min-h-20 md:px-8"
+          : "mx-auto max-w-6xl px-3 md:min-h-[72px] md:px-6",
+      )}
+      data-back={onBack ? true : undefined}
+      data-setup-step={activeStepperKey}
+      data-demo={showDemo || undefined}
+    >
+      {onBack && <div className={cn(!access && "md:hidden")}>{back}</div>}
+      <img
+        src={wordmark}
+        alt={t.brand}
+        className={cn(
+          "min-w-0 object-contain",
+          access ? "h-7 md:hidden" : "h-6 sm:h-8",
+        )}
+      />
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+        {showDemo && <DemoNavigator variant="compact" />}
+        <EntryLanguageSwitcher compact={!!activeStepperKey} />
+        {activeStepperKey && (
+          <PauseSetupButton step={activeStepperKey} disabled={pauseDisabled} />
+        )}
+      </div>
+    </div>
   );
 
   if (access)
@@ -103,15 +113,7 @@ export function AdaptivePortalLayout({
           />
         </aside>
         <div className="flex min-w-0 flex-col md:min-h-dvh">
-          <header className="flex min-h-16 items-center gap-1 px-4 md:min-h-20 md:px-8">
-            {back}
-            <img
-              src={wordmark}
-              alt={t.brand}
-              className="h-7 w-auto md:hidden"
-            />
-            {controls}
-          </header>
+          <header>{headerBar}</header>
           {mobileArtwork && (
             <img
               src={mobileArtwork}
@@ -146,15 +148,7 @@ export function AdaptivePortalLayout({
   return (
     <div className="c2t-setup flex h-dvh flex-col overflow-hidden bg-white md:h-auto md:min-h-dvh md:overflow-visible md:bg-cuw-surface">
       <header className="relative z-10 shrink-0 border-b bg-white md:sticky md:top-0">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-1 px-3 md:min-h-[72px] md:px-6">
-          <div className="md:hidden">{back}</div>
-          <img
-            src={wordmark}
-            alt={t.brand}
-            className="h-6 min-w-0 object-contain sm:h-8"
-          />
-          {controls}
-        </div>
+        {headerBar}
       </header>
       <div className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col md:px-6 md:pb-12">
         <div className="hidden min-h-[76px] items-center justify-between gap-4 md:flex">
@@ -216,7 +210,9 @@ export function AdaptivePortalLayout({
                     </span>
                   </div>
                   <Progress
-                    value={(current / steps.length) * 100}
+                    aria-label={t.common.progressLabel}
+                    aria-valuenow={progress}
+                    value={progress}
                     className="h-1 rounded-none"
                   />
                 </div>

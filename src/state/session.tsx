@@ -14,10 +14,13 @@ import {
   type SessionResponse,
   type StatusCheckResult,
 } from "@/api";
+import { startPortalRead } from "@/api/startPortalRead";
 import { isLocalDemo } from "@/api/portal";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { useI18n } from "@/i18n";
+import { useLocation, useNavigate, type Path } from "react-router";
+import {
+  PortalLoading,
+  SessionScreen,
+} from "@/components/common/SessionScreen";
 
 const PENDING_CONTACT_KEY = "cuw.pending-contact.v1";
 
@@ -86,7 +89,7 @@ function verifiedState(result: SessionResponse): SessionState {
 interface SessionContextValue {
   session: SessionState;
   setPendingContact: (contact: string, contactMasked: string) => void;
-  setVerifiedAccess: (payload: StatusCheckResult) => void;
+  setVerifiedAccess: (payload: StatusCheckResult) => Path | undefined;
   markOnboardingCompleted: (displayName: string, avatarUrl?: string) => void;
   seedDemoAccess: (
     status?: AccessStatus,
@@ -98,28 +101,29 @@ interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const [destination, setDestination] = useState<{
+    memberId: string;
+    path: Path;
+  } | null>(null);
   const [session, setSession] = useState(readPendingContact);
   const [restoreStatus, setRestoreStatus] = useState<
-    "loading" | "ready" | "error"
+    "loading" | "ready" | "error" | "expired"
   >("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const ready = restoreStatus === "ready";
   const { contact, contactMasked, verified } = session;
 
   useEffect(() => {
-    const controller = new AbortController();
-    void authApi
-      .readSession(controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
+    return startPortalRead(
+      authApi.readSession,
+      (result) => {
         if (result) setSession(verifiedState(result));
         setRestoreStatus("ready");
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setRestoreStatus("error");
-      });
-    return () => controller.abort();
+      },
+      () => setRestoreStatus("error"),
+    );
   }, [restoreAttempt]);
 
   useEffect(() => {
@@ -138,6 +142,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [ready, contact, contactMasked, verified]);
 
+  useEffect(() => {
+    const memberId = session.profile?.memberId;
+    if (!ready || !verified || !memberId || session.status !== "approved")
+      return;
+    const expire = () => {
+      // Only retain a local route in memory, never the page contents or a form submission.
+      setDestination(
+        session.onboardingCompleted && !pathname.startsWith("/onboarding/")
+          ? { memberId, path: { pathname, search, hash } }
+          : null,
+      );
+      setSession(emptySession);
+      setRestoreStatus("expired");
+    };
+    window.addEventListener("c2t-session-expired", expire, { once: true });
+    return () => window.removeEventListener("c2t-session-expired", expire);
+  }, [
+    ready,
+    verified,
+    session.profile?.memberId,
+    session.status,
+    session.onboardingCompleted,
+    pathname,
+    search,
+    hash,
+  ]);
+
   const setPendingContact = useCallback(
     (contact: string, contactMasked: string) => {
       setSession({ ...emptySession, contact, contactMasked });
@@ -145,15 +176,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const setVerifiedAccess = useCallback((payload: StatusCheckResult) => {
-    setSession((previous) =>
-      verifiedState({
-        ...payload,
-        contact: previous.contact,
-        contactMasked: previous.contactMasked,
-      }),
-    );
-  }, []);
+  const setVerifiedAccess = useCallback(
+    (payload: StatusCheckResult) => {
+      setDestination(null);
+      setSession((previous) =>
+        verifiedState({
+          ...payload,
+          contact: previous.contact,
+          contactMasked: previous.contactMasked,
+        }),
+      );
+      if (
+        destination &&
+        payload.status === "approved" &&
+        payload.onboardingCompleted &&
+        payload.profile?.memberId === destination.memberId
+      )
+        return destination.path;
+    },
+    [destination],
+  );
 
   const markOnboardingCompleted = useCallback(
     (displayName: string, avatarUrl?: string) => {
@@ -208,6 +250,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(async () => {
     await authApi.clearSession();
+    setDestination(null);
     setSession(emptySession);
   }, []);
 
@@ -233,25 +276,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={value}>
       {ready && children}
-      {restoreStatus === "loading" && (
-        <div className="grid min-h-dvh place-items-center">
-          <Spinner />
-        </div>
+      {restoreStatus === "loading" && <PortalLoading checking />}
+      {restoreStatus === "expired" && (
+        <SessionScreen
+          canResume={!!destination}
+          reason="expired"
+          onAction={() => {
+            navigate("/login", { replace: true });
+            setRestoreStatus("ready");
+          }}
+        />
       )}
       {restoreStatus === "error" && (
-        <main className="grid min-h-dvh place-items-center p-6">
-          <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-            <p role="alert">{t.common.requestError}</p>
-            <Button
-              onClick={() => {
-                setRestoreStatus("loading");
-                setRestoreAttempt((attempt) => attempt + 1);
-              }}
-            >
-              {t.common.retry}
-            </Button>
-          </div>
-        </main>
+        <SessionScreen
+          reason="error"
+          onAction={() => {
+            setRestoreStatus("loading");
+            setRestoreAttempt((attempt) => attempt + 1);
+          }}
+        />
       )}
     </SessionContext.Provider>
   );

@@ -1,55 +1,29 @@
+import { previewGroup, previewSchedule } from "./memberPreview";
+import type {
+  Audience,
+  FeedReaction,
+  FeedPost,
+  MemberEvent,
+} from "../shared/models";
+export type {
+  Audience,
+  FeedReaction,
+  FeedPost,
+  FeedComment,
+  MemberEvent,
+} from "../shared/models";
 import { apiRequest, type Feedback } from "./portal";
 import type { Language, VisibilityOption } from "./types";
 
-export interface MemberEvent {
-  category: "programme" | "group" | "networking";
-  required: boolean;
-  agenda?: string[];
-  id: string;
-  title: string;
-  description: string;
-  startsAt: string;
-  endsAt: string;
-  venue: string;
-  coverStyle?: "city" | "river";
-  rsvp: "going" | "not_going" | null;
-}
-
-export type FeedReaction = "like" | "love" | "applause";
-
-export type Audience = "club" | "friends";
 export type RelationshipAction =
-  "request" | "accept" | "decline" | "cancel" | "block" | "unblock";
+  | "request"
+  | "accept"
+  | "decline"
+  | "cancel"
+  | "unfriend"
+  | "block"
+  | "unblock";
 export type ReportReason = "spam" | "privacy" | "harassment" | "other";
-export interface FeedComment {
-  authorId?: string;
-  mine: boolean;
-  avatarUrl?: string;
-  id: string;
-  author: string;
-  text: string;
-  createdAt: string;
-}
-
-export interface FeedPost {
-  authorId?: string;
-  cohortLabel?: string;
-  audience: Audience;
-  editedAt?: string;
-  mine: boolean;
-  avatarUrl?: string;
-  hasPhoto: boolean;
-  reaction?: FeedReaction;
-  reactionCounts: Record<FeedReaction, number>;
-  id: string;
-  author: string;
-  text: string;
-  createdAt: string;
-  likeCount: number;
-  liked: boolean;
-  comments: FeedComment[];
-}
-
 export type ProfileAudience = "members_only" | "friends" | "hidden";
 export interface EditableProfile {
   cover?: "bridge" | "garden" | "roundtable" | "river";
@@ -80,17 +54,24 @@ export interface AccountProfile extends EditableProfile {
   tierLabel: string;
 }
 
-export interface MembershipCard {
-  studentId?: string;
+export interface StudentCard {
+  displayName: string;
+  studentId: string;
+}
+
+export interface ActiveMembershipCard extends StudentCard {
+  cardAudience: "hidden" | "friends";
   cardNumber: string;
   position: string;
   avatarUrl: string;
-  displayName: string;
   cohortLabel: string;
   tierLabel: string;
   membershipNumber: string;
-  status: "active" | "revoked" | "not_eligible";
+  status: "active";
 }
+
+export type MembershipCard =
+  ActiveMembershipCard | { status: "revoked" | "not_eligible" };
 
 export interface AttendanceRecord {
   sessionId: string;
@@ -116,10 +97,21 @@ export interface DirectoryMember {
   chatThreadId?: string;
 }
 
+export interface DirectoryMemberProfile extends DirectoryMember {
+  recent: FeedPost[];
+  studentCard?: StudentCard;
+}
+
 export interface MemberGroup {
   cohortLabel: string;
-  leaderboard: { title: string; score: number }[];
-  history: { reason: "attendance" | "opening"; delta: number }[];
+  rankingStatus?: "pending" | "published";
+  rankingUpdatedAt?: string;
+  leaderboard: { groupId?: string; title: string; score: number }[];
+  history: {
+    reason: "attendance" | "opening";
+    delta: number;
+    occurredAt?: string;
+  }[];
   id: string;
   title: string;
   description: string;
@@ -150,7 +142,8 @@ export const communityApi = {
     get<Feedback | null>(`/events/${encodeURIComponent(id)}/feedback`, signal),
   saveFeedback: (id: string, input: Feedback) =>
     write<Feedback>(`/events/${encodeURIComponent(id)}/feedback`, "PUT", input),
-  listEvents: (signal?: AbortSignal) => get<MemberEvent[]>("/events", signal),
+  listEvents: (signal?: AbortSignal) =>
+    get<MemberEvent[]>("/events", signal).then(previewSchedule),
   getEvent: (id: string, signal?: AbortSignal) =>
     get<MemberEvent>(`/events/${encodeURIComponent(id)}`, signal),
   saveRsvp: (id: string, status: "going" | "not_going") =>
@@ -167,10 +160,7 @@ export const communityApi = {
       method: "DELETE",
     }),
   getMember: (id: string, signal?: AbortSignal) =>
-    get<DirectoryMember & { recent: FeedPost[] }>(
-      `/members/${encodeURIComponent(id)}`,
-      signal,
-    ),
+    get<DirectoryMemberProfile>(`/members/${encodeURIComponent(id)}`, signal),
   changeRelationship: (id: string, action: RelationshipAction) =>
     write<void>(`/members/${encodeURIComponent(id)}/relationship`, "PUT", {
       action,
@@ -199,7 +189,8 @@ export const communityApi = {
     get<MembershipCard>("/membership-card", signal),
   listAttendance: (signal?: AbortSignal) =>
     get<AttendanceRecord[]>("/attendance", signal),
-  getGroup: (signal?: AbortSignal) => get<MemberGroup | null>("/group", signal),
+  getGroup: (signal?: AbortSignal) =>
+    get<MemberGroup | null>("/group", signal).then(previewGroup),
   listMembers: (signal?: AbortSignal) =>
     get<DirectoryMember[]>("/members", signal),
 };

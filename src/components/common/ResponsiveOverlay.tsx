@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   Dialog,
   DialogContent,
@@ -20,20 +20,31 @@ export function ResponsiveOverlay({
   onOpenChange,
   title,
   description,
+  returnFocusRef,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   const isDesktop = useIsDesktop();
 
+  function restoreFocus(event: Event) {
+    if (!returnFocusRef?.current) return;
+    event.preventDefault();
+    returnFocusRef.current.focus({ preventScroll: true });
+  }
+
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[460px] p-6 gap-4 rounded-2xl">
+        <DialogContent
+          onCloseAutoFocus={restoreFocus}
+          className="sm:max-w-[460px] p-6 gap-4 rounded-2xl"
+        >
           <DialogHeader>
             <DialogTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
               {title}
@@ -56,7 +67,7 @@ export function ResponsiveOverlay({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[88dvh]">
+      <DrawerContent onCloseAutoFocus={restoreFocus} className="max-h-[88dvh]">
         <DrawerHeader className="text-left pb-2">
           <DrawerTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
             {title}

@@ -17,6 +17,9 @@ export default function OnboardingReviewPage() {
   const { draft, setStep } = useOnboarding();
   const navigate = useNavigate();
   const { state } = useLocation();
+  const previous = state?.fromBasic
+    ? "/onboarding/basic"
+    : "/onboarding/interests";
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -73,14 +76,6 @@ export default function OnboardingReviewPage() {
       title: t.review.interestsTitle,
       summary: interestsSummary,
     },
-    {
-      step: "privacy",
-      title: t.review.visibilityTitle,
-      summary:
-        draft.visibility === "members_only"
-          ? t.review.visibilityShare
-          : t.review.visibilityHidden,
-    },
   ];
 
   return (
@@ -88,31 +83,20 @@ export default function OnboardingReviewPage() {
       variant="onboarding"
       navTitle={t.review.navTitle}
       activeStepperKey="review"
+      pauseDisabled={saving}
       onNavigateStep={handleStepNavigate}
-      onBack={() => navigate("/onboarding/privacy", { state })}
+      onBack={() => navigate(previous)}
       footer={
-        <>
-          <Button
-            type="button"
-            size="lg"
-            disabled={saving}
-            onClick={handleSave}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[180px]"
-          >
-            {saving && <Spinner data-icon="inline-start" />}
-            <span>{t.review.submit}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={saving}
-            onClick={() => navigate("/onboarding/privacy", { state })}
-            className="h-12 md:h-11 w-full sm:w-auto sm:min-w-[120px]"
-          >
-            {t.common.back}
-          </Button>
-        </>
+        <Button
+          type="button"
+          size="lg"
+          disabled={saving}
+          onClick={handleSave}
+          className="h-12 w-full md:h-11 md:w-auto md:min-w-[180px]"
+        >
+          {saving && <Spinner data-icon="inline-start" />}
+          <span>{t.review.submit}</span>
+        </Button>
       }
     >
       <div className="flex flex-col gap-1 w-full">
@@ -183,7 +167,9 @@ export default function OnboardingReviewPage() {
         ))}
       </dl>
       <p className="border-t pt-4 text-[15px] text-cuw-secondary">
-        {t.review.note}
+        {draft.visibility === "members_only"
+          ? t.review.visibilityShare
+          : t.review.visibilityHidden}
       </p>
     </AdaptivePortalLayout>
   );

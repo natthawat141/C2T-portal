@@ -17,6 +17,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       ...(useMockApi ? [portalMockApiPlugin()] : []),
     ],
+    // Match production's empty process.env for optional Tamagui feature flags.
+    // Keep Vite's explicit NODE_ENV replacement. Never expose the host environment.
+    optimizeDeps: {
+      rolldownOptions: {
+        transform: { define: { "process.env": "{}" } },
+      },
+    },
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),

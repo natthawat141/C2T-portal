@@ -1,25 +1,16 @@
-export interface ProgrammeSession {
-  id: string;
-  title: string;
-  description: string;
-  startsAt: string;
-  endsAt: string;
-  venue: string;
-  speaker?: string;
-  documentIds: string[];
-  reflectionClosesAt?: string;
-  reflectionStatus?: "pending" | "draft" | "submitted";
-}
-
-export interface ProgrammeDocument {
-  id: string;
-  title: string;
-  description: string;
-  fileName: string;
-  mimeType: string;
-  publishedAt: string;
-  sessionId?: string;
-}
+import { previewSession, previewSchedule } from "./memberPreview";
+import type {
+  ProgrammeSession,
+  ProgrammeDocument,
+  ChatThread,
+  ChatMember,
+} from "../shared/models";
+export type {
+  ProgrammeSession,
+  ProgrammeDocument,
+  ChatThread,
+  ChatMember,
+} from "../shared/models";
 
 export interface Feedback {
   rating: number;
@@ -41,29 +32,6 @@ export interface ProgrammeReflection {
   support: string;
   contactRequested: boolean;
   status: "draft" | "submitted";
-}
-
-export interface ChatThread {
-  id: string;
-  title: string;
-  description: string;
-  kind: "concierge" | "cohort" | "subgroup" | "direct" | "announcement";
-  pinned: boolean;
-  readOnly: boolean;
-  unread: number;
-  muted: boolean;
-  lastMessage?: { text: string; createdAt: string };
-  participant?: ChatMember;
-  /** Private direct-chat alias for this viewer. The original title stays intact. */
-  nickname?: string;
-  /** Present only in user-created groups. Includes this member. */
-  participants?: ChatMember[];
-}
-
-export interface ChatMember {
-  id: string;
-  displayName: string;
-  avatarUrl?: string;
 }
 
 export interface ChatAttachment {
@@ -169,6 +137,8 @@ async function request(path: string, options: RequestInit = {}) {
   if (!response.ok) {
     if (
       response.status === 401 &&
+      path !== "/session" &&
+      !path.startsWith("/auth/") &&
       typeof window !== "undefined" &&
       !options.signal?.aborted
     )
@@ -213,14 +183,16 @@ function jsonRequest(method: "POST" | "PUT" | "PATCH", body: unknown) {
 
 export const programmeApi = {
   listSessions(signal?: AbortSignal) {
-    return apiRequest<ProgrammeSession[]>("/programme/sessions", { signal });
+    return apiRequest<ProgrammeSession[]>("/programme/sessions", {
+      signal,
+    }).then((rows) => previewSchedule(rows).map(previewSession));
   },
 
   getSession(id: string, signal?: AbortSignal) {
     return apiRequest<ProgrammeSession>(
       `/programme/sessions/${encodeURIComponent(id)}`,
       { signal },
-    );
+    ).then(previewSession);
   },
 
   getQuestion(id: string, signal?: AbortSignal) {

@@ -1,3 +1,5 @@
+import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
+import { alertLabels } from "./notifications";
 import { Link } from "react-router";
 import {
   BadgeCheck,
@@ -6,14 +8,18 @@ import {
   MapPin,
   Pencil,
   Settings,
-  UsersRound,
+  Bell,
+  LockKeyhole,
+  CircleHelp,
 } from "lucide-react";
+import type { CareerOption } from "@/api/types";
 import type { AccountProfile, EditableProfile } from "@/api/community";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { initials } from "@/lib/initials";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import { accountCopy, profileLabels } from "@/i18n/account";
 import { communityCopy } from "@/i18n/community";
@@ -105,6 +111,55 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             <ChevronRight className="ms-auto" />
           </Link>
         </Button>
+        <div className="mt-3 divide-y divide-cuw-line border-b border-cuw-line">
+          <LuxuryLanguageSwitcher rowLabel={copy.language} />
+          {[
+            {
+              href: "/account/settings#alerts",
+              label: alertLabels[language].settings,
+              Icon: Bell,
+            },
+            {
+              href: "/account#profile-visibility",
+              label: copy.visibility,
+              Icon: LockKeyhole,
+              value:
+                profile.visibility === "hidden"
+                  ? copy.visibilityHidden
+                  : copy.visibilityMembers,
+            },
+            {
+              href: "/support",
+              label: memberCopy[language].openHelpCenter,
+              Icon: CircleHelp,
+            },
+          ].map(({ href, label, Icon, value }) => (
+            <Link
+              key={href}
+              to={href}
+              className="flex min-h-14 items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"
+            >
+              <Icon
+                size={21}
+                className="shrink-0 text-cuw-blue"
+                aria-hidden="true"
+              />
+              <span className="flex flex-1 flex-wrap justify-between gap-x-2">
+                <span>{label}</span>
+                {value && (
+                  <span className="font-normal text-[15px] text-cuw-secondary">
+                    {value}
+                  </span>
+                )}
+              </span>
+              <ChevronRight
+                size={18}
+                className="shrink-0 text-cuw-secondary"
+                aria-hidden="true"
+              />
+            </Link>
+          ))}
+        </div>
         <dl className="mt-4 divide-y divide-cuw-line">
           {[
             [copy.bio, profile.profileBio],
@@ -133,14 +188,6 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
               ),
           )}
         </dl>
-        <Link
-          to="/friends"
-          className="flex min-h-16 items-center gap-3 border-y border-cuw-line font-medium text-cuw-blue"
-        >
-          <UsersRound size={21} />
-          {labels.friends}
-          <ChevronRight className="ms-auto" size={18} />
-        </Link>
       </div>
     </>
   );
@@ -195,26 +242,22 @@ export function CoverEditor({ form, patch }: EditProps) {
 export function ProfileOptions({ form, patch }: EditProps) {
   const { language, t } = useI18n();
   const labels = profileLabels[language];
-  const selectStyle =
-    "mt-2 block h-12 w-full rounded-lg border border-cuw-line bg-white px-3 text-base font-normal";
+  const careers = Object.keys(t.careerPicker.options) as CareerOption[];
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <label>
-        {labels.career}
-        <select
-          className={selectStyle}
+      <div>
+        <label htmlFor="profile-career">{labels.career}</label>
+        <ChoiceSelect
+          id="profile-career"
+          className="mt-2"
           value={form.career ?? "other"}
-          onChange={(e) =>
-            patch({ career: e.target.value as EditableProfile["career"] })
-          }
-        >
-          {Object.entries(t.careerPicker.options).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+          onValueChange={(career) => patch({ career })}
+          options={careers.map((value) => ({
+            value,
+            label: t.careerPicker.options[value],
+          }))}
+        />
+      </div>
       <label>
         {labels.industry}
         <Input
@@ -235,25 +278,21 @@ export function ProfileOptions({ form, patch }: EditProps) {
           />
         </label>
       ))}
-      <label>
-        {t.basic.genderLabel}
-        <select
-          className={selectStyle}
+      <div>
+        <label htmlFor="profile-gender">{t.basic.genderLabel}</label>
+        <ChoiceSelect
+          id="profile-gender"
+          className="mt-2"
           value={form.gender ?? "unspecified"}
-          onChange={(e) =>
-            patch({
-              gender: e.target.value as EditableProfile["gender"],
-              genderSelfText: "",
-            })
-          }
-        >
-          {(["unspecified", "male", "female", "self"] as const).map((key) => (
-            <option value={key} key={key}>
-              {t.gender[key]}
-            </option>
-          ))}
-        </select>
-      </label>
+          onValueChange={(gender) => patch({ gender, genderSelfText: "" })}
+          options={(["unspecified", "male", "female", "self"] as const).map(
+            (value) => ({
+              value,
+              label: t.gender[value],
+            }),
+          )}
+        />
+      </div>
       {form.gender === "self" && (
         <label>
           {t.gender.selfInputLabel}
@@ -275,20 +314,21 @@ export function VisibilityOptions({ form, patch }: EditProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {(["locationAudience", "bioAudience"] as const).map((key) => (
-        <label key={key}>
-          {labels[key]}
-          <select
-            className="mt-2 block h-12 w-full rounded-lg border border-cuw-line bg-white px-3 text-base"
+        <div key={key}>
+          <label htmlFor={key}>{labels[key]}</label>
+          <ChoiceSelect
+            id={key}
+            className="mt-2"
             value={form[key] ?? "hidden"}
-            onChange={(e) => patch({ [key]: e.target.value })}
-          >
-            {["hidden", "friends", "members_only"].map((val, index) => (
-              <option key={val} value={val}>
-                {labels.audiences[index]}
-              </option>
-            ))}
-          </select>
-        </label>
+            onValueChange={(value) => patch({ [key]: value })}
+            options={["hidden", "friends", "members_only"].map(
+              (value, index) => ({
+                value,
+                label: labels.audiences[index],
+              }),
+            )}
+          />
+        </div>
       ))}
     </div>
   );

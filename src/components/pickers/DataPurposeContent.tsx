@@ -1,45 +1,89 @@
+import { useRef, useState } from "react";
+import { ShieldCheck } from "lucide-react";
+import { isLocalDemo } from "@/api/portal";
+import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { cn } from "@/lib/utils";
+
+const noticeUrl = import.meta.env.VITE_PRIVACY_NOTICE_URL?.trim();
+
+export function DataPurposeButton({ className }: { className?: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={cn(
+          "inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-[15px] font-medium text-cuw-blue underline decoration-cuw-blue/40 underline-offset-4 hover:decoration-current",
+          className,
+        )}
+        onClick={() => setOpen(true)}
+      >
+        <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+        {t.dataPurpose.title}
+      </button>
+      <ResponsiveOverlay
+        open={open}
+        onOpenChange={setOpen}
+        title={t.dataPurpose.title}
+        returnFocusRef={trigger}
+      >
+        <DataPurposeContent onClose={() => setOpen(false)} />
+      </ResponsiveOverlay>
+    </>
+  );
+}
 
 export function DataPurposeContent({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
-
-  const cards = [
-    { title: t.dataPurpose.card1Title, body: t.dataPurpose.card1Body },
-    { title: t.dataPurpose.card2Title, body: t.dataPurpose.card2Body },
-    { title: t.dataPurpose.card3Title, body: t.dataPurpose.card3Body },
+  const copy = t.dataPurpose;
+  const sections = [
+    [copy.accessTitle, copy.accessBody],
+    [copy.profileTitle, copy.profileBody],
+    [copy.sharingTitle, copy.sharingBody],
+    [copy.rightsTitle, copy.rightsBody],
   ];
-
   return (
-    <div className="flex flex-col gap-3 w-full">
-      <p className="m-0 text-[13px] leading-[19px] text-muted-foreground">
-        {t.dataPurpose.subtitle}
-      </p>
-
-      {cards.map((card) => (
-        <div
-          key={card.title}
-          className="bg-muted p-3.5 rounded-xl flex flex-col gap-1.5"
-        >
-          <p className="m-0 text-[15px] leading-[22px] font-medium text-cuw-navy">
-            {card.title}
-          </p>
-          <p className="m-0 text-[13px] leading-[19px] text-muted-foreground">
-            {card.body}
-          </p>
-        </div>
-      ))}
-
-      <p className="m-0 text-[13px] leading-[19px] text-muted-foreground">
-        {t.dataPurpose.footerNote}
-      </p>
-
+    <div className="flex w-full flex-col gap-3">
+      <div
+        className="flex max-h-[min(65dvh,calc(88dvh-11rem))] flex-col gap-4 overflow-y-auto overscroll-contain pr-1 text-base leading-relaxed text-cuw-secondary"
+        tabIndex={0}
+        role="region"
+        aria-label={copy.navTitle}
+        data-vaul-no-drag
+      >
+        {isLocalDemo && <p className="text-[15px]">{copy.preview}</p>}
+        {sections.map(([title, body]) => (
+          <section key={title}>
+            <h3 className="font-semibold text-cuw-navy">{title}</h3>
+            <p>{body}</p>
+          </section>
+        ))}
+        {noticeUrl?.startsWith("https://") && (
+          <a
+            href={noticeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center font-medium text-cuw-blue underline underline-offset-4"
+          >
+            {copy.fullNotice}
+          </a>
+        )}
+      </div>
       <Button
+        type="button"
         size="lg"
-        className="h-12 rounded-xl w-full mt-1 text-[16px]"
+        className="h-12 w-full rounded-xl text-base"
         onClick={onClose}
       >
-        {t.dataPurpose.backButton}
+        {t.common.close}
       </Button>
     </div>
   );
