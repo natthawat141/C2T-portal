@@ -51,23 +51,23 @@ export function StudentCard({ card }: { card: StudentIdentity }) {
       >
         <defs>
           <linearGradient
-            id={id + "-wine"}
+            id={id + "-navy"}
             gradientUnits="userSpaceOnUse"
             x1="-15"
             y1="73.8"
             x2="373"
             y2="152.2"
           >
-            <stop offset=".0377" stopColor="#4b1929" />
-            <stop offset=".5849" stopColor="#3e1422" />
-            <stop offset=".9811" stopColor="#321019" />
+            <stop offset=".0377" stopColor="#194984" />
+            <stop offset=".5849" stopColor="#163966" />
+            <stop offset=".9811" stopColor="#14233a" />
           </linearGradient>
           <clipPath id={id + "-edge"}>
             <rect width="358" height="226" rx="12" />
           </clipPath>
         </defs>
         <g clipPath={`url(#${id}-edge)`}>
-          <rect width="358" height="226" fill={`url(#${id}-wine)`} />
+          <rect width="358" height="226" fill={`url(#${id}-navy)`} />
           <use href={guilloche + "#guilloche"} />
           <text
             x="22"
