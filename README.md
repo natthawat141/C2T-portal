@@ -54,7 +54,7 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 
 - In the preview, Wang Li is the first fixture in cohort 01 and holds `01-0001`. A new enrolment receives the next number. Sign-in, retries and card views never consume a new number. Production needs a persistent registrar-issued sequence with unique constraints per enrolment and per cohort number. Treat the ID as a display value, never as an authentication factor.
 - Open **Community → Members → My friends → Wang Li → Open student card**. Only enrolled, confirmed friends can see a shared card. The individual profile returns the display name and student ID. Lists omit the card. Choosing **Me → Profile visibility → Only me**, blocking, or removing the friend prevents subsequent reads. A card that has already been viewed or saved cannot be recalled.
-- The SVG face in [StudentCard.tsx](src/pages/member/StudentCard.tsx) has a nominal 85.6 × 54 mm trim size, editable text and vector artwork. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
+- The [student card](src/pages/member/StudentCard.tsx) uses the burgundy [Founding Edition design](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=219-33112) and local [Figma linework](src/assets/art/founding-guilloche.svg). The face shows the issued student ID. Only cohort 01 carries the Founding Edition label. The name appears separately, including in the full-screen view. The SVG has a nominal 85.6 × 54 mm trim size with editable text. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
 
 ## Mobile web pilot
 

@@ -30,7 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { useSession } from "@/state/session";
-import { StudentCard, CardViewer } from "./StudentCard";
+import { StudentCard, CardViewer, CardOwnerDetails } from "./StudentCard";
 import { ResourceBody } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
 
@@ -393,6 +393,7 @@ export function MemberCardPage() {
           ) : (
             <>
               <StudentCard card={card} />
+              <CardOwnerDetails card={card} />
               <div className="pt-2">
                 <CardViewer card={card} />
                 <Link

@@ -373,9 +373,16 @@ async function checkMemberTabs(page) {
       /Student ID 01-\d{4}$/,
     );
     assert.equal(await idCard.locator("image").count(), 0);
-    assert.deepEqual(
-      (await idCard.locator("text").allTextContents()).slice(0, 1),
-      [rin.name],
+    assert.equal(await idCard.getAttribute("viewBox"), "0 0 358 226");
+    const number = (await idCard.getAttribute("aria-label")).split(" ").at(-1);
+    const foundingFace = ["CHINTHAI", "EXCLUSIVE", "I", "FOUNDING EDITION"];
+    assert.deepEqual(await idCard.locator("text").allTextContents(), [
+      ...foundingFace,
+      number,
+    ]);
+    await b.locator("main").getByText(rin.name, { exact: true }).waitFor();
+    await b.waitForFunction(
+      () => document.querySelector("main article svg use")?.getBBox().width > 0,
     );
     await screenshot(b, "student-id");
     await b
@@ -399,7 +406,25 @@ async function checkMemberTabs(page) {
       .getByRole("img", { name: /Wang Li, Student ID 01-0001/ })
       .waitFor();
     await screenshot(b, "friend-card");
+    const portrait = b.viewportSize();
+    await b.setViewportSize({ width: 568, height: 320 });
+    const viewer = b.getByRole("dialog");
+    const sharedCard = viewer.getByRole("img", { name: /Wang Li/ });
+    await viewer.getByText("Wang Li", { exact: true }).waitFor();
+    assert.deepEqual(await sharedCard.locator("text").allTextContents(), [
+      ...foundingFace,
+      "01-0001",
+    ]);
+    const face = await sharedCard.boundingBox();
+    const close = await viewer
+      .getByRole("button", { name: "Close" })
+      .boundingBox();
+    assert.ok(Math.abs(face.width / face.height - 358 / 226) < 0.01);
+    assert.ok(face.y >= 0 && face.y + face.height <= 320);
+    assert.ok(close.x >= face.x + face.width && close.y + close.height <= 320);
+    await screenshot(b, "friend-card-landscape");
     await b.keyboard.press("Escape");
+    await b.setViewportSize(portrait);
     await b.getByRole("button", { name: "Profile options" }).click();
     await b.getByRole("button", { name: "Remove friend" }).click();
     await b

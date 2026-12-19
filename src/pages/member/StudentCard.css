@@ -1,0 +1,69 @@
+.student-card-viewer {
+  display: grid;
+  grid-template-areas:
+    "title close"
+    "card card"
+    "details details";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  width: min(94vw, 46rem, calc((100dvh - 8.5rem) * 358 / 226));
+  max-height: 100dvh;
+  padding-block: 1rem;
+  overflow-y: auto;
+}
+.student-card-viewer > [data-slot="dialog-title"] {
+  grid-area: title;
+}
+.student-card-viewer > button {
+  grid-area: close;
+  justify-self: end;
+}
+.student-card-viewer > article {
+  grid-area: card;
+}
+.student-card-viewer > [data-slot="dialog-description"] {
+  grid-area: details;
+  text-wrap: balance;
+}
+
+/* On a phone turned sideways, reserve the available height for the full card. */
+@media (min-aspect-ratio: 6/5) and (max-height: 39rem) {
+  .student-card-viewer {
+    width: 100vw;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+    --bottom-inset: max(1rem, env(safe-area-inset-bottom));
+    padding-bottom: var(--bottom-inset);
+    grid-template-areas:
+      "card title"
+      "card details"
+      "card close";
+    grid-template-columns:
+      minmax(
+        0,
+        min(46rem, calc((100dvh - 1.5rem - var(--bottom-inset)) * 358 / 226))
+      )
+      clamp(9rem, 22vw, 13rem);
+    grid-template-rows: 1fr auto 1fr;
+    justify-content: center;
+    text-align: center;
+    row-gap: 0.75rem;
+  }
+  .student-card-viewer > [data-slot="dialog-title"] {
+    align-self: end;
+  }
+  .student-card-viewer > [data-slot="dialog-description"] {
+    max-height: calc(100dvh - 10rem - var(--bottom-inset));
+    overflow-y: auto;
+  }
+  .student-card-viewer .student-card-separator {
+    display: none;
+  }
+  .student-card-viewer .student-card-order {
+    display: block;
+  }
+  .student-card-viewer > button {
+    place-self: start center;
+  }
+}
