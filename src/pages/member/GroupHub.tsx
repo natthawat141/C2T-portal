@@ -2,7 +2,7 @@ import { useMemberGroup } from "./useMemberGroup";
 import { MemberAction } from "./MemberAction";
 import { MemberPanel } from "@/components/common/MemberPanel";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   CalendarPlus,
@@ -38,8 +38,8 @@ const groupCopy = {
     pending: "Your group has not been assigned yet.",
     points: (n: number) => (n === 1 ? "point" : "points"),
     history: "Score history",
-    standing: (rank: number, tied: boolean) =>
-      `Your group · ${tied ? "Tied " : ""}#${rank}`,
+    standing: (rank: number, tied: boolean, total: number) =>
+      `Your group · ${tied ? "Tied " : ""}#${rank} of ${total}`,
     leading: (n: number) => `Ahead by ${n} ${n === 1 ? "point" : "points"}`,
     behind: (n: number, r: number) =>
       `${n} ${n === 1 ? "point" : "points"} to tie #${r}`,
@@ -58,7 +58,7 @@ const groupCopy = {
     none: "No upcoming group activities.",
     all: "View all",
     others: "Other activities and help",
-    more: "All standings",
+    more: (count: number) => `View all ${count} groups`,
     less: "Show less",
     current: "Happening now",
   },
@@ -66,8 +66,8 @@ const groupCopy = {
     pending: "ทีมหลักสูตรจะแจ้งเมื่อจัดกลุ่มเสร็จ",
     points: () => "คะแนน",
     history: "ประวัติคะแนน",
-    standing: (rank: number, tied: boolean) =>
-      `ทีมเราอันดับ ${rank}${tied ? " ร่วม" : ""}`,
+    standing: (rank: number, tied: boolean, total: number) =>
+      `ทีมเราอันดับ ${rank}${tied ? " ร่วม" : ""} จาก ${total} กลุ่ม`,
     leading: (n: number) => `นำอยู่ ${n} คะแนน`,
     behind: (n: number, r: number) => `อีก ${n} คะแนนจะเสมออันดับ ${r}`,
     chat: "แชตกลุ่ม",
@@ -85,7 +85,7 @@ const groupCopy = {
     none: "ยังไม่มีกิจกรรมกลุ่มที่กำลังจะมาถึง",
     all: "ดูทั้งหมด",
     others: "กิจกรรมอื่นและความช่วยเหลือ",
-    more: "ดูทุกอันดับ",
+    more: (count: number) => `ดูอันดับทั้ง ${count} กลุ่ม`,
     less: "แสดงน้อยลง",
     current: "กำลังจัดอยู่",
   },
@@ -93,8 +93,8 @@ const groupCopy = {
     pending: "尚未分组，分组后我们会通知您。",
     points: () => "分",
     history: "积分记录",
-    standing: (rank: number, tied: boolean) =>
-      `我的小组${tied ? "并列" : ""}第${rank}名`,
+    standing: (rank: number, tied: boolean, total: number) =>
+      `我的小组${tied ? "并列" : ""}第${rank}名（共${total}组）`,
     leading: (n: number) => `领先${n}分`,
     behind: (n: number, r: number) => `再得${n}分即可追平第${r}名`,
     chat: "群聊",
@@ -112,7 +112,7 @@ const groupCopy = {
     none: "暂无即将举行的小组活动。",
     all: "查看全部",
     others: "其他活动和帮助",
-    more: "全部排名",
+    more: (count: number) => `查看全部 ${count} 组`,
     less: "收起",
     current: "正在进行",
   },
@@ -163,6 +163,17 @@ function Standings({ group }: { group: MemberGroup }) {
   const labels = groupCopy[language];
   const { rows, rank, gap, tied, targetRank } = getStandings(group);
   const [expanded, setExpanded] = useState(false);
+  const board = useRef<HTMLElement>(null);
+  function toggleStandings() {
+    if (
+      expanded &&
+      board.current &&
+      board.current.getBoundingClientRect().top < 0
+    ) {
+      board.current.scrollIntoView({ block: "start" });
+    }
+    setExpanded(!expanded);
+  }
   // Reserve three distinct podium positions only when everyone fits.
   const podium =
     rows.length >= 3 &&
@@ -179,7 +190,10 @@ function Standings({ group }: { group: MemberGroup }) {
       ? rows
       : rows.filter((row, index) => index < 3 || row.own);
   return (
-    <section className="team-board min-w-0 tabular-nums">
+    <section
+      ref={board}
+      className="team-board min-w-0 scroll-mt-16 tabular-nums lg:scroll-mt-20"
+    >
       <div className="team-rank-title flex flex-wrap items-center justify-between gap-x-2 px-4 pt-4 sm:px-6">
         <h3 className="flex items-center gap-2 text-lg font-semibold">
           <Trophy aria-hidden size={21} className="text-[#946221]" />
@@ -204,7 +218,7 @@ function Standings({ group }: { group: MemberGroup }) {
         {rank !== null && (
           <p className="flex flex-wrap items-baseline gap-x-2 px-4 pt-1 text-[15px] text-cuw-secondary sm:px-6 sm:text-base">
             <strong className="font-semibold text-cuw-blue">
-              {labels.standing(rank, tied)}
+              {labels.standing(rank, tied, rows.length)}
             </strong>
             {gap !== null && gap > 0 && (
               <span>
@@ -260,9 +274,9 @@ function Standings({ group }: { group: MemberGroup }) {
             aria-expanded={expanded}
             aria-controls="group-rankings"
             className="mx-auto flex min-h-11 items-center gap-1 text-base font-medium text-cuw-blue"
-            onClick={() => setExpanded(!expanded)}
+            onClick={toggleStandings}
           >
-            {expanded ? labels.less : labels.more}
+            {expanded ? labels.less : labels.more(rows.length)}
             <ChevronDown
               size={17}
               aria-hidden

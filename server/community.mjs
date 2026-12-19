@@ -701,6 +701,12 @@ export function createCommunityMockMiddleware({
               { groupId: "group-b", title: "Group B", score: 92 },
               { groupId: "group-c", title: "Group C", score: 88 },
               { groupId: "group-d", title: "Group D", score: 85 },
+              { groupId: "group-e", title: "Group E", score: 81 },
+              { groupId: "group-f", title: "Group F", score: 79 },
+              { groupId: "group-g", title: "Group G", score: 76 },
+              { groupId: "group-h", title: "Group H", score: 72 },
+              { groupId: "group-i", title: "Group I", score: 68 },
+              { groupId: "group-j", title: "Group J", score: 65 },
             ],
             history: [
               { reason: "attendance", delta: 3, occurredAt: new Date(created - 4 * day).toISOString() },

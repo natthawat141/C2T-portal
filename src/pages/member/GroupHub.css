@@ -142,6 +142,9 @@
   border-bottom: 1px solid var(--border-hairline);
   color: var(--ink-secondary);
 }
+.team-podium + .team-rank-row {
+  margin-top: 0.5rem;
+}
 .team-rank-row:last-child {
   border: none;
 }
@@ -157,6 +160,7 @@
   font-weight: 600;
 }
 .team-rank-row[aria-current="true"] {
+  border-radius: 0.75rem;
   background: var(--brand-accent-soft);
   font-weight: 600;
   color: var(--brand-accent);

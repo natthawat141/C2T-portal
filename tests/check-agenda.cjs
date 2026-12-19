@@ -259,16 +259,20 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
       second.y < third.y,
     "podium arranged 2-1-3",
   );
-  const setScore = async (score) => {
+  const setScore = async (score, teams = group.leaderboard) => {
     fixture = {
       ...group,
-      leaderboard: group.leaderboard.map((row) =>
+      leaderboard: teams.map((row) =>
         row.groupId === group.id ? { ...row, score } : row,
       ),
     };
     await page.reload();
     await board.locator('[aria-current="true"]').waitFor();
   };
+  const ranks = () => top.evaluateAll((rows) => rows.map((row) => row.value));
+  const showAll = main.getByRole("button", { name: "View all 10 groups" });
+  assert.deepEqual(await ranks(), [1, 2, 3]);
+  await showAll.waitFor();
   await setScore(82);
   await main.getByText("3 points to tie #3").waitFor();
   assert.equal(
@@ -276,11 +280,19 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
     "4",
   );
   await shot("fourth-place");
-  await setScore(92);
-  assert.deepEqual(
-    await top.evaluateAll((rows) => rows.map((row) => row.value)),
-    [1, 1, 3, 4],
-  );
+  await setScore(60);
+  await main.getByText("Your group · #10 of 10").waitFor();
+  assert.deepEqual(await ranks(), [1, 2, 3, 10]);
+  await shot("last-place");
+  await showAll.click();
+  assert.deepEqual(await ranks(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(await top.last().getAttribute("aria-current"), "true");
+  await shot("ten-teams");
+  await main.getByRole("button", { name: "Show less" }).click();
+  assert.equal(await showAll.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(await ranks(), [1, 2, 3, 10]);
+  await setScore(92, group.leaderboard.slice(0, 4));
+  assert.deepEqual(await ranks(), [1, 1, 3, 4]);
   assert.equal(await board.getAttribute("data-podium"), "false");
   fixture = { ...group, rankingStatus: "pending" };
   await page.reload();
