@@ -16,6 +16,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { parse, contactSchema } from "../validation.js";
 import { ForbiddenException } from "@nestjs/common";
 import { current, live, record, requireRight } from "./policy.js";
+import { ClassroomController } from "./classroom.controller.js";
 import { OperationsController } from "./operations.controller.js";
 import { workspace } from "./workspace.js";
 import { GrantsController } from "./grants.controller.js";
@@ -247,6 +248,31 @@ class AdminController {
       return row;
     });
   }
+  @Patch(":id/sessions/:session/draft")
+  @StaffNeeds(["SCH02"])
+  editDraft(
+    @StaffId() staff: string,
+    @Param("id") cohortId: string,
+    @Param("session") id: string,
+    @Body() body: unknown,
+  ) {
+    const { previous, changes } = parse(
+      z.strictObject({ previous: sessionInput, changes: sessionInput }),
+      body,
+    );
+    return this.db.$transaction(async (tx) => {
+      const grant = requireRight(await current(tx, staff), "SCH02", {
+        cohortId,
+      });
+      const changed = await tx.programmeSession.updateMany({
+        where: { id, cohortId, publishedAt: null, ...previous },
+        data: changes,
+      });
+      if (!changed.count) throw new ConflictException();
+      await record(tx, grant, "SCH02", "session.edited", id);
+      return { id };
+    });
+  }
   @Patch(":id/sessions/:session")
   @StaffNeeds(["SCH04"])
   publish(
@@ -381,6 +407,7 @@ class AdminController {
   controllers: [
     AdminController,
     OperationsController,
+    ClassroomController,
     GrantsController,
     ReviewsController,
   ],

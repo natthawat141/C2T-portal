@@ -11,7 +11,7 @@ import { z } from "zod";
 import { SessionScope, StaffId, StaffNeeds } from "../access/session.guard.js";
 import { Database } from "../database/database.module.js";
 import { parse } from "../validation.js";
-import { current, record, requireRight, type Tx } from "./policy.js";
+import { current, live, record, requireRight, type Tx } from "./policy.js";
 import type { Permission } from "./catalog.js";
 
 const id = z.string().min(1).max(128);
@@ -41,11 +41,14 @@ const referral = z.strictObject({
   topic: z.string().trim().min(3).max(200),
   agreed: z.literal(true),
 });
-const update = z.strictObject({
-  version,
-  stage: z.enum(["contacted", "negotiating", "won", "lost"]),
-  nextStep: z.string().trim().min(2).max(250),
-});
+const update = z.discriminatedUnion("stage", [
+  z.strictObject({ version, stage: z.literal("transfer"), ownerId: id }),
+  z.strictObject({
+    version,
+    stage: z.enum(["new", "contacted", "negotiating", "won", "lost"]),
+    nextStep: z.string().trim().min(2).max(250),
+  }),
+]);
 async function actor(
   tx: Tx,
   staff: string,
@@ -182,23 +185,66 @@ export class OperationsController {
     @Param("deal") dealId: string,
     @Body() body: unknown,
   ) {
-    const { version, stage, nextStep } = parse(update, body);
+    const input = parse(update, body);
+    const { version, stage } = input;
     return this.db.$transaction(async (tx) => {
       const grant = requireRight(await current(tx, staff), "BD03", {
         cohortId,
       });
+      const openDeal = {
+        id: dealId,
+        enrollment: { cohortId, status: "approved" as const },
+        version,
+        stage: { notIn: ["won" as const, "lost" as const] },
+      };
+      if (input.stage === "transfer") {
+        const deal = await tx.businessDeal.findFirst({ where: openDeal });
+        if (!deal?.ownerId || deal.ownerId === input.ownerId)
+          throw new ConflictException();
+        const eligible = (administratorId: string) =>
+          tx.staffGrant.findFirst({
+            where: { ...live(), cohortId, role: "B", administratorId },
+          });
+        if (deal.ownerId !== staff && (await eligible(deal.ownerId)))
+          throw new ForbiddenException();
+        if (!(await eligible(input.ownerId))) throw new ForbiddenException();
+        const moved = await tx.businessDeal.updateMany({
+          where: { ...openDeal, ownerId: deal.ownerId },
+          data: { ownerId: input.ownerId, version: { increment: 1 } },
+        });
+        if (!moved.count) throw new ConflictException();
+        await record(
+          tx,
+          grant,
+          "BD03",
+          "deal.transferred",
+          dealId,
+          input.ownerId,
+        );
+        return { id: dealId };
+      }
       const changed = await tx.businessDeal.updateMany({
         where: {
-          id: dealId,
-          enrollment: { cohortId, status: "approved" },
-          version,
-          stage: { notIn: ["won", "lost"] },
-          OR: [{ ownerId: null }, { ownerId: staff }],
+          ...openDeal,
+          ...(stage === "new"
+            ? { ownerId: null, stage: "new" as const }
+            : { OR: [{ ownerId: null }, { ownerId: staff }] }),
         },
-        data: { stage, nextStep, ownerId: staff, version: { increment: 1 } },
+        data: {
+          stage: input.stage,
+          nextStep: input.nextStep,
+          ownerId: staff,
+          version: { increment: 1 },
+        },
       });
       if (!changed.count) throw new ConflictException();
-      await record(tx, grant, "BD03", "deal." + stage, dealId);
+      await record(
+        tx,
+        grant,
+        "BD03",
+        stage === "new" ? "deal.claimed" : "deal." + stage,
+        dealId,
+      );
       return { id: dealId };
     });
   }

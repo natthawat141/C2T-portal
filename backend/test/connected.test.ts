@@ -334,7 +334,7 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
   assert.deepEqual(
     roleCards.map((g) => [g.role, g.rights.length]),
     [
-      ["L", 23],
+      ["L", 28],
       ["B", 2],
       ["S", 6],
       ["D", 38],
@@ -543,6 +543,60 @@ test("Operations isolate assigned support, referrals and published class results
     "PATCH",
     { ...progress, version: 2 },
     409,
+  );
+  const transfer = { version: 2, stage: "transfer", ownerId: partner.id };
+  const one = at + "/deals/" + referral.id;
+  await call(partner.cookie, one, "PATCH", transfer, 403);
+  await call(bd.cookie, one, "PATCH", { ...transfer, ownerId: front.id }, 403);
+  await call(bd.cookie, one, "PATCH", transfer);
+  const board = await read(partner.cookie);
+  assert.equal(board.deals[0].mine, true);
+  assert.equal(board.deals[0].history[0].action, "deal.transferred");
+  assert.equal(board.dealOwners.length, 2);
+  assert.deepEqual((await read(front.cookie)).dealOwners, []);
+  await call(bd.cookie, one, "PATCH", { ...progress, version: 3 }, 409);
+  await call(partner.cookie, one, "PATCH", {
+    ...progress,
+    version: 3,
+    stage: "won",
+  });
+  await call(
+    partner.cookie,
+    one,
+    "PATCH",
+    { ...transfer, version: 4, ownerId: bd.id },
+    409,
+  );
+  const fresh = await (
+    await call(
+      front.cookie,
+      at + "/deals",
+      "POST",
+      { ...deal, topic: "Another request" },
+      201,
+    )
+  ).json();
+  const claim = { ...progress, stage: "new" };
+  await call(partner.cookie, at + "/deals/" + fresh.id, "PATCH", claim);
+  await call(
+    bd.cookie,
+    at + "/deals/" + fresh.id,
+    "PATCH",
+    { ...claim, version: 2 },
+    409,
+  );
+  await db.staffGrant.updateMany({
+    where: { role: "B", administratorId: partner.id },
+    data: { state: "revoked" },
+  });
+  await call(bd.cookie, at + "/deals/" + fresh.id, "PATCH", {
+    ...transfer,
+    ownerId: bd.id,
+  });
+  assert.equal(
+    (await read(bd.cookie)).deals.find((d: { id: string }) => d.id === fresh.id)
+      .mine,
+    true,
   );
   await call(tech.cookie, at, "GET", undefined, 403);
   const mark = { ...values, points: 0, publish: false };

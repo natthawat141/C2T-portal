@@ -230,6 +230,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           stage: true,
           topic: true,
           nextStep: true,
+          createdAt: true,
           version: true,
           ownerId: true,
           updatedAt: true,
@@ -241,14 +242,47 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         },
       })
     : [];
+  const dealOwners = inRole(gs, "B")
+    ? await tx.administrator.findMany({
+        where: { grants: { some: { ...live(), cohortId, role: "B" } } },
+        select: { id: true, contact: true },
+        orderBy: { contact: "asc" },
+      })
+    : [];
+  const byId = new Map(dealOwners.map((o) => [o.id, o.contact]));
+  const timeline = new Map<string, { action: string; occurredAt: Date }[]>();
+  if (deals.length) {
+    const rows = await tx.staffAction.findMany({
+      where: {
+        cohortId,
+        entityId: { in: deals.map((d) => d.id) },
+        action: { startsWith: "deal." },
+      },
+      select: { entityId: true, action: true, occurredAt: true },
+      orderBy: { occurredAt: "desc" },
+    });
+    for (const { entityId, ...event } of rows) {
+      const list = timeline.get(entityId) ?? [];
+      list.push(event);
+      timeline.set(entityId, list);
+    }
+  }
   return {
     ...cohort,
+    dealOwners,
     calls,
     marks,
     deals: deals.map(({ enrollment, ownerId, ...deal }) => ({
       ...deal,
       ...enrollment.member,
       canEdit: !ownerId || ownerId === staff,
+      mine: ownerId === staff,
+      owner: ownerId ? (byId.get(ownerId) ?? "ผู้ดูแลเดิมพ้นสิทธิ์") : null,
+      canTransfer:
+        !!ownerId &&
+        (ownerId === staff || !byId.has(ownerId)) &&
+        !["won", "lost"].includes(deal.stage),
+      history: timeline.get(deal.id) ?? [],
     })),
     roles: [...new Set(gs.map((g) => g.role))],
     members: members.map(

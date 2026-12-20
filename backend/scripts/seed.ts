@@ -96,6 +96,28 @@ try {
       update: {},
     });
   }
+  // Combined development workspace uses ordinary cohort grants only. Tech stays separate.
+  const contact = "workspace@c2t.test";
+  const preview = await db.administrator.upsert({
+    where: { contact },
+    create: { contact },
+    update: {},
+  });
+  for (const role of ["L", "D", "B"] as const) {
+    const id = "demo-workspace-" + role;
+    await db.staffGrant.upsert({
+      where: { id },
+      create: {
+        id,
+        administratorId: preview.id,
+        cohortId,
+        role,
+        state: "active",
+        reason: "ทดลองงานข้ามฝ่ายในฐานสาธิต",
+      },
+      update: {},
+    });
+  }
   await seedOperations(db);
   console.log("Local example member, cohort and class ready.");
 } finally {
