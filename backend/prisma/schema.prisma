@@ -27,6 +27,8 @@ model Cohort {
   grants            StaffGrant[]
   reviews           ChangeReview[]
   groups            CohortGroup[]
+  groupsPublished   Boolean            @default(false)
+  rosterVersion     Int                @default(0)
 }
 
 enum AccessStatus {

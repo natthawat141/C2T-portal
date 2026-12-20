@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { Link, useSearchParams, useNavigate, useLocation } from "react-router";
 import {
   PortalApiError,
+  sqliteMode,
   programmeApi,
   type ProgrammeReflection,
   type ProgrammeSession,
@@ -193,7 +194,15 @@ function ReflectionForm({
               </label>
             ))}
           </details>
-          <p className="text-[15px] text-cuw-secondary">{labels.answersTo}</p>
+          <p className="text-[15px] text-cuw-secondary">
+            {sqliteMode
+              ? {
+                  th: "ระบบเก็บคำตอบของคุณไว้ในหลักสูตร หน้าจอทีมงานแสดงเฉพาะยอดส่งรวม",
+                  en: "Your answers are saved for the programme. Staff see submission counts only.",
+                  zh: "系统会保存您的回答，工作人员仅看到提交总数。",
+                }[language]
+              : labels.answersTo}
+          </p>
           {closed || notice === "changed" ? (
             <p role="alert" className="text-cuw-red-text">
               {closed ? labels.closedDraft : labels.changed}

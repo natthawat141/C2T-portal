@@ -745,6 +745,7 @@ export function HomePage() {
         ) : (
           desktop && (
             <div className="home-services">
+              {group && !firstLook && <Team group={group} />}
               <div className="home-shortcuts">
                 <ScheduleLink to="/account/card">
                   <IdCard aria-hidden size={20} />

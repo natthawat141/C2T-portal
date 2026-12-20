@@ -179,6 +179,76 @@ test("Ten groups, case-insensitive duplicates, atomic moves, unassignment, no op
     4,
   );
 });
+test("Only complete rosters may be published, editing is locked and membership is scoped", async () => {
+  const route = "/publication";
+  const at = async () => (await request("P")).rosterVersion;
+  const release = { rosterVersion: await at(), published: true };
+  for (const role of ["D", "S", "R", "B"])
+    await request(role, route, release, 403);
+  await request("L", route, release, 403, "second");
+  await request("L", route, release, 409);
+  const group = await db.classPlacement.findUniqueOrThrow({
+    where: { enrollmentId: "one" },
+  });
+  const otherGroup = await db.cohortGroup.findFirstOrThrow({
+    where: { cohortId: "first", NOT: { id: group.groupId! } },
+  });
+  await request("P", "/placements", {
+    rows: [{ enrollmentId: "two", groupId: group.groupId, version: 2 }],
+  });
+  await request("L", route, release, 409);
+  for (const id of ["one", "two", "other"]) {
+    await db.enrollment.update({
+      where: { id },
+      data: {
+        completedAt: new Date(),
+        logins: {
+          create: {
+            tokenHash: sessionHash(id),
+            expiresAt: new Date(Date.now() + 120000),
+          },
+        },
+        member: {
+          update: {
+            profile: { visibility: id === "two" ? "members_only" : "hidden" },
+          },
+        },
+      },
+    });
+  }
+  const visible = async (who: string) => {
+    const r = await fetch((await app.getUrl()) + "/api/v1/community/group", {
+      headers: { cookie: "cuw-session=" + who },
+    });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  assert.equal(await visible("one"), null);
+  await request("L", route, { ...release, rosterVersion: await at() });
+  const mine = await visible("one");
+  assert.equal(mine.id, group.groupId);
+  assert.deepEqual(
+    mine.members.map((m: { displayName: string }) => m.displayName),
+    ["two"],
+  );
+  assert.equal("contact" in mine.members[0], false);
+  assert.deepEqual((await visible("two")).members, []);
+  assert.equal(await visible("other"), null);
+  await request("P", "/groups", { names: ["Blue"] }, 409);
+  await request(
+    "L",
+    "/placements",
+    { rows: [{ enrollmentId: "two", groupId: null, version: 3 }] },
+    409,
+  );
+  await request("P", route, { published: false, rosterVersion: await at() });
+  assert.equal(await visible("one"), null);
+  await request("L", "/placements", {
+    rows: [{ enrollmentId: "two", groupId: otherGroup.id, version: 3 }],
+  });
+  await request("L", route, { ...release, rosterVersion: await at() });
+  assert.deepEqual((await visible("one")).members, []);
+});
 test("Live attendance accepts approved learners in published sessions and guards against stale writes", async () => {
   const mark = (enrollmentId: string, status: string, version = 0) => ({
     enrollmentId,

@@ -140,13 +140,60 @@ class MemberController {
       cardAudience: "hidden",
     };
   }
-  private async directory(access: Access, id?: string) {
-    const rows = await this.db.enrollment.findMany({
+  @Get("group")
+  async group(@CurrentAccess() access: Access, @Res() res: Response) {
+    const result = await this.db.$transaction(async (tx) => {
+      const { enrollmentId, cohortId } = access;
+      const placement = await tx.classPlacement.findFirst({
+        where: {
+          enrollmentId,
+          enrollment: {
+            cohortId,
+            status: "approved",
+            completedAt: { not: null },
+          },
+          group: { cohortId, cohort: { groupsPublished: true } },
+        },
+        select: {
+          group: {
+            select: {
+              id: true,
+              name: true,
+              cohort: { select: { label: true } },
+            },
+          },
+        },
+      });
+      const group = placement?.group;
+      if (!group) return null;
+      const members = await this.directory(access, undefined, group.id, tx);
+      return {
+        id: group.id,
+        title: group.name,
+        cohortLabel: group.cohort.label,
+        rankingStatus: "pending",
+        leaderboard: [],
+        history: [],
+        chatThreadId: "",
+        description: "",
+        members,
+      };
+    });
+    res.json(result);
+  }
+  private async directory(
+    access: Access,
+    id?: string,
+    groupId?: string,
+    tx: Prisma.TransactionClient = this.db,
+  ) {
+    const rows = await tx.enrollment.findMany({
       where: {
         cohortId: access.cohortId,
         status: "approved",
         completedAt: { not: null },
         memberId: { not: access.memberId, equals: id },
+        ...(groupId ? { placement: { groupId } } : {}),
       },
       include: { member: true, cohort: true },
       orderBy: { studentNumber: "asc" },

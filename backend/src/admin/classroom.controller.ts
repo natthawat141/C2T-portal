@@ -46,6 +46,14 @@ const attendance = z.strictObject({
     .max(500),
 });
 
+async function editRoster(tx: Tx, cohortId: string) {
+  const result = await tx.cohort.updateMany({
+    where: { id: cohortId, groupsPublished: false },
+    data: { rosterVersion: { increment: 1 } },
+  });
+  if (!result.count) throw new ConflictException();
+}
+
 async function checkRoster(
   tx: Tx,
   cohortId: string,
@@ -95,7 +103,51 @@ export class ClassroomController {
           version: true,
         },
       });
-      return { groups, placements, attendance };
+      const { groupsPublished: published, rosterVersion } =
+        await tx.cohort.findUniqueOrThrow({
+          where: { id: cohortId },
+          select: { groupsPublished: true, rosterVersion: true },
+        });
+      return { groups, placements, attendance, published, rosterVersion };
+    });
+  }
+
+  @Post("publication")
+  @StaffNeeds(["GRP05"])
+  publish(
+    @StaffId() staff: string,
+    @Param("id") cohortId: string,
+    @Body() body: unknown,
+  ) {
+    const { published, rosterVersion } = parse(
+      z.strictObject({ published: z.boolean(), rosterVersion: version }),
+      body,
+    );
+    return this.db.$transaction(async (tx) => {
+      const grant = requireRight(await current(tx, staff), "GRP05", {
+        cohortId,
+      });
+      const updated = await tx.cohort.updateMany({
+        where: { id: cohortId, groupsPublished: !published, rosterVersion },
+        data: { groupsPublished: published, rosterVersion: { increment: 1 } },
+      });
+      if (!updated.count) throw new ConflictException();
+      if (published) {
+        const enrollment = { cohortId, status: "approved" as const };
+        const total = await tx.enrollment.count({ where: enrollment });
+        const assigned = await tx.classPlacement.count({
+          where: { enrollment, group: { cohortId } },
+        });
+        if (!total || assigned !== total) throw new ConflictException();
+      }
+      await record(
+        tx,
+        grant,
+        "GRP05",
+        published ? "groups.published" : "groups.hidden",
+        cohortId,
+      );
+      return { published, rosterVersion: rosterVersion + 1 };
     });
   }
 
@@ -111,6 +163,7 @@ export class ClassroomController {
       const grant = requireRight(await current(tx, staff), "GRP02", {
         cohortId,
       });
+      await editRoster(tx, cohortId);
       const keys = names.map((value) => value.toLowerCase());
       if (
         new Set(keys).size !== names.length ||
@@ -146,6 +199,7 @@ export class ClassroomController {
       const grant = requireRight(await current(tx, staff), "GRP02", {
         cohortId,
       });
+      await editRoster(tx, cohortId);
       const nameKey = name.toLowerCase();
       if (
         await tx.cohortGroup.findFirst({
@@ -176,6 +230,7 @@ export class ClassroomController {
         const grant = requireRight(await current(tx, staff), "GRP03", {
           cohortId,
         });
+        await editRoster(tx, cohortId);
         await checkRoster(tx, cohortId, rows);
         const groupIds = [
           ...new Set(rows.flatMap((row) => (row.groupId ? [row.groupId] : []))),

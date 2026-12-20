@@ -39,13 +39,9 @@ export default function MemberPortalLayout() {
     // Old bookmarks must not open actions that require the preview-only services.
     if (/^\/chats(\/|$)/.test(pathname))
       return <Navigate to="/support" replace />;
-    if (/^\/(feed|friends|group)(\/|$)/.test(pathname))
+    if (/^\/(feed|friends)(\/|$)/.test(pathname))
       return <Navigate to="/members" replace />;
-    if (
-      /^\/(events|programme\/(documents|attendance|reflection))(\/|$)/.test(
-        pathname,
-      )
-    )
+    if (/^\/(events|programme\/(documents|attendance))(\/|$)/.test(pathname))
       return <Navigate to="/programme" replace />;
   }
   return (

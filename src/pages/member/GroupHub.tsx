@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { useMemberGroup } from "./useMemberGroup";
 import { MemberAction } from "./MemberAction";
 import { MemberPanel } from "@/components/common/MemberPanel";
@@ -402,19 +403,32 @@ function Overview({ group }: { group: MemberGroup }) {
   const ranked =
     group.rankingStatus === "published" && group.leaderboard.length > 0;
   const longName = [...group.title].length > 10;
-  const links = [
-    {
-      to: "/events?category=programme",
-      icon: ClipboardList,
-      label: labels.required,
-    },
-    {
-      to: "/events?category=networking",
-      icon: UsersRound,
-      label: labels.networking,
-    },
-    { to: "/chats/rm-concierge", icon: Headphones, label: labels.care },
-  ];
+  const links = sqliteMode
+    ? [
+        {
+          to: "/programme",
+          icon: ClipboardList,
+          label: memberCopy[language].schedule,
+        },
+        {
+          to: "/support",
+          icon: Headphones,
+          label: memberCopy[language].openHelpCenter,
+        },
+      ]
+    : [
+        {
+          to: "/events?category=programme",
+          icon: ClipboardList,
+          label: labels.required,
+        },
+        {
+          to: "/events?category=networking",
+          icon: UsersRound,
+          label: labels.networking,
+        },
+        { to: "/chats/rm-concierge", icon: Headphones, label: labels.care },
+      ];
   return (
     <>
       <section className="team-cover isolate relative overflow-hidden lg:rounded-3xl lg:mx-6 lg:mt-5">
@@ -436,13 +450,15 @@ function Overview({ group }: { group: MemberGroup }) {
               {memberCopy[language].cohort} {group.cohortLabel}
             </p>
           </div>
-          <MemberAction
-            appointment
-            to={"/chats/" + encodeURIComponent(group.chatThreadId)}
-          >
-            <MessageCircle aria-hidden size={19} />
-            {labels.chat}
-          </MemberAction>
+          {!!group.chatThreadId && (
+            <MemberAction
+              appointment
+              to={"/chats/" + encodeURIComponent(group.chatThreadId)}
+            >
+              <MessageCircle aria-hidden size={19} />
+              {labels.chat}
+            </MemberAction>
+          )}
         </div>
       </section>
       {ranked ? (
@@ -474,13 +490,17 @@ function Overview({ group }: { group: MemberGroup }) {
             <MemberList items={group.members} />
           ) : (
             <p className="text-cuw-secondary py-3">
-              {
-                {
-                  en: "Your teammates will appear here once added.",
-                  th: "รายชื่อเพื่อนจะปรากฏเมื่อมีคนเข้ากลุ่ม",
-                  zh: "有成员加入后，可在此查看组员。",
-                }[language]
-              }
+              {sqliteMode
+                ? {
+                    th: "ยังไม่มีเพื่อนร่วมกลุ่มที่เปิดให้ดูโปรไฟล์",
+                    en: "No teammates have a visible profile yet.",
+                    zh: "暂无公开个人资料的组员。",
+                  }[language]
+                : {
+                    en: "Your teammates will appear here once added.",
+                    th: "รายชื่อเพื่อนจะปรากฏเมื่อมีคนเข้ากลุ่ม",
+                    zh: "有成员加入后，可在此查看组员。",
+                  }[language]}
             </p>
           )}
         </section>
@@ -494,7 +514,7 @@ function Overview({ group }: { group: MemberGroup }) {
       >
         {ranked && <Standings group={group} />}
         <div className="min-w-0">
-          <Activities ranked={ranked} />
+          {!sqliteMode && <Activities ranked={ranked} />}
           <Disclosure label={labels.others} icon={ClipboardList}>
             {links.map(({ to, icon: Icon, label }) => (
               <ScheduleLink
@@ -538,8 +558,13 @@ export function GroupPage() {
                   <MemberAction to="/home">
                     {memberCopy[language].home}
                   </MemberAction>
-                  <MemberAction secondary to="/chats/rm-concierge">
-                    {groupCopy[language].care}
+                  <MemberAction
+                    secondary
+                    to={sqliteMode ? "/support" : "/chats/rm-concierge"}
+                  >
+                    {sqliteMode
+                      ? memberCopy[language].openHelpCenter
+                      : groupCopy[language].care}
                   </MemberAction>
                 </div>
               </div>

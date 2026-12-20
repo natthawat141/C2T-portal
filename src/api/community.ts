@@ -209,7 +209,7 @@ export const communityApi = {
       : get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
   getGroup: (signal?: AbortSignal) =>
     sqliteMode
-      ? Promise.resolve<MemberGroup | null>(null)
+      ? get<MemberGroup | null>("/group", signal)
       : get<MemberGroup | null>("/group", signal).then(previewGroup),
   listMembers: (signal?: AbortSignal) =>
     get<DirectoryMember[]>("/members", signal),
