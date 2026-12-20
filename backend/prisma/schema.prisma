@@ -9,16 +9,21 @@ datasource db {
 }
 
 model Member {
-  id          String       @id @default(uuid())
-  displayName String
-  enrollments Enrollment[]
+  id             String       @id @default(uuid())
+  contact        String?      @unique
+  registeredName String?
+  profile        Json?
+  displayName    String
+  enrollments    Enrollment[]
 }
 
 model Cohort {
-  id          String             @id @default(uuid())
-  label       String
-  enrollments Enrollment[]
-  sessions    ProgrammeSession[]
+  id                String             @id @default(uuid())
+  number            Int?               @unique
+  lastStudentNumber Int                @default(0)
+  label             String
+  enrollments       Enrollment[]
+  sessions          ProgrammeSession[]
 }
 
 enum AccessStatus {
@@ -28,16 +33,21 @@ enum AccessStatus {
 }
 
 model Enrollment {
-  id       String           @id @default(uuid())
-  memberId String
-  cohortId String
-  status   AccessStatus     @default(pending)
-  member   Member           @relation(fields: [memberId], references: [id])
-  cohort   Cohort           @relation(fields: [cohortId], references: [id])
-  logins   LoginSession[]
-  requests SupportRequest[]
+  id            String           @id @default(uuid())
+  memberId      String
+  cohortId      String
+  status        AccessStatus     @default(pending)
+  member        Member           @relation(fields: [memberId], references: [id])
+  cohort        Cohort           @relation(fields: [cohortId], references: [id])
+  createdAt     DateTime?
+  completedAt   DateTime?
+  studentNumber Int?
+  draft         Json?
+  logins        LoginSession[]
+  requests      SupportRequest[]
 
   @@unique([memberId, cohortId])
+  @@unique([cohortId, studentNumber])
   @@index([cohortId])
 }
 
@@ -90,4 +100,42 @@ model SupportRequest {
   createdAt    DateTime        @default(now())
 
   @@index([enrollmentId, createdAt])
+}
+
+model Administrator {
+  id       String         @id @default(uuid())
+  contact  String         @unique
+  enabled  Boolean        @default(true)
+  sessions AdminSession[]
+}
+
+model AdminSession {
+  tokenHash       String        @id
+  administratorId String
+  expiresAt       DateTime
+  administrator   Administrator @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+
+  @@index([administratorId])
+  @@index([expiresAt])
+}
+
+model OtpChallenge {
+  key       String   @id
+  digest    String
+  attempts  Int      @default(0)
+  createdAt DateTime
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model StaffAction {
+  id              String   @id @default(uuid())
+  administratorId String
+  cohortId        String
+  action          String
+  entityId        String
+  occurredAt      DateTime @default(now())
+
+  @@index([cohortId, occurredAt])
 }

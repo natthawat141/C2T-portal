@@ -19,15 +19,25 @@ try {
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   tomorrow.setUTCHours(2, 0, 0, 0);
   await db.$transaction([
+    db.administrator.upsert({
+      where: { contact: "admin@c2t.test" },
+      create: { contact: "admin@c2t.test" },
+      update: {},
+    }),
     db.member.upsert({
       where: { id: memberId },
-      create: { id: memberId, displayName: "Demo Member" },
-      update: {},
+      create: {
+        id: memberId,
+        displayName: "Demo Member",
+        registeredName: "Demo Member",
+        contact: "member@c2t.test",
+      },
+      update: { registeredName: "Demo Member", contact: "member@c2t.test" },
     }),
     db.cohort.upsert({
       where: { id: cohortId },
-      create: { id: cohortId, label: "C2T Demo" },
-      update: {},
+      create: { id: cohortId, label: "C2T Demo", number: 1 },
+      update: { number: 1 },
     }),
     db.enrollment.upsert({
       where: { memberId_cohortId: { memberId, cohortId } },

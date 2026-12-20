@@ -8,24 +8,77 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { parseCookie } from "cookie";
-import type { Request } from "express";
-import { createHash } from "node:crypto";
+import type { Request, Response } from "express";
+import { createHash, randomBytes } from "node:crypto";
 import { Database } from "../database/database.module.js";
 
 export interface Access {
   enrollmentId: string;
   cohortId: string;
+  memberId: string;
+  tokenHash: string;
 }
-
 export const Public = Reflector.createDecorator<boolean>();
-type MemberRequest = Request & { access: Access };
+export const SessionScope = Reflector.createDecorator<"admin" | "status">();
+type AuthenticatedRequest = Request & {
+  access: Access;
+  administratorId: string;
+};
 export const CurrentAccess = createParamDecorator(
-  (_data: unknown, context: ExecutionContext) =>
-    context.switchToHttp().getRequest<MemberRequest>().access,
+  (_data: unknown, ctx: ExecutionContext) =>
+    ctx.switchToHttp().getRequest<AuthenticatedRequest>().access,
 );
-
+export const StaffId = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext) =>
+    ctx.switchToHttp().getRequest<AuthenticatedRequest>().administratorId,
+);
 export function sessionHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+const names = { admin: "c2t-admin-session", member: "cuw-session" };
+type Role = keyof typeof names;
+const cookieOptions = {
+  path: "/api/v1",
+  httpOnly: true,
+  sameSite: "strict" as const,
+  secure: process.env.NODE_ENV === "production",
+};
+export function cookieHash(request: Request, role: Role) {
+  const token = parseCookie(request.headers.cookie ?? "")[names[role]];
+  return token ? sessionHash(token) : undefined;
+}
+
+export async function logout(
+  db: Database,
+  req: Request,
+  res: Response,
+  role: Role,
+) {
+  const tokenHash = cookieHash(req, role);
+  if (tokenHash) {
+    if (role === "admin")
+      await db.adminSession.deleteMany({ where: { tokenHash } });
+    else await db.loginSession.deleteMany({ where: { tokenHash } });
+  }
+  res.clearCookie(names[role], cookieOptions);
+}
+
+export async function issueSession(
+  db: Database,
+  res: Response,
+  role: Role,
+  id: string,
+) {
+  const token = randomBytes(32).toString("base64url");
+  const maxAge = (role === "admin" ? 8 : 24) * 3600000;
+  const data = {
+    tokenHash: sessionHash(token),
+    expiresAt: new Date(Date.now() + maxAge),
+  };
+  if (role === "admin")
+    await db.adminSession.create({ data: { ...data, administratorId: id } });
+  else await db.loginSession.create({ data: { ...data, enrollmentId: id } });
+  res.cookie(names[role], token, { ...cookieOptions, maxAge });
 }
 
 @Injectable()
@@ -34,24 +87,44 @@ export class SessionGuard implements CanActivate {
     private readonly db: Database,
     private readonly reflector: Reflector,
   ) {}
-
   async canActivate(context: ExecutionContext) {
     if (this.reflector.get(Public, context.getHandler())) return true;
-    const request = context.switchToHttp().getRequest<MemberRequest>();
-    const token = parseCookie(request.headers.cookie ?? "")["cuw-session"];
-    if (!token) throw new UnauthorizedException();
-    const session = await this.db.loginSession.findUnique({
-      where: { tokenHash: sessionHash(token) },
+    const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const scope = this.reflector.getAllAndOverride(SessionScope, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const tokenHash = cookieHash(req, scope === "admin" ? "admin" : "member");
+    if (!tokenHash) throw new UnauthorizedException();
+    if (scope === "admin") {
+      const login = await this.db.adminSession.findUnique({
+        where: { tokenHash },
+        include: { administrator: true },
+      });
+      if (
+        !login ||
+        login.expiresAt <= new Date() ||
+        !login.administrator.enabled
+      )
+        throw new UnauthorizedException();
+      req.administratorId = login.administratorId;
+      return true;
+    }
+    const login = await this.db.loginSession.findUnique({
+      where: { tokenHash },
       select: {
         expiresAt: true,
-        enrollment: { select: { id: true, status: true, cohortId: true } },
+        enrollment: {
+          select: { id: true, status: true, memberId: true, cohortId: true },
+        },
       },
     });
-    if (!session || session.expiresAt.getTime() <= Date.now())
+    if (!login || login.expiresAt <= new Date())
       throw new UnauthorizedException();
-    const { id, cohortId, status } = session.enrollment;
-    if (status !== "approved") throw new ForbiddenException();
-    request.access = { enrollmentId: id, cohortId };
+    const { id, cohortId, status, memberId } = login.enrollment;
+    if (status !== "approved" && scope !== "status")
+      throw new ForbiddenException();
+    req.access = { enrollmentId: id, cohortId, memberId, tokenHash };
     return true;
   }
 }

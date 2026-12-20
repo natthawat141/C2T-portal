@@ -4,6 +4,10 @@ import {
   Module,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { AccessModule } from "./access/access.module.js";
+import { AdminModule } from "./admin/admin.module.js";
+import { CohortModule } from "./cohort/cohort.module.js";
+import { MemberModule } from "./member/member.module.js";
 import { APP_GUARD } from "@nestjs/core";
 import { Public, SessionGuard } from "./access/session.guard.js";
 import { Database, DatabaseModule } from "./database/database.module.js";
@@ -27,7 +31,15 @@ class HealthController {
 }
 
 @Module({
-  imports: [DatabaseModule, ProgrammeModule, SupportModule],
+  imports: [
+    DatabaseModule,
+    AccessModule,
+    AdminModule,
+    CohortModule,
+    MemberModule,
+    ProgrammeModule,
+    SupportModule,
+  ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],
 })

@@ -13,6 +13,7 @@
     "db:setup": "npm run db:migrate && npm run db:seed",
     "build": "npm run db:generate && tsc -p tsconfig.json",
     "start": "node dist/src/main.js",
+    "dev:local": "NODE_ENV=development C2T_OTP_DELIVERY=local npm run dev",
     "dev": "npm run db:generate && tsc-watch --onSuccess \"node dist/src/main.js\"",
     "test": "npm run build && node --test dist/test/*.test.js",
     "format:check": "prettier --check 'src/**/*.ts' 'test/**/*.ts' 'scripts/**/*.ts' prisma.config.ts",
