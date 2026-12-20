@@ -27,21 +27,21 @@ import {
 } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
+import { menuPages, canSee, isAccess } from "./menuPolicy";
 import { StaffShell, type MenuItem, type AccessPage } from "./StaffShell";
-import {
-  Overview,
-  SessionDesk,
-  Deals,
-  Referral,
-  type OperationData,
-} from "./Operations";
+import { SessionDesk, Deals, Referral, type OperationData } from "./Operations";
 import { apiRequest, PortalApiError } from "@/api/portal";
 import logo from "@/assets/brand/c2t-wordmark.svg";
 
 import { DevRolePicker } from "./DevRolePicker";
+import { Rounds } from "./Rounds";
+import { SupportInbox } from "./SupportInbox";
+import { Overview, Reports } from "./WorkBoard";
+import { Classroom } from "./Classroom";
+import { useRecord, dateInput } from "./useRecord";
+import { LearnerDrawer, ScheduleDesk } from "./Records";
 import { StaffPermissions } from "./StaffPermissions";
 import {
-  dates,
   destination,
   message,
   submit,
@@ -62,12 +62,14 @@ type Person = {
 type Meeting = {
   id: string;
   title: string;
+  description: string;
   startsAt: string;
   endsAt: string;
   venue: string;
   publishedAt: string | null;
 };
 type Ticket = {
+  answer?: string;
   id: string;
   name?: string;
   subject?: string;
@@ -85,6 +87,8 @@ export type Detail = Cohort &
     members: Person[];
     sessions: Meeting[];
     requests: Ticket[];
+    resolved: Ticket[];
+    history: { id: string; action: string; occurredAt: string }[];
     roles: Role[];
     rmOptions: {
       id: string;
@@ -205,7 +209,7 @@ function StaffLogin() {
 }
 type Editor = "cohort" | "member" | "session";
 const titles = { cohort: "สร้างรุ่น", member: "เพิ่มสมาชิก", session: "เพิ่มนัดหมาย" };
-function EditorFields({ editor }: { editor: Editor }) {
+function EditorFields({ editor, draft }: { editor: Editor; draft?: Meeting }) {
   if (editor === "cohort")
     return (
       <>
@@ -237,17 +241,31 @@ function EditorFields({ editor }: { editor: Editor }) {
     );
   return (
     <>
-      <TextInput label="ชื่อนัดหมาย" name="title" maxLength={150} required />
-      <TextInput label="สถานที่" name="venue" required maxLength={150} />
+      <TextInput
+        label="ชื่อนัดหมาย"
+        name="title"
+        defaultValue={draft?.title}
+        maxLength={150}
+        required
+      />
+      <TextInput
+        label="สถานที่"
+        name="venue"
+        defaultValue={draft?.venue}
+        required
+        maxLength={150}
+      />
       <TextInput
         label="เริ่ม (เวลากรุงเทพฯ)"
         name="startsAt"
+        defaultValue={draft ? dateInput(draft.startsAt) : undefined}
         type="datetime-local"
         required
       />
       <TextInput
         label="สิ้นสุด (เวลากรุงเทพฯ)"
         name="endsAt"
+        defaultValue={draft ? dateInput(draft.endsAt) : undefined}
         type="datetime-local"
         required
       />
@@ -259,7 +277,7 @@ function EditorFields({ editor }: { editor: Editor }) {
   );
 }
 
-type Dialog = {
+export type Dialog = {
   title: string;
   target: string;
   path: string;
@@ -268,27 +286,24 @@ type Dialog = {
   request?: boolean;
 };
 const kinds = { suspend: "ระงับสิทธิ์", restore: "คืนสิทธิ์", unpublish: "หยุดเผยแพร่" };
-const categories: Record<string, string> = {
-  membership: "สมาชิก",
-  programme: "หลักสูตร",
-  account: "บัญชี",
-  other: "ทั่วไป",
-};
 function Console({ staff }: { staff: Staff }) {
   const cache = useQueryClient();
   const [params, navigate] = useSearchParams();
   const choice = params.get("cohort");
   const requested = params.get("view");
+  const [, record] = useRecord();
+  const [draft, loadDraft] = useState<Meeting>();
   const [editor, edit] = useState<Editor>();
   const [search, filter] = useState("");
-  const [memberStatus, chooseStatus] = useState("");
+  const [memberStatus, chooseStatus] = useState(params.get("filter") ?? "");
   const [pageNumber, paginate] = useState(1);
   const [dialog, confirm] = useState<Dialog>();
   const [notice, notify] = useState("");
-  const [lastPage, setLastPage] = useState(requested);
-  if (lastPage !== requested) {
-    setLastPage(requested);
-    chooseStatus("");
+  const viewKey = requested + "|" + params.get("filter");
+  const [lastPage, setLastPage] = useState(viewKey);
+  if (lastPage !== viewKey) {
+    setLastPage(viewKey);
+    chooseStatus(params.get("filter") ?? "");
     paginate(1);
     filter("");
     edit(undefined);
@@ -318,45 +333,37 @@ function Console({ staff }: { staff: Staff }) {
   const data = detail.isError || cohorts.isError ? undefined : detail.data;
   const has = (...roles: Role[]) => data?.roles.some((r) => roles.includes(r));
   const ops = has("P", "L");
-  const tickets = has("C", "R", "H", "L");
-  const roster = has("P", "L", "D", "R", "H");
   const work: MenuItem[] = [];
   const access: (MenuItem & { page: AccessPage })[] = [];
-  if (data) {
-    if (data.summary) work.push({ page: "summary" });
-    if (has("L", "R")) work.push({ page: "calls" });
-    if (tickets) work.push({ page: "tickets", count: data.requests.length });
-    if (has("B"))
-      work.push({
-        page: "deals",
-        count: data.deals.filter((d) => d.stage === "new").length,
-      });
-    if (has("D")) work.push({ page: "marks" });
-    if (roster)
-      work.push({
-        page: "members",
-        label:
-          has("R") && !has("D", "P", "H", "L") ? "ผู้เรียนของฉัน" : "ทะเบียนสมาชิก",
-      });
-    if (has("P", "D", "H", "C", "R", "E", "L"))
-      work.push({
-        page: "sessions",
-        label: has("E") && !roster ? "คาบที่ได้รับมอบหมาย" : undefined,
-      });
-    if (has("P", "D", "L"))
-      work.push({ page: "reviews", count: data.reviews.length });
-  }
-  if (system || has("D", "H", "P", "L")) {
-    access.push({ page: "requests" });
-    if (system) access.push({ page: "people" });
-    access.push({ page: "matrix" });
-    if (system) access.push({ page: "audit" });
+  const roles: Role[] = [
+    ...(data?.roles ?? []),
+    ...(system ? ["S" as const] : []),
+  ];
+  for (const page of menuPages) {
+    if (!canSee(page, roles)) continue;
+    if (isAccess(page)) {
+      access.push({ page });
+      continue;
+    }
+    if (!data) continue;
+    const item: MenuItem = { page };
+    if (page === "tickets") item.count = data.requests.length;
+    if (page === "deals")
+      item.count = data.deals.filter((d) => d.stage === "new").length;
+    if (page === "reviews") item.count = data.reviews.length;
+    if (page === "members" && has("R") && !has("L", "H", "D", "P"))
+      item.label = "ผู้เรียนของฉัน";
+    if (page === "sessions" && has("E") && !has("L", "P", "D", "R", "H", "C"))
+      item.label = "คาบที่ได้รับมอบหมาย";
+    work.push(item);
   }
   const defaultPage = has("P")
     ? "members"
-    : has("C", "H") && !has("L")
-      ? "tickets"
-      : (work[0]?.page ?? access[0]?.page);
+    : has("R") && !has("L", "D", "H", "C")
+      ? "calls"
+      : has("C", "H") && !has("L")
+        ? "tickets"
+        : (work[0]?.page ?? access[0]?.page);
   const active =
     [...work, ...access].find((m) => m.page === requested)?.page ?? defaultPage;
   const permissions = access.find((item) => item.page === active)?.page;
@@ -398,6 +405,7 @@ function Console({ staff }: { staff: Staff }) {
   function show(editor?: Editor, modal?: Dialog) {
     write.reset();
     notify("");
+    loadDraft(undefined);
     edit(editor);
     confirm(modal);
   }
@@ -424,15 +432,20 @@ function Console({ staff }: { staff: Staff }) {
       });
     else if (editor === "member")
       write.mutate({ to: path + "/members", body: values });
-    else
-      write.mutate({
-        to: path + "/sessions",
-        body: {
-          ...values,
-          startsAt: values.startsAt + ":00+07:00",
-          endsAt: values.endsAt + ":00+07:00",
-        },
-      });
+    else {
+      const changes = {
+        ...values,
+        startsAt: values.startsAt + ":00+07:00",
+        endsAt: values.endsAt + ":00+07:00",
+      };
+      if (draft) {
+        const { title, venue, description, startsAt, endsAt } = draft;
+        patch("/sessions/" + draft.id + "/draft", {
+          previous: { title, venue, description, startsAt, endsAt },
+          changes,
+        });
+      } else write.mutate({ to: path + "/sessions", body: changes });
+    }
   }
   const logout = useMutation({
     mutationFn: () => apiRequest<void>("/admin/session", { method: "DELETE" }),
@@ -467,6 +480,7 @@ function Console({ staff }: { staff: Staff }) {
   const warning = error ? <Alert color="red">{message(error)}</Alert> : null;
   return (
     <StaffShell
+      data={data}
       staff={staff}
       active={active}
       work={work}
@@ -528,19 +542,35 @@ function Console({ staff }: { staff: Staff }) {
               <Overview data={data} />
             )}
             {data && (active === "calls" || active === "marks") && (
-              <SessionDesk data={data} page={active} />
+              <SessionDesk key={params.toString()} data={data} page={active} />
             )}
+            {data && (active === "attendance" || active === "groups") && (
+              <Classroom
+                key={params.get("session")}
+                data={data}
+                page={active}
+              />
+            )}
+            {data && active === "rounds" && <Rounds data={data} />}
+            {data && active === "tickets" && (
+              <SupportInbox
+                data={data}
+                busy={write.isPending}
+                patch={patch}
+                show={show}
+              />
+            )}
+            {data && active === "reports" && <Reports data={data} />}
             {data && active === "deals" && <Deals data={data} />}
             {data &&
-              ["members", "sessions", "tickets", "reviews"].includes(
-                active ?? "",
-              ) && (
+              ["members", "sessions", "reviews"].includes(active ?? "") && (
                 <Paper p="md" radius="md" shadow="xs">
+                  {active === "members" && <LearnerDrawer data={data} />}
                   {active === "members" && (
                     <Stack>
                       <Group justify="space-between">
                         <TextInput
-                          size="md"
+                          size="sm"
                           flex={1}
                           miw={180}
                           aria-label="ค้นหาสมาชิก"
@@ -558,7 +588,7 @@ function Console({ staff }: { staff: Staff }) {
                         />
                         <NativeSelect
                           aria-label="กรองทะเบียน"
-                          size="md"
+                          size="sm"
                           value={memberStatus}
                           onChange={(e) => {
                             chooseStatus(e.currentTarget.value);
@@ -610,7 +640,12 @@ function Console({ staff }: { staff: Staff }) {
                             {rows.slice((page - 1) * 15, page * 15).map((p) => (
                               <Table.Tr key={p.id}>
                                 <Table.Td>
-                                  <Text fw={600}>{p.name}</Text>
+                                  <button
+                                    className="wb-link"
+                                    onClick={() => record(p.id)}
+                                  >
+                                    {p.name}
+                                  </button>
                                   <Text size="sm" c="gray.7">
                                     {[p.contact, p.studentId]
                                       .filter(Boolean)
@@ -730,168 +765,21 @@ function Console({ staff }: { staff: Staff }) {
                     </Stack>
                   )}
                   {active === "sessions" && (
-                    <Stack>
-                      <Group justify="space-between">
-                        <Text c="gray.7">เวลากรุงเทพฯ</Text>
-                        {ops && (
-                          <Button
-                            leftSection={<Plus size={18} />}
-                            onClick={() => show("session")}
-                          >
-                            เพิ่มนัดหมาย
-                          </Button>
-                        )}
-                      </Group>
-                      {data.sessions.length === 0 && (
-                        <Text c="gray.7" ta="center" py="xl">
-                          ยังไม่มีนัดหมาย
-                        </Text>
-                      )}
-                      {data.sessions.map((m) => (
-                        <Stack gap="md" key={m.id}>
-                          <Divider />
-                          <Group justify="space-between">
-                            <Stack gap={4}>
-                              <Text fw={600}>{m.title}</Text>
-                              <Text c="gray.7" size="sm">
-                                {dates.formatRange(
-                                  new Date(m.startsAt),
-                                  new Date(m.endsAt),
-                                )}{" "}
-                                · {m.venue}
-                              </Text>
-                              <Text
-                                size="sm"
-                                c={m.publishedAt ? "teal.9" : "orange.9"}
-                              >
-                                {m.publishedAt ? "เผยแพร่แล้ว" : "ฉบับร่าง"}
-                              </Text>
-                            </Stack>
-
-                            {ops &&
-                              (data.reviews.some((r) => r.entityId === m.id) ? (
-                                <Text>รอพิจารณา</Text>
-                              ) : (
-                                <Button
-                                  variant="light"
-                                  disabled={write.isPending}
-                                  onClick={() =>
-                                    m.publishedAt
-                                      ? review("unpublish", m.id, m.title)
-                                      : patch("/sessions/" + m.id, {
-                                          published: true,
-                                        })
-                                  }
-                                >
-                                  {m.publishedAt ? "ขอหยุดเผยแพร่" : "เผยแพร่"}
-                                </Button>
-                              ))}
-                          </Group>
-                        </Stack>
-                      ))}
-                    </Stack>
-                  )}
-                  {active === "tickets" && (
-                    <Stack>
-                      {data.requests.length === 0 ? (
-                        <Text py="lg" ta="center" c="gray.7">
-                          ไม่มีคำขอที่ต้องดูแล
-                        </Text>
-                      ) : (
-                        <Text size="sm" c="gray.7">
-                          เปิดอ่านรายละเอียดได้เมื่อเป็นผู้รับผิดชอบเรื่องนั้น
-                        </Text>
-                      )}
-                      {data.requests.map((t) => (
-                        <Stack gap={6} key={t.id}>
-                          <Divider mb={8} />
-                          <Group gap="xs">
-                            <Text fw={600}>{t.reference}</Text>
-                            <Badge variant="light">{labels[t.status]}</Badge>
-                          </Group>
-                          <Text size="sm" c="gray.7">
-                            {categories[t.category]} ·{" "}
-                            {t.language.toUpperCase()} ·{" "}
-                            {dates.format(new Date(t.createdAt))}
-                          </Text>
-                          {t.subject && (
-                            <>
-                              <Text fw={600}>
-                                {t.subject} · {t.name}
-                              </Text>
-                              <Text style={{ whiteSpace: "pre-wrap" }}>
-                                {t.description}
-                              </Text>
-                            </>
-                          )}
-                          <Group gap="xs" mt={6}>
-                            {t.status === "received" && (
-                              <Button
-                                disabled={write.isPending}
-                                onClick={() =>
-                                  patch("/requests/" + t.id, {
-                                    status: "in_progress",
-                                  })
-                                }
-                              >
-                                รับเรื่อง
-                              </Button>
-                            )}
-                            {t.subject && (
-                              <Button
-                                onClick={() =>
-                                  show(undefined, {
-                                    title: "ตอบและปิดเรื่อง",
-                                    target: t.subject!,
-                                    path: "/requests/" + t.id,
-                                    body: { status: "resolved" },
-                                    answer: true,
-                                  })
-                                }
-                              >
-                                ตอบและปิดเรื่อง
-                              </Button>
-                            )}
-                            {t.canTake && (
-                              <Button
-                                variant="light"
-                                onClick={() =>
-                                  show(undefined, {
-                                    title: "รับช่วง",
-                                    target: t.reference,
-                                    path: "/requests/" + t.id,
-                                    body: {
-                                      status: "transfer",
-                                      target: "self",
-                                    },
-                                  })
-                                }
-                              >
-                                รับช่วง
-                              </Button>
-                            )}
-                            {t.canAssign && (
-                              <Button
-                                variant="light"
-                                onClick={() =>
-                                  show(undefined, {
-                                    title: "ส่งให้ผู้ดูแลหลัก",
-                                    target: t.reference,
-                                    path: "/requests/" + t.id,
-                                    body: {
-                                      status: "transfer",
-                                      target: "rm",
-                                    },
-                                  })
-                                }
-                              >
-                                ส่งให้ผู้ดูแลหลัก
-                              </Button>
-                            )}
-                          </Group>
-                        </Stack>
-                      ))}
-                    </Stack>
+                    <ScheduleDesk
+                      data={data}
+                      ops={!!ops}
+                      busy={write.isPending}
+                      create={() => show("session")}
+                      edit={(m) => {
+                        show("session");
+                        loadDraft(m);
+                      }}
+                      publish={(m) =>
+                        m.publishedAt
+                          ? review("unpublish", m.id, m.title)
+                          : patch("/sessions/" + m.id, { published: true })
+                      }
+                    />
                   )}
                   {active === "reviews" && (
                     <Stack>
@@ -969,14 +857,20 @@ function Console({ staff }: { staff: Staff }) {
       </Stack>
       <Modal
         opened={!!editor || !!dialog}
-        title={editor ? titles[editor] : dialog?.title}
+        title={
+          editor === "session" && draft
+            ? "แก้ไขร่างนัดหมาย"
+            : editor
+              ? titles[editor]
+              : dialog?.title
+        }
         centered
         onClose={() => !write.isPending && show()}
       >
         {editor && (
           <form onSubmit={save}>
             <Stack>
-              <EditorFields editor={editor} />
+              <EditorFields editor={editor} draft={draft} />
               {warning}
               <Button type="submit" loading={write.isPending}>
                 บันทึก

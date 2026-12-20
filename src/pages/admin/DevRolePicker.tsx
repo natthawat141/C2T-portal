@@ -17,6 +17,7 @@ import {
 import { useMediaQuery } from "@mantine/hooks";
 import {
   ArrowLeftRight,
+  PanelsTopLeft,
   BriefcaseBusiness,
   Headphones,
   ChevronDown,
@@ -92,10 +93,21 @@ export function DevRolePicker({
     },
     onError: () => void cache.invalidateQueries({ queryKey: ["staff"] }),
   });
-  function option(role: Role, second = false) {
-    const [account, summary, Icon] = accounts[role];
+  function option(role: Role | "demo", second = false) {
+    const [account, summary, Icon] =
+      role === "demo"
+        ? ([
+            "workspace",
+            "Support Lead · Director · BD",
+            PanelsTopLeft,
+          ] as const)
+        : accounts[role];
     const contact = (second ? "super2" : account) + "@c2t.test";
-    const title = second ? "Tech Admin 2" : names[role];
+    const title = second
+      ? "Tech Admin 2"
+      : role === "demo"
+        ? "สำรวจงานทั้งรุ่น"
+        : names[role];
     const selected = staff?.contact === contact;
     return (
       <UnstyledButton
@@ -184,6 +196,7 @@ export function DevRolePicker({
             </Alert>
           )}
           <SimpleGrid cols={compact ? 1 : 2} spacing={compact ? 5 : "xs"}>
+            {option("demo")}
             {(["L", "R", "B", "D", "S"] as Role[]).map((role) => option(role))}
           </SimpleGrid>
           <Button

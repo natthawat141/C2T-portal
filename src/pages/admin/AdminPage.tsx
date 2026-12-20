@@ -110,16 +110,16 @@ const theme = createTheme({
       "#5795ed",
       "#357ad9",
       "#2465c9",
-      "#2056ac",
+      sqliteMode ? "#2855c5" : "#2056ac",
       "#19478b",
       "#153260",
     ],
   },
   cursorType: "pointer",
-  defaultRadius: "md",
+  defaultRadius: sqliteMode ? "sm" : "md",
   respectReducedMotion: true,
   components: {
-    Button: Button.extend({ defaultProps: { size: "md" } }),
+    Button: Button.extend({ defaultProps: { size: sqliteMode ? "sm" : "md" } }),
     Paper: Paper.extend({ defaultProps: { radius: "lg", withBorder: true } }),
     Modal: Modal.extend({
       defaultProps: {

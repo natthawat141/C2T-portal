@@ -1,0 +1,73 @@
+.staff-rounds {
+  container: rounds / inline-size;
+  overflow-wrap: anywhere;
+}
+.rounds-head,
+.rounds-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rounds-head {
+  justify-content: space-between;
+}
+.rounds-list {
+  background: #fff;
+  border: 1px solid #e6e8ed;
+  border-radius: 8px;
+  overflow: clip;
+}
+.rounds-filters {
+  padding: 12px;
+  border-bottom: 1px solid #e6e8ed;
+}
+.rounds-filters .mantine-TextInput-root {
+  min-width: 0;
+  flex: 1 1 190px;
+  max-width: 360px;
+}
+.rounds-filters .mantine-NativeSelect-root {
+  min-width: 0;
+  flex: 1 1 160px;
+  max-width: 200px;
+}
+.rounds-list .mantine-Table-th {
+  background: #f8f9fb;
+  color: #525d70;
+  font-size: 13px;
+}
+.rounds-list .mantine-Table-td:first-child {
+  width: 38%;
+}
+.rounds-list .mantine-Table-td:nth-child(3) {
+  min-width: 130px;
+}
+.rounds-list .mantine-Table-td:last-child {
+  min-width: 200px;
+}
+@container rounds (max-width:790px) {
+  .rounds-list .mantine-Table-thead {
+    display: none;
+  }
+  .rounds-list :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .rounds-list .mantine-Table-td,
+  .rounds-list .mantine-Table-td:first-child {
+    padding: 5px 12px;
+    width: auto;
+  }
+  .rounds-list .mantine-Table-tr {
+    padding: 8px 0;
+  }
+  .rounds-list .mantine-Table-td:nth-child(2) {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rounds-list .mantine-Button-root {
+    min-height: 42px;
+  }
+}

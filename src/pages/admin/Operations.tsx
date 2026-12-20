@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -10,60 +10,33 @@ import {
   Modal,
   NativeSelect,
   Paper,
-  SimpleGrid,
   Stack,
   Table,
   Text,
   TextInput,
   ThemeIcon,
-  Title,
 } from "@mantine/core";
-import {
-  ArrowRight,
-  CalendarDays,
-  CheckCheck,
-  ClipboardCheck,
-  Headset,
-  Inbox,
-  Phone,
-  Search,
-  Send,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { Inbox, Phone, Search, Send } from "lucide-react";
 import type { Detail } from "./ConnectedAdmin";
 import { dates, message, submit, bangkok } from "./staffApi";
-import type { Page } from "./StaffShell";
-import { destination } from "./staffApi";
+import type { Deal } from "./Deals";
+export { Deals } from "./Deals";
 
 const outcomes = {
   confirmed: "ยืนยันมาเรียน",
   unavailable: "มาไม่ได้",
   retry: "โทรซ้ำ",
 };
-const stages = {
-  new: "รอติดต่อ",
-  contacted: "ติดต่อแล้ว",
-  negotiating: "กำลังเจรจา",
-  won: "ปิดดีลสำเร็จ",
-  lost: "ยุติดีล",
-};
 type Member = Detail["members"][number];
 type Target = { enrollmentId: string; sessionId: string; version: number };
 type Mark = Target & { points: number; published: boolean };
 type Call = Target & { outcome: keyof typeof outcomes; nextAt: string | null };
-type Deal = {
-  id: string;
-  topic: string;
-  displayName: string;
-  contact: string;
-  version: number;
-  stage: keyof typeof stages;
-  canEdit: boolean;
-  nextStep: string | null;
-  updatedAt: string;
+export type OperationData = {
+  calls: Call[];
+  marks: Mark[];
+  deals: Deal[];
+  dealOwners: { id: string; contact: string }[];
 };
-export type OperationData = { calls: Call[]; marks: Mark[]; deals: Deal[] };
 function useSave(data: Detail, close: () => void) {
   const cache = useQueryClient();
   return useMutation({
@@ -108,164 +81,6 @@ function Contact({ contact }: { contact?: string }) {
       {!mail && <Phone size={15} />}
       {contact}
     </a>
-  );
-}
-export function Overview({ data }: { data: Detail }) {
-  const summary = data.summary!;
-  const lead = data.roles.includes("L"),
-    director = data.roles.includes("D");
-  const next = data.sessions
-    .filter((s) => s.publishedAt && Date.parse(s.endsAt) > Date.now())
-    .slice(0, 4);
-  const pending = data.reviews.filter((r) => r.canApply || r.canReview).length;
-  const unassigned = data.members.filter(
-    (m) => m.status === "approved" && !m.rmGrantId,
-  ).length;
-  function metric(
-    title: string,
-    count: number,
-    Icon: LucideIcon,
-    color: string,
-    page?: Page,
-  ) {
-    const content = (
-      <>
-        <Group justify="space-between" gap="xs">
-          <ThemeIcon size={36} radius="md" color={color} variant="light">
-            <Icon size={20} />
-          </ThemeIcon>
-          {page && <ArrowRight size={18} color="#627998" />}
-        </Group>
-        <Text size="sm" c="gray.7" mt="md">
-          {title}
-        </Text>
-        <Text size="30px" fw={650} lh={1.3}>
-          {count}
-        </Text>
-      </>
-    );
-    return page ? (
-      <Paper
-        component={Link}
-        className="staff-metric"
-        to={destination(page, data.id)}
-      >
-        {content}
-      </Paper>
-    ) : (
-      <Paper>{content}</Paper>
-    );
-  }
-  return (
-    <Stack gap="lg">
-      <SimpleGrid
-        cols={{ base: 2, sm: lead || director ? 4 : 3 }}
-        spacing={{ base: 10, sm: 16 }}
-      >
-        {metric(
-          "สมาชิกที่ลงทะเบียน",
-          summary.learners,
-          Users,
-          "blue",
-          lead || director ? "members" : undefined,
-        )}
-        {metric(
-          "นัดที่เผยแพร่",
-          summary.classes,
-          CalendarDays,
-          "teal",
-          lead || director ? "sessions" : undefined,
-        )}
-        {metric(
-          "คำขอที่ยังไม่ปิด",
-          summary.open,
-          Headset,
-          "orange",
-          lead ? "tickets" : undefined,
-        )}
-        {(lead || director) &&
-          metric("รอคุณดำเนินการ", pending, ClipboardCheck, "grape", "reviews")}
-      </SimpleGrid>
-      {(lead || director) && (
-        <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-          <Paper>
-            <Title order={2} size="h4">
-              งานของคุณ
-            </Title>
-            {lead && (
-              <>
-                <Link className="staff-task" to={destination("calls", data.id)}>
-                  <Phone size={19} />
-                  โทรตามผู้เรียน <ArrowRight size={17} />
-                </Link>
-                <Link
-                  className="staff-task"
-                  to={destination("members", data.id)}
-                >
-                  <Users size={19} />
-                  มอบหมายผู้ดูแล · เหลือ {unassigned} คน
-                  <ArrowRight size={17} />
-                </Link>
-              </>
-            )}
-            {director && (
-              <Link className="staff-task" to={destination("marks", data.id)}>
-                <CheckCheck size={19} />
-                ให้คะแนนผู้เรียน <ArrowRight size={17} />
-              </Link>
-            )}
-            <Link className="staff-task" to={destination("requests", data.id)}>
-              <ClipboardCheck size={19} />
-              ตรวจคำขอสิทธิ์ทีมงาน
-              <ArrowRight size={17} />
-            </Link>
-            {data.reviews
-              .filter((r) => r.canApply || r.canReview)
-              .slice(0, 3)
-              .map((r) => (
-                <Link
-                  className="staff-task"
-                  key={r.id}
-                  to={destination("reviews", data.id)}
-                >
-                  <ClipboardCheck size={19} />
-                  {r.reason}
-                  <ArrowRight size={17} />
-                </Link>
-              ))}
-          </Paper>
-          <Paper>
-            <Group justify="space-between">
-              <Title order={2} size="h4">
-                คาบเรียนถัดไป
-              </Title>
-              <Button
-                variant="subtle"
-                size="sm"
-                component={Link}
-                to={destination("sessions", data.id)}
-              >
-                ดูตาราง
-              </Button>
-            </Group>
-            {next.length === 0 && <Empty>ยังไม่มีคาบเรียนที่กำลังจะถึง</Empty>}
-            {next.map((s) => (
-              <div key={s.id} className="staff-task">
-                <ThemeIcon size={45} variant="light" radius="md">
-                  <CalendarDays size={23} />
-                </ThemeIcon>
-                <div>
-                  <Text fw={600}>{s.title}</Text>
-                  <Text size="sm" c="gray.7">
-                    {dates.format(new Date(s.startsAt))} · {s.venue}
-                  </Text>
-                </div>
-              </div>
-            ))}
-          </Paper>
-        </SimpleGrid>
-      )}
-    </Stack>
   );
 }
 export function Referral({ data, member }: { data: Detail; member: Member }) {
@@ -346,10 +161,11 @@ export function SessionDesk({
     (s) => s.publishedAt && (scoring || Date.parse(s.endsAt) > Date.now()),
   );
   if (scoring) events.reverse();
-  const [choice, select] = useState("");
+  const [params] = useSearchParams();
+  const [choice, select] = useState(params.get("session") ?? "");
   const event = events.find((s) => s.id === choice) ?? events[0];
   const [search, filter] = useState("");
-  const [state, setState] = useState("");
+  const [state, setState] = useState(params.get("filter") ?? "");
   const [editing, edit] = useState<Row & { sessionId: string }>();
   const [retry, setRetry] = useState(false);
   const save = useSave(data, () => edit(undefined));
@@ -643,146 +459,6 @@ export function SessionDesk({
                 {save.error && <Alert color="red">{message(save.error)}</Alert>}
                 <Button loading={save.isPending} type="submit">
                   {scoring ? "บันทึกคะแนน" : "ยืนยันผลการติดต่อ"}
-                </Button>
-              </Stack>
-            </form>
-          )}
-        </Modal>
-      </Stack>
-    </Paper>
-  );
-}
-
-export function Deals({ data }: { data: Detail }) {
-  const [filter, choose] = useState("");
-  const [deal, edit] = useState<Deal>();
-  const save = useSave(data, () => edit(undefined));
-  const rows = data.deals.filter((d) => !filter || d.stage === filter);
-  return (
-    <Paper>
-      <Stack>
-        <Group justify="space-between">
-          <Title order={2} size="h4">
-            ดีลที่ได้รับ ({rows.length})
-          </Title>
-          <NativeSelect
-            aria-label="กรองดีล"
-            value={filter}
-            onChange={(e) => choose(e.currentTarget.value)}
-            data={filters({ "": "ทุกสถานะ", ...stages })}
-          />
-        </Group>
-        {save.isSuccess && (
-          <Alert color="teal" withCloseButton onClose={save.reset}>
-            อัปเดตดีลแล้ว
-          </Alert>
-        )}
-        {!rows.length ? (
-          <Empty>
-            {filter ? "ไม่พบดีลในสถานะนี้" : "ยังไม่มีผู้เรียนที่ขอให้ BD ติดต่อกลับ"}
-          </Empty>
-        ) : (
-          <Table className="staff-table" verticalSpacing="md" highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>ผู้ติดต่อ</Table.Th>
-                <Table.Th>หัวข้อและขั้นตอนถัดไป</Table.Th>
-                <Table.Th>สถานะ</Table.Th>
-                <Table.Th ta="right">ผู้รับผิดชอบ</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {rows.map((d) => (
-                <Table.Tr key={d.id}>
-                  <Table.Td>
-                    <Text fw={600}>{d.displayName}</Text>
-                    <Contact contact={d.contact} />
-                  </Table.Td>
-                  <Table.Td>
-                    {d.topic}
-                    <Text size="sm" c="gray.7">
-                      {d.nextStep}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Badge
-                      variant="light"
-                      color={
-                        d.stage === "won"
-                          ? "teal"
-                          : d.stage === "lost"
-                            ? "gray"
-                            : "blue"
-                      }
-                    >
-                      {stages[d.stage]}
-                    </Badge>
-                    <Text c="gray.7" size="sm">
-                      {dates.format(new Date(d.updatedAt))}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    {d.stage === "won" || d.stage === "lost" ? (
-                      "ปิดแล้ว"
-                    ) : d.canEdit ? (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          save.reset();
-                          edit(d);
-                        }}
-                      >
-                        {d.stage === "new" ? "รับดีล" : "อัปเดตดีล"}
-                      </Button>
-                    ) : (
-                      "มีผู้ดูแลแล้ว"
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        )}
-        <Modal
-          opened={!!deal}
-          onClose={() => !save.isPending && edit(undefined)}
-          title="อัปเดตดีล"
-        >
-          {deal && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                save.mutate({
-                  path: "deals/" + deal.id,
-                  method: "PATCH",
-                  body: {
-                    ...Object.fromEntries(new FormData(e.currentTarget)),
-                    version: deal.version,
-                  },
-                });
-              }}
-            >
-              <Stack>
-                <Text fw={600}>
-                  {deal.topic} · {deal.displayName}
-                </Text>
-                <NativeSelect
-                  label="สถานะดีล"
-                  name="stage"
-                  data={filters(stages).filter((s) => s.value !== "new")}
-                  defaultValue={deal.stage === "new" ? "contacted" : deal.stage}
-                />
-                <TextInput
-                  name="nextStep"
-                  label="ขั้นตอนถัดไปหรือผลที่ตกลง"
-                  minLength={2}
-                  maxLength={250}
-                  required
-                  defaultValue={deal.nextStep ?? ""}
-                />
-                {save.error && <Alert color="red">{message(save.error)}</Alert>}
-                <Button loading={save.isPending} type="submit">
-                  บันทึกดีล
                 </Button>
               </Stack>
             </form>

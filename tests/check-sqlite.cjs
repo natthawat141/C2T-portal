@@ -197,6 +197,10 @@ async function check() {
     await fill(staff, "endsAt", day + "T12:00");
     await button(staff, "บันทึก");
     await expectText(staff, "ฉบับร่าง");
+    await button(staff, "แก้ไขร่าง");
+    await fill(staff, "venue", "Bangkok Room 2");
+    await button(staff, "บันทึก");
+    await expectText(staff, "Bangkok Room 2");
     const sessions = async () =>
       await (
         await member.request.get(base + "api/v1/programme/sessions")
@@ -248,6 +252,84 @@ async function check() {
       .getByRole("combobox", { name: /ผู้ดูแลหลัก/ })
       .selectOption(allotted.id);
     await expectText(manager, "บันทึกเรียบร้อยแล้ว");
+    await navigate(manager, "กลุ่มผู้เรียน");
+    await button(manager, "สร้างกลุ่ม");
+    const groupForm = manager.getByRole("dialog", { name: "สร้างกลุ่ม" });
+    await groupForm.getByLabel("จำนวนกลุ่ม").selectOption("10");
+    await groupForm.getByLabel("ชื่อที่ใช้ก่อนหมายเลขกลุ่ม").fill("Group");
+    await button(groupForm, "สร้างกลุ่ม");
+    await expectText(manager, "สร้างแล้ว 10 กลุ่ม");
+    await button(manager, "จัดกลุ่มอัตโนมัติ");
+    await button(manager, "ยืนยันจัดกลุ่ม");
+    await expectText(manager, "จัดกลุ่มแล้ว 1 คน");
+    const myGroup = async () =>
+      (await member.request.get(base + "api/v1/community/group")).json();
+    assert.equal(await myGroup(), null);
+    await button(manager, "ประกาศกลุ่ม");
+    await button(manager, "ยืนยันประกาศกลุ่ม");
+    await manager
+      .getByRole("button", { name: "หยุดแสดงกลุ่ม", exact: true })
+      .waitFor();
+    const publishedGroup = await myGroup();
+    assert.ok(publishedGroup.title.startsWith("Group"));
+    await member.goto(base + "home");
+    await member.locator('a[href="/group"]').first().click();
+    await expectText(member, publishedGroup.title);
+    await capture(member, "member-team");
+    assert.equal(await member.locator('a[href^="/chats/"]').count(), 0);
+    await navigate(manager, "เช็กชื่อ");
+    await button(
+      manager.getByRole("group", { name: "เช็กชื่อ Test Member" }),
+      "มาสาย",
+    );
+    await expectText(manager, "Test Member · มาสาย");
+    await navigate(manager, "กลุ่มผู้เรียน");
+    await button(manager, "หยุดแสดงกลุ่ม");
+    await button(manager, "ยืนยันหยุดแสดงกลุ่ม");
+    await manager
+      .getByRole("button", { name: "ประกาศกลุ่ม", exact: true })
+      .waitFor();
+    assert.equal(await myGroup(), null);
+    console.log("Published the roster to Home and hid it after attendance");
+    await navigate(manager, "รายงานรุ่น");
+    await expectText(manager, "สาย 1");
+    await button(manager, "ค้นหางาน");
+    await manager.getByLabel("คำค้น").fill("Test Member");
+    await manager.getByText("Test Member", { exact: true }).last().click();
+    await manager.waitForURL(/view=members.*record=/);
+    await manager.getByText("ประวัติรายคาบ", { exact: true }).waitFor();
+    await expectText(manager.getByRole("dialog"), "มาสาย");
+    await manager.keyboard.press("Escape");
+    const past = await db.programmeSession.create({
+      data: {
+        cohortId: branch.id,
+        title: "Workshop review",
+        description: "Past session",
+        venue: "Bangkok",
+        startsAt: new Date(Date.now() - 7200000),
+        endsAt: new Date(Date.now() - 3600000),
+        publishedAt: new Date(Date.now() - 10800000),
+      },
+    });
+    await button(manager, "โหลดข้อมูลใหม่");
+    await navigate(manager, "แบบประเมิน");
+    await button(manager, "เปิดรอบ");
+    await button(manager, "ยืนยันเปิดรอบ");
+    await expectText(manager, "เปิดรอบแล้ว · Workshop review");
+    const reflection = async () =>
+      (await sessions()).find((s) => s.id === past.id).reflectionStatus;
+    assert.equal(await reflection(), "pending");
+    await member.goto(base + "home");
+    await expectText(member.locator(".home-feedback"), "Workshop review");
+    await member.locator(".home-feedback a").click();
+    await member.getByText("เขียนความคิดเห็นเพิ่มเติม").click();
+    await member.locator("#reflection-learning").fill("Useful discussion");
+    await button(member, "ส่งแบบประเมิน");
+    await expectText(member, "ส่งแบบประเมินแล้ว");
+    assert.equal(await reflection(), "submitted");
+    await manager.reload();
+    await expectText(manager, "ส่งแล้ว 1 / 1");
+    console.log("Opened a round, submitted from Home and verified the tally");
     await manager.close();
     const assignee = await signIn("rm", 320);
     await expectText(assignee, "Test Member");
@@ -366,6 +448,8 @@ async function check() {
     await fill(care, "reason", "answered");
     await button(care, "ยืนยันตอบและปิดเรื่อง");
     await expectText(care, "ไม่มีคำขอที่ต้องดูแล");
+    await button(care, /ปิดแล้ว/);
+    await expectText(care, "Meet in Bangkok");
     await care.close();
     await member.reload();
     await expectText(member, "Schedule question");
@@ -429,6 +513,8 @@ async function check() {
     await system.getByRole("button", { name: "เปิดสิทธิ์", exact: true }).waitFor();
     await capture(system, "permissions-320");
     await navigate(system, /สิทธิ์ตามบทบาท/);
+    await system.getByLabel("เปรียบเทียบกับ").selectOption("R");
+    await system.getByRole("checkbox", { name: "เฉพาะที่ต่างกัน" }).check();
     await capture(system, "catalogue-320");
     await navigate(system, /รายการสิทธิ์/);
     await button(system, "เปิดสิทธิ์");

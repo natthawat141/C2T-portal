@@ -1,0 +1,239 @@
+.classroom {
+  container: classroom / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 14px;
+  color: #23303f;
+  overflow-wrap: anywhere;
+}
+.classroom-head,
+.classroom-filters,
+.classroom-saved,
+.classroom-counts,
+.classroom-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.classroom-head {
+  justify-content: space-between;
+}
+.classroom-head .mantine-NativeSelect-root {
+  min-width: 0;
+  flex: 1 1 230px;
+  max-width: 560px;
+}
+.classroom .mantine-NativeSelect-input {
+  text-overflow: ellipsis;
+}
+.classroom .mantine-Button-root {
+  font-size: 14px;
+  border-radius: 6px;
+}
+.classroom-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.classroom-work[data-list] {
+  grid-template-columns: minmax(180px, 23%) minmax(0, 1fr);
+}
+.classroom-list,
+.classroom-group-index {
+  border-radius: 8px;
+  border: 1px solid #e6e8ed;
+  background: #fff;
+}
+.classroom-list {
+  min-width: 0;
+  overflow: clip;
+}
+.classroom-group-index {
+  padding: 6px;
+}
+.classroom-group-index > div {
+  display: flex;
+  align-items: center;
+  color: #4d5667;
+  border-radius: 6px;
+}
+.classroom-group-index > div > button:first-child,
+.classroom-counts button {
+  font-size: 14px;
+  padding: 8px 10px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  cursor: pointer;
+  text-align: left;
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  color: inherit;
+  border-radius: 6px;
+  min-height: 38px;
+}
+.classroom-counts button {
+  flex: 0 1 auto;
+  color: #525d70;
+  padding-inline: 12px;
+}
+.classroom-counts button:hover,
+.classroom-group-index > div:hover {
+  background: #f5f6f9;
+}
+.classroom-counts button[aria-pressed="true"],
+.classroom-group-index > div[data-active] {
+  color: #234cac;
+  background: #edf3ff;
+}
+.classroom :is(button, select):focus-visible {
+  outline: 2px solid #2855c5;
+  outline-offset: 1px;
+}
+.classroom-counts strong,
+.classroom-group-index strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.classroom-filters {
+  padding: 12px;
+  border-bottom: 1px solid #e6e8ed;
+}
+.classroom-filters .mantine-TextInput-root {
+  flex: 1 1 185px;
+  min-width: 0;
+  max-width: 380px;
+}
+.classroom-filters .mantine-NativeSelect-root {
+  max-width: 100%;
+  width: 180px;
+}
+.classroom-filters .mantine-Text-root {
+  margin-left: auto;
+}
+.classroom-mobile-filter {
+  display: none;
+}
+.classroom-table {
+  table-layout: fixed;
+}
+.classroom-table .mantine-Table-th {
+  color: #525d70;
+  font-weight: 550;
+  font-size: 13px;
+  background: #f8f9fb;
+}
+.classroom-table .mantine-Table-td {
+  font-size: 14px;
+  border-color: #e6e8ed;
+}
+.classroom-table .mantine-NativeSelect-root {
+  max-width: 240px;
+}
+.classroom-actions {
+  gap: 6px;
+}
+.classroom-actions .mantine-Button-root {
+  font-size: 13px;
+  min-height: 33px;
+  padding-inline: 10px;
+}
+.classroom-actions .mantine-Button-section {
+  margin-inline-end: 4px;
+}
+.classroom-actions .mantine-Button-root[aria-pressed="true"] {
+  background: var(--mantine-color-dark-6);
+  color: white;
+}
+.classroom-actions .mantine-Button-root[aria-pressed="true"]:nth-child(1) {
+  background: #0b7757;
+}
+.classroom-actions .mantine-Button-root[aria-pressed="true"]:nth-child(2) {
+  background: #955214;
+}
+.classroom-actions .mantine-Button-root[aria-pressed="true"]:nth-child(3) {
+  background: #b1383b;
+}
+.classroom-actions .mantine-Button-root[aria-pressed="true"]:nth-child(4) {
+  background: #455ab2;
+}
+.classroom-saved {
+  font-size: 13px;
+  color: #0b7757;
+}
+.classroom-saved:empty {
+  display: none;
+}
+.classroom-preview {
+  max-height: 45dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.classroom-preview table {
+  table-layout: fixed;
+}
+@container classroom (max-width:740px) {
+  .classroom-work[data-list] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .classroom-group-index {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: 146px;
+    overflow-y: auto;
+  }
+  .classroom-mobile-filter {
+    display: block;
+  }
+  .classroom-filters .mantine-NativeSelect-root {
+    flex: 1 1 140px;
+  }
+  .classroom-counts {
+    gap: 4px;
+  }
+  .classroom-counts button {
+    padding: 6px 8px;
+    min-height: 42px;
+  }
+  .classroom-actions .mantine-Button-root {
+    min-height: 40px;
+  }
+  .classroom-group-index .mantine-ActionIcon-root {
+    width: 38px;
+    height: 38px;
+  }
+  .classroom-table .mantine-NativeSelect-input {
+    min-height: 42px;
+  }
+  .classroom-table .mantine-Table-thead {
+    display: none;
+  }
+  .classroom-table,
+  .classroom-table tbody,
+  .classroom-table tr,
+  .classroom-table .mantine-Table-td {
+    display: block;
+  }
+  .classroom-table .mantine-Table-td {
+    padding: 10px 12px;
+  }
+  .classroom-table .mantine-Table-td + .mantine-Table-td {
+    padding-top: 0;
+  }
+  .classroom-table .mantine-NativeSelect-root {
+    max-width: none;
+  }
+}
+@container classroom (max-width:360px) {
+  .classroom-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Spotlight, spotlight } from "@mantine/spotlight";
+import type { Detail } from "./ConnectedAdmin";
+import { Link, useNavigate } from "react-router";
 import {
   ActionIcon,
   Button,
@@ -10,6 +12,13 @@ import {
 import { useMediaQuery, useSessionStorage } from "@mantine/hooks";
 import {
   BriefcaseBusiness,
+  Search,
+  NotepadText,
+  UserRoundCheck,
+  UsersRound,
+  PanelsTopLeft,
+  ChartSpline,
+  ChevronRight,
   GraduationCap,
   CalendarDays,
   ChartColumn,
@@ -35,6 +44,11 @@ import { destination, names, type Staff, type Cohort } from "./staffApi";
 import "./staff-shell.css";
 
 const pages = {
+  rounds: ["แบบประเมิน", NotepadText],
+  system: ["ภาพรวมระบบ", PanelsTopLeft],
+  attendance: ["เช็กชื่อ", UserRoundCheck],
+  groups: ["กลุ่มผู้เรียน", UsersRound],
+  reports: ["รายงานรุ่น", ChartSpline],
   deals: ["ติดตามดีล", BriefcaseBusiness],
   marks: ["ให้คะแนน", GraduationCap],
   summary: ["ภาพรวมรุ่น", ChartColumn],
@@ -51,11 +65,12 @@ const pages = {
 export type Page = keyof typeof pages;
 export type AccessPage = Extract<
   Page,
-  "requests" | "people" | "matrix" | "audit"
+  "system" | "requests" | "people" | "matrix" | "audit"
 >;
 export type MenuItem = { page: Page; label?: string; count?: number };
 
 type ShellProps = {
+  data?: Detail;
   staff: Staff;
   active?: Page;
   work: MenuItem[];
@@ -71,6 +86,7 @@ type ShellProps = {
   children: ReactNode;
 };
 export function StaffShell({
+  data,
   staff,
   active,
   work,
@@ -85,6 +101,11 @@ export function StaffShell({
   logout,
   children,
 }: ShellProps) {
+  const navigate = useNavigate();
+  function go(page: Page, suffix = "") {
+    setOpen(false);
+    navigate(destination(page, cohort?.id) + suffix);
+  }
   const small = useMediaQuery("(max-width: 899px)");
   const [open, setOpen] = useState(false);
   const [collapsed, collapse] = useSessionStorage({
@@ -134,14 +155,26 @@ export function StaffShell({
       </nav>
     );
   }
+  const course = [
+    "sessions",
+    "attendance",
+    "groups",
+    "marks",
+    "rounds",
+    "reports",
+  ];
+  const business = ["calls", "tickets", "members", "deals"];
+  const category = work.filter(
+    (m) => !course.includes(m.page) && !business.includes(m.page),
+  );
   const side = (
-    <div className="staff-rail" lang="th">
+    <div className="staff-rail" lang="th" data-mini={mini || undefined}>
       <div className="staff-brand">
-        <img src={logo} alt="C2T" width={mini ? 44 : 65} />
-        {!mini && <span>ทีมหลักสูตร</span>}
+        <img src={logo} alt="C2T" width={mini ? 38 : 53} />
+        {!mini && <span>Workspace</span>}
         {small && (
           <ActionIcon
-            color="white"
+            color="gray.7"
             variant="subtle"
             size={44}
             aria-label="ปิดเมนู"
@@ -151,14 +184,44 @@ export function StaffShell({
           </ActionIcon>
         )}
       </div>
+      <Tooltip label="ค้นหา" disabled={!mini} position="right">
+        <button
+          type="button"
+          className="staff-find"
+          aria-label="ค้นหางาน"
+          onClick={() => {
+            setOpen(false);
+            spotlight.open();
+          }}
+        >
+          <Search size={16} />
+          {!mini && (
+            <>
+              ค้นหา<kbd>⌘ K</kbd>
+            </>
+          )}
+        </button>
+      </Tooltip>
       <div className="staff-links">
-        {links(work, "งานประจำรุ่น")}
+        {links(category, "งานประจำรุ่น")}
+        {links(
+          work.filter((m) => business.includes(m.page)),
+          "งานดูแลและดีล",
+        )}
+        {links(
+          work.filter((m) => course.includes(m.page)),
+          "จัดการหลักสูตร",
+        )}
         {links(access, "ทีมงานและสิทธิ์")}
       </div>
       <div className="staff-profile">
         {!mini && (
           <div>
-            <b>{roles.join(" · ") || "เจ้าหน้าที่"}</b>
+            <b>
+              {roles.length > 1
+                ? "ทีมหลักสูตร · " + roles.length + " บทบาท"
+                : roles.join(" · ") || "เจ้าหน้าที่"}
+            </b>
             <div>{staff.contact}</div>
           </div>
         )}
@@ -187,7 +250,7 @@ export function StaffShell({
           withCloseButton={false}
           aria-label="เมนูหลัก"
           padding={0}
-          styles={{ content: { background: "#102944" }, body: { padding: 0 } }}
+          styles={{ content: { background: "#f7f8fa" }, body: { padding: 0 } }}
         >
           {side}
         </Drawer>
@@ -213,9 +276,21 @@ export function StaffShell({
                 <PanelLeftClose size={21} />
               )}
             </ActionIcon>
+            {!small && (
+              <span className="staff-crumb">
+                {access.some((i) => i.page === active)
+                  ? "ระบบ"
+                  : course.includes(active ?? "")
+                    ? "หลักสูตร"
+                    : business.includes(active ?? "")
+                      ? "ดูแลผู้เรียน"
+                      : "พื้นที่ทำงาน"}
+                <ChevronRight size={14} />
+              </span>
+            )}
             <h1>{heading}</h1>
           </div>
-          <div className="staff-tools">
+          <div className="staff-tools" data-has-cohort={!!cohort || undefined}>
             {cohort && (
               <NativeSelect
                 aria-label="รุ่นเรียน"
@@ -253,6 +328,59 @@ export function StaffShell({
           </div>
           <DevRolePicker staff={staff} disabled={busy || signingOut} />
         </header>
+        <Spotlight
+          scrollable
+          maxHeight="55dvh"
+          title="ค้นหาในพื้นที่ทำงาน"
+          searchProps={{
+            placeholder: "ค้นหาเมนู ผู้เรียน หรือคาบเรียน",
+            "aria-label": "คำค้น",
+            leftSection: <Search size={18} />,
+          }}
+          nothingFound="ไม่พบรายการในขอบเขตงานของคุณ"
+          actions={[
+            {
+              group: "เมนู",
+              actions: [...work, ...access].map((m) => {
+                const [label, Icon] = pages[m.page];
+                return {
+                  id: m.page,
+                  label: m.label ?? label,
+                  leftSection: <Icon size={17} />,
+                  onClick: () => go(m.page),
+                };
+              }),
+            },
+            ...(work.some((m) => m.page === "members") && data?.members.length
+              ? [
+                  {
+                    group: "ผู้เรียน",
+                    actions: data.members.map((m) => ({
+                      id: "u-" + m.id,
+                      label: m.name,
+                      description: m.studentId ?? undefined,
+                      onClick: () =>
+                        go("members", "&record=" + encodeURIComponent(m.id)),
+                    })),
+                  },
+                ]
+              : []),
+            ...(data?.sessions.length
+              ? [
+                  {
+                    group: "ตารางเรียน",
+                    actions: data.sessions.map((m) => ({
+                      id: "s-" + m.id,
+                      label: m.title,
+                      description: m.venue,
+                      onClick: () =>
+                        go("sessions", "&record=" + encodeURIComponent(m.id)),
+                    })),
+                  },
+                ]
+              : []),
+          ]}
+        />
         <main key={active} className="staff-main">
           {children}
         </main>

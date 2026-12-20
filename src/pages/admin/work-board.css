@@ -1,0 +1,363 @@
+.work-board {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.work-board section,
+.wb-stats {
+  border: 1px solid #e3e6eb;
+  border-radius: 10px;
+  min-width: 0;
+}
+.wb-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.wb-stats > * {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+  padding: 17px 20px;
+}
+.wb-stats > * + * {
+  border-left: 1px solid #e6e8ed;
+}
+.wb-stats > * > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #55606f;
+}
+.wb-stats > * > div svg {
+  color: #4572d4;
+}
+.wb-stats > :nth-child(2) > div svg {
+  color: #398977;
+}
+.wb-stats > :nth-child(3) > div svg {
+  color: #b87521;
+}
+.wb-stats > :nth-child(4) > div svg {
+  color: #8064c3;
+}
+.wb-stats > * > svg {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  color: #9ba4b2;
+}
+.wb-stats strong {
+  font-size: 30px;
+  color: #232933;
+  line-height: 1.15;
+  font-weight: 620;
+}
+.wb-grid {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.work-board section {
+  padding-inline: 20px;
+  padding-bottom: 5px;
+}
+.wb-title,
+.wb-title a,
+.wb-ok,
+.wb-jump,
+.wb-line,
+.wb-load {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wb-title {
+  justify-content: space-between;
+  min-height: 56px;
+  flex-wrap: wrap;
+  padding-block: 13px;
+}
+.wb-title h2 {
+  font-size: 16px;
+  font-weight: 630;
+}
+.wb-title span,
+.wb-ok,
+.wb-line small,
+.wb-follow p {
+  color: #687383;
+  font-size: 13px;
+  font-weight: 400;
+  display: block;
+}
+.wb-ok {
+  display: flex;
+  margin: 10px 0 20px;
+}
+.wb-title a,
+.wb-jump {
+  font-size: 13px;
+  font-weight: 550;
+  color: #2855c5;
+  gap: 5px;
+}
+.wb-line,
+.wb-load {
+  min-height: 48px;
+  border-top: 1px solid #eef0f3;
+  padding-block: 10px;
+  font-size: 14px;
+}
+.wb-line span,
+.wb-load span {
+  flex: 1;
+  font-weight: 500;
+}
+.wb-line > svg {
+  color: #687383;
+  flex: none;
+}
+.wb-line b:not(.wb-date b) {
+  font-size: 13px;
+  font-weight: 600;
+  color: #394962;
+  background: #f2f4f7;
+  border-radius: 5px;
+  padding: 1px 7px;
+}
+.wb-line small {
+  margin-top: 3px;
+}
+.wb-meeting {
+  gap: 13px;
+  padding-block: 14px;
+}
+.wb-date {
+  border-radius: 7px;
+  flex: none;
+  width: 44px;
+  background: #f1f4fa;
+  color: #526583;
+  font-size: 12px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.3;
+  padding-block: 5px;
+}
+.wb-date b {
+  color: #2e4a78;
+  font-size: 17px;
+  font-weight: 600;
+}
+.wb-follow {
+  margin-top: 13px;
+  padding-bottom: 12px;
+  border-top: 1px solid #e6e8ed;
+}
+.wb-follow p {
+  margin: -4px 0 14px;
+}
+.wb-meter {
+  display: flex;
+  gap: 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 9px;
+}
+.wb-meter span {
+  flex: none;
+}
+.wb-load .wb-meter {
+  flex: 1;
+  height: 6px;
+  background: #eff2f7;
+}
+.wb-load span {
+  font-size: 13px;
+}
+.wb-load b {
+  font-weight: 500;
+  font-size: 13px;
+}
+.wb-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 24px;
+  margin-top: 10px;
+}
+.wb-legend a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.wb-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+.wb-legend b {
+  margin-left: auto;
+  font-weight: 600;
+}
+.wb-jump {
+  align-self: flex-start;
+  gap: 8px;
+}
+.work-board a {
+  text-decoration: none;
+}
+.work-board a:hover {
+  color: #2855c5;
+}
+.wb-stats a:hover,
+.wb-line:is(a):hover,
+.wb-legend a:hover {
+  background: #f7faff;
+}
+.wb-title a:hover,
+.wb-jump:hover {
+  text-decoration: underline;
+}
+.wb-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1120px) {
+  .wb-grid {
+    gap: 14px;
+  }
+  .work-board section {
+    padding-inline: 15px;
+  }
+  .wb-stats > * {
+    padding: 14px;
+  }
+  .wb-report .wb-line {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .wb-badges {
+    grid-area: 2/1/3/3;
+  }
+}
+@media (max-width: 990px) and (min-width: 900px), (max-width: 760px) {
+  .wb-grid {
+    grid-template-columns: 1fr;
+  }
+  .work-board {
+    gap: 14px;
+  }
+}
+@media (max-width: 670px) {
+  .wb-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wb-stats > :nth-child(odd) {
+    border-left: 0;
+  }
+  .wb-stats > :nth-child(n + 3) {
+    border-top: 1px solid #e6e8ed;
+  }
+  .wb-stats > * {
+    padding: 12px;
+  }
+  .wb-stats strong {
+    font-size: 25px;
+  }
+  .wb-stats > * > div {
+    font-size: 12px;
+  }
+  .wb-legend {
+    gap: 4px 12px;
+  }
+  .wb-legend a {
+    min-height: 42px;
+  }
+  .wb-title a {
+    min-height: 32px;
+  }
+  .wb-line {
+    min-height: 46px;
+  }
+}
+@media (max-width: 360px) {
+  .wb-stats > * > div svg {
+    display: none;
+  }
+  .wb-legend {
+    grid-template-columns: 1fr;
+  }
+  .wb-title {
+    min-height: 50px;
+  }
+  .wb-load {
+    flex-wrap: wrap;
+  }
+}
+.wb-facts > div,
+.wb-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.wb-log,
+.wb-facts > div,
+.wb-event {
+  border-top: 1px solid #eceff3;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.wb-facts b {
+  font-weight: 550;
+}
+.wb-event {
+  gap: 15px;
+  padding-block: 16px;
+}
+.wb-link {
+  color: #204ba8;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wb-link:hover {
+  text-decoration: underline;
+}
+.wb-calendar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+}
+.wb-calendar .mantine-Calendar-calendarHeader {
+  min-width: 0;
+}
+.staff-links {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 1150px) {
+  .wb-calendar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb-calendar > div:first-child {
+    margin-inline: auto;
+  }
+}
+@media (max-height: 480px) {
+  .staff-links {
+    flex: 1 0 auto;
+  }
+}
