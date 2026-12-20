@@ -76,6 +76,11 @@ components:
       required: [category, subject, description]
       properties:
         category: { enum: [programme, account, membership, other] }
+        language:
+          type: string
+          enum: [th, zh, en]
+          default: th
+          description: Language queue for support in the connected SQLite portal
         subject: { type: string, minLength: 1, maxLength: 120 }
         description: { type: string, minLength: 1, maxLength: 3000 }
     SupportRequest:
@@ -88,6 +93,10 @@ components:
             reference: { type: string }
             createdAt: { type: string, format: date-time }
             status: { $ref: "#/components/schemas/RequestStatus" }
+            answer:
+              type: [string, "null"]
+              readOnly: true
+              description: Staff reply shown to the requesting learner after resolution in SQLite mode
             senderName:
               type: string
               description: Sender display name in staff responses

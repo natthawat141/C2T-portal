@@ -3,6 +3,7 @@ import { apiRequest } from "./portal";
 export type SupportCategory = "programme" | "account" | "membership" | "other";
 
 export interface SupportInput {
+  language?: string;
   category: SupportCategory;
   subject: string;
   description: string;
@@ -14,6 +15,7 @@ export interface SupportRequest extends SupportInput {
   status: "received" | "in_progress" | "resolved";
   createdAt: string;
   senderName?: string;
+  answer?: string | null;
 }
 
 interface SupportList {

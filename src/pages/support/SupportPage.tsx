@@ -132,6 +132,7 @@ export default function SupportPage() {
         category,
         subject: title.trim(),
         description: description.trim(),
+        ...(sqliteMode ? { language } : {}),
       });
       setItems((previous) => [
         item,
@@ -434,6 +435,18 @@ export default function SupportPage() {
                 )}
                 <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
                   {item.description}
+                  {item.answer && (
+                    <span className="mt-3 block whitespace-pre-wrap rounded-xl bg-slate-100 p-3">
+                      <strong className="block">
+                        {language === "th"
+                          ? "คำตอบจากทีมดูแล"
+                          : language === "zh"
+                            ? "服务团队回复"
+                            : "Reply from the care team"}
+                      </strong>
+                      {item.answer}
+                    </span>
+                  )}
                 </p>
                 {!sqliteMode && !canManage && item.status !== "resolved" && (
                   <Button
