@@ -481,6 +481,12 @@ test("Access requests separate requester, beneficiary, reviewer and operator, in
   const post = (cookie: string, route: string, body: unknown, status = 201) =>
     call(cookie, path + route, "POST", body, status);
   await post(staff, "/requests", { ...send, contact: staffEmail }, 403);
+  const rejected = await db.staffAction.findFirstOrThrow({
+    where: { administratorId: staffId, action: "staff.denied" },
+    orderBy: { occurredAt: "desc" },
+  });
+  assert.match(rejected.reason!, /POST .*admin\/access\/requests/);
+  assert.ok(!JSON.stringify(rejected).includes(staffEmail));
   await post(staff, "/requests", { ...send, role: "C" }, 422);
   await post(staff, "/requests", { ...send, role: "E", taskId: "other" }, 422);
   const { id } = await (await post(staff, "/requests", send)).json();

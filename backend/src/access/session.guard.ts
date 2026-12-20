@@ -6,6 +6,8 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
+import { scopeFor, type Permission } from "../admin/catalog.js";
+import { current } from "../admin/policy.js";
 import { Reflector } from "@nestjs/core";
 import { parseCookie } from "cookie";
 import type { Request, Response } from "express";
@@ -18,6 +20,9 @@ export interface Access {
   memberId: string;
   tokenHash: string;
 }
+// The guard checks admission only. Controllers re-check the exact grant,
+// target and ownership inside the same transaction as each operation.
+export const StaffNeeds = Reflector.createDecorator<Permission[] | "self">();
 export const Public = Reflector.createDecorator<boolean>();
 export const SessionScope = Reflector.createDecorator<"admin" | "status">();
 type AuthenticatedRequest = Request & {
@@ -108,6 +113,13 @@ export class SessionGuard implements CanActivate {
       )
         throw new UnauthorizedException();
       req.administratorId = login.administratorId;
+      const needs = this.reflector.get(StaffNeeds, context.getHandler());
+      if (!needs) throw new ForbiddenException();
+      if (needs !== "self") {
+        const grants = await current(this.db, login.administratorId);
+        if (!grants.some((g) => needs.some((code) => scopeFor(g.role, code))))
+          throw new ForbiddenException();
+      }
       return true;
     }
     const login = await this.db.loginSession.findUnique({

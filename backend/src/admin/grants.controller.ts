@@ -10,7 +10,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { SessionScope, StaffId } from "../access/session.guard.js";
+import { SessionScope, StaffId, StaffNeeds } from "../access/session.guard.js";
 import { Database } from "../database/database.module.js";
 import {
   StaffRole,
@@ -102,6 +102,7 @@ async function release(tx: Tx, grantIds: string[]) {
 export class GrantsController {
   constructor(private readonly db: Database) {}
   @Get()
+  @StaffNeeds(["ACC08", "ACC02"])
   async dashboard(@StaffId() staff: string) {
     return this.db.$transaction(async (tx) => {
       const gs = await current(tx, staff);
@@ -200,7 +201,7 @@ export class GrantsController {
             where: {
               OR: [
                 { permission: { startsWith: "ACC" } },
-                { action: "staff.login" },
+                { action: { in: ["staff.login", "staff.denied"] } },
               ],
             },
             orderBy: { occurredAt: "desc" },
@@ -217,6 +218,7 @@ export class GrantsController {
     });
   }
   @Post("accounts")
+  @StaffNeeds(["ACC01"])
   async create(@StaffId() staff: string, @Body() body: unknown) {
     const { contact } = parse(
       z.strictObject({ contact: z.email().toLowerCase() }),
@@ -242,6 +244,7 @@ export class GrantsController {
       });
   }
   @Post("requests")
+  @StaffNeeds(["ACC02"])
   async propose(@StaffId() staff: string, @Body() body: unknown) {
     const input = parse(request, body);
     return this.db.$transaction(async (tx) => {
@@ -302,6 +305,7 @@ export class GrantsController {
     });
   }
   @Post("requests/:id/review")
+  @StaffNeeds(["ACC03", "ACC04"])
   async review(
     @StaffId() staff: string,
     @Param("id") id: string,
@@ -351,6 +355,7 @@ export class GrantsController {
     });
   }
   @Post("requests/:id/apply")
+  @StaffNeeds(["ACC05"])
   async apply(
     @StaffId() staff: string,
     @Param("id") id: string,
@@ -392,6 +397,7 @@ export class GrantsController {
     });
   }
   @Post("grants/:id/revoke")
+  @StaffNeeds(["ACC07"])
   async revoke(
     @StaffId() staff: string,
     @Param("id") id: string,
@@ -411,6 +417,7 @@ export class GrantsController {
     });
   }
   @Post("accounts/:id/disable")
+  @StaffNeeds(["ACC06"])
   async disable(
     @StaffId() staff: string,
     @Param("id") id: string,

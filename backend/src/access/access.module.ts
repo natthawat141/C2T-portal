@@ -20,6 +20,7 @@ import {
   Public,
   CurrentAccess,
   SessionScope,
+  StaffNeeds,
   StaffId,
   issueSession,
   logout,
@@ -120,6 +121,7 @@ class StaffLoginController {
     return staffInfo(this.db, admin.id);
   }
   @Get("session")
+  @StaffNeeds("self")
   session(@StaffId() id: string) {
     return staffInfo(this.db, id);
   }

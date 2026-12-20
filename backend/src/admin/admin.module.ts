@@ -10,7 +10,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { SessionScope, StaffId } from "../access/session.guard.js";
+import { SessionScope, StaffId, StaffNeeds } from "../access/session.guard.js";
 import { Database, DatabaseModule } from "../database/database.module.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { parse, contactSchema } from "../validation.js";
@@ -72,6 +72,7 @@ async function requireCohort(tx: Tx, id: string) {
 class AdminController {
   constructor(private readonly db: Database) {}
   @Get()
+  @StaffNeeds("self")
   async list(@StaffId() staff: string) {
     const grants = await current(this.db, staff);
     return this.db.cohort.findMany({
@@ -83,6 +84,7 @@ class AdminController {
     });
   }
   @Post()
+  @StaffNeeds(["COH01"])
   create(@StaffId() staff: string, @Body() body: unknown) {
     const data = parse(cohortInput, body);
     return unique(
@@ -121,10 +123,12 @@ class AdminController {
     );
   }
   @Get(":id")
+  @StaffNeeds(["MEM02", "SCH01", "REP01"])
   detail(@StaffId() staff: string, @Param("id") id: string) {
     return this.db.$transaction((tx) => workspace(tx, staff, id));
   }
   @Patch(":id/members/:enrollment/rm")
+  @StaffNeeds(["COH06"])
   assign(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -172,6 +176,7 @@ class AdminController {
     });
   }
   @Post(":id/members")
+  @StaffNeeds(["MEM01"])
   enroll(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -204,6 +209,7 @@ class AdminController {
     );
   }
   @Patch(":id/members/:enrollment")
+  @StaffNeeds(["MEM05"])
   setStatus(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -223,6 +229,7 @@ class AdminController {
     });
   }
   @Post(":id/sessions")
+  @StaffNeeds(["SCH02"])
   schedule(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -240,6 +247,7 @@ class AdminController {
     });
   }
   @Patch(":id/sessions/:session")
+  @StaffNeeds(["SCH04"])
   publish(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -263,6 +271,7 @@ class AdminController {
     });
   }
   @Patch(":id/requests/:request")
+  @StaffNeeds(["SUP02", "SUP10", "SUP13"])
   handle(
     @StaffId() staff: string,
     @Param("id") cohortId: string,

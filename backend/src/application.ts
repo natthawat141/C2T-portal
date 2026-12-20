@@ -9,6 +9,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { NestFactory } from "@nestjs/core";
 import type { NextFunction, Request, Response } from "express";
 import { STATUS_CODES } from "node:http";
+import { Database } from "./database/database.module.js";
 import { AppModule } from "./app.module.js";
 
 const errors: Record<number, string> = {
@@ -24,8 +25,29 @@ const errors: Record<number, string> = {
 
 @Catch(HttpException)
 class ProblemFilter implements ExceptionFilter {
-  catch(error: HttpException, host: ArgumentsHost) {
+  constructor(private readonly db: Database) {}
+  async catch(error: HttpException, host: ArgumentsHost) {
     const status = error.getStatus();
+    const req = host
+      .switchToHttp()
+      .getRequest<Request & { administratorId?: string }>();
+    const denied = status === 403 && req.administratorId;
+    if (denied) {
+      // Use only the static route template. IDs, request bodies and cookies stay out of the log.
+      const template =
+        typeof req.route?.path === "string" ? req.route.path : "admin";
+      await this.db.staffAction
+        .create({
+          data: {
+            administratorId: denied,
+            cohortId: "system",
+            action: "staff.denied",
+            entityId: "system",
+            reason: req.method + " " + template,
+          },
+        })
+        .catch(() => console.error("Could not audit denied staff access"));
+    }
     host
       .switchToHttp()
       .getResponse<Response>()
@@ -35,7 +57,7 @@ class ProblemFilter implements ExceptionFilter {
         type: "about:blank",
         title: STATUS_CODES[status] ?? "Error",
         status,
-        code: errors[status] ?? "HTTP_ERROR",
+        code: denied ? "STAFF_FORBIDDEN" : (errors[status] ?? "HTTP_ERROR"),
       });
   }
 }
@@ -66,6 +88,6 @@ export async function createApp() {
     next();
   });
   app.setGlobalPrefix("api/v1");
-  app.useGlobalFilters(new ProblemFilter());
+  app.useGlobalFilters(new ProblemFilter(app.get(Database)));
   return app;
 }

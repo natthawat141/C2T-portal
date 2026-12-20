@@ -10,7 +10,7 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { SessionScope, StaffId } from "../access/session.guard.js";
+import { SessionScope, StaffId, StaffNeeds } from "../access/session.guard.js";
 import { Database } from "../database/database.module.js";
 import type { ReviewType } from "../generated/prisma/client.js";
 import { parse } from "../validation.js";
@@ -61,6 +61,7 @@ async function snapshot(
 export class ReviewsController {
   constructor(private readonly db: Database) {}
   @Post()
+  @StaffNeeds(["MEM07", "SCH05"])
   propose(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -95,6 +96,7 @@ export class ReviewsController {
     });
   }
   @Patch(":review")
+  @StaffNeeds(["MEM08", "MEM09", "SCH06"])
   decide(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
