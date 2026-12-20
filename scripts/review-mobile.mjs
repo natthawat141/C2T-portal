@@ -6,7 +6,8 @@ import { createServer, loadEnv } from "vite";
 
 // Browser tests create members, send messages and change settings. Only ever
 // point them at a new, local process with the in-memory demo plugin enabled.
-const env = loadEnv("development", process.cwd(), "VITE_");
+const root = resolve("apps/member");
+const env = loadEnv("development", root, "VITE_");
 if (env.VITE_API_BASE_URL?.trim() || env.VITE_ENABLE_MOCK_API === "false") {
   throw new Error(
     "Mobile review requires the local mock API. Check the development environment.",
@@ -20,6 +21,7 @@ const cacheDir = await mkdtemp(join(tmpdir(), "c2t-vite-"));
 let server;
 try {
   server = await createServer({
+    root,
     cacheDir,
     mode: "development",
     logLevel: "error",

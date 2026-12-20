@@ -1,8 +1,26 @@
-# C2T Member Portal
+# C2T Portal
 
 The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.
 
 [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
+
+## Independent applications
+
+Install once at the repository root with `npm ci`. The npm workspaces share a lockfile. Each app owns its entry point, dependencies, build and output directory.
+
+| Workspace | Run on its own | Build | Output |
+| --- | --- | --- | --- |
+| [Member](apps/member/) | `npm run dev:member` on [8788](http://127.0.0.1:8788/login) | `npm run build:member` | `apps/member/dist` |
+| [Admin](apps/admin/) | `npm run dev:admin` on [8789](http://127.0.0.1:8789/admin/) | `npm run build:admin` | `apps/admin/dist` |
+| [API](apps/api/) | `npm run dev:api` on [3781](http://127.0.0.1:3781/api/v1/health) | `npm run build:api` | `apps/api/dist` |
+
+Use either the two separate frontend commands or `npm run dev:sqlite` to run both on those ports. The paired launcher also forwards existing links under `http://127.0.0.1:8788/admin` to Admin and preserves query parameters. Both apps proxy `/api/v1` to the local NestJS service. Staff and member sessions have different cookies. Ports alone do not isolate cookies on the same host.
+
+Shared packages contain the [HTTP client](packages/api-client/), [data types](packages/types/), [staff role codes and labels](packages/permissions/) and [brand assets](packages/brand/). Keep component libraries and global styles local to each app. Permission checks remain in the [API policy](apps/api/src/admin/policy.ts).
+
+Run `npm run build` to build all three. Static hosts must serve Member from its own output at `/` and Admin from its own output at `/admin/`. Preserve query strings on redirects from `/admin`. Give each app its own index fallback after routing API requests. The two static builds require a configured API. Keep local OTP and fixtures on loopback. Production Admin contains neither the role picker nor the mock workspace. Run `npm run test:apps` after building to check both outputs in separate preview servers.
+
+Vite reads public environment settings from each app directory. Keep API secrets and SQLite files inside the API workspace or in the deployment environment. Existing local API data moved with the directory from `backend/.local` to `apps/api/.local`. Check any absolute paths in local launch scripts before using an existing database.
 
 ## Portal with a local NestJS API
 
@@ -10,22 +28,21 @@ Use this mode to test member and staff workflows against the **same SQLite datab
 
 ```sh
 npm ci
-npm --prefix backend ci
-npm --prefix backend run db:setup
-npm --prefix backend run dev:local
+npm run db:setup -w @c2t/api
+npm run dev:api
 ```
 
 In a second terminal run `npm run dev:sqlite`. Open [member login](http://127.0.0.1:8788/login) as `member@c2t.test` or [staff login](http://127.0.0.1:8788/admin) as `admin@c2t.test`. Request a code and choose **Fill test code** or **กรอกรหัสทดสอบ**. Use synthetic data only. This development mode returns a local challenge to the browser and does not prove control of a mailbox or phone.
 
-In local SQLite mode open [Choose a test role](http://127.0.0.1:8788/admin?dev=roles) or use **เลือกบทบาททดสอบ** on the staff login screen. Use **สลับบทบาท** in the header to change accounts. Choose **สำรวจงานทั้งรุ่น** to explore the [back-office workflow and acceptance criteria](BACK-OFFICE.md) with combined Support Lead, Director and BD grants in the demo cohort. Tech Admin remains a separate staff-account workspace. [The staff workflow](backend/README.md#วิธีทำงานสำหรับทีมเล็ก) starts with Support Lead, assigned Support, BD, Program Director and Tech Admin. Five specialised roles and a second Tech Admin are available under **บทบาทเฉพาะทางและบัญชีทดสอบ**. All roles use the seeded accounts and the existing local OTP flow. Each selection replaces the staff session for this browser profile. Use separate profiles for simultaneous sessions. The picker does not grant permissions or reactivate disabled accounts. Changes are saved to the local database.
+In local SQLite mode open [Choose a test role](http://127.0.0.1:8788/admin?dev=roles) or use **เลือกบทบาททดสอบ** on the staff login screen. Use **สลับบทบาท** in the header to change accounts. Choose **สำรวจงานทั้งรุ่น** to explore the [back-office workflow and acceptance criteria](BACK-OFFICE.md) with combined Support Lead, Director and BD grants in the demo cohort. Tech Admin remains a separate staff-account workspace. [The staff workflow](apps/api/README.md#วิธีทำงานสำหรับทีมเล็ก) starts with Support Lead, assigned Support, BD, Program Director and Tech Admin. Five specialised roles and a second Tech Admin are available under **บทบาทเฉพาะทางและบัญชีทดสอบ**. All roles use the seeded accounts and the existing local OTP flow. Each selection replaces the staff session for this browser profile. Use separate profiles for simultaneous sessions. The picker does not grant permissions or reactivate disabled accounts. Changes are saved to the local database.
 
-Staff access is limited by role, cohort, team, language queue, assignment and time. [Test accounts and approval flows](backend/README.md#สิทธิ์เจ้าหน้าที่ในฐานทดสอบ) include `director@c2t.test` for cohort creation, `admin@c2t.test` for enrolment, `center@c2t.test` for Thai tickets and `super@c2t.test` for staff accounts. Suspending a member, restoring access and withdrawing a published class require independent review. The static Worker preview does not enforce these local API policies. Members can complete onboarding, edit their profile, switch between approved cohorts, see a personal student card and browse visible profiles in their active cohort. Classes, student IDs and tickets are cohort-specific. Profile edits apply to the same person across cohorts.
+Staff access is limited by role, cohort, team, language queue, assignment and time. [Test accounts and approval flows](apps/api/README.md#สิทธิ์เจ้าหน้าที่ในฐานทดสอบ) include `director@c2t.test` for cohort creation, `admin@c2t.test` for enrolment, `center@c2t.test` for Thai tickets and `super@c2t.test` for staff accounts. Suspending a member, restoring access and withdrawing a published class require independent review. The static Worker preview does not enforce these local API policies. Members can complete onboarding, edit their profile, switch between approved cohorts, see a personal student card and browse visible profiles in their active cohort. Classes, student IDs and tickets are cohort-specific. Profile edits apply to the same person across cohorts.
 
-Run `npm run test:sqlite` with a Playwright Chromium installation or set `CHROME_PATH` to the browser executable. This test launches a temporary API, database and Vite instance, independent of the development database. See the [API notes](backend/README.md) for details.
+Run `npm run test:sqlite` with a Playwright Chromium installation or set `CHROME_PATH` to the browser executable. This test launches a temporary API, database and Vite instance, independent of the development database. See the [API notes](apps/api/README.md) for details.
 
 ## Local preview
 
-Requires Node.js 20.19+ or 22.12+.
+Use the Node.js version above.
 
 ```sh
 npm ci
@@ -84,7 +101,7 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 
 - In the preview, Wang Li is the first fixture in cohort 01 and holds `01-0001`. A new enrolment receives the next number. Sign-in, retries and card views never consume a new number. Production needs a persistent registrar-issued sequence with unique constraints per enrolment and per cohort number. Treat the ID as a display value, never as an authentication factor.
 - Open **Community → Members → My friends → Wang Li → Open student card**. Only enrolled, confirmed friends can see a shared card. The individual profile returns the display name and student ID. Lists omit the card. Choosing **Me → Profile visibility → Only me**, blocking, or removing the friend prevents subsequent reads. A card that has already been viewed or saved cannot be recalled.
-- The [student card](src/pages/member/StudentCard.tsx) uses a navy adaptation of the [Founding Edition design](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=219-33112) and local [Figma linework](src/assets/art/founding-guilloche.svg). The face shows the issued student ID. Only cohort 01 carries the Founding Edition label. The name appears separately, including in the full-screen view. The SVG has a nominal 85.6 × 54 mm trim size with editable text. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
+- The [student card](apps/member/src/pages/member/StudentCard.tsx) uses a navy adaptation of the [Founding Edition design](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=219-33112) and local [Figma linework](apps/member/src/assets/art/founding-guilloche.svg). The face shows the issued student ID. Only cohort 01 carries the Founding Edition label. The name appears separately, including in the full-screen view. The SVG has a nominal 85.6 × 54 mm trim size with editable text. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
 
 ## Mobile web pilot
 
@@ -96,9 +113,9 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 - **Feed** opens a full-screen mobile post editor, a comment sheet and a zoomable photo viewer. Switching tabs preserves the reading position on Home, Feed, Members and My group. Tap the active tab to return to the top.
 - **Chats** lets members swipe left to pin or mute a conversation and hold a message to reply or react. The visible options buttons keep the same actions available without gestures.
 
-[Shared code](src/shared/) contains the UI primitives, colour tokens, domain types, agenda selection, inbox filters and feed state with injected API actions. The member layout supplies `MemberUIProvider` from `@tamagui/core`. Keep web routing, scrolling, browser storage, focus, file downloads and pointer gestures in the web layer. Run `npm run typecheck` to check both the portal and the shared folder with an ES2022-only library target and React types.
+[Shared code](apps/member/src/shared/) contains the UI primitives, colour tokens, domain types, agenda selection, inbox filters and feed state with injected API actions. The member layout supplies `MemberUIProvider` from `@tamagui/core`. Keep web routing, scrolling, browser storage, focus, file downloads and pointer gestures in the web layer. Run `npm run typecheck` to check both the portal and the shared folder with an ES2022-only library target and React types.
 
-The web layer uses Konsta iOS-style controls for member actions and section tabs, Motion for the bottom navigation and Vaul for mobile sheets. Keep these web components outside `src/shared`. The standalone manifest opens `/home` through the existing session guard, with the original `/login` identifier retained for earlier installs. The app still needs a network connection.
+The web layer uses Konsta iOS-style controls for member actions and section tabs, Motion for the bottom navigation and Vaul for mobile sheets. Keep these web components outside `apps/member/src/shared`. The standalone manifest opens `/home` through the existing session guard, with the original `/login` identifier retained for earlier installs. The app still needs a network connection.
 
 A separate Metro 0.88.2 smoke check bundled the shared controls and logic for React Native 0.89.1 on iOS and Android. Native navigation, platform integrations and on-device UI testing remain future work. The runnable project here is the web portal.
 
@@ -106,14 +123,14 @@ A separate Metro 0.88.2 smoke check bundled the shared controls and logic for Re
 
 | Area                                          | Location                                                          |
 | --------------------------------------------- | ----------------------------------------------------------------- |
-| Route definitions and access boundaries       | `src/App.tsx`, `src/state/session.tsx`                            |
-| Shared member shell and responsive navigation | `src/components/layout/MemberPortalLayout.tsx`                    |
-| Access, onboarding and core member routes     | `src/pages/access/`, `src/pages/onboarding/`, `src/pages/member/` |
-| Inbox, conversation and composer              | `src/components/chat/`                                            |
-| Member-care requests                          | `src/pages/support/`, `server/supportMock.mjs`                    |
-| HTTP clients and shared response types        | `src/api/access.ts`, `src/api/portal.ts`, `src/api/types.ts`      |
-| Shared controls, theme and translations       | `src/components/ui/`, `src/styles/`, `src/i18n/`                  |
-| API contracts and Vite preview fixtures       | `contracts/`, `server/`                                           |
+| Route definitions and access boundaries       | `apps/member/src/App.tsx`, `apps/member/src/state/session.tsx`                            |
+| Shared member shell and responsive navigation | `apps/member/src/components/layout/MemberPortalLayout.tsx`                    |
+| Access, onboarding and core member routes     | `apps/member/src/pages/access/`, `apps/member/src/pages/onboarding/`, `apps/member/src/pages/member/` |
+| Inbox, conversation and composer              | `apps/member/src/components/chat/`                                            |
+| Member-care requests                          | `apps/member/src/pages/support/`, `apps/member/server/supportMock.mjs`                    |
+| HTTP clients and shared response types        | `apps/member/src/api/access.ts`, `apps/member/src/api/portal.ts`, `apps/member/src/api/types.ts`      |
+| Shared controls, theme and translations       | `apps/member/src/components/ui/`, `apps/member/src/styles/`, `apps/member/src/i18n/`                  |
+| API contracts and Vite preview fixtures       | `contracts/`, `apps/member/server/`                                           |
 
 ## Profile setup and data use
 
@@ -130,7 +147,7 @@ Configure public help channels with `VITE_LOGIN_HELP_URL` (HTTPS), `VITE_LOGIN_H
 [The OpenAPI entry point](contracts/openapi.yaml) describes the Portal-facing HTTP contract. [Access and onboarding](contracts/access.openapi.yaml) defines the sign-in, resume and completion payloads. UI routes use the same HTTP client in both preview and connected modes.
 
 - Default calls go to `/api/v1` on the same origin. Set `VITE_API_BASE_URL` to a custom base including its API prefix. The client sends credentials with requests.
-- With no configured API base, Vite dev and preview can serve the sample endpoints. Set `VITE_ENABLE_MOCK_API=false` to disable them for a same-origin upstream. A configured API base disables the fixture middleware. For static hosting, route Portal URLs to `index.html` and forward same-origin API traffic to the upstream service.
+- With no configured API base, the Vite development server can serve the sample endpoints. Set `VITE_ENABLE_MOCK_API=false` to disable them for a same-origin upstream. A configured API base disables the fixture middleware. For static hosting, route Portal URLs to `index.html` and forward same-origin API traffic to the upstream service.
 - Staging acceptance requires the real session and OTP provider, backend checks for membership and conversation/document access, and tests with approved and unauthorized accounts. Preview data and the demo OTP are for local testing.
 - Profiles retain a private date-only birthday field. The directory response includes only member-facing information according to profile visibility.
 - The local preview uses an in-memory server datastore for conversations, uploads, Feed, RSVP, and help tickets. Production requires the upstream API to supply durable storage, a verified staff role, persistent attachment storage, and authorization for each room and member operation. The Portal currently refreshes chats by polling rather than push delivery.
@@ -142,6 +159,10 @@ npm run format:check
 npm run lint
 npm run build
 npm run test:contract
+npm run test:apps
+npm run test:api
+npm run test:sqlite
+npm run test:operations
 npm run review:mobile
 ```
 

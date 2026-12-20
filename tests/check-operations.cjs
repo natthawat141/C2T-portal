@@ -32,16 +32,14 @@ async function check() {
   const errors = [],
     pages = [];
   try {
-    execFileSync(
-      process.execPath,
-      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
-      { cwd: "backend", stdio: "pipe" },
-    );
-    const { createApp } = await import("../backend/dist/src/application.js");
+    const { migrateTestDatabase } =
+      await import("../apps/api/dist/test/migrate.js");
+    migrateTestDatabase();
+    const { createApp } = await import("../apps/api/dist/src/application.js");
     const { Database } =
-      await import("../backend/dist/src/database/database.module.js");
+      await import("../apps/api/dist/src/database/database.module.js");
     const { sessionHash } =
-      await import("../backend/dist/src/access/session.guard.js");
+      await import("../apps/api/dist/src/access/session.guard.js");
     app = await createApp();
     await app.listen(0, "127.0.0.1");
     const db = app.get(Database);
@@ -116,18 +114,13 @@ async function check() {
         },
       });
     }
-    const { createServer } = await import("vite");
-    server = await createServer({
+    const { startWorkspace } = await import("../scripts/workspace.mjs");
+    server = await startWorkspace({
       mode: "sqlite",
-      logLevel: "error",
-      server: {
-        host: "127.0.0.1",
-        port: 0,
-        proxy: { "/api/v1": { target: await app.getUrl() } },
-      },
+      api: await app.getUrl(),
+      test: true,
     });
-    await server.listen();
-    const base = server.resolvedUrls.local[0];
+    const base = server.memberUrl;
     browser = await chromium.launch({
       executablePath: process.env.CHROME_PATH,
     });
@@ -419,7 +412,7 @@ async function check() {
       ["snapshot.db", "restore.db"],
     ])
       execFileSync("python3", [
-        "backend/scripts/sqlite-snapshot.py",
+        "apps/api/scripts/sqlite-snapshot.py",
         join(dir, src),
         join(dir, dest),
       ]);

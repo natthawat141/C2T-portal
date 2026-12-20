@@ -1,6 +1,5 @@
 // Run the real portal, Nest and migrations on loopback with a disposable database.
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 const { mkdtempSync, rmSync, mkdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -57,14 +56,12 @@ async function check() {
   let browser, app, server, staff, member;
   const errors = [];
   try {
-    execFileSync(
-      process.execPath,
-      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
-      { cwd: "backend", stdio: "pipe" },
-    );
-    const { createApp } = await import("../backend/dist/src/application.js");
+    const { migrateTestDatabase } =
+      await import("../apps/api/dist/test/migrate.js");
+    migrateTestDatabase();
+    const { createApp } = await import("../apps/api/dist/src/application.js");
     const { Database } =
-      await import("../backend/dist/src/database/database.module.js");
+      await import("../apps/api/dist/src/database/database.module.js");
     app = await createApp();
     await app.listen(0, "127.0.0.1");
     const db = app.get(Database);
@@ -102,18 +99,13 @@ async function check() {
       await grant(center, "C", row.id, { team: "main", queue: "th" });
       await staff.reload();
     };
-    const { createServer } = await import("vite");
-    server = await createServer({
+    const { startWorkspace } = await import("../scripts/workspace.mjs");
+    server = await startWorkspace({
       mode: "sqlite",
-      logLevel: "error",
-      server: {
-        port: 0,
-        host: "127.0.0.1",
-        proxy: { "/api/v1": { target: await app.getUrl() } },
-      },
+      api: await app.getUrl(),
+      test: true,
     });
-    await server.listen();
-    const base = server.resolvedUrls.local[0];
+    const base = server.memberUrl;
     browser = await chromium.launch({
       executablePath: process.env.CHROME_PATH,
     });
@@ -627,7 +619,6 @@ async function check() {
     throw error;
   } finally {
     await browser?.close();
-    server?.httpServer?.closeAllConnections();
     await server?.close();
     await app?.close();
     rmSync(dir, { force: true, recursive: true });

@@ -212,7 +212,10 @@ async function next(page, target) {
     await page
       .locator("input[type=file]")
       .setInputFiles(
-        path.join(__dirname, "../src/assets/samples/member-avatar.png"),
+        path.join(
+          __dirname,
+          "../apps/member/src/assets/samples/member-avatar.png",
+        ),
       );
     await page.locator('img[src^="data:image/jpeg"]').first().waitFor();
     await page.locator("details:has(#basic-birth-date) summary").click();

@@ -7,7 +7,7 @@ import globals from "globals";
 export default [
   { ignores: ["dist/**", "node_modules/**"] },
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["apps/{member,admin}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       ecmaVersion: "latest",
@@ -37,7 +37,7 @@ export default [
     },
   },
   {
-    files: ["src/components/ui/**/*.{ts,tsx}"],
+    files: ["apps/member/src/components/ui/**/*.{ts,tsx}"],
     rules: {
       "react-refresh/only-export-components": "off",
     },

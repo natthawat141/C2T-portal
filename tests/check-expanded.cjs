@@ -701,7 +701,10 @@ async function checkMemberTabs(page) {
     await a
       .locator("input[type=file]")
       .setInputFiles(
-        path.join(__dirname, "../src/assets/samples/member-avatar.png"),
+        path.join(
+          __dirname,
+          "../apps/member/src/assets/samples/member-avatar.png",
+        ),
       );
     await a.getByRole("button", { name: "Remove photo" }).waitFor();
     await a.getByRole("button", { name: "Publish post" }).click();
@@ -725,7 +728,10 @@ async function checkMemberTabs(page) {
     await a
       .locator("input[type=file]")
       .setInputFiles(
-        path.join(__dirname, "../src/assets/samples/member-avatar.png"),
+        path.join(
+          __dirname,
+          "../apps/member/src/assets/samples/member-avatar.png",
+        ),
       );
     await a.locator('img[src^="data:image/jpeg"]').first().waitFor();
     await screenshot(a, "me-before-save");
