@@ -1,0 +1,209 @@
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { cardNumber } from "../member/profile.js";
+import { allows, current, live, inRole, type Tx } from "./policy.js";
+
+export async function workspace(tx: Tx, staff: string, cohortId: string) {
+  const gs = (await current(tx, staff)).filter((g) => g.cohortId === cohortId);
+  if (!gs.length) throw new ForbiddenException();
+  const cohort = await tx.cohort.findUnique({
+    where: { id: cohortId },
+    select: { id: true, number: true, label: true },
+  });
+  if (!cohort) throw new NotFoundException();
+  const full = gs.some((g) => allows(g, "MEM02", { cohortId }));
+  const teams = gs.flatMap((g) => (g.role === "H" && g.team ? [g.team] : []));
+  const rms = gs.filter((g) => g.role === "R").map((g) => g.id);
+  const members =
+    full || teams.length || rms.length
+      ? await tx.enrollment.findMany({
+          where: {
+            cohortId,
+            ...(full
+              ? {}
+              : { OR: [{ team: { in: teams } }, { rmGrantId: { in: rms } }] }),
+          },
+          select: {
+            id: true,
+            team: true,
+            rmGrantId: true,
+            status: true,
+            studentNumber: true,
+            member: {
+              select: {
+                registeredName: true,
+                displayName: true,
+                contact: true,
+              },
+            },
+          },
+          orderBy: { createdAt: "desc" },
+        })
+      : [];
+  const rmOptions = teams.length
+    ? await tx.staffGrant.findMany({
+        where: { ...live(), role: "R", cohortId, team: { in: teams } },
+        select: {
+          id: true,
+          team: true,
+          administrator: { select: { contact: true } },
+        },
+      })
+    : [];
+  const tasks = gs.flatMap((g) =>
+    g.role === "E" && g.taskId ? [g.taskId] : [],
+  );
+  const timetable = gs.some((g) => ["P", "H", "R", "C", "D"].includes(g.role));
+  const sessions =
+    timetable || tasks.length
+      ? await tx.programmeSession.findMany({
+          where: {
+            cohortId,
+            ...(inRole(gs, "P") ? {} : { publishedAt: { not: null } }),
+            ...(timetable ? {} : { id: { in: tasks } }),
+          },
+          orderBy: { startsAt: "asc" },
+        })
+      : [];
+  const cases = gs.filter((g) => ["H", "C", "R"].includes(g.role));
+  const queued = await tx.supportRequest.findMany({
+    where: {
+      enrollment: { cohortId },
+      status: { not: "resolved" },
+      OR: cases.map((g) => {
+        if (g.role === "H") return { enrollment: { team: g.team! } };
+        if (g.role === "C")
+          return {
+            enrollment: { team: g.team! },
+            language: g.queue!,
+            OR: [{ status: "received" as const }, { ownerGrantId: g.id }],
+          };
+        return {
+          enrollment: { rmGrantId: g.id, team: g.team! },
+          ownerGrantId: g.id,
+        };
+      }),
+    },
+    select: {
+      id: true,
+      category: true,
+      reference: true,
+      status: true,
+      language: true,
+      createdAt: true,
+      ownerGrantId: true,
+      enrollment: { select: { team: true, rmGrantId: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const requests = await Promise.all(
+    queued.map(async ({ ownerGrantId, enrollment, ...item }) => {
+      const proof = {
+        cohortId,
+        team: enrollment.team,
+        queue: item.language,
+        ownerGrantId,
+        rmGrantId: enrollment.rmGrantId,
+      };
+      const mine =
+        item.status === "in_progress" &&
+        gs.some((g) => allows(g, "SUP03", proof));
+      const manage = gs.some((g) => allows(g, "SUP13", proof));
+      const details = mine
+        ? await tx.supportRequest.findUniqueOrThrow({
+            where: { id: item.id },
+            select: {
+              subject: true,
+              description: true,
+              enrollment: {
+                select: { member: { select: { displayName: true } } },
+              },
+            },
+          })
+        : null;
+      return {
+        ...item,
+        canAssign:
+          manage &&
+          rmOptions.some(
+            (r) => r.id === enrollment.rmGrantId && r.id !== ownerGrantId,
+          ),
+        canTake: manage && !mine && item.status === "in_progress",
+        ...(details
+          ? {
+              subject: details.subject,
+              description: details.description,
+              name: details.enrollment.member.displayName,
+            }
+          : {}),
+      };
+    }),
+  );
+  const reviews = full
+    ? await tx.changeReview.findMany({
+        where: { cohortId, state: { in: ["requested", "approved"] } },
+        select: {
+          id: true,
+          kind: true,
+          entityId: true,
+          reason: true,
+          state: true,
+          requestedBy: true,
+          reviewedBy: true,
+        },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
+  const history = await tx.staffAction.findMany({
+    where: {
+      cohortId,
+      ...(full
+        ? { NOT: { permission: { startsWith: "ACC" } } }
+        : { grantId: { in: gs.map((g) => g.id) } }),
+    },
+    select: { id: true, occurredAt: true, action: true, permission: true },
+    orderBy: { occurredAt: "desc" },
+    take: 30,
+  });
+  const summary = inRole(gs, "V")
+    ? {
+        learners: await tx.enrollment.count({ where: { cohortId } }),
+        classes: await tx.programmeSession.count({
+          where: { cohortId, publishedAt: { not: null } },
+        }),
+        open: await tx.supportRequest.count({
+          where: { enrollment: { cohortId }, status: { not: "resolved" } },
+        }),
+      }
+    : undefined;
+  return {
+    ...cohort,
+    roles: [...new Set(gs.map((g) => g.role))],
+    members: members.map(
+      ({ member, id, status, studentNumber, team, rmGrantId }) => {
+        const proof = { cohortId, team, rmGrantId };
+        return {
+          id,
+          status,
+          studentId: cardNumber({ cohort, studentNumber }),
+          name: member.registeredName ?? member.displayName,
+          ...(gs.some((g) => allows(g, "MEM03", proof))
+            ? { contact: member.contact }
+            : {}),
+          ...(teams.includes(team) ? { team, rmGrantId } : {}),
+        };
+      },
+    ),
+    sessions,
+    requests,
+    history: inRole(gs, "V") && gs.every((g) => g.role === "V") ? [] : history,
+    rmOptions,
+    summary,
+    reviews: reviews.map(({ requestedBy, reviewedBy, ...r }) => ({
+      ...r,
+      canReview:
+        r.state === "requested" && inRole(gs, "D") && requestedBy !== staff,
+      canApply:
+        r.state === "approved" && inRole(gs, "P") && reviewedBy !== staff,
+    })),
+  };
+}

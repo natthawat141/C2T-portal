@@ -1,3 +1,4 @@
+import { staffInfo } from "../admin/policy.js";
 import {
   Body,
   Controller,
@@ -108,14 +109,19 @@ class StaffLoginController {
     if (!admin?.enabled) throw new ForbiddenException();
     await logout(this.db, req, res, "admin");
     await issueSession(this.db, res, "admin", admin.id);
-    return { contact };
+    await this.db.staffAction.create({
+      data: {
+        administratorId: admin.id,
+        cohortId: "system",
+        action: "staff.login",
+        entityId: admin.id,
+      },
+    });
+    return staffInfo(this.db, admin.id);
   }
   @Get("session")
   session(@StaffId() id: string) {
-    return this.db.administrator.findUniqueOrThrow({
-      where: { id },
-      select: { contact: true },
-    });
+    return staffInfo(this.db, id);
   }
   @Public(true)
   @Delete("session")

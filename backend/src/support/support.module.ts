@@ -14,6 +14,7 @@ import { SupportCategory } from "../generated/prisma/enums.js";
 
 const input = z.strictObject({
   category: z.enum(SupportCategory),
+  language: z.enum(["th", "zh", "en"]).default("th"),
   subject: z.string().trim().min(1).max(120),
   description: z.string().trim().min(1).max(3000),
 });
@@ -25,6 +26,7 @@ const fields = {
   subject: true,
   description: true,
   status: true,
+  answer: true,
 } as const;
 
 @Controller("support/requests")

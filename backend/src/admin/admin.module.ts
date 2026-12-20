@@ -14,7 +14,11 @@ import { SessionScope, StaffId } from "../access/session.guard.js";
 import { Database, DatabaseModule } from "../database/database.module.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { parse, contactSchema } from "../validation.js";
-import { cardNumber } from "../member/profile.js";
+import { ForbiddenException } from "@nestjs/common";
+import { current, live, record, requireRight } from "./policy.js";
+import { workspace } from "./workspace.js";
+import { GrantsController } from "./grants.controller.js";
+import { ReviewsController } from "./reviews.controller.js";
 
 const title = z.string().trim().min(1).max(150);
 const cohortInput = z.strictObject({
@@ -54,17 +58,6 @@ async function unique<T>(operation: Promise<T>) {
     throw error;
   }
 }
-async function audit(
-  tx: Tx,
-  administratorId: string,
-  cohortId: string,
-  action: string,
-  entityId: string,
-) {
-  await tx.staffAction.create({
-    data: { administratorId, cohortId, action, entityId },
-  });
-}
 async function requireCohort(tx: Tx, id: string) {
   const cohort = await tx.cohort.findUnique({
     where: { id },
@@ -79,8 +72,12 @@ async function requireCohort(tx: Tx, id: string) {
 class AdminController {
   constructor(private readonly db: Database) {}
   @Get()
-  list() {
+  async list(@StaffId() staff: string) {
+    const grants = await current(this.db, staff);
     return this.db.cohort.findMany({
+      where: {
+        id: { in: grants.flatMap((g) => (g.cohortId ? [g.cohortId] : [])) },
+      },
       select: { id: true, label: true, number: true },
       orderBy: { number: "desc" },
     });
@@ -90,64 +87,89 @@ class AdminController {
     const data = parse(cohortInput, body);
     return unique(
       this.db.$transaction(async (tx) => {
+        const grants = await current(tx, staff);
+        const director = grants.find((g) => g.role === "D");
+        if (!director) throw new ForbiddenException();
+        const actor = requireRight([director], "COH01", {
+          cohortId: director.cohortId!,
+        });
         const row = await tx.cohort.create({
           data,
           select: { id: true, label: true, number: true },
         });
-        await audit(tx, staff, row.id, "cohort.created", row.id);
+        await tx.staffGrant.create({
+          data: {
+            administratorId: staff,
+            role: "D",
+            cohortId: row.id,
+            endsAt: actor.endsAt,
+            state: "active",
+            reason: "ผู้สร้างรุ่นในหลักสูตรที่รับผิดชอบ",
+          },
+        });
+        await record(
+          tx,
+          actor,
+          "COH01",
+          "cohort.created",
+          row.id,
+          undefined,
+          row.id,
+        );
         return row;
       }),
     );
   }
   @Get(":id")
-  async detail(@Param("id") id: string) {
-    const cohort = await requireCohort(this.db, id);
-    const [members, sessions, requests, history] = await this.db.$transaction([
-      this.db.enrollment.findMany({
-        where: { cohortId: id },
-        select: {
-          id: true,
-          status: true,
-          studentNumber: true,
-          member: {
-            select: { registeredName: true, displayName: true, contact: true },
+  detail(@StaffId() staff: string, @Param("id") id: string) {
+    return this.db.$transaction((tx) => workspace(tx, staff, id));
+  }
+  @Patch(":id/members/:enrollment/rm")
+  assign(
+    @StaffId() staff: string,
+    @Param("id") cohortId: string,
+    @Param("enrollment") id: string,
+    @Body() body: unknown,
+  ) {
+    const { grantId } = parse(
+      z.strictObject({ grantId: z.string().min(1).nullable() }),
+      body,
+    );
+    return this.db.$transaction(async (tx) => {
+      const gs = await current(tx, staff);
+      const e = await tx.enrollment.findFirst({ where: { cohortId, id } });
+      if (!e) throw new ForbiddenException();
+      const g = requireRight(gs, "COH06", { cohortId, team: e.team });
+      if (
+        grantId &&
+        !(await tx.staffGrant.findFirst({
+          where: { ...live(), id: grantId, cohortId, team: e.team, role: "R" },
+        }))
+      )
+        throw new ForbiddenException();
+      if (e.rmGrantId && e.rmGrantId !== grantId)
+        await tx.supportRequest.updateMany({
+          where: {
+            enrollmentId: id,
+            ownerGrantId: e.rmGrantId,
+            status: "in_progress",
           },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      this.db.programmeSession.findMany({
-        where: { cohortId: id },
-        orderBy: { startsAt: "asc" },
-      }),
-      this.db.supportRequest.findMany({
-        where: { enrollment: { cohortId: id } },
-        include: {
-          enrollment: { select: { member: { select: { displayName: true } } } },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      this.db.staffAction.findMany({
-        where: { cohortId: id },
-        orderBy: { occurredAt: "desc" },
-        take: 30,
-      }),
-    ]);
-    return {
-      ...cohort,
-      members: members.map(({ id, status, studentNumber, member }) => ({
+          data: { ownerGrantId: g.id },
+        });
+      await tx.enrollment.update({
+        where: { id },
+        data: { rmGrantId: grantId },
+      });
+      await record(
+        tx,
+        g,
+        "COH06",
+        grantId ? "rm.assigned" : "rm.removed",
         id,
-        status,
-        studentId: cardNumber({ cohort, studentNumber }),
-        name: member.registeredName ?? member.displayName,
-        contact: member.contact,
-      })),
-      sessions,
-      requests: requests.map(({ enrollment, ...r }) => ({
-        ...r,
-        name: enrollment.member.displayName,
-      })),
-      history,
-    };
+        grantId ?? undefined,
+      );
+      return { id };
+    });
   }
   @Post(":id/members")
   enroll(
@@ -158,6 +180,8 @@ class AdminController {
     const { name, contact, status } = parse(memberInput, body);
     return unique(
       this.db.$transaction(async (tx) => {
+        const g = requireRight(await current(tx, staff), "MEM01", { cohortId });
+        if (status === "approved") requireRight([g], "MEM05", { cohortId });
         await requireCohort(tx, cohortId);
         const member = await tx.member.upsert({
           where: { contact },
@@ -174,7 +198,7 @@ class AdminController {
           },
           select: { id: true, status: true },
         });
-        await audit(tx, staff, cohortId, "enrolled." + status, row.id);
+        await record(tx, g, "MEM01", "enrolled." + status, row.id);
         return row;
       }),
     );
@@ -188,14 +212,13 @@ class AdminController {
   ) {
     const { status } = parse(statusInput, body);
     return this.db.$transaction(async (tx) => {
-      const count = await tx.enrollment.updateMany({
-        where: { id, cohortId },
-        data: { status },
-      });
-      if (!count.count) throw new NotFoundException();
-      if (status !== "approved")
-        await tx.loginSession.deleteMany({ where: { enrollmentId: id } });
-      await audit(tx, staff, cohortId, "access." + status, id);
+      const g = requireRight(await current(tx, staff), "MEM05", { cohortId });
+      if (status !== "approved") throw new ForbiddenException();
+      const row = await tx.enrollment.findFirst({ where: { id, cohortId } });
+      if (!row) throw new NotFoundException();
+      if (row.status !== "pending") throw new ForbiddenException();
+      await tx.enrollment.update({ where: { id }, data: { status } });
+      await record(tx, g, "MEM05", "access.approved", id);
       return { id, status };
     });
   }
@@ -208,10 +231,11 @@ class AdminController {
     const data = parse(sessionInput, body);
     return this.db.$transaction(async (tx) => {
       await requireCohort(tx, cohortId);
+      const g = requireRight(await current(tx, staff), "SCH02", { cohortId });
       const row = await tx.programmeSession.create({
         data: { ...data, cohortId },
       });
-      await audit(tx, staff, cohortId, "session.created", row.id);
+      await record(tx, g, "SCH02", "session.created", row.id);
       return row;
     });
   }
@@ -227,18 +251,14 @@ class AdminController {
       body,
     );
     return this.db.$transaction(async (tx) => {
+      const g = requireRight(await current(tx, staff), "SCH04", { cohortId });
+      if (!published) throw new ForbiddenException();
       const changed = await tx.programmeSession.updateMany({
-        where: { id, cohortId },
-        data: { publishedAt: published ? new Date() : null },
+        where: { id, cohortId, publishedAt: null },
+        data: { publishedAt: new Date() },
       });
       if (!changed.count) throw new NotFoundException();
-      await audit(
-        tx,
-        staff,
-        cohortId,
-        published ? "session.published" : "session.hidden",
-        id,
-      );
+      await record(tx, g, "SCH04", "session.published", id);
       return { id, published };
     });
   }
@@ -249,26 +269,104 @@ class AdminController {
     @Param("request") id: string,
     @Body() body: unknown,
   ) {
-    const { status } = parse(
-      z.strictObject({ status: z.enum(["in_progress", "resolved"]) }),
+    const note = z.string().trim().min(3).max(300);
+    const input = parse(
+      z.discriminatedUnion("status", [
+        z.strictObject({ status: z.literal("in_progress") }),
+        z.strictObject({
+          status: z.literal("resolved"),
+          answer: z.string().trim().min(1).max(3000),
+          reason: note,
+        }),
+        z.strictObject({
+          status: z.literal("transfer"),
+          target: z.enum(["self", "rm"]),
+          reason: note,
+        }),
+      ]),
       body,
     );
     return this.db.$transaction(async (tx) => {
-      const existing = await tx.supportRequest.findFirst({
-        where: { id, enrollment: { cohortId } },
-        select: { status: true },
-      });
-      if (!existing) throw new NotFoundException();
+      const gs = await current(tx, staff);
       if (
-        existing.status !==
-        (status === "in_progress" ? "received" : "in_progress")
+        !gs.some(
+          (g) => g.cohortId === cohortId && ["H", "R", "C"].includes(g.role),
+        )
+      )
+        throw new ForbiddenException();
+      const item = await tx.supportRequest.findFirst({
+        where: { id, enrollment: { cohortId } },
+        select: {
+          status: true,
+          language: true,
+          ownerGrantId: true,
+          enrollment: { select: { team: true, rmGrantId: true } },
+        },
+      });
+      if (!item) throw new NotFoundException();
+      const { team, rmGrantId } = item.enrollment;
+      const proof = {
+        cohortId,
+        team,
+        queue: item.language,
+        ownerGrantId: item.ownerGrantId,
+        rmGrantId,
+      };
+      const code =
+        input.status === "transfer"
+          ? "SUP13"
+          : input.status === "resolved"
+            ? "SUP10"
+            : "SUP02";
+      const g = requireRight(gs, code, proof);
+      if (
+        item.status === "resolved" ||
+        (input.status === "in_progress" && item.status !== "received")
       )
         throw new ConflictException();
-      await tx.supportRequest.update({ where: { id }, data: { status } });
-      await audit(tx, staff, cohortId, "request." + status, id);
+      let ownerGrantId = g.id;
+      if (input.status === "transfer" && input.target === "rm") {
+        if (
+          !rmGrantId ||
+          !(await tx.staffGrant.findFirst({
+            where: { ...live(), cohortId, team, role: "R", id: rmGrantId },
+          }))
+        )
+          throw new ConflictException();
+        ownerGrantId = rmGrantId;
+      }
+      if (input.status === "resolved") {
+        requireRight([g], "SUP04", proof);
+        if (
+          item.status !== "in_progress" ||
+          (g.role === "R" && rmGrantId !== g.id)
+        )
+          throw new ForbiddenException();
+      }
+      const status = input.status === "resolved" ? "resolved" : "in_progress";
+      const updated = await tx.supportRequest.updateMany({
+        where: { id, status: item.status, ownerGrantId: item.ownerGrantId },
+        data: {
+          status,
+          ownerGrantId,
+          answer: input.status === "resolved" ? input.answer : null,
+        },
+      });
+      if (!updated.count) throw new ConflictException();
+      await record(
+        tx,
+        g,
+        code,
+        "request." + input.status,
+        id,
+        "reason" in input ? input.reason : undefined,
+      );
       return { id, status };
     });
   }
 }
-@Module({ imports: [DatabaseModule], controllers: [AdminController] })
+@Module({
+  imports: [DatabaseModule],
+  controllers: [AdminController, GrantsController, ReviewsController],
+})
 export class AdminModule {}

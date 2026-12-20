@@ -24,6 +24,8 @@ model Cohort {
   label             String
   enrollments       Enrollment[]
   sessions          ProgrammeSession[]
+  grants            StaffGrant[]
+  reviews           ChangeReview[]
 }
 
 enum AccessStatus {
@@ -45,9 +47,13 @@ model Enrollment {
   draft         Json?
   logins        LoginSession[]
   requests      SupportRequest[]
+  rmGrantId     String?
+  rmGrant       StaffGrant?      @relation(fields: [rmGrantId], references: [id], onDelete: SetNull)
+  team          String           @default("main")
 
   @@unique([memberId, cohortId])
   @@unique([cohortId, studentNumber])
+  @@index([rmGrantId])
   @@index([cohortId])
 }
 
@@ -94,11 +100,16 @@ model SupportRequest {
   enrollmentId String
   enrollment   Enrollment      @relation(fields: [enrollmentId], references: [id])
   category     SupportCategory
+  language     String          @default("th")
+  ownerGrantId String?
+  ownerGrant   StaffGrant?     @relation(fields: [ownerGrantId], references: [id], onDelete: SetNull)
+  answer       String?
   subject      String
   description  String
   status       RequestStatus   @default(received)
   createdAt    DateTime        @default(now())
 
+  @@index([ownerGrantId])
   @@index([enrollmentId, createdAt])
 }
 
@@ -107,6 +118,7 @@ model Administrator {
   contact  String         @unique
   enabled  Boolean        @default(true)
   sessions AdminSession[]
+  grants   StaffGrant[]
 }
 
 model AdminSession {
@@ -136,6 +148,78 @@ model StaffAction {
   action          String
   entityId        String
   occurredAt      DateTime @default(now())
+  grantId         String?
+  permission      String?
+  reason          String?
 
   @@index([cohortId, occurredAt])
+}
+
+enum StaffRole {
+  S
+  D
+  P
+  H
+  C
+  R
+  E
+  V
+}
+
+enum GrantState {
+  requested
+  approved
+  active
+  rejected
+  revoked
+}
+
+model StaffGrant {
+  id              String           @id @default(uuid())
+  administratorId String
+  administrator   Administrator    @relation(fields: [administratorId], references: [id])
+  role            StaffRole
+  cohortId        String?
+  cohort          Cohort?          @relation(fields: [cohortId], references: [id])
+  team            String?
+  queue           String?
+  taskId          String?
+  startsAt        DateTime         @default(now())
+  endsAt          DateTime?
+  state           GrantState       @default(requested)
+  reason          String
+  requestedBy     String?
+  reviewedBy      String?
+  appliedBy       String?
+  evidence        String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  learners        Enrollment[]
+  cases           SupportRequest[]
+
+  @@index([administratorId, state, cohortId])
+  @@index([cohortId, role, state])
+}
+
+enum ReviewType {
+  suspend
+  restore
+  unpublish
+}
+
+model ChangeReview {
+  id          String     @id @default(uuid())
+  cohortId    String
+  cohort      Cohort     @relation(fields: [cohortId], references: [id])
+  kind        ReviewType
+  entityId    String
+  snapshot    String
+  requestedBy String
+  reason      String
+  reviewedBy  String?
+  state       GrantState @default(requested)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([cohortId, state])
 }

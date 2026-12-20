@@ -16,6 +16,11 @@ let app: INestApplication;
 let api: string;
 let staff: string;
 let db: Database;
+import { roleCards, catalog } from "../src/admin/catalog.js";
+import type { StaffRole } from "../src/generated/prisma/client.js";
+let director: string;
+let directorId: string;
+let staffId: string;
 const staffEmail = "office@c2t.test";
 const root = "/admin/cohorts";
 const otp = "/auth/otp/";
@@ -60,10 +65,59 @@ async function login(contact: string, prefix = "", status = 200) {
   }
   return { cookie: cookie.split(";")[0]!, body: await result.json() };
 }
+async function grant(
+  administratorId: string,
+  role: StaffRole,
+  cohortId: string | null,
+  scope: {
+    team?: string;
+    queue?: string;
+    taskId?: string;
+    endsAt?: Date;
+    startsAt?: Date;
+  } = {},
+) {
+  return db.staffGrant.create({
+    data: {
+      administratorId,
+      role,
+      cohortId,
+      state: "active",
+      reason: "test",
+      ...scope,
+    },
+  });
+}
+async function actor(name: string) {
+  const contact = name + "@c2t.test";
+  const user = await db.administrator.create({ data: { contact } });
+  return { ...user, cookie: (await login(contact, "/admin")).cookie };
+}
+async function change(cohort: string, kind: string, entityId: string) {
+  const path = root + "/" + cohort + "/reviews";
+  const row = await (
+    await call(
+      staff,
+      path,
+      "POST",
+      { kind, entityId, reason: "test review" },
+      201,
+    )
+  ).json();
+  const target = path + "/" + row.id;
+  await call(staff, target, "PATCH", { decision: "approve" }, 403);
+  await call(director, target, "PATCH", { decision: "approve" });
+  if (kind !== "unpublish")
+    await call(staff, target, "PATCH", { decision: "apply" });
+  await call(director, target, "PATCH", { decision: "approve" }, 409);
+}
 async function createCohort(number: number) {
   const { id } = await (
     await call(staff, root, "POST", { number, label: "Cohort " + number }, 201)
   ).json();
+  await grant(staffId, "P", id);
+  await grant(staffId, "C", id, { team: "main", queue: "th" });
+  await grant(directorId, "D", id);
   return id as string;
 }
 async function enroll(cohort: string, contact: string, status = "approved") {
@@ -108,7 +162,13 @@ before(async () => {
   await app.listen(0, "127.0.0.1");
   api = (await app.getUrl()) + "/api/v1";
   db = app.get(Database);
-  await db.administrator.create({ data: { contact: staffEmail } });
+  staffId = (await db.administrator.create({ data: { contact: staffEmail } }))
+    .id;
+  const d = await actor("director");
+  director = d.cookie;
+  directorId = d.id;
+  const base = await db.cohort.create({ data: { number: 999, label: "Base" } });
+  await grant(staffId, "D", base.id);
   staff = (await login(staffEmail, "/admin")).cookie;
 });
 after(async () => {
@@ -208,7 +268,9 @@ test("Admin approval enables the pending session and suspension revokes it", asy
     "approved",
   );
   await call(cookie, "/cohorts/" + b + "/select", "POST", {}, 404);
-  await call(staff, url, "PATCH", { status: "suspended" });
+  await call(staff, url, "PATCH", { status: "suspended" }, 403);
+  await change(a, "suspend", id);
+  await call(staff, url, "PATCH", { status: "approved" }, 403);
   await call(cookie, "/session", "GET", undefined, 401);
   assert.equal((await login(email)).body.status, "suspended");
   assert.equal(await db.staffAction.count({ where: { entityId: id } }), 3);
@@ -267,6 +329,190 @@ test("Separate cohort cards, private fields and idempotent completion", async ()
   await call(owner, "/session", "DELETE", undefined, 204);
   await call(owner, "/community/profile", "GET", undefined, 401);
 });
+test("Role catalogue and least privilege across two cohorts, teams, owners and languages", async () => {
+  assert.equal(Object.keys(catalog).length, 108);
+  assert.deepEqual(
+    roleCards.map((g) => [g.role, g.rights.length]),
+    [
+      ["S", 6],
+      ["D", 37],
+      ["P", 55],
+      ["H", 34],
+      ["C", 20],
+      ["R", 31],
+      ["E", 10],
+      ["V", 6],
+    ],
+  );
+  const a = await createCohort(11),
+    b = await createCohort(12);
+  const at = root + "/" + a;
+  const detail = async (cookie: string) => (await call(cookie, at)).json();
+  const nobody = await actor("none");
+  assert.deepEqual(await (await call(nobody.cookie, root)).json(), []);
+  await call(nobody.cookie, at, "GET", undefined, 403);
+  await grant(nobody.id, "P", a, { endsAt: new Date(0) });
+  await grant(nobody.id, "D", a, { startsAt: new Date(Date.now() + 60000) });
+  await call(nobody.cookie, at, "GET", undefined, 403);
+  const pupil = await enroll(a, "care@c2t.test");
+  const other = await enroll(a, "othercare@c2t.test");
+  await db.enrollment.update({ where: { id: other }, data: { team: "other" } });
+  const h = await actor("head"),
+    c = await actor("queue"),
+    r = await actor("rm"),
+    v = await actor("summary"),
+    e = await actor("judge");
+  const t = { team: "main" };
+  await grant(h.id, "H", a, t);
+  await grant(c.id, "C", a, { ...t, queue: "zh" });
+  const rm = await grant(r.id, "R", a, t);
+  await grant(v.id, "V", a);
+  await grant(c.id, "P", b);
+  await call(
+    c.cookie,
+    at + "/members",
+    "POST",
+    { name: "Anon", contact: "fail@c2t.test" },
+    403,
+  );
+  await call(r.cookie, root + "/" + b, "GET", undefined, 403);
+  await call(r.cookie, "/admin/access", "GET", undefined, 403);
+  const totals = await detail(v.cookie);
+  assert.equal(totals.summary.learners, 2);
+  assert.deepEqual(totals.members, []);
+  assert.deepEqual(totals.history, []);
+  assert.equal((await detail(h.cookie)).members.length, 1);
+  assert.ok(!(await detail(director)).members[0].contact);
+  assert.deepEqual((await detail(r.cookie)).members, []);
+  const assign = (id: string) => at + "/members/" + id + "/rm";
+  await call(h.cookie, assign(other), "PATCH", { grantId: rm.id }, 403);
+  await call(h.cookie, assign(pupil), "PATCH", { grantId: rm.id });
+  assert.equal((await detail(r.cookie)).members[0].contact, "care@c2t.test");
+  const me = await login("care@c2t.test");
+  for (const language of ["th", "zh"])
+    await call(
+      me.cookie,
+      "/support/requests",
+      "POST",
+      {
+        language,
+        subject: "private",
+        description: "secret",
+        category: "programme",
+      },
+      201,
+    );
+  const queue = await detail(c.cookie);
+  assert.deepEqual(queue.members, []);
+  assert.equal(queue.requests.length, 1);
+  assert.equal(queue.requests[0].language, "zh");
+  assert.ok(!JSON.stringify(queue).includes("private"));
+  const path = at + "/requests/" + queue.requests[0].id;
+  const lead = await detail(h.cookie);
+  await call(
+    c.cookie,
+    at + "/requests/" + lead.requests[0].id,
+    "PATCH",
+    { status: "in_progress" },
+    403,
+  );
+  await call(c.cookie, path, "PATCH", { status: "in_progress" });
+  await call(h.cookie, path, "PATCH", { status: "in_progress" }, 409);
+  assert.equal((await detail(c.cookie)).requests[0].description, "secret");
+  assert.ok(!JSON.stringify(await detail(h.cookie)).includes("secret"));
+  await call(h.cookie, path, "PATCH", {
+    status: "transfer",
+    target: "rm",
+    reason: "follow up",
+  });
+  assert.deepEqual((await detail(c.cookie)).requests, []);
+  assert.equal((await detail(r.cookie)).requests[0].description, "secret");
+  await call(
+    c.cookie,
+    path,
+    "PATCH",
+    { status: "resolved", answer: "no", reason: "test" },
+    403,
+  );
+  await call(h.cookie, assign(pupil), "PATCH", { grantId: null });
+  assert.deepEqual((await detail(r.cookie)).requests, []);
+  const session = {
+    cohortId: a,
+    venue: "Room",
+    description: "Description",
+    startsAt: new Date(),
+    endsAt: new Date(),
+    publishedAt: new Date(),
+  };
+  const task = await db.programmeSession.create({
+    data: { ...session, title: "A" },
+  });
+  await db.programmeSession.create({ data: { ...session, title: "B" } });
+  await grant(e.id, "E", a, { taskId: task.id });
+  assert.deepEqual(
+    (await detail(e.cookie)).sessions.map((s: { id: string }) => s.id),
+    [task.id],
+  );
+  assert.deepEqual((await detail(e.cookie)).members, []);
+});
+
+test("Access requests separate requester, beneficiary, reviewer and operator, including elevated access", async () => {
+  const path = "/admin/access";
+  const cohortId = await createCohort(13);
+  const url = root + "/" + cohortId;
+  const s = await actor("super"),
+    s2 = await actor("super2");
+  await grant(s.id, "S", null);
+  await grant(s2.id, "S", null);
+  await call(s.cookie, url, "GET", undefined, 403);
+  assert.deepEqual(await (await call(s.cookie, root)).json(), []);
+  const contact = "new@c2t.test";
+  const user = await (
+    await call(s.cookie, path + "/accounts", "POST", { contact }, 201)
+  ).json();
+  const target = (await login(contact, "/admin")).cookie;
+  const send = {
+    contact,
+    cohortId,
+    endsAt: new Date(Date.now() + 3600000),
+    role: "V",
+    reason: "Report",
+  };
+  const post = (cookie: string, route: string, body: unknown, status = 201) =>
+    call(cookie, path + route, "POST", body, status);
+  await post(staff, "/requests", { ...send, contact: staffEmail }, 403);
+  await post(staff, "/requests", { ...send, role: "C" }, 422);
+  await post(staff, "/requests", { ...send, role: "E", taskId: "other" }, 422);
+  const { id } = await (await post(staff, "/requests", send)).json();
+  const route = "/requests/" + id;
+  await post(staff, route + "/review", { approve: true }, 403);
+  await post(target, route + "/review", { approve: true }, 403);
+  await post(s.cookie, route + "/apply", {}, 409);
+  await post(director, route + "/review", { approve: true });
+  await call(target, url, "GET", undefined, 403);
+  await post(s.cookie, route + "/apply", {});
+  await call(target, url);
+  await post(s.cookie, "/grants/" + id + "/revoke", { reason: "done" });
+  await call(target, url, "GET", undefined, 403);
+  const high = await (
+    await post(staff, "/requests", { ...send, role: "D" })
+  ).json();
+  const op = "/requests/" + high.id;
+  await post(director, op + "/review", { approve: true }, 403);
+  await post(s.cookie, op + "/review", { approve: true }, 422);
+  await post(s.cookie, op + "/review", {
+    approve: true,
+    evidence: "owner 001",
+  });
+  await post(s.cookie, op + "/apply", {}, 403);
+  await post(s2.cookie, op + "/apply", {});
+  await call(target, url);
+  await post(s.cookie, "/accounts/" + user.id + "/disable", {
+    reason: "end of duties",
+  });
+  await call(target, url, "GET", undefined, 401);
+  assert.ok((await (await call(s.cookie, path)).json()).audit.length > 0);
+});
 test("Staff can publish only within the target cohort and must accept a request before closure", async () => {
   const a = await createCohort(5);
   const b = await createCohort(6);
@@ -299,7 +545,8 @@ test("Staff can publish only within the target cohort and must accept a request 
   const session = root + "/" + a + "/sessions/" + id;
   await call(staff, session, "PATCH", { published: true });
   await call(member, "/programme/sessions/" + id);
-  await call(staff, session, "PATCH", { published: false });
+  await call(staff, session, "PATCH", { published: false }, 403);
+  await change(a, "unpublish", id);
   await call(member, "/programme/sessions/" + id, "GET", undefined, 404);
   const ticket = await (
     await call(
@@ -322,11 +569,19 @@ test("Staff can publish only within the target cohort and must accept a request 
     staff,
     root + "/" + a + path,
     "PATCH",
-    { status: "resolved" },
-    409,
+    { status: "resolved", answer: "Handled", reason: "done" },
+    403,
   );
   await call(staff, root + "/" + a + path, "PATCH", { status: "in_progress" });
-  await call(staff, root + "/" + a + path, "PATCH", { status: "resolved" });
+  await call(staff, root + "/" + a + path, "PATCH", {
+    status: "resolved",
+    answer: "Handled",
+    reason: "done",
+  });
+  assert.equal(
+    (await (await call(member, "/support/requests")).json()).items[0].answer,
+    "Handled",
+  );
   await call(staff, "/admin/session", "DELETE", undefined, 204);
   await call(staff, root, "GET", undefined, 401);
 });

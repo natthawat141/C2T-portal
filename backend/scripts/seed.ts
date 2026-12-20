@@ -59,6 +59,40 @@ try {
       update: {},
     }),
   ]);
+  for (const [name, role] of [
+    ["super", "S"],
+    ["super2", "S"],
+    ["director", "D"],
+    ["admin", "P"],
+    ["lead", "H"],
+    ["center", "C"],
+    ["rm", "R"],
+    ["judge", "E"],
+    ["viewer", "V"],
+  ] as const) {
+    const contact = name + "@c2t.test";
+    const administrator = await db.administrator.upsert({
+      where: { contact },
+      create: { contact },
+      update: {},
+    });
+    const id = "demo-staff-" + name;
+    await db.staffGrant.upsert({
+      where: { id },
+      create: {
+        id,
+        role,
+        administratorId: administrator.id,
+        cohortId: role === "S" ? null : cohortId,
+        team: ["R", "C", "H"].includes(role) ? "main" : null,
+        queue: role === "C" ? "th" : null,
+        taskId: role === "E" ? "demo-roundtable" : null,
+        state: "active",
+        reason: "บัญชีทดสอบเฉพาะเครื่อง",
+      },
+      update: {},
+    });
+  }
   console.log("Local example member, cohort and class ready.");
 } finally {
   await db.$disconnect();
