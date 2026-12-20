@@ -1,0 +1,129 @@
+.registry-panel .reg-tools .mantine-TextInput-root {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.reg-tools .mantine-Select-root {
+  width: min(180px, 100%);
+}
+.registry-panel {
+  container: register / inline-size;
+}
+.registry {
+  table-layout: fixed;
+}
+.registry :is(th, td) {
+  padding: 10px 8px;
+  vertical-align: middle;
+}
+.registry .reg-check {
+  width: 54px;
+  text-align: center;
+}
+.registry .mantine-Checkbox-body {
+  justify-content: center;
+}
+.registry .reg-status {
+  width: 108px;
+}
+.registry .reg-owner {
+  width: clamp(186px, 32%, 270px);
+}
+.registry .reg-actions {
+  width: 96px;
+}
+.registry .reg-person {
+  overflow-wrap: anywhere;
+}
+.registry .reg-person button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.registry .reg-owner input {
+  text-overflow: ellipsis;
+}
+.registry .reg-actions .mantine-ActionIcon-root {
+  margin-inline-end: 4px;
+}
+@container register (max-width: 599px) {
+  .registry,
+  .registry tbody {
+    display: block;
+  }
+  .registry thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .registry tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px 0;
+  }
+  .registry tbody tr:first-child {
+    border-top: 1px solid #e6ecf3;
+  }
+  .registry tbody tr td.mantine-Table-td {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+  }
+  .registry tbody tr:not(:has(.reg-check)) .reg-person {
+    grid-column: 1/3;
+  }
+  .registry tr td.reg-check {
+    grid-area: 1/1;
+  }
+  .registry .reg-person {
+    grid-area: 1/2;
+  }
+  .registry tr td.reg-status {
+    grid-area: 1/3;
+    justify-self: end;
+  }
+  .registry .reg-owner {
+    grid-area: 2/1/3/3;
+  }
+  .registry .reg-actions {
+    grid-area: 2/3;
+    justify-self: end;
+  }
+  .registry tr:not(:has(.reg-owner)) .reg-actions {
+    grid-column: 2/4;
+  }
+  .registry-panel .mantine-Pagination-root .mantine-Group-root {
+    gap: 4px;
+  }
+  .registry-panel .mantine-Pagination-control {
+    min-width: 32px;
+  }
+  .registry-panel .reg-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .reg-tools .mantine-TextInput-root {
+    grid-column: 1/-1;
+  }
+  .reg-tools .mantine-Select-root {
+    min-width: 0;
+    width: 100%;
+  }
+  .reg-tools .mantine-Select-root:last-child {
+    grid-column: 1/-1;
+  }
+  .reg-tools .mantine-Button-root {
+    padding-inline: 10px;
+  }
+  .registry .reg-owner input,
+  .reg-tools input {
+    font-size: 13px;
+  }
+  .registry tr td.reg-actions .mantine-ActionIcon-root {
+    width: 44px;
+    height: 40px;
+    margin: 0;
+  }
+}

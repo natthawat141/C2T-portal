@@ -103,7 +103,7 @@ async function check() {
     server = await startWorkspace({
       mode: "sqlite",
       api: await app.getUrl(),
-      test: true,
+      testDir: dir,
     });
     const base = server.memberUrl;
     browser = await chromium.launch({
@@ -235,15 +235,14 @@ async function check() {
       junior = await account("rm"),
       bd = await account("bd");
     await grant(senior, "L", branch.id);
-    const allotted = await grant(junior, "R", branch.id, { team: "main" });
+    await grant(junior, "R", branch.id, { team: "main" });
     await grant(bd, "B", branch.id);
     const manager = await signIn("support", 1290);
     await expectText(manager, "งานของคุณ");
     await capture(manager, "support-desk");
     await navigate(manager, "ทะเบียนสมาชิก");
-    await manager
-      .getByRole("combobox", { name: /ผู้ดูแลหลัก/ })
-      .selectOption(allotted.id);
+    await manager.getByRole("combobox", { name: /ผู้ดูแลหลัก/ }).click();
+    await manager.getByRole("option", { name: "rm@c2t.test" }).click();
     await expectText(manager, "บันทึกเรียบร้อยแล้ว");
     await navigate(manager, "กลุ่มผู้เรียน");
     await button(manager, "สร้างกลุ่ม");
@@ -485,7 +484,11 @@ async function check() {
     console.log("Card, profile persistence and support request verified");
     await navigate(staff, /สมาชิก/);
     await expectText(staff, "อนุมัติแล้ว");
-    await button(staff, "ขอระงับสิทธิ์");
+    await staff
+      .getByRole("table", { name: "ทะเบียนสมาชิก" })
+      .getByRole("button", { name: /^จัดการ / })
+      .click();
+    await staff.getByRole("menuitem", { name: "ขอระงับสิทธิ์" }).click();
     await fill(staff, "reason", "review suspension");
     await button(staff, "ส่งให้พิจารณา");
     await navigate(staff, /รอพิจารณา/);

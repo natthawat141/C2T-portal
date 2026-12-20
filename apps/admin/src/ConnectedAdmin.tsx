@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   Alert,
   Checkbox,
-  Badge,
+  Select,
   Button,
   Container,
   Divider,
@@ -13,7 +13,6 @@ import {
   Paper,
   Stack,
   Text,
-  Table,
   Pagination,
   Textarea,
   Title,
@@ -30,7 +29,7 @@ import { Plus, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { menuPages, canSee, isAccess } from "./menuPolicy";
 import { StaffShell, type MenuItem, type AccessPage } from "./StaffShell";
-import { SessionDesk, Deals, Referral, type OperationData } from "./Operations";
+import { SessionDesk, Deals, type OperationData } from "./Operations";
 import { apiRequest, PortalApiError } from "@c2t/api-client";
 import logo from "@c2t/brand/c2t-wordmark.svg";
 
@@ -39,7 +38,8 @@ import { Rounds } from "./Rounds";
 import { SupportInbox } from "./SupportInbox";
 import { Overview, Reports } from "./WorkBoard";
 import { Classroom } from "./Classroom";
-import { useRecord, dateInput } from "./useRecord";
+import { MemberRegister } from "./MemberRegister";
+import { dateInput } from "./useRecord";
 import { LearnerDrawer, ScheduleDesk } from "./Records";
 import { StaffPermissions } from "./StaffPermissions";
 import {
@@ -118,14 +118,6 @@ export type Detail = Cohort &
       canApply: boolean;
     }[];
   };
-const labels = {
-  approved: "อนุมัติแล้ว",
-  pending: "รออนุมัติ",
-  suspended: "ระงับแล้ว",
-  received: "เรื่องใหม่",
-  in_progress: "กำลังดูแล",
-  resolved: "เรียบร้อย",
-};
 function StaffLogin() {
   const cache = useQueryClient();
   const [contact, setContact] = useState(
@@ -315,7 +307,6 @@ function Console({ staff }: { staff: Staff }) {
   const [params, navigate] = useSearchParams();
   const choice = params.get("cohort");
   const requested = params.get("view");
-  const [, record] = useRecord();
   const [draft, loadDraft] = useState<Meeting>();
   const [editor, edit] = useState<Editor>();
   const [search, filter] = useState("");
@@ -643,12 +634,14 @@ function Console({ staff }: { staff: Staff }) {
                 <Paper p="md" radius="md" shadow="xs">
                   {active === "members" && <LearnerDrawer data={data} />}
                   {active === "members" && (
-                    <Stack>
-                      <Group justify="space-between">
+                    <Stack className="registry-panel">
+                      <Group
+                        className="reg-tools"
+                        justify="space-between"
+                        gap="xs"
+                      >
                         <TextInput
                           size="sm"
-                          flex={1}
-                          miw={180}
                           aria-label="ค้นหาสมาชิก"
                           leftSection={<Search size={19} />}
                           placeholder={
@@ -662,16 +655,18 @@ function Console({ staff }: { staff: Staff }) {
                             paginate(1);
                           }}
                         />
-                        <NativeSelect
+                        <Select
+                          allowDeselect={false}
+                          checkIconPosition="right"
                           aria-label="กรองทะเบียน"
                           size="sm"
-                          value={memberStatus}
-                          onChange={(e) => {
-                            chooseStatus(e.currentTarget.value);
+                          value={memberStatus || "all"}
+                          onChange={(v) => {
+                            chooseStatus(v === "all" ? "" : (v ?? ""));
                             paginate(1);
                           }}
                           data={[
-                            { value: "", label: "ทุกสถานะ" },
+                            { value: "all", label: "ทุกสถานะ" },
                             ...(assignable
                               ? [{ value: "available", label: "ยังไม่มีผู้ดูแล" }]
                               : []),
@@ -689,45 +684,68 @@ function Console({ staff }: { staff: Staff }) {
                           </Button>
                         )}
                       </Group>
-                      {assignable && rows && rows.length > 0 && (
-                        <Group>
-                          <Checkbox
-                            label={`เลือกทั้งหมด ${rows.length} คนตามตัวกรอง`}
-                            checked={rows.every((r) =>
-                              selectedMembers.includes(r.id),
+                      {assignable &&
+                        rows &&
+                        (rows.length > 0 || selectedMembers.length > 0) && (
+                          <Group gap="sm">
+                            {rows.length > 0 && (
+                              <Checkbox
+                                label={`เลือกทั้งหมด ${rows.length} คนตามตัวกรอง`}
+                                indeterminate={
+                                  rows.some((r) =>
+                                    selectedMembers.includes(r.id),
+                                  ) &&
+                                  !rows.every((r) =>
+                                    selectedMembers.includes(r.id),
+                                  )
+                                }
+                                checked={rows.every((r) =>
+                                  selectedMembers.includes(r.id),
+                                )}
+                                onChange={(e) =>
+                                  setSelectedMembers(
+                                    e.currentTarget.checked
+                                      ? [
+                                          ...new Set([
+                                            ...selectedMembers,
+                                            ...rows.map((r) => r.id),
+                                          ]),
+                                        ]
+                                      : selectedMembers.filter(
+                                          (id) =>
+                                            !rows.some((r) => r.id === id),
+                                        ),
+                                  )
+                                }
+                              />
                             )}
-                            onChange={(e) =>
-                              setSelectedMembers(
-                                e.currentTarget.checked
-                                  ? [
-                                      ...new Set([
-                                        ...selectedMembers,
-                                        ...rows.map((r) => r.id),
-                                      ]),
-                                    ]
-                                  : selectedMembers.filter(
-                                      (id) => !rows.some((r) => r.id === id),
-                                    ),
-                              )
-                            }
-                          />
-                          <Text size="sm">
-                            เลือกแล้ว {selectedMembers.length} คน
-                          </Text>
-                          <Button
-                            disabled={!selectedMembers.length}
-                            onClick={() => {
-                              setBulkTarget("");
-                              setBulkSnapshot(
-                                selectedRows.map((m) => ({ ...m })),
-                              );
-                              setBulkReview(true);
-                            }}
-                          >
-                            ตรวจและมอบหมาย
-                          </Button>
-                        </Group>
-                      )}
+                            {selectedMembers.length > 0 && (
+                              <>
+                                <Text size="sm">
+                                  เลือกแล้ว {selectedMembers.length} คน
+                                </Text>
+                                <Button
+                                  disabled={!selectedMembers.length}
+                                  onClick={() => {
+                                    setBulkTarget("");
+                                    setBulkSnapshot(
+                                      selectedRows.map((m) => ({ ...m })),
+                                    );
+                                    setBulkReview(true);
+                                  }}
+                                >
+                                  ตรวจและมอบหมาย
+                                </Button>
+                                <Button
+                                  variant="subtle"
+                                  onClick={() => setSelectedMembers([])}
+                                >
+                                  ล้างที่เลือก
+                                </Button>
+                              </>
+                            )}
+                          </Group>
+                        )}
                       {rows?.length === 0 && (
                         <Text py="xl" ta="center" c="gray.7">
                           {search || memberStatus
@@ -736,158 +754,18 @@ function Console({ staff }: { staff: Staff }) {
                         </Text>
                       )}
                       {rows && rows.length > 0 && (
-                        <Table
-                          className="staff-table"
-                          verticalSpacing="md"
-                          highlightOnHover
-                        >
-                          <Table.Thead>
-                            <Table.Tr>
-                              {assignable && <Table.Th>เลือก</Table.Th>}
-                              <Table.Th>ผู้เรียน ({rows.length})</Table.Th>
-                              <Table.Th>สถานะ</Table.Th>
-                              {assignable && <Table.Th>ผู้ดูแลหลัก</Table.Th>}
-                              {(ops || has("R")) && (
-                                <Table.Th ta="right">ดำเนินการ</Table.Th>
-                              )}
-                            </Table.Tr>
-                          </Table.Thead>
-                          <Table.Tbody>
-                            {rows.slice((page - 1) * 15, page * 15).map((p) => (
-                              <Table.Tr key={p.id}>
-                                {assignable && (
-                                  <Table.Td>
-                                    <Checkbox
-                                      aria-label={"เลือก " + p.name}
-                                      checked={selectedMembers.includes(p.id)}
-                                      onChange={(e) =>
-                                        setSelectedMembers(
-                                          e.currentTarget.checked
-                                            ? [...selectedMembers, p.id]
-                                            : selectedMembers.filter(
-                                                (id) => id !== p.id,
-                                              ),
-                                        )
-                                      }
-                                    />
-                                  </Table.Td>
-                                )}
-                                <Table.Td>
-                                  <button
-                                    className="wb-link"
-                                    onClick={() => record(p.id)}
-                                  >
-                                    {p.name}
-                                  </button>
-                                  <Text size="sm" c="gray.7">
-                                    {[p.contact, p.studentId]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </Text>
-                                </Table.Td>
-                                <Table.Td>
-                                  <Badge
-                                    color={
-                                      p.status === "approved"
-                                        ? "teal"
-                                        : p.status === "pending"
-                                          ? "orange"
-                                          : "red"
-                                    }
-                                    variant="light"
-                                  >
-                                    {labels[p.status]}
-                                  </Badge>
-                                </Table.Td>
-                                {assignable && (
-                                  <Table.Td>
-                                    {p.team ? (
-                                      <NativeSelect
-                                        aria-label={"ผู้ดูแลหลัก " + p.name}
-                                        maw={225}
-                                        value={
-                                          data.rmOptions.some(
-                                            (o) => o.id === p.rmGrantId,
-                                          )
-                                            ? (p.rmGrantId ?? "")
-                                            : ""
-                                        }
-                                        data={[
-                                          { value: "", label: "ยังไม่ได้มอบหมาย" },
-                                          ...data.rmOptions
-                                            .filter((r) => r.team === p.team)
-                                            .map((r) => ({
-                                              value: r.id,
-                                              label: r.administrator.contact,
-                                            })),
-                                        ]}
-                                        disabled={write.isPending}
-                                        onChange={(e) =>
-                                          patch("/members/" + p.id + "/rm", {
-                                            grantId: e.target.value || null,
-                                            previousGrantId:
-                                              p.rmGrantId ?? null,
-                                          })
-                                        }
-                                      />
-                                    ) : (
-                                      "—"
-                                    )}
-                                  </Table.Td>
-                                )}
-                                {(ops || has("R")) && (
-                                  <Table.Td>
-                                    <Group gap={6} justify="flex-end">
-                                      {p.canContact && (
-                                        <Referral data={data} member={p} />
-                                      )}
-                                      {ops &&
-                                        (data.reviews.some(
-                                          (r) => r.entityId === p.id,
-                                        ) ? (
-                                          <Text c="gray.7">มีคำขอแล้ว</Text>
-                                        ) : p.status === "pending" ? (
-                                          <Button
-                                            disabled={write.isPending}
-                                            onClick={() =>
-                                              patch("/members/" + p.id, {
-                                                status: "approved",
-                                              })
-                                            }
-                                          >
-                                            อนุมัติ
-                                          </Button>
-                                        ) : (
-                                          <Button
-                                            variant="subtle"
-                                            size="sm"
-                                            color={
-                                              p.status === "approved"
-                                                ? "red"
-                                                : undefined
-                                            }
-                                            onClick={() =>
-                                              review(
-                                                p.status === "approved"
-                                                  ? "suspend"
-                                                  : "restore",
-                                                p.id,
-                                                p.name,
-                                              )
-                                            }
-                                          >
-                                            {p.status === "approved"
-                                              ? "ขอระงับสิทธิ์"
-                                              : "ขอคืนสิทธิ์"}
-                                          </Button>
-                                        ))}
-                                    </Group>
-                                  </Table.Td>
-                                )}
-                              </Table.Tr>
-                            ))}
-                          </Table.Tbody>
-                        </Table>
+                        <MemberRegister
+                          data={data}
+                          members={rows.slice((page - 1) * 15, page * 15)}
+                          total={rows.length}
+                          selected={selectedMembers}
+                          onSelect={setSelectedMembers}
+                          assignable={!!assignable}
+                          canManage={!!ops}
+                          busy={write.isPending}
+                          review={review}
+                          patch={patch}
+                        />
                       )}
                       {pages > 1 && (
                         <Pagination
@@ -1009,12 +887,13 @@ function Console({ staff }: { staff: Staff }) {
           <Text size="sm">
             หากเปลี่ยนผู้ดูแล เรื่องที่ผู้ดูแลเดิมรับไว้จะส่งกลับให้ผู้มอบหมายดูแลต่อ
           </Text>
-          <NativeSelect
+          <Select
             label="ผู้ดูแลใหม่"
-            value={bulkTarget}
-            onChange={(e) => setBulkTarget(e.currentTarget.value)}
+            placeholder="เลือกผู้ดูแล"
+            nothingFoundMessage="ไม่มีผู้ดูแลที่รับทุกคนในชุดนี้ได้"
+            value={bulkTarget || null}
+            onChange={(v) => setBulkTarget(v ?? "")}
             data={[
-              { value: "", label: "เลือกผู้ดูแล" },
               ...(data?.rmOptions ?? [])
                 .filter((r) => bulkSnapshot.every((m) => m.team === r.team))
                 .map((r) => ({ value: r.id, label: r.administrator.contact })),

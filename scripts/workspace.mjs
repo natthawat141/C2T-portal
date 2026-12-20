@@ -6,8 +6,9 @@ import { createServer } from "vite";
 export async function startWorkspace({
   mode = "development",
   api,
-  test = false,
+  testDir,
 } = {}) {
+  const test = !!testDir;
   const sqlite = mode === "sqlite";
   const servers = [];
   async function close() {
@@ -22,6 +23,7 @@ export async function startWorkspace({
     const server = await createServer({
       root: fileURLToPath(new URL("../apps/" + app + "/", import.meta.url)),
       mode,
+      ...(test && { cacheDir: testDir + "/vite-" + app }),
       logLevel: test ? "error" : "info",
       server: {
         host: "127.0.0.1",
@@ -30,7 +32,7 @@ export async function startWorkspace({
         ...(test
           ? { watch: null, hmr: false }
           : app === "admin"
-            ? { hmr: { clientPort: port } }
+            ? { ws: { clientPort: port } }
             : {}),
         proxy: {
           ...proxy,

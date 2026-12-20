@@ -118,7 +118,7 @@ async function check() {
     server = await startWorkspace({
       mode: "sqlite",
       api: await app.getUrl(),
-      test: true,
+      testDir: dir,
     });
     const base = server.memberUrl;
     browser = await chromium.launch({
@@ -150,6 +150,67 @@ async function check() {
       student = await pageFor("p0", false);
     const readGroup = async () =>
       (await student.request.get(base + "api/v1/community/group")).json();
+    // First use the standalone staff origin. The remaining journey uses legacy links.
+    await lead.goto(server.adminUrl + "?view=members&cohort=sim");
+    const registry = lead.getByRole("table", { name: "ทะเบียนสมาชิก" });
+    await registry.waitFor();
+    await lead.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 768, 900, 973, 995, 996, 1360]) {
+      await lead.setViewportSize({ width, height: 870 });
+      await lead.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      const result = await registry.evaluate((table) => {
+        const row = table.querySelector("tbody tr");
+        const rect = (element) => element.getBoundingClientRect();
+        const select = rect(row.querySelector('[role="combobox"]'));
+        const actions = rect(row.querySelector(".reg-actions button"));
+        const check = rect(row.querySelector("input[type=checkbox]"));
+        const person = rect(row.querySelector(".reg-person button"));
+        const tools = document.querySelector(".reg-tools");
+        const controls = [...tools.querySelectorAll("input, button")].map(rect);
+        const overlap = (a, b) =>
+          Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1;
+        return {
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          stacked: rect(row).height > 90,
+          collides:
+            overlap(select, actions) ||
+            check.right + 3 > person.left ||
+            controls.some((a, i) =>
+              controls.slice(i + 1).some((b) => overlap(a, b)),
+            ),
+        };
+      });
+      assert.equal(result.overflow, false, "Registry overflow at " + width);
+      assert.equal(
+        result.collides,
+        false,
+        "Registry controls overlap at " + width,
+      );
+      if (width >= 768)
+        assert.equal(
+          result.stacked,
+          false,
+          "Unexpected stacked row at " + width,
+        );
+      if ([390, 973].includes(width)) await capture(lead, "registry-" + width);
+    }
+    await registry.getByRole("combobox").first().click();
+    await lead.getByRole("option", { name: "rm@c2t.test" }).waitFor();
+    await lead.keyboard.press("Escape");
+    await lead.getByRole("checkbox", { name: /เลือกทั้งหมด 100 คน/ }).check();
+    await button(lead, "ตรวจและมอบหมาย");
+    await lead
+      .getByRole("dialog", { name: "ตรวจการมอบหมายผู้ดูแล" })
+      .getByText(/เลือก 100 คน/)
+      .waitFor();
+    await lead.keyboard.press("Escape");
+    await button(lead, "ล้างที่เลือก");
     await lead.goto(base + "admin?view=groups&cohort=sim");
     await button(lead, "สร้างกลุ่ม");
     const form = lead.getByRole("dialog", { name: "สร้างกลุ่ม" });

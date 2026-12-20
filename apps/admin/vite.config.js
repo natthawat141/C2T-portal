@@ -5,6 +5,9 @@ export default defineConfig(({ mode }) => ({
   base: "/admin/",
   cacheDir: "node_modules/.vite-" + mode,
   plugins: [react()],
+  optimizeDeps: {
+    include: ["@mantine/hooks", "@mantine/spotlight", "@tanstack/react-query"],
+  },
   ...(mode === "sqlite" && {
     define: {
       "import.meta.env.VITE_API_BASE_URL": JSON.stringify("/api/v1"),
