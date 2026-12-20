@@ -146,6 +146,8 @@ test("Members own their drafts and submissions. Pausing and closure remove pendi
   assert.equal(summary.rounds[0].submitted, 1);
   assert.deepEqual(Object.keys(summary.rounds[0]).sort(), [
     "closesAt",
+    "eligible",
+    "legacy",
     "sessionId",
     "state",
     "submitted",
@@ -180,4 +182,86 @@ test("Deadline enforcement does not rely on a scheduled worker", async () => {
     (await api("one", session + "/reflection", 409, answer)).code,
     "reflection_closed",
   );
+});
+
+test("Closed counts survive admissions and suspensions; late members cannot answer", async () => {
+  await db.enrollment.create({
+    data: {
+      id: "late",
+      cohort: { connect: { id: "first" } },
+      status: "approved",
+      member: { create: { displayName: "late" } },
+      logins: {
+        create: {
+          tokenHash: sessionHash("late"),
+          expiresAt: new Date(Date.now() + 90000),
+        },
+      },
+    },
+  });
+  await api("late", form, 404);
+  assert.equal((await api("late", detail, 200)).reflectionStatus, undefined);
+  await db.enrollment.update({
+    where: { id: "one" },
+    data: { status: "suspended" },
+  });
+  const prior = (await api("D", admin, 200)).rounds.find(
+    (r: { sessionId: string }) => r.sessionId === "prior",
+  );
+  assert.equal(prior.submitted, 1);
+  assert.equal(prior.eligible, 2);
+  assert.equal(prior.ratings, undefined);
+  const untouched = await db.sessionRoster.findUniqueOrThrow({
+    where: { sessionId: "timeout" },
+  });
+  assert.deepEqual(JSON.parse(untouched.enrollmentIds).sort(), ["one", "two"]);
+});
+test("Only closed rounds with five numeric votes release an aggregate", async () => {
+  const sessionId = "aggregate";
+  const now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    const id = "rate" + i;
+    await db.enrollment.create({
+      data: {
+        id,
+        cohort: { connect: { id: "first" } },
+        status: "approved",
+        member: { create: { displayName: id } },
+        logins: {
+          create: {
+            tokenHash: sessionHash(id),
+            expiresAt: new Date(now + 120000),
+          },
+        },
+      },
+    });
+  }
+  await db.programmeSession.create({
+    data: {
+      id: sessionId,
+      title: "Aggregate",
+      description: "test",
+      venue: "test",
+      cohortId: "first",
+      publishedAt: new Date(now - 10000),
+      startsAt: new Date(now - 5000),
+      endsAt: new Date(now - 1000),
+    },
+  });
+  await api("L", admin + "/" + sessionId, 201, opens);
+  for (let i = 0; i < 5; i++)
+    await api("rate" + i, list + "/" + sessionId + "/reflection", 200, {
+      ...answer,
+      rating: i + 1,
+      status: "submitted",
+    });
+  const report = async () =>
+    (await api("D", admin, 200)).rounds.find(
+      (r: { sessionId: string }) => r.sessionId === sessionId,
+    );
+  assert.equal((await report()).ratings, undefined);
+  await api("L", admin + "/" + sessionId, 201, { action: "close", version: 1 });
+  const result = await report();
+  assert.deepEqual(result.ratings, { count: 5, average: 3 });
+  assert.ok(!JSON.stringify(result).includes(answer.learning));
 });

@@ -13,6 +13,7 @@ import { SessionScope, StaffId, StaffNeeds } from "../access/session.guard.js";
 import { Database } from "../database/database.module.js";
 import { parse } from "../validation.js";
 import { current, record, requireRight, type Tx } from "./policy.js";
+import { roster } from "./roster.js";
 
 const id = z.string().min(1).max(128);
 const version = z.number().int().nonnegative();
@@ -34,6 +35,7 @@ const rows = z
   .max(500);
 const placements = z.strictObject({ rows });
 const attendance = z.strictObject({
+  reason: z.string().trim().min(3).max(300).optional(),
   sessionId: id,
   rows: z
     .array(
@@ -48,7 +50,7 @@ const attendance = z.strictObject({
 
 async function editRoster(tx: Tx, cohortId: string) {
   const result = await tx.cohort.updateMany({
-    where: { id: cohortId, groupsPublished: false },
+    where: { id: cohortId },
     data: { rosterVersion: { increment: 1 } },
   });
   if (!result.count) throw new ConflictException();
@@ -93,7 +95,7 @@ export class ClassroomController {
       });
       const attendance = await tx.classAttendance.findMany({
         where: {
-          enrollment,
+          enrollment: { cohortId },
           session: { cohortId, publishedAt: { lte: new Date() } },
         },
         select: {
@@ -108,7 +110,26 @@ export class ClassroomController {
           where: { id: cohortId },
           select: { groupsPublished: true, rosterVersion: true },
         });
-      return { groups, placements, attendance, published, rosterVersion };
+      const sessions = await tx.programmeSession.findMany({
+        where: { cohortId, publishedAt: { lte: new Date() } },
+        select: { id: true },
+      });
+      const rosters = (
+        await tx.sessionRoster.findMany({
+          where: { sessionId: { in: sessions.map((s) => s.id) } },
+        })
+      ).map((r) => ({
+        ...r,
+        enrollmentIds: JSON.parse(r.enrollmentIds) as string[],
+      }));
+      return {
+        groups,
+        placements,
+        attendance,
+        published,
+        rosterVersion,
+        rosters,
+      };
     });
   }
 
@@ -128,7 +149,7 @@ export class ClassroomController {
         cohortId,
       });
       const updated = await tx.cohort.updateMany({
-        where: { id: cohortId, groupsPublished: !published, rosterVersion },
+        where: { id: cohortId, rosterVersion },
         data: { groupsPublished: published, rosterVersion: { increment: 1 } },
       });
       if (!updated.count) throw new ConflictException();
@@ -139,6 +160,55 @@ export class ClassroomController {
           where: { enrollment, group: { cohortId } },
         });
         if (!total || assigned !== total) throw new ConflictException();
+        const groups = await tx.cohortGroup.findMany({
+          where: { cohortId },
+          include: {
+            learners: { where: { enrollment }, select: { enrollmentId: true } },
+          },
+        });
+        const previous = await tx.publishedGroupMembership.findMany({
+          where: { cohortId },
+        });
+        const desired = groups.flatMap((group) =>
+          group.learners.map((learner) => ({
+            cohortId,
+            groupId: group.id,
+            enrollmentId: learner.enrollmentId,
+          })),
+        );
+        const key = (groupId: string, enrollmentId: string) =>
+          JSON.stringify([groupId, enrollmentId]);
+        const wanted = new Set(
+          desired.map((m) => key(m.groupId, m.enrollmentId)),
+        );
+        const old = new Set(
+          previous.map((m) => key(m.groupId, m.enrollmentId)),
+        );
+        for (const m of previous)
+          if (!wanted.has(key(m.groupId, m.enrollmentId)))
+            await tx.publishedGroupMembership.delete({
+              where: {
+                cohortId_groupId_enrollmentId: {
+                  cohortId,
+                  groupId: m.groupId,
+                  enrollmentId: m.enrollmentId,
+                },
+              },
+            });
+        await tx.publishedGroupMembership.createMany({
+          data: desired.filter((m) => !old.has(key(m.groupId, m.enrollmentId))),
+        });
+        await tx.publishedGroup.deleteMany({ where: { cohortId } });
+        await tx.publishedGroup.createMany({
+          data: groups.map((group) => ({
+            cohortId,
+            groupId: group.id,
+            name: group.name,
+            enrollmentIds: JSON.stringify(
+              group.learners.map((p) => p.enrollmentId),
+            ),
+          })),
+        });
       }
       await record(
         tx,
@@ -277,17 +347,27 @@ export class ClassroomController {
     @Param("id") cohortId: string,
     @Body() body: unknown,
   ) {
-    const { rows, sessionId } = parse(attendance, body);
+    const { rows, sessionId, reason } = parse(attendance, body);
+    if (new Set(rows.map((row) => row.enrollmentId)).size !== rows.length)
+      throw new ConflictException("Duplicate attendance entries");
     return this.db.$transaction(
       async (tx) => {
         const grant = requireRight(await current(tx, staff), "ATT03", {
           cohortId,
         });
-        await checkRoster(tx, cohortId, rows);
         const session = await tx.programmeSession.findFirst({
           where: { id: sessionId, cohortId, publishedAt: { lte: new Date() } },
         });
-        if (!session) throw new ForbiddenException();
+        if (
+          !session ||
+          session.startsAt.getTime() - Date.now() > 60 * 60 * 1000
+        )
+          throw new ForbiddenException(
+            "Attendance opens 60 minutes before class",
+          );
+        const eligible = new Set(await roster(tx, cohortId, sessionId));
+        if (rows.some((row) => !eligible.has(row.enrollmentId)))
+          throw new ForbiddenException();
         const existing = await tx.classAttendance.findMany({
           where: {
             sessionId,
@@ -300,6 +380,8 @@ export class ClassroomController {
           if ((previous?.version ?? 0) !== version)
             throw new ConflictException();
           if (previous?.status === status) continue;
+          if (previous && !reason)
+            throw new ConflictException("Correction reason required");
           await tx.classAttendance.upsert({
             where: { enrollmentId_sessionId: { enrollmentId, sessionId } },
             create: { enrollmentId, sessionId, status },
@@ -311,7 +393,9 @@ export class ClassroomController {
             "ATT03",
             "attendance." + status,
             enrollmentId,
-            sessionId,
+            previous
+              ? JSON.stringify({ sessionId, previous: previous.status, reason })
+              : sessionId,
           );
         }
         return { count: rows.length };

@@ -31,6 +31,16 @@ class ProblemFilter implements ExceptionFilter {
     const req = host
       .switchToHttp()
       .getRequest<Request & { administratorId?: string }>();
+    const problem = error.getResponse();
+    const duplicate =
+      status === 409 &&
+      typeof problem === "object" &&
+      "code" in problem &&
+      problem.code === "DEAL_EXISTS" &&
+      "reference" in problem &&
+      typeof problem.reference === "string"
+        ? problem.reference
+        : undefined;
     const denied = status === 403 && req.administratorId;
     if (denied) {
       // Use only the static route template. IDs, request bodies and cookies stay out of the log.
@@ -61,7 +71,10 @@ class ProblemFilter implements ExceptionFilter {
           ? "STAFF_FORBIDDEN"
           : error.message === "OTP_EMAIL_REQUIRED"
             ? "OTP_EMAIL_REQUIRED"
-            : (errors[status] ?? "HTTP_ERROR"),
+            : duplicate
+              ? "DEAL_EXISTS"
+              : (errors[status] ?? "HTTP_ERROR"),
+        ...(duplicate ? { detail: duplicate } : {}),
       });
   }
 }

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { publishedStandings } from "../admin/standings.js";
 import type { Response } from "express";
 import {
   Res,
@@ -11,6 +13,7 @@ import {
   ConflictException,
   Module,
   NotFoundException,
+  ForbiddenException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { Prisma } from "../generated/prisma/client.js";
@@ -144,36 +147,37 @@ class MemberController {
   async group(@CurrentAccess() access: Access, @Res() res: Response) {
     const result = await this.db.$transaction(async (tx) => {
       const { enrollmentId, cohortId } = access;
-      const placement = await tx.classPlacement.findFirst({
+      const enrollment = await tx.enrollment.findFirst({
         where: {
-          enrollmentId,
-          enrollment: {
-            cohortId,
-            status: "approved",
-            completedAt: { not: null },
-          },
-          group: { cohortId, cohort: { groupsPublished: true } },
+          id: enrollmentId,
+          cohortId,
+          status: "approved",
+          completedAt: { not: null },
+          cohort: { groupsPublished: true },
         },
-        select: {
-          group: {
-            select: {
-              id: true,
-              name: true,
-              cohort: { select: { label: true } },
-            },
-          },
-        },
+        include: { cohort: true },
       });
-      const group = placement?.group;
+      if (!enrollment) return null;
+      const snapshots = await tx.publishedGroup.findMany({
+        where: { cohortId },
+      });
+      const group = snapshots.find((row) =>
+        (JSON.parse(row.enrollmentIds) as string[]).includes(enrollmentId),
+      );
       if (!group) return null;
-      const members = await this.directory(access, undefined, group.id, tx);
+      const members = await this.directory(
+        access,
+        undefined,
+        undefined,
+        tx,
+        JSON.parse(group.enrollmentIds) as string[],
+      );
       return {
-        id: group.id,
+        id: group.groupId,
         title: group.name,
-        cohortLabel: group.cohort.label,
-        rankingStatus: "pending",
-        leaderboard: [],
-        history: [],
+        memberCount: (JSON.parse(group.enrollmentIds) as string[]).length,
+        cohortLabel: enrollment.cohort.label,
+        ...(await publishedStandings(tx, cohortId, group.groupId)),
         chatThreadId: "",
         description: "",
         members,
@@ -181,15 +185,123 @@ class MemberController {
     });
     res.json(result);
   }
+  @Get("group/:groupId/messages")
+  async messages(
+    @CurrentAccess() access: Access,
+    @Param("groupId") groupId: string,
+    @Res() res: Response,
+  ) {
+    const result = await this.db.$transaction(async (tx) => {
+      const eligible = await tx.enrollment.findFirst({
+        where: {
+          id: access.enrollmentId,
+          cohortId: access.cohortId,
+          status: "approved",
+          completedAt: { not: null },
+          cohort: { groupsPublished: true },
+        },
+      });
+      const group = await tx.publishedGroup.findUnique({
+        where: { cohortId_groupId: { cohortId: access.cohortId, groupId } },
+      });
+      if (
+        !eligible ||
+        !group ||
+        !(JSON.parse(group.enrollmentIds) as string[]).includes(
+          access.enrollmentId,
+        )
+      )
+        throw new ForbiddenException();
+      const membership = await tx.publishedGroupMembership.findUnique({
+        where: {
+          cohortId_groupId_enrollmentId: {
+            cohortId: access.cohortId,
+            groupId,
+            enrollmentId: access.enrollmentId,
+          },
+        },
+      });
+      if (!membership) throw new ForbiddenException();
+      const rows = await tx.publishedGroupMessage.findMany({
+        where: {
+          cohortId: access.cohortId,
+          groupId,
+          createdAt: { gte: membership.joinedAt },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      });
+      const authors = await tx.enrollment.findMany({
+        where: { id: { in: rows.map((r) => r.enrollmentId) } },
+        include: { member: true, cohort: true },
+      });
+      const names = new Map(
+        authors.map((r) => [r.id, profileOf(r).displayName]),
+      );
+      return rows.reverse().map((r) => ({
+        id: r.id,
+        text: r.text,
+        createdAt: r.createdAt,
+        senderName: names.get(r.enrollmentId) ?? "Member",
+        mine: r.enrollmentId === access.enrollmentId,
+      }));
+    });
+    res.json(result);
+  }
+  @Post("group/:groupId/messages")
+  async sendMessage(
+    @CurrentAccess() access: Access,
+    @Param("groupId") groupId: string,
+    @Body() body: unknown,
+    @Res() res: Response,
+  ) {
+    const { text } = parse(
+      z.strictObject({ text: z.string().trim().min(1).max(2000) }),
+      body,
+    );
+    await this.db.$transaction(async (tx) => {
+      const eligible = await tx.enrollment.findFirst({
+        where: {
+          id: access.enrollmentId,
+          cohortId: access.cohortId,
+          status: "approved",
+          completedAt: { not: null },
+          cohort: { groupsPublished: true },
+        },
+      });
+      const group = await tx.publishedGroup.findUnique({
+        where: { cohortId_groupId: { cohortId: access.cohortId, groupId } },
+      });
+      if (
+        !eligible ||
+        !group ||
+        !(JSON.parse(group.enrollmentIds) as string[]).includes(
+          access.enrollmentId,
+        )
+      )
+        throw new ForbiddenException();
+      await tx.publishedGroupMessage.create({
+        data: {
+          cohortId: access.cohortId,
+          groupId,
+          enrollmentId: access.enrollmentId,
+          text,
+        },
+      });
+    });
+    res.status(201).json({ ok: true });
+  }
   private async directory(
     access: Access,
     id?: string,
     groupId?: string,
     tx: Prisma.TransactionClient = this.db,
+    enrollmentIds?: string[],
   ) {
     const rows = await tx.enrollment.findMany({
       where: {
         cohortId: access.cohortId,
+        ...(enrollmentIds ? { id: { in: enrollmentIds } } : {}),
         status: "approved",
         completedAt: { not: null },
         memberId: { not: access.memberId, equals: id },

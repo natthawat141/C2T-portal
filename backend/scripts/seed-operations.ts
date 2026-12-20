@@ -28,30 +28,6 @@ export async function seedOperations(db: Database) {
       },
       update: {},
     });
-    for (const [days, title, venue] of [
-      [-5, "Founding Cohort Briefing", "Bangkok · ห้องประชุม 1"],
-      [7, "Cross-border Growth Strategy", "Bangkok · ห้องประชุม 2"],
-      [14, "Executive Networking Dinner", "Bangkok · Member Lounge"],
-    ] as const) {
-      const id = "demo-programme-" + days;
-      const start = new Date();
-      start.setUTCDate(start.getUTCDate() + days);
-      start.setUTCHours(days === 14 ? 11 : 2, 0, 0, 0);
-      await tx.programmeSession.upsert({
-        where: { id },
-        create: {
-          id,
-          cohortId,
-          title,
-          venue,
-          description: "คาบตัวอย่างสำหรับทดสอบหลังบ้าน",
-          startsAt: start,
-          endsAt: new Date(+start + 7200000),
-          publishedAt: new Date(Math.min(Date.now(), +start - 3600000)),
-        },
-        update: {},
-      });
-    }
     const owner = await tx.administrator.findUniqueOrThrow({
       where: { contact: "bd@c2t.test" },
     });
@@ -134,6 +110,30 @@ export async function seedOperations(db: Database) {
           },
           update: {},
         });
+    }
+    for (const [days, title, venue] of [
+      [-5, "Founding Cohort Briefing", "Bangkok · ห้องประชุม 1"],
+      [7, "Cross-border Growth Strategy", "Bangkok · ห้องประชุม 2"],
+      [14, "Executive Networking Dinner", "Bangkok · Member Lounge"],
+    ] as const) {
+      const id = "demo-programme-" + days;
+      const start = new Date();
+      start.setUTCDate(start.getUTCDate() + days);
+      start.setUTCHours(days === 14 ? 11 : 2, 0, 0, 0);
+      await tx.programmeSession.upsert({
+        where: { id },
+        create: {
+          id,
+          cohortId,
+          title,
+          venue,
+          description: "คาบตัวอย่างสำหรับทดสอบหลังบ้าน",
+          startsAt: start,
+          endsAt: new Date(+start + 7200000),
+          publishedAt: new Date(Math.min(Date.now(), +start - 3600000)),
+        },
+        update: {},
+      });
     }
   });
 }

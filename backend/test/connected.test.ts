@@ -388,6 +388,46 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
   assert.deepEqual((await detail(r.cookie)).members, []);
   const assign = (id: string) => at + "/members/" + id + "/rm";
   await call(h.cookie, assign(other), "PATCH", { grantId: rm.id }, 403);
+  await call(
+    r.cookie,
+    at + "/members/rm/bulk",
+    "POST",
+    {
+      grantId: rm.id,
+      members: [{ id: pupil, previousGrantId: null, openCases: 0 }],
+    },
+    403,
+  );
+  await call(
+    h.cookie,
+    at + "/members/rm/bulk",
+    "POST",
+    {
+      grantId: rm.id,
+      members: [{ id: pupil, previousGrantId: null, openCases: 1 }],
+    },
+    409,
+  );
+  await call(
+    h.cookie,
+    at + "/members/rm/bulk",
+    "POST",
+    {
+      grantId: rm.id,
+      members: [{ id: pupil, previousGrantId: null, openCases: 0 }],
+    },
+    201,
+  );
+  await call(
+    h.cookie,
+    at + "/members/rm/bulk",
+    "POST",
+    {
+      grantId: rm.id,
+      members: [{ id: pupil, previousGrantId: null, openCases: 0 }],
+    },
+    409,
+  );
   await call(h.cookie, assign(pupil), "PATCH", { grantId: rm.id });
   assert.equal((await detail(r.cookie)).members[0].contact, "care@c2t.test");
   const me = await login("care@c2t.test");
@@ -422,11 +462,17 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
   await call(h.cookie, path, "PATCH", { status: "in_progress" }, 409);
   assert.equal((await detail(c.cookie)).requests[0].description, "secret");
   assert.ok(!JSON.stringify(await detail(h.cookie)).includes("secret"));
-  await call(h.cookie, path, "PATCH", {
+  const staleOwner = (await detail(h.cookie)).requests.find(
+    (item: { id: string }) => item.id === queue.requests[0].id,
+  ).expectedOwner;
+  const handoff = {
     status: "transfer",
     target: "rm",
+    expectedOwner: staleOwner,
     reason: "follow up",
-  });
+  };
+  await call(h.cookie, path, "PATCH", handoff);
+  await call(h.cookie, path, "PATCH", handoff, 409);
   assert.deepEqual((await detail(c.cookie)).requests, []);
   assert.equal(
     (await detail(r.cookie)).requests.find(
@@ -441,7 +487,20 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
     { status: "resolved", answer: "no", reason: "test" },
     403,
   );
-  await call(h.cookie, assign(pupil), "PATCH", { grantId: null });
+  await call(
+    h.cookie,
+    assign(pupil),
+    "PATCH",
+    { grantId: null, previousGrantId: null },
+    409,
+  );
+  const reassigned = await (
+    await call(h.cookie, assign(pupil), "PATCH", {
+      grantId: null,
+      previousGrantId: rm.id,
+    })
+  ).json();
+  assert.deepEqual(reassigned.handoffs, [queue.requests[0].reference]);
   assert.deepEqual((await detail(r.cookie)).requests, []);
   const session = {
     cohortId: a,
@@ -530,13 +589,35 @@ test("Operations isolate assigned support, referrals and published class results
   const referral = await (
     await call(front.cookie, at + "/deals", "POST", deal, 201)
   ).json();
+  const duplicate = await (
+    await call(front.cookie, at + "/deals", "POST", deal, 409)
+  ).json();
+  assert.equal(duplicate.code, "DEAL_EXISTS");
+  assert.equal(duplicate.detail, referral.id);
+  const limitedReferral = (await read(front.cookie)).referrals.find(
+    (r: { id: string }) => r.id === referral.id,
+  );
+  assert.equal(limitedReferral.stage, "new");
+  assert.ok(!("topic" in limitedReferral));
+  assert.ok(!("nextStep" in limitedReferral));
   const work = await read(bd.cookie);
   assert.equal(work.deals.length, 1);
   assert.equal(work.deals[0].contact, "followup@c2t.test");
   for (const k of ["members", "requests", "sessions", "calls", "marks"])
     assert.deepEqual(work[k], []);
-  const progress = { version: 1, stage: "contacted", nextStep: "Next meeting" };
+  const progress = {
+    version: 1,
+    stage: "contacted",
+    nextStep: "Next meeting",
+    nextAt: new Date(Date.now() + 600000).toISOString(),
+  };
   await call(bd.cookie, at + "/deals/" + referral.id, "PATCH", progress);
+  assert.equal(
+    (await read(front.cookie)).referrals.find(
+      (r: { id: string }) => r.id === referral.id,
+    ).nextAt,
+    progress.nextAt,
+  );
   await call(
     partner.cookie,
     at + "/deals/" + referral.id,
@@ -609,6 +690,20 @@ test("Operations isolate assigned support, referrals and published class results
     (await (await call(cookie, "/programme/sessions/" + event.id)).json())
       .points;
   assert.equal(await score(learner.cookie), undefined);
+  await call(
+    director,
+    at + "/marks",
+    "POST",
+    { ...mark, version: 1, publish: true },
+    409,
+  );
+  await db.programmeSession.update({
+    where: { id: event.id },
+    data: {
+      startsAt: new Date(Date.now() - 120000),
+      endsAt: new Date(Date.now() - 1000),
+    },
+  });
   await call(
     director,
     at + "/marks",
@@ -753,6 +848,25 @@ test("Staff can publish only within the target cohort and must accept a request 
     403,
   );
   await call(staff, root + "/" + a + path, "PATCH", { status: "in_progress" });
+  await call(staff, root + "/" + a + path, "PATCH", {
+    status: "reply",
+    answer: "Please clarify",
+    reason: "await member",
+  });
+  await call(
+    member,
+    "/support/requests/" + ticket.id + "/messages",
+    "POST",
+    { text: "Additional details" },
+    201,
+  );
+  const conversation = (await (await call(member, "/support/requests")).json())
+    .items[0];
+  assert.deepEqual(
+    conversation.messages.map((m: { text: string }) => m.text),
+    ["Please clarify", "Additional details"],
+  );
+  assert.equal(conversation.status, "in_progress");
   await call(staff, root + "/" + a + path, "PATCH", {
     status: "resolved",
     answer: "Handled",

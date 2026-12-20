@@ -35,6 +35,7 @@ const scoreInput = z.strictObject({
   ...session,
   points: z.number().int().min(0).max(100),
   publish: z.boolean(),
+  reason: z.string().trim().min(3).max(300).optional(),
 });
 const referral = z.strictObject({
   enrollmentId: id,
@@ -47,6 +48,11 @@ const update = z.discriminatedUnion("stage", [
     version,
     stage: z.enum(["new", "contacted", "negotiating", "won", "lost"]),
     nextStep: z.string().trim().min(2).max(250),
+    nextAt: z.iso
+      .datetime({ offset: true })
+      .transform((v) => new Date(v))
+      .refine((v) => v > new Date())
+      .optional(),
   }),
 ]);
 async function actor(
@@ -116,7 +122,7 @@ export class OperationsController {
     @Param("id") cohortId: string,
     @Body() body: unknown,
   ) {
-    const { enrollmentId, sessionId, version, points, publish } = parse(
+    const { enrollmentId, sessionId, version, points, publish, reason } = parse(
       scoreInput,
       body,
     );
@@ -129,12 +135,21 @@ export class OperationsController {
       });
       if (!event) throw new ForbiddenException();
       const key = { enrollmentId, sessionId };
+      if (publish && event.endsAt > new Date()) throw new ConflictException();
+      const roster = await tx.sessionRoster.findUnique({
+        where: { sessionId },
+      });
+      if (
+        roster &&
+        !(JSON.parse(roster.enrollmentIds) as string[]).includes(enrollmentId)
+      )
+        throw new ForbiddenException();
       const existing = await tx.classMark.findUnique({
         where: { enrollmentId_sessionId: key },
       });
       if (
         (existing?.version ?? 0) !== version ||
-        (existing?.published && !publish)
+        (existing?.published && (!publish || !reason))
       )
         throw new ConflictException();
       await tx.classMark.upsert({
@@ -148,7 +163,14 @@ export class OperationsController {
         publish ? "SCR11" : "SCR05",
         publish ? "mark.published" : "mark.draft",
         enrollmentId,
-        sessionId,
+        existing?.published
+          ? JSON.stringify({
+              sessionId,
+              previous: existing.points,
+              points,
+              reason,
+            })
+          : sessionId,
       );
       return { id: enrollmentId };
     });
@@ -163,12 +185,15 @@ export class OperationsController {
     const { enrollmentId, topic } = parse(referral, body);
     return this.db.$transaction(async (tx) => {
       const grant = await actor(tx, staff, cohortId, enrollmentId, "BD01");
-      if (
-        await tx.businessDeal.findFirst({
-          where: { enrollmentId, topic, stage: { notIn: ["won", "lost"] } },
-        })
-      )
-        throw new ConflictException();
+      const duplicate = await tx.businessDeal.findFirst({
+        where: { enrollmentId, topic, stage: { notIn: ["won", "lost"] } },
+        select: { id: true },
+      });
+      if (duplicate)
+        throw new ConflictException({
+          code: "DEAL_EXISTS",
+          reference: duplicate.id,
+        });
       const deal = await tx.businessDeal.create({
         data: { enrollmentId, topic },
         select: { id: true },
@@ -233,6 +258,8 @@ export class OperationsController {
         data: {
           stage: input.stage,
           nextStep: input.nextStep,
+          nextAt:
+            stage === "won" || stage === "lost" ? null : (input.nextAt ?? null),
           ownerId: staff,
           version: { increment: 1 },
         },

@@ -13,6 +13,7 @@ function fields({ enrollmentId }: Access) {
   return {
     round: {
       select: {
+        eligibleIds: true,
         state: true,
         closesAt: true,
         replies: { where: { enrollmentId }, select: { status: true } },
@@ -31,16 +32,18 @@ function describe<
   T extends {
     endsAt: Date;
     round: {
+      eligibleIds: string | null;
       state: string;
       closesAt: Date;
       replies: { status: string }[];
     } | null;
   },
->({ round, ...session }: T) {
+>({ round, ...session }: T, enrollmentId: string) {
   const now = new Date();
   const mine = round?.replies[0];
   const visible =
-    round &&
+    round?.eligibleIds &&
+    (JSON.parse(round.eligibleIds) as string[]).includes(enrollmentId) &&
     session.endsAt <= now &&
     (mine?.status === "submitted" ||
       (round.state === "open" && round.closesAt > now));
@@ -71,7 +74,7 @@ class ProgrammeController {
       select: fields(access),
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     });
-    return rows.map(describe);
+    return rows.map((row) => describe(row, access.enrollmentId));
   }
 
   @Get(":sessionId")
@@ -94,8 +97,10 @@ class ProgrammeController {
       select: { published: true, points: true },
     });
     return {
-      ...describe(session),
-      ...(result?.published ? { points: result.points } : {}),
+      ...describe(session, access.enrollmentId),
+      ...(result?.published && session.endsAt <= new Date()
+        ? { points: result.points }
+        : {}),
     };
   }
 }

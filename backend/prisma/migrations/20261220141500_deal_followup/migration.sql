@@ -1,0 +1,1 @@
+ALTER TABLE "BusinessDeal" ADD COLUMN "nextAt" DATETIME;

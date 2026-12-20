@@ -179,7 +179,7 @@ test("Ten groups, case-insensitive duplicates, atomic moves, unassignment, no op
     4,
   );
 });
-test("Only complete rosters may be published, editing is locked and membership is scoped", async () => {
+test("Published snapshot stays visible while editing draft and updates atomically", async () => {
   const route = "/publication";
   const at = async () => (await request("P")).rosterVersion;
   const release = { rosterVersion: await at(), published: true };
@@ -234,20 +234,77 @@ test("Only complete rosters may be published, editing is locked and membership i
   assert.equal("contact" in mine.members[0], false);
   assert.deepEqual((await visible("two")).members, []);
   assert.equal(await visible("other"), null);
-  await request("P", "/groups", { names: ["Blue"] }, 409);
-  await request(
-    "L",
-    "/placements",
-    { rows: [{ enrollmentId: "two", groupId: null, version: 3 }] },
-    409,
+  const chatUrl =
+    (await app.getUrl()) +
+    "/api/v1/community/group/" +
+    group.groupId +
+    "/messages";
+  const send = await fetch(chatUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie: "cuw-session=one" },
+    body: JSON.stringify({ text: "hello team" }),
+  });
+  assert.equal(send.status, 201);
+  const messages = await fetch(chatUrl, {
+    headers: { cookie: "cuw-session=two" },
+  });
+  assert.equal(messages.status, 200);
+  assert.equal((await messages.json())[0].text, "hello team");
+  assert.equal(
+    (await fetch(chatUrl, { headers: { cookie: "cuw-session=other" } })).status,
+    403,
   );
-  await request("P", route, { published: false, rosterVersion: await at() });
-  assert.equal(await visible("one"), null);
+  await request("P", "/groups", { names: ["Blue"] });
+  const draft = await db.cohortGroup.findUniqueOrThrow({
+    where: { id: group.groupId! },
+  });
+  await request(
+    "P",
+    "/groups/" + draft.id,
+    { name: "Changed draft", version: draft.version },
+    200,
+  );
   await request("L", "/placements", {
     rows: [{ enrollmentId: "two", groupId: otherGroup.id, version: 3 }],
   });
+  assert.equal((await visible("one")).title, draft.name);
+  assert.deepEqual(
+    (await visible("one")).members.map(
+      (m: { displayName: string }) => m.displayName,
+    ),
+    ["two"],
+  );
   await request("L", route, { ...release, rosterVersion: await at() });
+  assert.equal((await visible("one")).title, "Changed draft");
   assert.deepEqual((await visible("one")).members, []);
+  assert.equal(
+    (await fetch(chatUrl, { headers: { cookie: "cuw-session=two" } })).status,
+    403,
+  );
+  await db.publishedGroupMembership.updateMany({
+    where: { enrollmentId: "one", groupId: group.groupId! },
+    data: { joinedAt: new Date("2019-01-01T00:00:00Z") },
+  });
+  await db.publishedGroupMessage.updateMany({
+    where: { groupId: group.groupId! },
+    data: { createdAt: new Date("2020-01-01T00:00:00Z") },
+  });
+  await request("L", "/placements", {
+    rows: [{ enrollmentId: "two", groupId: group.groupId, version: 4 }],
+  });
+  await request("L", route, { ...release, rosterVersion: await at() });
+  const rejoined = await fetch(chatUrl, {
+    headers: { cookie: "cuw-session=two" },
+  });
+  assert.deepEqual(await rejoined.json(), []);
+  assert.equal(
+    (
+      await (
+        await fetch(chatUrl, { headers: { cookie: "cuw-session=one" } })
+      ).json()
+    ).length,
+    1,
+  );
 });
 test("Live attendance accepts approved learners in published sessions and guards against stale writes", async () => {
   const mark = (enrollmentId: string, status: string, version = 0) => ({
@@ -260,13 +317,34 @@ test("Live attendance accepts approved learners in published sessions and guards
     rows: ReturnType<typeof mark>[],
     status = 201,
     role = "L",
-  ) => request(role, "/attendance", { sessionId, rows }, status);
+  ) =>
+    request(
+      role,
+      "/attendance",
+      { sessionId, rows, reason: "ทวนรายชื่อกับเจ้าหน้าที่แล้ว" },
+      status,
+    );
   for (const id of ["private", "outside"])
     await record(id, [mark("one", "late")], 403);
+  await db.programmeSession.update({
+    where: { id: "published" },
+    data: { startsAt: new Date(Date.now() + 61 * 60000) },
+  });
+  await record("published", [mark("one", "present")], 403);
+  await db.programmeSession.update({
+    where: { id: "published" },
+    data: { startsAt: new Date(Date.now() + 59 * 60000) },
+  });
   await record("published", [mark("one", "confirmed")], 422);
   await record("published", [mark("pending", "present")], 403);
   await record("published", [mark("other", "present")], 403);
   await record("published", [mark("one", "present"), mark("two", "absent")]);
+  await request(
+    "P",
+    "/attendance",
+    { sessionId: "published", rows: [mark("one", "late", 1)] },
+    409,
+  );
   await record(
     "published",
     [mark("one", "late", 1), mark("two", "excused", 1)],
@@ -274,17 +352,46 @@ test("Live attendance accepts approved learners in published sessions and guards
     "P",
   );
   await record("published", [mark("two", "present", 1)], 409);
+  await record(
+    "published",
+    [mark("one", "present", 2), mark("one", "absent", 2)],
+    409,
+  );
+  await db.enrollment.update({
+    where: { id: "one" },
+    data: { status: "suspended" },
+  });
+  await record("published", [mark("one", "present", 2)]);
+  const historical = await request("D");
+  assert.ok(
+    historical.rosters
+      .find(
+        (r: { sessionId: string; enrollmentIds: string[] }) =>
+          r.sessionId === "published",
+      )
+      ?.enrollmentIds.includes("one"),
+  );
+  assert.equal(
+    historical.attendance.find(
+      (r: { enrollmentId: string }) => r.enrollmentId === "one",
+    )?.status,
+    "present",
+  );
+  await db.enrollment.update({
+    where: { id: "one" },
+    data: { status: "approved" },
+  });
   const result = await request("D");
   assert.equal(result.attendance.length, 2);
   assert.deepEqual(
     result.attendance.find(
       (r: { enrollmentId: string }) => r.enrollmentId === "one",
     ),
-    { sessionId: "published", ...mark("one", "late", 2) },
+    { sessionId: "published", ...mark("one", "present", 3) },
   );
   assert.equal(
     await db.staffAction.count({ where: { permission: "ATT03" } }),
-    4,
+    5,
   );
   assert.equal(await db.supportCall.count(), 0);
   await db.programmeSession.update({

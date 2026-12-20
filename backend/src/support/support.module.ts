@@ -4,6 +4,9 @@ import {
   Get,
   Module,
   Post,
+  Param,
+  NotFoundException,
+  ConflictException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
@@ -27,6 +30,10 @@ const fields = {
   description: true,
   status: true,
   answer: true,
+  messages: {
+    select: { id: true, author: true, text: true, createdAt: true },
+    orderBy: { createdAt: "asc" as const },
+  },
 } as const;
 
 @Controller("support/requests")
@@ -41,6 +48,38 @@ class SupportController {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return { items, canManage: false };
+  }
+
+  @Post(":id/messages")
+  async followUp(
+    @CurrentAccess() { enrollmentId }: Access,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = z
+      .strictObject({ text: z.string().trim().min(1).max(3000) })
+      .safeParse(body);
+    if (!parsed.success) throw new UnprocessableEntityException();
+    return this.db.$transaction(async (tx) => {
+      const item = await tx.supportRequest.findFirst({
+        where: { id, enrollmentId },
+        select: { status: true },
+      });
+      if (!item) throw new NotFoundException();
+      if (item.status === "resolved") throw new ConflictException();
+      const updated = await tx.supportRequest.updateMany({
+        where: { id, enrollmentId, status: item.status },
+        data: { status: item.status },
+      });
+      if (!updated.count) throw new ConflictException();
+      await tx.supportMessage.create({
+        data: { requestId: id, author: "member", text: parsed.data.text },
+      });
+      return tx.supportRequest.findUniqueOrThrow({
+        where: { id },
+        select: fields,
+      });
+    });
   }
 
   @Post()

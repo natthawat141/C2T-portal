@@ -18,8 +18,13 @@ import { ForbiddenException } from "@nestjs/common";
 import { current, live, record, requireRight } from "./policy.js";
 import { ClassroomController } from "./classroom.controller.js";
 import { OperationsController } from "./operations.controller.js";
+import { TeamResultController } from "./team-result.controller.js";
 import { workspace } from "./workspace.js";
 import { GrantsController } from "./grants.controller.js";
+import {
+  MemberAppealsController,
+  StaffAppealsController,
+} from "./appeals.controller.js";
 import { ReviewsController } from "./reviews.controller.js";
 
 const title = z.string().trim().min(1).max(150);
@@ -137,8 +142,11 @@ class AdminController {
     @Param("enrollment") id: string,
     @Body() body: unknown,
   ) {
-    const { grantId } = parse(
-      z.strictObject({ grantId: z.string().min(1).nullable() }),
+    const { grantId, previousGrantId } = parse(
+      z.strictObject({
+        grantId: z.string().min(1).nullable(),
+        previousGrantId: z.string().min(1).nullable().optional(),
+      }),
       body,
     );
     return this.db.$transaction(async (tx) => {
@@ -153,15 +161,21 @@ class AdminController {
         }))
       )
         throw new ForbiddenException();
-      if (e.rmGrantId && e.rmGrantId !== grantId)
-        await tx.supportRequest.updateMany({
+      if (previousGrantId !== undefined && previousGrantId !== e.rmGrantId)
+        throw new ConflictException();
+      const handoffs: string[] = [];
+      if (e.rmGrantId && e.rmGrantId !== grantId) {
+        const moved = await tx.supportRequest.updateManyAndReturn({
           where: {
             enrollmentId: id,
             ownerGrantId: e.rmGrantId,
             status: "in_progress",
           },
           data: { ownerGrantId: g.id },
+          select: { reference: true },
         });
+        handoffs.push(...moved.map((m) => m.reference));
+      }
       await tx.enrollment.update({
         where: { id },
         data: { rmGrantId: grantId },
@@ -174,7 +188,95 @@ class AdminController {
         id,
         grantId ?? undefined,
       );
-      return { id };
+      return { id, handoffs };
+    });
+  }
+  @Post(":id/members/rm/bulk")
+  @StaffNeeds(["COH06"])
+  bulkAssign(
+    @StaffId() staff: string,
+    @Param("id") cohortId: string,
+    @Body() body: unknown,
+  ) {
+    const input = parse(
+      z.strictObject({
+        grantId: z.string().min(1),
+        members: z
+          .array(
+            z.strictObject({
+              id: z.string().min(1),
+              previousGrantId: z.string().nullable(),
+              openCases: z.number().int().nonnegative(),
+            }),
+          )
+          .min(1)
+          .max(500),
+      }),
+      body,
+    );
+    if (new Set(input.members.map((m) => m.id)).size !== input.members.length)
+      throw new ConflictException();
+    return this.db.$transaction(async (tx) => {
+      const grants = await current(tx, staff);
+      const target = await tx.staffGrant.findFirst({
+        where: { ...live(), id: input.grantId, cohortId, role: "R" },
+      });
+      if (!target) throw new ConflictException();
+      const handoffs: string[] = [];
+      for (const expected of input.members) {
+        const member = await tx.enrollment.findFirst({
+          where: { id: expected.id, cohortId },
+          select: { team: true, rmGrantId: true },
+        });
+        if (
+          !member ||
+          member.team !== target.team ||
+          member.rmGrantId !== expected.previousGrantId
+        )
+          throw new ConflictException();
+        const actor = requireRight(grants, "COH06", {
+          cohortId,
+          team: member.team,
+        });
+        const count = await tx.supportRequest.count({
+          where: { enrollmentId: expected.id, status: { not: "resolved" } },
+        });
+        if (count !== expected.openCases) throw new ConflictException();
+        const updated = await tx.enrollment.updateMany({
+          where: {
+            id: expected.id,
+            cohortId,
+            rmGrantId: expected.previousGrantId,
+            team: member.team,
+          },
+          data: { rmGrantId: input.grantId },
+        });
+        if (updated.count !== 1) throw new ConflictException();
+        if (
+          expected.previousGrantId &&
+          expected.previousGrantId !== input.grantId
+        ) {
+          const moved = await tx.supportRequest.updateManyAndReturn({
+            where: {
+              enrollmentId: expected.id,
+              ownerGrantId: expected.previousGrantId,
+              status: "in_progress",
+            },
+            data: { ownerGrantId: actor.id },
+            select: { reference: true },
+          });
+          handoffs.push(...moved.map((m) => m.reference));
+        }
+        await record(
+          tx,
+          actor,
+          "COH06",
+          "rm.assigned",
+          expected.id,
+          input.grantId,
+        );
+      }
+      return { id: cohortId, handoffs };
     });
   }
   @Post(":id/members")
@@ -310,6 +412,11 @@ class AdminController {
       z.discriminatedUnion("status", [
         z.strictObject({ status: z.literal("in_progress") }),
         z.strictObject({
+          status: z.literal("reply"),
+          answer: z.string().trim().min(1).max(3000),
+          reason: note,
+        }),
+        z.strictObject({
           status: z.literal("resolved"),
           answer: z.string().trim().min(1).max(3000),
           reason: note,
@@ -317,6 +424,7 @@ class AdminController {
         z.strictObject({
           status: z.literal("transfer"),
           target: z.enum(["self", "rm"]),
+          expectedOwner: z.string().max(128),
           reason: note,
         }),
       ]),
@@ -341,6 +449,11 @@ class AdminController {
         },
       });
       if (!item) throw new NotFoundException();
+      if (
+        input.status === "transfer" &&
+        (item.ownerGrantId ?? "") !== input.expectedOwner
+      )
+        throw new ConflictException();
       const { team, rmGrantId } = item.enrollment;
       const proof = {
         cohortId,
@@ -352,7 +465,7 @@ class AdminController {
       const code =
         input.status === "transfer"
           ? "SUP13"
-          : input.status === "resolved"
+          : input.status === "resolved" || input.status === "reply"
             ? "SUP10"
             : "SUP02";
       const g = requireRight(gs, code, proof);
@@ -372,7 +485,7 @@ class AdminController {
           throw new ConflictException();
         ownerGrantId = rmGrantId;
       }
-      if (input.status === "resolved") {
+      if (input.status === "resolved" || input.status === "reply") {
         requireRight([g], "SUP04", proof);
         if (
           item.status !== "in_progress" ||
@@ -386,10 +499,14 @@ class AdminController {
         data: {
           status,
           ownerGrantId,
-          answer: input.status === "resolved" ? input.answer : null,
+          ...(input.status === "resolved" ? { answer: input.answer } : {}),
         },
       });
       if (!updated.count) throw new ConflictException();
+      if (input.status === "reply" || input.status === "resolved")
+        await tx.supportMessage.create({
+          data: { requestId: id, author: "staff", text: input.answer },
+        });
       await record(
         tx,
         g,
@@ -406,7 +523,10 @@ class AdminController {
   imports: [DatabaseModule],
   controllers: [
     AdminController,
+    MemberAppealsController,
+    StaffAppealsController,
     OperationsController,
+    TeamResultController,
     ClassroomController,
     GrantsController,
     ReviewsController,

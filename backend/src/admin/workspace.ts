@@ -75,6 +75,20 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           orderBy: { startsAt: "asc" },
         })
       : [];
+  const openCaseCounts =
+    lead || teams.length
+      ? await tx.supportRequest.groupBy({
+          by: ["enrollmentId"],
+          where: {
+            enrollmentId: { in: members.map((m) => m.id) },
+            status: { not: "resolved" },
+          },
+          _count: { _all: true },
+        })
+      : [];
+  const openCasesByMember = new Map(
+    openCaseCounts.map((row) => [row.enrollmentId, row._count._all]),
+  );
   const cases = gs.filter((g) => ["L", "H", "C", "R"].includes(g.role));
   const queued = await tx.supportRequest.findMany({
     where: {
@@ -126,6 +140,10 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
             select: {
               subject: true,
               description: true,
+              messages: {
+                select: { id: true, author: true, text: true, createdAt: true },
+                orderBy: { createdAt: "asc" },
+              },
               enrollment: {
                 select: { member: { select: { displayName: true } } },
               },
@@ -134,6 +152,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         : null;
       return {
         ...item,
+        expectedOwner: ownerGrantId ?? "",
         canAssign:
           manage &&
           rmOptions.some(
@@ -144,6 +163,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           ? {
               subject: details.subject,
               description: details.description,
+              messages: details.messages,
               name: details.enrollment.member.displayName,
             }
           : {}),
@@ -169,6 +189,10 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           subject: true,
           description: true,
           answer: true,
+          messages: {
+            select: { id: true, author: true, text: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          },
           status: true,
           createdAt: true,
           enrollment: {
@@ -267,6 +291,37 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         },
       })
     : [];
+  const pastCalls = visible.length
+    ? await tx.staffAction.findMany({
+        where: {
+          cohortId,
+          entityId: { in: visible },
+          action: { in: ["call.retry", "call.confirmed", "call.unavailable"] },
+        },
+        select: {
+          id: true,
+          entityId: true,
+          occurredAt: true,
+          action: true,
+          reason: true,
+        },
+        orderBy: { occurredAt: "desc" },
+      })
+    : [];
+  const sessionNames = new Map(sessions.map((s) => [s.id, s.title]));
+  const callHistory = pastCalls.flatMap((c) =>
+    c.reason && sessionNames.has(c.reason)
+      ? [
+          {
+            id: c.id,
+            enrollmentId: c.entityId,
+            session: sessionNames.get(c.reason),
+            at: c.occurredAt,
+            outcome: c.action.slice(5),
+          },
+        ]
+      : [],
+  );
   const marks = inRole(gs, "D")
     ? await tx.classMark.findMany({
         where: {
@@ -275,6 +330,33 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         },
       })
     : [];
+  // Support sees only the referral reference, stage and responsible person for
+  // members within their existing contact scope; deal terms stay with BD.
+  const referrals = visible.length
+    ? await tx.businessDeal.findMany({
+        where: { enrollmentId: { in: visible } },
+        select: {
+          id: true,
+          enrollmentId: true,
+          stage: true,
+          nextAt: true,
+          ownerId: true,
+        },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const referralOwnerIds = [
+    ...new Set(referrals.flatMap((r) => (r.ownerId ? [r.ownerId] : []))),
+  ];
+  const referralOwners = referralOwnerIds.length
+    ? await tx.administrator.findMany({
+        where: { id: { in: referralOwnerIds } },
+        select: { id: true, contact: true },
+      })
+    : [];
+  const referralOwnerById = new Map(
+    referralOwners.map((owner) => [owner.id, owner.contact]),
+  );
   const deals = inRole(gs, "B")
     ? await tx.businessDeal.findMany({
         where: { enrollment: { cohortId, status: "approved" } },
@@ -284,6 +366,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           stage: true,
           topic: true,
           nextStep: true,
+          nextAt: true,
           createdAt: true,
           version: true,
           ownerId: true,
@@ -324,7 +407,42 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
   return {
     ...cohort,
     dealOwners,
+    referrals: referrals.map(({ ownerId, ...referral }) => ({
+      ...referral,
+      owner: ownerId ? (referralOwnerById.get(ownerId) ?? "ผู้ดูแลเดิม") : null,
+    })),
     calls,
+    callHistory,
+    scoringRosters: inRole(gs, "D")
+      ? (
+          await tx.sessionRoster.findMany({
+            where: { sessionId: { in: sessions.map((s) => s.id) } },
+          })
+        ).map((r) => ({
+          ...r,
+          enrollmentIds: JSON.parse(r.enrollmentIds) as string[],
+        }))
+      : [],
+    openAppeals: inRole(gs, "D")
+      ? await tx.scoreAppeal.count({ where: { cohortId, state: "open" } })
+      : 0,
+    pendingTeamScores: inRole(gs, "D")
+      ? (
+          await tx.teamResult.findMany({
+            where: {
+              sessionId: {
+                in: sessions
+                  .filter((s) => s.publishedAt && s.publishedAt <= new Date())
+                  .map((s) => s.id),
+              },
+              publishedAt: null,
+              returned: false,
+              submittedBy: { not: staff },
+            },
+            select: { sessionId: true },
+          })
+        ).map((s) => s.sessionId)
+      : [],
     marks,
     deals: deals.map(({ enrollment, ownerId, ...deal }) => ({
       ...deal,
@@ -344,6 +462,9 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         const proof = { cohortId, team, rmGrantId };
         return {
           id,
+          ...(lead || teams.includes(team)
+            ? { openCases: openCasesByMember.get(id) ?? 0 }
+            : {}),
           canContact: visible.includes(id),
           status,
           studentId: cardNumber({ cohort, studentNumber }),

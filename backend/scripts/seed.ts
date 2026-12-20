@@ -1,3 +1,5 @@
+import { ClassroomController } from "../src/admin/classroom.controller.js";
+import { TeamResultController } from "../src/admin/team-result.controller.js";
 import { seedOperations } from "./seed-operations.js";
 import { Database } from "../src/database/database.module.js";
 import { resolve } from "node:path";
@@ -14,6 +16,14 @@ if (
 
 const db = new Database();
 try {
+  const rehearsal = process.env.C2T_REHEARSAL === "100";
+  if (
+    rehearsal &&
+    ((await db.cohort.count()) ||
+      (await db.member.count()) ||
+      (await db.administrator.count()))
+  )
+    throw new Error("Rehearsal requires an empty local database");
   const memberId = "demo-member";
   const cohortId = "demo-cohort";
   const tomorrow = new Date();
@@ -118,7 +128,84 @@ try {
       update: {},
     });
   }
+  if (rehearsal) {
+    // The regular demo has eight approved learners and one pending application.
+    const extra = Array.from({ length: 92 }, (_, i) => ({
+      id: "trial-" + (i + 9),
+      contact: "trial-" + (i + 9) + "@c2t.test",
+      displayName: "ผู้เรียนทดสอบ " + (i + 9),
+    }));
+    await db.member.createMany({ data: extra });
+    await db.enrollment.createMany({
+      data: extra.map(({ id }) => ({
+        id,
+        memberId: id,
+        cohortId,
+        status: "approved" as const,
+      })),
+    });
+  }
   await seedOperations(db);
+  const judge = await db.administrator.findUniqueOrThrow({
+    where: { contact: "judge@c2t.test" },
+  });
+  await db.staffGrant.upsert({
+    where: { id: "demo-judge-completed" },
+    create: {
+      id: "demo-judge-completed",
+      administratorId: judge.id,
+      cohortId,
+      role: "E",
+      taskId: "demo-programme--5",
+      state: "active",
+      reason: "ทดลองส่งคะแนนทีมสำหรับคาบที่จบแล้ว",
+    },
+    update: {},
+  });
+  if (rehearsal) {
+    const classroom = new ClassroomController(db);
+    const groups = await classroom.create(preview.id, cohortId, {
+      names: Array.from(
+        { length: 10 },
+        (_, i) => "Group " + String(i + 1).padStart(2, "0"),
+      ),
+    });
+    const members = await db.enrollment.findMany({
+      where: { cohortId, status: "approved" },
+      orderBy: { memberId: "asc" },
+    });
+    if (members.length !== 100)
+      throw new Error("Unexpected rehearsal class size");
+    await classroom.place(preview.id, cohortId, {
+      rows: members.map((m, i) => ({
+        enrollmentId: m.id,
+        version: 0,
+        groupId: groups[i % groups.length]!.id,
+      })),
+    });
+    const current = await db.cohort.findUniqueOrThrow({
+      where: { id: cohortId },
+    });
+    const publication = await classroom.publish(preview.id, cohortId, {
+      published: true,
+      rosterVersion: current.rosterVersion,
+    });
+    await new TeamResultController(db).change(
+      judge.id,
+      cohortId,
+      "demo-programme--5",
+      {
+        action: "submit",
+        version: 0,
+        rosterVersion: publication.rosterVersion,
+        results: groups.map((g, i) => ({ groupId: g.id, score: 96 - 2 * i })),
+        reason: "คะแนนจำลองจากกิจกรรมกลุ่ม รอ Director ตรวจ",
+      },
+    );
+    console.log(
+      "Rehearsal ready with 100 learners, 10 groups and a pending team score review.",
+    );
+  }
   console.log("Local example member, cohort and class ready.");
 } finally {
   await db.$disconnect();

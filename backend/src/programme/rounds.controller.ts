@@ -21,6 +21,7 @@ import {
 } from "../access/session.guard.js";
 import { current, record, requireRight } from "../admin/policy.js";
 import { Database } from "../database/database.module.js";
+import { roster } from "../admin/roster.js";
 import { parse } from "../validation.js";
 
 const change = z.discriminatedUnion("action", [
@@ -50,7 +51,11 @@ export class RoundsController {
   @StaffNeeds(["FBK04"])
   list(@StaffId() staff: string, @Param("id") cohortId: string) {
     return this.db.$transaction(async (tx) => {
-      requireRight(await current(tx, staff), "FBK04", { cohortId });
+      const grants = await current(tx, staff);
+      requireRight(grants, "FBK04", { cohortId });
+      const showRatings = grants.some(
+        (g) => g.cohortId === cohortId && ["L", "P", "D"].includes(g.role),
+      );
       const enrollment = { cohortId, status: "approved" as const };
       const eligible = await tx.enrollment.count({ where: enrollment });
       const result = await tx.reflectionRound.findMany({
@@ -60,18 +65,44 @@ export class RoundsController {
           state: true,
           version: true,
           closesAt: true,
-          _count: {
-            select: { replies: { where: { status: "submitted", enrollment } } },
+          legacy: true,
+          eligibleIds: true,
+          replies: {
+            where: { status: "submitted" },
+            select: { answers: true },
           },
         },
       });
       return {
         eligible,
-        rounds: result.map(({ _count, ...row }) => ({
-          ...row,
-          state: row.closesAt <= new Date() ? "closed" : row.state,
-          submitted: _count.replies,
-        })),
+        rounds: result.map(({ eligibleIds, replies, ...row }) => {
+          const closed = row.state === "closed" || row.closesAt <= new Date();
+          const ratings = replies
+            .map((r) => (r.answers as { rating?: number } | null)?.rating)
+            .filter(
+              (v): v is number => typeof v === "number" && v >= 1 && v <= 5,
+            );
+          return {
+            ...row,
+            state: closed ? "closed" : row.state,
+            eligible: eligibleIds
+              ? (JSON.parse(eligibleIds) as string[]).length
+              : eligible,
+            submitted: replies.length,
+            ...(closed && showRatings && ratings.length >= 5
+              ? {
+                  ratings: {
+                    count: ratings.length,
+                    average:
+                      Math.round(
+                        (10 * ratings.reduce((n, v) => n + v, 0)) /
+                          ratings.length,
+                      ) / 10,
+                  },
+                }
+              : {}),
+          };
+        }),
       };
     });
   }
@@ -96,8 +127,18 @@ export class RoundsController {
         requireRight(grants, "FBK01", { cohortId });
         requireRight(grants, "FBK02", { cohortId });
         if (found.round) throw new ConflictException();
+        const ids = await roster(tx, cohortId, sessionId);
+        const eligible = await tx.enrollment.findMany({
+          where: { cohortId, status: "approved", id: { in: ids } },
+          select: { id: true },
+        });
+        if (!eligible.length) throw new ConflictException();
         await tx.reflectionRound.create({
-          data: { sessionId, closesAt: input.closesAt },
+          data: {
+            sessionId,
+            closesAt: input.closesAt,
+            eligibleIds: JSON.stringify(eligible.map((e) => e.id)),
+          },
         });
       } else {
         const action = input.action;
@@ -168,13 +209,19 @@ export class ReflectionController {
     const round = await this.db.reflectionRound.findFirst({
       where: { sessionId, session: completed(access.cohortId) },
       select: {
+        eligibleIds: true,
         replies: {
           where: { enrollmentId: access.enrollmentId },
           select: { answers: true },
         },
       },
     });
-    if (!round) throw new NotFoundException();
+    if (
+      !round ||
+      !round.eligibleIds ||
+      !(JSON.parse(round.eligibleIds) as string[]).includes(access.enrollmentId)
+    )
+      throw new NotFoundException();
     // The member client expects a JSON null for a round with no saved answers.
     res.json(round.replies[0]?.answers ?? null);
   }
@@ -193,13 +240,21 @@ export class ReflectionController {
         select: {
           state: true,
           closesAt: true,
+          eligibleIds: true,
           replies: {
             where: { enrollmentId },
             select: { answers: true, status: true },
           },
         },
       });
-      if (!round) throw new NotFoundException();
+      if (
+        !round ||
+        !round.eligibleIds ||
+        !(JSON.parse(round.eligibleIds) as string[]).includes(
+          access.enrollmentId,
+        )
+      )
+        throw new NotFoundException();
       const previous = round.replies[0];
       if (previous?.status === "submitted")
         return isDeepStrictEqual(previous.answers, input)

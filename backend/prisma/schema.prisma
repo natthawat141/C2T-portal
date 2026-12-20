@@ -108,22 +108,34 @@ enum SupportCategory {
 }
 
 model SupportRequest {
-  id           String          @id @default(uuid())
-  reference    String          @unique
+  id           String           @id @default(uuid())
+  reference    String           @unique
   enrollmentId String
-  enrollment   Enrollment      @relation(fields: [enrollmentId], references: [id])
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id])
   category     SupportCategory
-  language     String          @default("th")
+  language     String           @default("th")
   ownerGrantId String?
-  ownerGrant   StaffGrant?     @relation(fields: [ownerGrantId], references: [id], onDelete: SetNull)
+  ownerGrant   StaffGrant?      @relation(fields: [ownerGrantId], references: [id], onDelete: SetNull)
   answer       String?
+  messages     SupportMessage[]
   subject      String
   description  String
-  status       RequestStatus   @default(received)
-  createdAt    DateTime        @default(now())
+  status       RequestStatus    @default(received)
+  createdAt    DateTime         @default(now())
 
   @@index([ownerGrantId])
   @@index([enrollmentId, createdAt])
+}
+
+model SupportMessage {
+  id        String         @id @default(uuid())
+  requestId String
+  request   SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author    String
+  text      String
+  createdAt DateTime       @default(now())
+
+  @@index([requestId, createdAt])
 }
 
 model Administrator {
@@ -286,6 +298,7 @@ model BusinessDeal {
   stage        DealStage  @default(new)
   ownerId      String?
   nextStep     String?
+  nextAt       DateTime?
   version      Int        @default(1)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -343,12 +356,14 @@ enum RoundState {
 }
 
 model ReflectionRound {
-  sessionId String            @id
-  session   ProgrammeSession  @relation(fields: [sessionId], references: [id])
-  closesAt  DateTime
-  state     RoundState        @default(open)
-  version   Int               @default(1)
-  replies   ReflectionReply[]
+  eligibleIds String?
+  legacy      Boolean           @default(false)
+  sessionId   String            @id
+  session     ProgrammeSession  @relation(fields: [sessionId], references: [id])
+  closesAt    DateTime
+  state       RoundState        @default(open)
+  version     Int               @default(1)
+  replies     ReflectionReply[]
 }
 
 enum ReplyStatus {
@@ -367,4 +382,70 @@ model ReflectionReply {
 
   @@id([enrollmentId, sessionId])
   @@index([sessionId, status])
+}
+
+// Immutable-to-draft learner-facing group snapshot, replaced atomically on publication.
+model PublishedGroup {
+  cohortId      String
+  groupId       String
+  name          String
+  enrollmentIds String
+
+  @@id([cohortId, groupId])
+}
+
+model SessionRoster {
+  sessionId     String  @id
+  enrollmentIds String
+  legacy        Boolean @default(false)
+}
+
+model PublishedGroupMessage {
+  id           String   @id @default(uuid())
+  cohortId     String
+  groupId      String
+  enrollmentId String
+  text         String
+  createdAt    DateTime @default(now())
+
+  @@index([cohortId, groupId, createdAt])
+}
+
+model ScoreAppeal {
+  id           String    @id @default(uuid())
+  cohortId     String
+  enrollmentId String
+  sessionId    String
+  reason       String
+  state        String    @default("open")
+  response     String?
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+
+  @@index([cohortId, state])
+  @@index([enrollmentId, sessionId])
+}
+
+model PublishedGroupMembership {
+  cohortId     String
+  groupId      String
+  enrollmentId String
+  joinedAt     DateTime @default(now())
+
+  @@id([cohortId, groupId, enrollmentId])
+}
+
+model TeamResult {
+  releasedResults String?
+  releasedAt      DateTime?
+  submittedRoster Int?
+  sessionId       String    @id
+  results         String
+  submittedBy     String
+  version         Int       @default(1)
+  publishedAt     DateTime?
+  approvedBy      String?
+  reason          String
+  returned        Boolean   @default(false)
 }
