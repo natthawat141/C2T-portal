@@ -11,6 +11,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
   });
   if (!cohort) throw new NotFoundException();
   const full = gs.some((g) => allows(g, "MEM02", { cohortId }));
+  const lead = inRole(gs, "L");
   const teams = gs.flatMap((g) => (g.role === "H" && g.team ? [g.team] : []));
   const rms = gs.filter((g) => g.role === "R").map((g) => g.id);
   const members =
@@ -39,37 +40,48 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           orderBy: { createdAt: "desc" },
         })
       : [];
-  const rmOptions = teams.length
-    ? await tx.staffGrant.findMany({
-        where: { ...live(), role: "R", cohortId, team: { in: teams } },
-        select: {
-          id: true,
-          team: true,
-          administrator: { select: { contact: true } },
-        },
-      })
-    : [];
+  const rmOptions =
+    lead || teams.length
+      ? await tx.staffGrant.findMany({
+          where: {
+            ...live(),
+            role: "R",
+            cohortId,
+            ...(lead ? {} : { team: { in: teams } }),
+          },
+          select: {
+            id: true,
+            team: true,
+            administrator: { select: { contact: true } },
+          },
+        })
+      : [];
   const tasks = gs.flatMap((g) =>
     g.role === "E" && g.taskId ? [g.taskId] : [],
   );
-  const timetable = gs.some((g) => ["P", "H", "R", "C", "D"].includes(g.role));
+  const timetable = gs.some((g) =>
+    ["P", "L", "H", "R", "C", "D"].includes(g.role),
+  );
   const sessions =
     timetable || tasks.length
       ? await tx.programmeSession.findMany({
           where: {
             cohortId,
-            ...(inRole(gs, "P") ? {} : { publishedAt: { not: null } }),
+            ...(lead || inRole(gs, "P")
+              ? {}
+              : { publishedAt: { lte: new Date() } }),
             ...(timetable ? {} : { id: { in: tasks } }),
           },
           orderBy: { startsAt: "asc" },
         })
       : [];
-  const cases = gs.filter((g) => ["H", "C", "R"].includes(g.role));
+  const cases = gs.filter((g) => ["L", "H", "C", "R"].includes(g.role));
   const queued = await tx.supportRequest.findMany({
     where: {
       enrollment: { cohortId },
       status: { not: "resolved" },
       OR: cases.map((g) => {
+        if (g.role === "L") return { enrollment: { cohortId } };
         if (g.role === "H") return { enrollment: { team: g.team! } };
         if (g.role === "C")
           return {
@@ -79,7 +91,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           };
         return {
           enrollment: { rmGrantId: g.id, team: g.team! },
-          ownerGrantId: g.id,
+          OR: [{ status: "received" as const }, { ownerGrantId: g.id }],
         };
       }),
     },
@@ -164,32 +176,94 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
     orderBy: { occurredAt: "desc" },
     take: 30,
   });
-  const summary = inRole(gs, "V")
-    ? {
-        learners: await tx.enrollment.count({ where: { cohortId } }),
-        classes: await tx.programmeSession.count({
-          where: { cohortId, publishedAt: { not: null } },
-        }),
-        open: await tx.supportRequest.count({
-          where: { enrollment: { cohortId }, status: { not: "resolved" } },
-        }),
-      }
-    : undefined;
+  const summary =
+    lead || inRole(gs, "D") || inRole(gs, "V")
+      ? {
+          learners: await tx.enrollment.count({ where: { cohortId } }),
+          classes: await tx.programmeSession.count({
+            where: { cohortId, publishedAt: { not: null } },
+          }),
+          open: await tx.supportRequest.count({
+            where: { enrollment: { cohortId }, status: { not: "resolved" } },
+          }),
+        }
+      : undefined;
+  const visible = members
+    .filter(
+      (m) =>
+        m.status === "approved" &&
+        gs.some((g) =>
+          allows(g, "REL02", {
+            cohortId,
+            team: m.team,
+            rmGrantId: m.rmGrantId,
+          }),
+        ),
+    )
+    .map((m) => m.id);
+  const calls = visible.length
+    ? await tx.supportCall.findMany({
+        where: {
+          enrollmentId: { in: visible },
+          session: {
+            cohortId,
+            publishedAt: { lte: new Date() },
+            endsAt: { gt: new Date() },
+          },
+        },
+      })
+    : [];
+  const marks = inRole(gs, "D")
+    ? await tx.classMark.findMany({
+        where: {
+          session: { cohortId, publishedAt: { lte: new Date() } },
+          enrollment: { cohortId, status: "approved" },
+        },
+      })
+    : [];
+  const deals = inRole(gs, "B")
+    ? await tx.businessDeal.findMany({
+        where: { enrollment: { cohortId, status: "approved" } },
+        orderBy: { updatedAt: "desc" },
+        select: {
+          id: true,
+          stage: true,
+          topic: true,
+          nextStep: true,
+          version: true,
+          ownerId: true,
+          updatedAt: true,
+          enrollment: {
+            select: {
+              member: { select: { displayName: true, contact: true } },
+            },
+          },
+        },
+      })
+    : [];
   return {
     ...cohort,
+    calls,
+    marks,
+    deals: deals.map(({ enrollment, ownerId, ...deal }) => ({
+      ...deal,
+      ...enrollment.member,
+      canEdit: !ownerId || ownerId === staff,
+    })),
     roles: [...new Set(gs.map((g) => g.role))],
     members: members.map(
       ({ member, id, status, studentNumber, team, rmGrantId }) => {
         const proof = { cohortId, team, rmGrantId };
         return {
           id,
+          canContact: visible.includes(id),
           status,
           studentId: cardNumber({ cohort, studentNumber }),
           name: member.registeredName ?? member.displayName,
           ...(gs.some((g) => allows(g, "MEM03", proof))
             ? { contact: member.contact }
             : {}),
-          ...(teams.includes(team) ? { team, rmGrantId } : {}),
+          ...(lead || teams.includes(team) ? { team, rmGrantId } : {}),
         };
       },
     ),
@@ -203,7 +277,9 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
       canReview:
         r.state === "requested" && inRole(gs, "D") && requestedBy !== staff,
       canApply:
-        r.state === "approved" && inRole(gs, "P") && reviewedBy !== staff,
+        r.state === "approved" &&
+        (lead || inRole(gs, "P")) &&
+        reviewedBy !== staff,
     })),
   };
 }

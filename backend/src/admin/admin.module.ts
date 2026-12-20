@@ -16,6 +16,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { parse, contactSchema } from "../validation.js";
 import { ForbiddenException } from "@nestjs/common";
 import { current, live, record, requireRight } from "./policy.js";
+import { OperationsController } from "./operations.controller.js";
 import { workspace } from "./workspace.js";
 import { GrantsController } from "./grants.controller.js";
 import { ReviewsController } from "./reviews.controller.js";
@@ -123,7 +124,7 @@ class AdminController {
     );
   }
   @Get(":id")
-  @StaffNeeds(["MEM02", "SCH01", "REP01"])
+  @StaffNeeds(["MEM02", "SCH01", "REP01", "BD02"])
   detail(@StaffId() staff: string, @Param("id") id: string) {
     return this.db.$transaction((tx) => workspace(tx, staff, id));
   }
@@ -299,7 +300,8 @@ class AdminController {
       const gs = await current(tx, staff);
       if (
         !gs.some(
-          (g) => g.cohortId === cohortId && ["H", "R", "C"].includes(g.role),
+          (g) =>
+            g.cohortId === cohortId && ["L", "H", "R", "C"].includes(g.role),
         )
       )
         throw new ForbiddenException();
@@ -376,6 +378,11 @@ class AdminController {
 }
 @Module({
   imports: [DatabaseModule],
-  controllers: [AdminController, GrantsController, ReviewsController],
+  controllers: [
+    AdminController,
+    OperationsController,
+    GrantsController,
+    ReviewsController,
+  ],
 })
 export class AdminModule {}

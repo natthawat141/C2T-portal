@@ -45,7 +45,20 @@ class ProgrammeController {
       select: fields,
     });
     if (!session) throw new NotFoundException();
-    return { ...session, documentIds: [] };
+    const result = await this.db.classMark.findUnique({
+      where: {
+        enrollmentId_sessionId: {
+          enrollmentId: access.enrollmentId,
+          sessionId: id,
+        },
+      },
+      select: { published: true, points: true },
+    });
+    return {
+      ...session,
+      documentIds: [],
+      ...(result?.published ? { points: result.points } : {}),
+    };
   }
 }
 

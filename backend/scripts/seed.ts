@@ -60,6 +60,8 @@ try {
     }),
   ]);
   for (const [name, role] of [
+    ["support", "L"],
+    ["bd", "B"],
     ["super", "S"],
     ["super2", "S"],
     ["director", "D"],

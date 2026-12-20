@@ -55,7 +55,7 @@ const request = z
       (!v.team || ["R", "H", "C"].includes(v.role)),
   );
 function managers(gs: StaffGrant[]) {
-  return gs.filter((g) => ["H", "P", "D"].includes(g.role));
+  return gs.filter((g) => ["H", "L", "P", "D"].includes(g.role));
 }
 async function elevated(tx: Tx, g: StaffGrant) {
   if (g.role === "S" || g.role === "D") return true;
@@ -252,8 +252,10 @@ export class GrantsController {
         ? (input.team ?? "main")
         : null;
       const g = requireRight(
-        (await current(tx, staff)).filter(
-          (v) => v.role !== "H" || ["R", "C"].includes(input.role),
+        (await current(tx, staff)).filter((v) =>
+          v.role === "L"
+            ? ["R", "B", "C"].includes(input.role)
+            : v.role !== "H" || ["R", "C"].includes(input.role),
         ),
         "ACC02",
         { cohortId: input.cohortId, team: team ?? undefined },

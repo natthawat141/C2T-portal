@@ -47,6 +47,9 @@ model Enrollment {
   draft         Json?
   logins        LoginSession[]
   requests      SupportRequest[]
+  calls         SupportCall[]
+  marks         ClassMark[]
+  deals         BusinessDeal[]
   rmGrantId     String?
   rmGrant       StaffGrant?      @relation(fields: [rmGrantId], references: [id], onDelete: SetNull)
   team          String           @default("main")
@@ -68,15 +71,17 @@ model LoginSession {
 }
 
 model ProgrammeSession {
-  id          String    @id @default(uuid())
+  id          String        @id @default(uuid())
   cohortId    String
-  cohort      Cohort    @relation(fields: [cohortId], references: [id])
+  cohort      Cohort        @relation(fields: [cohortId], references: [id])
   title       String
   description String
   venue       String
   startsAt    DateTime
   endsAt      DateTime
   publishedAt DateTime?
+  calls       SupportCall[]
+  marks       ClassMark[]
 
   @@index([cohortId, startsAt])
 }
@@ -156,6 +161,8 @@ model StaffAction {
 }
 
 enum StaffRole {
+  L
+  B
   S
   D
   P
@@ -222,4 +229,58 @@ model ChangeReview {
   updatedAt   DateTime   @updatedAt
 
   @@index([cohortId, state])
+}
+
+enum CallOutcome {
+  confirmed
+  unavailable
+  retry
+}
+
+model SupportCall {
+  enrollmentId String
+  sessionId    String
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id])
+  session      ProgrammeSession @relation(fields: [sessionId], references: [id])
+  outcome      CallOutcome
+  nextAt       DateTime?
+  updatedAt    DateTime         @updatedAt
+  version      Int              @default(1)
+
+  @@id([enrollmentId, sessionId])
+}
+
+model ClassMark {
+  enrollmentId String
+  sessionId    String
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id])
+  session      ProgrammeSession @relation(fields: [sessionId], references: [id])
+  points       Int
+  published    Boolean          @default(false)
+  version      Int              @default(1)
+
+  @@id([enrollmentId, sessionId])
+}
+
+enum DealStage {
+  new
+  contacted
+  negotiating
+  won
+  lost
+}
+
+model BusinessDeal {
+  id           String     @id @default(uuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+  topic        String
+  stage        DealStage  @default(new)
+  ownerId      String?
+  nextStep     String?
+  version      Int        @default(1)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([enrollmentId])
 }

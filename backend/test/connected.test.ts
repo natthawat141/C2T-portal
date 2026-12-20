@@ -330,16 +330,18 @@ test("Separate cohort cards, private fields and idempotent completion", async ()
   await call(owner, "/community/profile", "GET", undefined, 401);
 });
 test("Role catalogue and least privilege across two cohorts, teams, owners and languages", async () => {
-  assert.equal(Object.keys(catalog).length, 108);
+  assert.equal(Object.keys(catalog).length, 111);
   assert.deepEqual(
     roleCards.map((g) => [g.role, g.rights.length]),
     [
+      ["L", 23],
+      ["B", 2],
       ["S", 6],
-      ["D", 37],
+      ["D", 38],
       ["P", 55],
       ["H", 34],
       ["C", 20],
-      ["R", 31],
+      ["R", 33],
       ["E", 10],
       ["V", 6],
     ],
@@ -426,7 +428,12 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
     reason: "follow up",
   });
   assert.deepEqual((await detail(c.cookie)).requests, []);
-  assert.equal((await detail(r.cookie)).requests[0].description, "secret");
+  assert.equal(
+    (await detail(r.cookie)).requests.find(
+      (entry: { id: string }) => entry.id === queue.requests[0].id,
+    ).description,
+    "secret",
+  );
   await call(
     c.cookie,
     path,
@@ -454,6 +461,119 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
     [task.id],
   );
   assert.deepEqual((await detail(e.cookie)).members, []);
+});
+
+test("Operations isolate assigned support, referrals and published class results", async () => {
+  const a = await createCohort(76),
+    other = await createCohort(77);
+  const lead = await actor("central"),
+    front = await actor("assigned"),
+    bd = await actor("bd"),
+    partner = await actor("bd2"),
+    tech = await actor("it");
+  await grant(lead.id, "L", a);
+  const assignment = await grant(front.id, "R", a, { team: "main" });
+  await grant(bd.id, "B", a);
+  await grant(partner.id, "B", a);
+  await grant(tech.id, "S", null);
+  const at = root + "/" + a;
+  const read = async (cookie: string) => (await call(cookie, at)).json();
+  const u = await enroll(a, "followup@c2t.test"),
+    v = await enroll(a, "outsider@c2t.test");
+  const makeEvent = (cohortId: string) =>
+    db.programmeSession.create({
+      data: {
+        cohortId,
+        title: "Class",
+        venue: "HQ",
+        description: "",
+        startsAt: new Date(),
+        endsAt: new Date(Date.now() + 86400000),
+        publishedAt: new Date(),
+      },
+    });
+  const event = await makeEvent(a),
+    foreign = await makeEvent(other);
+  const changeOwner = (cookie: string, grantId: string | null, status = 200) =>
+    call(cookie, at + "/members/" + u + "/rm", "PATCH", { grantId }, status);
+  await changeOwner(front.cookie, assignment.id, 403);
+  await changeOwner(lead.cookie, assignment.id);
+  assert.equal((await read(front.cookie)).members.length, 1);
+  assert.equal((await read(lead.cookie)).members.length, 2);
+  const values = { enrollmentId: u, sessionId: event.id, version: 0 };
+  const answer = { ...values, outcome: "confirmed" };
+  await call(
+    front.cookie,
+    at + "/calls",
+    "POST",
+    { ...answer, enrollmentId: v },
+    403,
+  );
+  await call(
+    front.cookie,
+    at + "/calls",
+    "POST",
+    { ...answer, sessionId: foreign.id },
+    403,
+  );
+  await call(front.cookie, at + "/calls", "POST", answer, 201);
+  await call(lead.cookie, at + "/calls", "POST", answer, 409);
+  assert.equal((await read(lead.cookie)).calls[0].outcome, "confirmed");
+  const deal = { enrollmentId: u, topic: "Intro to exporter", agreed: true };
+  await call(
+    front.cookie,
+    at + "/deals",
+    "POST",
+    { ...deal, agreed: false },
+    422,
+  );
+  const referral = await (
+    await call(front.cookie, at + "/deals", "POST", deal, 201)
+  ).json();
+  const work = await read(bd.cookie);
+  assert.equal(work.deals.length, 1);
+  assert.equal(work.deals[0].contact, "followup@c2t.test");
+  for (const k of ["members", "requests", "sessions", "calls", "marks"])
+    assert.deepEqual(work[k], []);
+  const progress = { version: 1, stage: "contacted", nextStep: "Next meeting" };
+  await call(bd.cookie, at + "/deals/" + referral.id, "PATCH", progress);
+  await call(
+    partner.cookie,
+    at + "/deals/" + referral.id,
+    "PATCH",
+    { ...progress, version: 2 },
+    409,
+  );
+  await call(tech.cookie, at, "GET", undefined, 403);
+  const mark = { ...values, points: 0, publish: false };
+  await call(front.cookie, at + "/marks", "POST", mark, 403);
+  await call(director, at + "/marks", "POST", { ...mark, points: 101 }, 422);
+  await call(director, at + "/marks", "POST", mark, 201);
+  const learner = await login("followup@c2t.test"),
+    outsider = await login("outsider@c2t.test");
+  const score = async (cookie: string) =>
+    (await (await call(cookie, "/programme/sessions/" + event.id)).json())
+      .points;
+  assert.equal(await score(learner.cookie), undefined);
+  await call(
+    director,
+    at + "/marks",
+    "POST",
+    { ...mark, version: 1, publish: true },
+    201,
+  );
+  assert.equal(await score(learner.cookie), 0);
+  assert.equal(await score(outsider.cookie), undefined);
+  assert.deepEqual((await read(lead.cookie)).marks, []);
+  await changeOwner(lead.cookie, null);
+  assert.deepEqual((await read(front.cookie)).calls, []);
+  await call(
+    front.cookie,
+    at + "/calls",
+    "POST",
+    { ...answer, version: 1 },
+    403,
+  );
 });
 
 test("Access requests separate requester, beneficiary, reviewer and operator, including elevated access", async () => {
