@@ -27,12 +27,25 @@ export class OtpService {
   }
   async request(scope: Scope, body: unknown, res: Response) {
     const { contact } = parse(target, body);
-    // Only the explicitly selected, loopback development profile delivers a code inline.
-    if (
-      process.env.NODE_ENV !== "development" ||
-      process.env.C2T_OTP_DELIVERY !== "local"
-    )
+    const mode = process.env.C2T_OTP_DELIVERY;
+    const local = mode === "local" && process.env.NODE_ENV === "development";
+    const apiKey = process.env.C2T_RESEND_API_KEY;
+    const from = process.env.C2T_OTP_FROM;
+    if (!local && !(mode === "resend" && apiKey && from))
       throw new ServiceUnavailableException();
+    if (!local && !contact.includes("@"))
+      throw new HttpException("OTP_EMAIL_REQUIRED", 422);
+    const eligible =
+      local ||
+      (scope === "admin"
+        ? !!(await this.db.administrator.findFirst({
+            where: { contact, enabled: true },
+            select: { id: true },
+          }))
+        : !!(await this.db.enrollment.findFirst({
+            where: { member: { contact } },
+            select: { id: true },
+          })));
     const key = scope + ":" + contact;
     const now = Date.now();
     const code = randomInt(0, 1000000).toString().padStart(6, "0");
@@ -60,11 +73,36 @@ export class OtpService {
         update: data,
       });
     });
+    if (!local && eligible) {
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from,
+            to: [contact],
+            subject: "C2T verification code",
+            text: `Your verification code is ${code}. It expires in 5 minutes.`,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error("Delivery failed");
+      } catch {
+        await this.db.otpChallenge.deleteMany({
+          where: { key, digest: this.digest(key, code) },
+        });
+        // Keep the public response generic, including when delivery fails.
+        console.error("OTP delivery failed");
+      }
+    }
     return {
       contact,
       contactMasked: mask(contact),
       resendCooldownSeconds: 30,
-      localCode: code,
+      ...(local ? { localCode: code } : {}),
     };
   }
   async verify(scope: Scope, body: unknown) {

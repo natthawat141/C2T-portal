@@ -136,7 +136,6 @@ export class GrantsController {
                       .filter((g) => g.role === "D")
                       .map((g) => g.cohortId!),
                   },
-                  state: "requested",
                   role: { not: "S" },
                 },
               ],
@@ -196,6 +195,22 @@ export class GrantsController {
           };
         })
         .filter((g) => system || g.requestedBy === staff || !g.high);
+      const timelineEvents = await tx.staffAction.findMany({
+        where: {
+          entityId: { in: grants.map((g) => g.id) },
+          action: {
+            in: [
+              "grant.requested",
+              "grant.approved",
+              "grant.rejected",
+              "grant.activated",
+              "grant.revoked",
+            ],
+          },
+        },
+        orderBy: { occurredAt: "asc" },
+        select: { entityId: true, action: true, occurredAt: true },
+      });
       const audit = system
         ? await tx.staffAction.findMany({
             where: {
@@ -211,6 +226,7 @@ export class GrantsController {
       return {
         accounts,
         grants,
+        timelineEvents,
         roles: roleCards,
         audit,
         requestCohorts: [...new Set(ids)],

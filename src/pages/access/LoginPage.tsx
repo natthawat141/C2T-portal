@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import { authApi } from "@/api";
-import { sqliteMode, isLocalDemo } from "@/api/portal";
+import { sqliteMode, isLocalDemo, PortalApiError } from "@/api/portal";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
@@ -88,8 +88,17 @@ export default function LoginPage() {
         result.resendCooldownSeconds,
       );
       navigate("/verify");
-    } catch {
-      toast.error(t.common.requestError);
+    } catch (error) {
+      toast.error(
+        error instanceof PortalApiError && error.code === "OTP_EMAIL_REQUIRED"
+          ? ({
+              th: "กรุณาใช้อีเมลเพื่อรับรหัสยืนยัน",
+              en: "Use an email address to receive your verification code.",
+              zh: "请使用电子邮箱接收验证码。",
+            }[language] ??
+              "Use an email address to receive your verification code.")
+          : t.common.requestError,
+      );
     }
   }
 

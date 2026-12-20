@@ -82,6 +82,7 @@ type Dashboard = {
   roles: RoleCard[];
   accounts: { id: string; contact: string; enabled: boolean }[];
   grants: Entry[];
+  timelineEvents?: { entityId: string; action: string; occurredAt: string }[];
   requestCohorts: string[];
   audit: {
     id: string;
@@ -1068,6 +1069,27 @@ function AccessDesk({
                 {g.endsAt ? "ถึง " + formatDate(g.endsAt) : "ไม่มีกำหนดสิ้นสุด"}
               </p>
               <p>เหตุผล {g.reason}</p>
+              <div>
+                <b>ประวัติคำขอ</b>
+                {(data.timelineEvents ?? []).filter(
+                  (event) => event.entityId === g.id,
+                ).length ? (
+                  <ol>
+                    {(data.timelineEvents ?? [])
+                      .filter((event) => event.entityId === g.id)
+                      .map((event, index) => (
+                        <li
+                          key={`${event.action}-${event.occurredAt}-${index}`}
+                        >
+                          {auditNames[event.action] ?? event.action} ·{" "}
+                          {formatDate(event.occurredAt)}
+                        </li>
+                      ))}
+                  </ol>
+                ) : (
+                  <p className="tech-muted">ไม่มีประวัติสำหรับรายการนี้</p>
+                )}
+              </div>
               {system && g.requestedBy && (
                 <p className="tech-muted">ผู้ยื่นคำขอ {person(g.requestedBy)}</p>
               )}

@@ -57,7 +57,11 @@ class ProblemFilter implements ExceptionFilter {
         type: "about:blank",
         title: STATUS_CODES[status] ?? "Error",
         status,
-        code: denied ? "STAFF_FORBIDDEN" : (errors[status] ?? "HTTP_ERROR"),
+        code: denied
+          ? "STAFF_FORBIDDEN"
+          : error.message === "OTP_EMAIL_REQUIRED"
+            ? "OTP_EMAIL_REQUIRED"
+            : (errors[status] ?? "HTTP_ERROR"),
       });
   }
 }
