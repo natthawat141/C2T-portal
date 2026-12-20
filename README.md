@@ -23,6 +23,15 @@ Open [the local Portal](http://127.0.0.1:8775/login). Enter a synthetic contact 
 - Schedule combines classes and accepted events. Events manages invitations. Learning gathers materials, attendance, weekly reflection and pre-class questions. The period selector on Agenda filters upcoming, past or all appointments. The preview stores a private draft or submission for each member and completed session in memory.
 - **View event** opens a shareable member URL with the event details and RSVP. The listing and detail view read the same member response. Opening the composer from the feed or choosing a photo brings up the audience switch and publish action. The discard prompt protects unsent changes while the composer is open. The feed supports full-size photos, three reactions and comments.
 
+### Staff UI preview
+
+Open [C2T Admin](http://127.0.0.1:8775/admin) with the local mock dev server running. The Thai staff workspace uses Mantine components and a Refine data provider. It is excluded from the production build and disabled when an API base URL is configured or the mock is disabled.
+
+- Start with **งานวันนี้**. Review a session, check the audience and confirm the draft in the member preview. Compare the programme with cohort 02, which has no weekly survey.
+- Assign the remaining learner before announcing teams. Review the simulated RM conversation as Wang Li and as a different learner. The preview illustrates visibility rules and is separate from the member app and its existing staff support queue.
+- All staff data is synthetic. Changes stay in the tab's session storage for the Bangkok calendar day. **เริ่มเดโมใหม่** resets the selected cohort. Publishing, replies and access changes have no effect on real accounts or notifications. Real staff authentication, authorization and shared storage remain outside this preview.
+- Run `npm run review:admin` against the local development server with the same Chromium setup as the other browser checks. Set `SHOT_DIR` to save snapshots outside the repository.
+
 ### Try conversations with two accounts
 
 Use separate browser profiles or a regular window and a private window. Sign in with two distinct synthetic contacts and complete each profile. In Chat, start a new conversation with the other account, or open the shared demo group. For the member-care inbox and Help Center queue, sign in as `care@demo.test`.
