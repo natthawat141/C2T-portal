@@ -28,6 +28,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { apiRequest, PortalApiError } from "@/api/portal";
 import logo from "@/assets/brand/c2t-wordmark.svg";
 
+import { DevRolePicker } from "./DevRolePicker";
 import { StaffPermissions } from "./StaffPermissions";
 import {
   names,
@@ -128,6 +129,7 @@ function StaffLogin() {
           <Title order={1} size="h2">
             เข้าสู่ระบบเจ้าหน้าที่
           </Title>
+          {!testCode && <DevRolePicker disabled={login.isPending} />}
           <TextInput
             label="อีเมลเจ้าหน้าที่"
             type="email"
@@ -405,8 +407,14 @@ function Console({ staff }: { staff: Staff }) {
           <Group justify="space-between" gap="xs">
             <Group gap="sm">
               <img src={logo} alt="C2T" width={64} />
-              <Text fw={600}>ทีมหลักสูตร</Text>
+              <Text fw={600} visibleFrom="xs">
+                ทีมหลักสูตร
+              </Text>
             </Group>
+            <DevRolePicker
+              staff={staff}
+              disabled={logout.isPending || write.isPending}
+            />
             <Group gap="xs">
               <Text size="sm">{staff.contact}</Text>
               <Button

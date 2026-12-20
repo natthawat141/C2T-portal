@@ -356,8 +356,59 @@ async function check() {
     await capture(viewer, "viewer");
     await button(staff, "ออกจากระบบ");
     await expectText(staff, "เข้าสู่ระบบเจ้าหน้าที่");
+    await staff.setViewportSize({ width: 320, height: 740 });
+    await staff.goto(base + "admin?dev=roles");
+    const picker = staff.getByRole("dialog", { name: "เลือกบทบาททดสอบ" });
+    await picker.waitFor();
+    await capture(staff, "dev-picker");
+    await button(picker, "Program Admin");
+    await picker.waitFor({ state: "hidden" });
+    await button(staff, "เพิ่มสมาชิก");
+    await button(staff, "ปิด");
+    await button(staff, "สลับบทบาท");
+    assert.equal(
+      await picker.getByRole("button", { name: "Program Admin" }).isDisabled(),
+      true,
+    );
+    await button(picker, "Executive Viewer");
+    await expectText(staff, "สมาชิกที่ลงทะเบียน");
+    assert.equal(
+      await staff.getByRole("button", { name: "เพิ่มสมาชิก" }).count(),
+      0,
+    );
+    assert.ok(
+      !(await staff.locator("body").innerText()).includes("Test Member"),
+    );
+    const session = async () =>
+      await (await staff.request.get(base + "api/v1/admin/session")).json();
+    assert.deepEqual(
+      (await session()).grants.map((g) => g.role),
+      ["V"],
+    );
+    await staff.reload();
+    await expectText(staff, "สมาชิกที่ลงทะเบียน");
+    await button(staff, "สลับบทบาท");
+    await button(picker, "Super Admin");
+    await expectText(staff, "super@c2t.test");
+    assert.deepEqual(
+      (await session()).grants.map((g) => g.role),
+      ["S"],
+    );
+    assert.deepEqual(
+      await (await staff.request.get(base + "api/v1/admin/cohorts")).json(),
+      [],
+    );
+    await button(staff, "ออกจากระบบ");
+    await button(staff, "เลือกบทบาททดสอบ");
+    await button(picker, "Service Center");
+    await tab(staff, /คำขอ/);
+    assert.ok((await session()).grants.every((g) => g.role === "C"));
+    await button(staff, "ออกจากระบบ");
+    await expectText(staff, "เข้าสู่ระบบเจ้าหน้าที่");
     assert.deepEqual(errors, []);
-    console.log("Session revocation, logout and browser checks passed");
+    console.log(
+      "Session revocation, logout and local role switch checks passed",
+    );
   } catch (error) {
     for (const page of [member, staff])
       if (page && !page.isClosed()) {
