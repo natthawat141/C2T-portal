@@ -1,3 +1,4 @@
+import { seedOperations } from "./seed-operations.js";
 import { Database } from "../src/database/database.module.js";
 import { resolve } from "node:path";
 import { databaseUrl } from "../src/database/config.js";
@@ -95,6 +96,7 @@ try {
       update: {},
     });
   }
+  await seedOperations(db);
   console.log("Local example member, cohort and class ready.");
 } finally {
   await db.$disconnect();

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,6 +17,9 @@ import {
 import { useMediaQuery } from "@mantine/hooks";
 import {
   ArrowLeftRight,
+  BriefcaseBusiness,
+  Headphones,
+  ChevronDown,
   ChartNoAxesCombined,
   Check,
   ChevronRight,
@@ -32,11 +36,13 @@ import { PortalApiError, sqliteMode } from "@/api/portal";
 import { message, names, submit, type Role, type Staff } from "./staffApi";
 
 const accounts = {
+  L: ["support", "ทั้งรุ่น · มอบหมายงานและดูแลเคส", Headphones],
+  B: ["bd", "ติดตามดีลที่ส่งต่อ", BriefcaseBusiness],
   P: ["admin", "ทะเบียนและตารางเรียน", GraduationCap],
-  D: ["director", "พิจารณาคำขอของหลักสูตร", UserRoundCheck],
+  D: ["director", "ให้คะแนนและพิจารณาคำขอ", UserRoundCheck],
   H: ["lead", "จัดทีมและมอบหมาย RM", UsersRound],
   C: ["center", "รับเรื่องจากคิวภาษาไทย", Headset],
-  R: ["rm", "ดูแลผู้เรียนที่ได้รับมอบหมาย", ContactRound],
+  R: ["rm", "เฉพาะผู้เรียนที่ได้รับมอบหมาย", ContactRound],
   E: ["judge", "ดูคาบที่ได้รับมอบหมาย", ClipboardCheck],
   V: ["viewer", "ดูรายงานภาพรวม", ChartNoAxesCombined],
   S: ["super", "ดูแลบัญชีและสิทธิ์", ShieldCheck],
@@ -54,6 +60,7 @@ export function DevRolePicker({
   staff?: Staff;
   disabled: boolean;
 }) {
+  const [more, setMore] = useState(false);
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const open = params.get("dev") === "roles";
@@ -79,7 +86,7 @@ export function DevRolePicker({
       await cache.cancelQueries();
       cache.removeQueries({ predicate: (q) => q.queryKey[0] !== "staff" });
       cache.getMutationCache().clear();
-      setOpen(false);
+      setParams({}, { replace: true });
       cache.setQueryData(["staff"], next);
       window.scrollTo(0, 0);
     },
@@ -88,7 +95,7 @@ export function DevRolePicker({
   function option(role: Role, second = false) {
     const [account, summary, Icon] = accounts[role];
     const contact = (second ? "super2" : account) + "@c2t.test";
-    const title = second ? "Super Admin 2" : names[role];
+    const title = second ? "Tech Admin 2" : names[role];
     const selected = staff?.contact === contact;
     return (
       <UnstyledButton
@@ -140,6 +147,11 @@ export function DevRolePicker({
         size={staff ? "sm" : "md"}
         variant="light"
         onClick={() => {
+          setMore(
+            !!staff?.grants.some((g) =>
+              ["P", "H", "C", "E", "V"].includes(g.role),
+            ),
+          );
           signIn.reset();
           setOpen(true);
         }}
@@ -172,9 +184,24 @@ export function DevRolePicker({
             </Alert>
           )}
           <SimpleGrid cols={compact ? 1 : 2} spacing={compact ? 5 : "xs"}>
-            {(Object.keys(accounts) as Role[]).map((role) => option(role))}
+            {(["L", "R", "B", "D", "S"] as Role[]).map((role) => option(role))}
           </SimpleGrid>
-          {option("S", true)}
+          <Button
+            variant="subtle"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+            rightSection={<ChevronDown size={17} />}
+          >
+            บทบาทเฉพาะทางและบัญชีทดสอบ
+          </Button>
+          {more && (
+            <SimpleGrid cols={compact ? 1 : 2} spacing="xs">
+              {(["P", "H", "C", "E", "V"] as Role[]).map((role) =>
+                option(role),
+              )}
+              {option("S", true)}
+            </SimpleGrid>
+          )}
         </Stack>
       </Modal>
     </>

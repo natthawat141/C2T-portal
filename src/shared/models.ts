@@ -10,6 +10,7 @@ export interface ProgrammeDocument {
 }
 
 export interface ProgrammeSession {
+  points?: number;
   id: string;
   title: string;
   description: string;

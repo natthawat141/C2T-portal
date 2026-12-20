@@ -1,11 +1,13 @@
 import { apiRequest, PortalApiError } from "@/api/portal";
 export const names = {
-  S: "Super Admin",
+  L: "Support Lead",
+  R: "Support",
+  B: "BD",
   D: "Program Director",
+  S: "Tech Admin",
   P: "Program Admin",
   H: "RM Manager",
   C: "Service Center",
-  R: "RM",
   E: "Evaluator",
   V: "Executive Viewer",
 };
@@ -54,4 +56,10 @@ export function submit<T>(path: string, body: unknown, method = "POST") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+export function destination(
+  view: import("./StaffShell").Page,
+  cohort?: string,
+) {
+  return "?" + new URLSearchParams({ view, ...(cohort ? { cohort } : {}) });
 }

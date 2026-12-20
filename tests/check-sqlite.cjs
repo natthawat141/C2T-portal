@@ -27,7 +27,28 @@ async function capture(page, tag) {
 }
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).click();
-const tab = (page, name) => page.getByRole("tab", { name }).click();
+async function openMenu(page) {
+  const toggle = page.getByRole("button", { name: "เปิดเมนู", exact: true });
+  if (page.viewportSize().width < 900) await toggle.click();
+}
+async function navigate(page, name) {
+  await openMenu(page);
+  await page.getByRole("navigation").getByRole("link", { name }).click();
+  if (page.viewportSize().width < 900)
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+}
+async function accountLabel(page, name) {
+  await page.getByRole("button", { name: "สลับบทบาท" }).waitFor();
+  await openMenu(page);
+  await expectText(page, name + "@c2t.test");
+  if (page.viewportSize().width < 900) await button(page, "ปิดเมนู");
+}
+async function chooseRole(picker, role) {
+  await picker.waitFor();
+  if (!(await picker.getByRole("button", { name: role, exact: true }).count()))
+    await button(picker, "บทบาทเฉพาะทางและบัญชีทดสอบ");
+  await button(picker, role);
+}
 const fill = (page, name, value) =>
   page.locator('[name="' + name + '"]').fill(value);
 const expectText = (page, text) =>
@@ -128,7 +149,7 @@ async function check() {
       await button(page, "ขอรหัสยืนยัน");
       await button(page, "กรอกรหัสทดสอบ");
       await button(page, "เข้าสู่ระบบ");
-      await expectText(page, name + "@c2t.test");
+      await accountLabel(page, name);
       return page;
     };
     await staff.goto(base + "admin");
@@ -165,7 +186,7 @@ async function check() {
     await button(member, "เข้าสู่หน้าหลัก");
     await member.waitForURL("**/home");
     console.log("OTP, approval and onboarding completed");
-    await tab(staff, "ตารางเรียน");
+    await navigate(staff, "ตารางเรียน");
     await button(staff, "เพิ่มนัดหมาย");
     await fill(staff, "title", "Executive Roundtable");
     await fill(staff, "venue", "Bangkok");
@@ -202,6 +223,61 @@ async function check() {
     await member.waitForURL("**/programme/sessions/*");
     await expectText(member, "Executive Roundtable");
     await capture(member, "member-session");
+    await navigate(staff, "ให้คะแนน");
+    await button(staff, "ให้คะแนน");
+    await fill(staff, "points", "87");
+    await staff.getByRole("checkbox").check();
+    await button(staff, "บันทึกคะแนน");
+    await expectText(staff, "87 / 100");
+    await member.reload();
+    await expectText(member, "87 / 100");
+    const branch = await db.cohort.findUniqueOrThrow({ where: { number: 2 } });
+    const senior = await account("support"),
+      junior = await account("rm"),
+      bd = await account("bd");
+    await grant(senior, "L", branch.id);
+    const allotted = await grant(junior, "R", branch.id, { team: "main" });
+    await grant(bd, "B", branch.id);
+    const manager = await signIn("support", 1290);
+    await expectText(manager, "งานของคุณ");
+    await capture(manager, "support-desk");
+    await navigate(manager, "ทะเบียนสมาชิก");
+    await manager
+      .getByRole("combobox", { name: /ผู้ดูแลหลัก/ })
+      .selectOption(allotted.id);
+    await expectText(manager, "บันทึกเรียบร้อยแล้ว");
+    await manager.close();
+    const assignee = await signIn("rm", 320);
+    await expectText(assignee, "Test Member");
+    await openMenu(assignee);
+    await capture(assignee, "menu-narrow");
+    await assignee.keyboard.press("Escape");
+    await button(assignee, "บันทึกผล");
+    await assignee.locator('[name="outcome"]').selectOption("confirmed");
+    await button(assignee, "ยืนยันผลการติดต่อ");
+    await expectText(assignee.getByRole("table"), "ยืนยันมาเรียน");
+    await capture(assignee, "call-narrow");
+    await button(assignee, "ส่งต่อ BD");
+    await fill(assignee, "topic", "Meeting in Shanghai");
+    await assignee.getByRole("checkbox").check();
+    await button(assignee, "ยืนยันส่งต่อ");
+    await expectText(assignee, "ส่งแล้ว · ส่งเรื่องใหม่");
+    await assignee.goto(base + "admin?view=marks");
+    await expectText(assignee, "Test Member");
+    assert.equal(
+      await assignee.getByRole("button", { name: "ให้คะแนน" }).count(),
+      0,
+    );
+    await assignee.close();
+    const pipeline = await signIn("bd", 1080);
+    await expectText(pipeline, "Meeting in Shanghai");
+    await button(pipeline, "รับดีล");
+    await fill(pipeline, "nextStep", "Follow up next week");
+    await button(pipeline, "บันทึกดีล");
+    await expectText(pipeline, "Follow up next week");
+    await capture(pipeline, "bd-work");
+    await pipeline.close();
+    console.log("Assignment, calls, BD handoff and director scoring verified");
     console.log("Unpublished class hidden and published class visible");
     await member.goto(base + "account/card");
     await expectText(member, "02-0001");
@@ -225,7 +301,7 @@ async function check() {
     await fill(staff, "label", "Next cohort");
     await button(staff, "บันทึก");
     await staffCohort(3);
-    await tab(staff, /สมาชิก/);
+    await navigate(staff, /สมาชิก/);
     await button(staff, "เพิ่มสมาชิก");
     await fill(staff, "name", "Test Member");
     await fill(staff, "contact", "test.member@c2t.test");
@@ -250,6 +326,12 @@ async function check() {
       .getByRole("combobox", { name: "รุ่นเรียน" })
       .selectOption({ index: 1 });
     await expectText(staff, "อนุมัติแล้ว");
+    await navigate(staff, "ตารางเรียน");
+    await expectText(staff, "Executive Roundtable");
+    await staff.reload();
+    await expectText(staff, "Executive Roundtable");
+    await staff.goBack();
+    await expectText(staff, "อนุมัติแล้ว");
     console.log(
       "Switched between two enrolled cohorts with separate schedules",
     );
@@ -260,7 +342,10 @@ async function check() {
     await member.locator("#support-description").fill("Where is the meeting?");
     await member.locator('button[type="submit"]').first().click();
     await expectText(member, "Schedule question");
-    assert.equal(await staff.getByRole("tab", { name: /คำขอ/ }).count(), 0);
+    assert.equal(
+      await staff.getByRole("link", { name: /คำขอช่วยเหลือ/ }).count(),
+      0,
+    );
     const care = await signIn("center");
     await care
       .getByRole("combobox", { name: "รุ่นเรียน" })
@@ -292,12 +377,12 @@ async function check() {
       "resolved",
     );
     console.log("Card, profile persistence and support request verified");
-    await tab(staff, /สมาชิก/);
+    await navigate(staff, /สมาชิก/);
     await expectText(staff, "อนุมัติแล้ว");
     await button(staff, "ขอระงับสิทธิ์");
     await fill(staff, "reason", "review suspension");
     await button(staff, "ส่งให้พิจารณา");
-    await tab(staff, /รอพิจารณา/);
+    await navigate(staff, /รอพิจารณา/);
     await expectText(staff, "review suspension");
     assert.equal(
       await staff.getByRole("button", { name: "อนุมัติคำขอ" }).count(),
@@ -307,13 +392,13 @@ async function check() {
     await lead
       .getByRole("combobox", { name: "รุ่นเรียน" })
       .selectOption({ index: 1 });
-    await tab(lead, /รอพิจารณา/);
+    await navigate(lead, /รอพิจารณา/);
     await button(lead, "อนุมัติคำขอ");
     await expectText(lead, "อนุมัติแล้ว รอเจ้าหน้าที่หลักสูตรดำเนินการ");
     await button(staff, "โหลดข้อมูลใหม่");
     await button(staff, "ยืนยันระงับสิทธิ์");
     await expectText(staff, "ไม่มีคำขอรอพิจารณา");
-    await tab(staff, /สมาชิก/);
+    await navigate(staff, /สมาชิก/);
     await expectText(staff, "ระงับแล้ว");
     assert.equal(
       (await member.request.get(base + "api/v1/session")).status(),
@@ -325,15 +410,15 @@ async function check() {
     await fill(system, "contact", "viewer@c2t.test");
     await button(system, "ยืนยันสร้างบัญชี");
     await expectText(system, "สร้างบัญชีเรียบร้อยแล้ว");
-    await button(staff, "ทีมงานและสิทธิ์");
+    await navigate(staff, "รายการสิทธิ์");
     await button(staff, "ขอสิทธิ์");
     await fill(staff, "contact", "viewer@c2t.test");
     await staff.locator('[name="role"]').selectOption("V");
     await fill(staff, "endsAt", day + "T12:00");
     await fill(staff, "reason", "test report");
     await button(staff, "ยืนยันขอสิทธิ์");
-    await expectText(staff, "รอพิจารณา");
-    await button(lead, "ทีมงานและสิทธิ์");
+    await staff.getByText("รอพิจารณา", { exact: true }).last().waitFor();
+    await navigate(lead, "รายการสิทธิ์");
     await button(lead, "อนุมัติ");
     await button(lead, "ยืนยันอนุมัติ");
     await expectText(lead, "อนุมัติเรียบร้อยแล้ว");
@@ -341,9 +426,9 @@ async function check() {
     await system.reload();
     await system.getByRole("button", { name: "เปิดสิทธิ์", exact: true }).waitFor();
     await capture(system, "permissions-320");
-    await tab(system, /ดูตามบทบาท/);
+    await navigate(system, /สิทธิ์ตามบทบาท/);
     await capture(system, "catalogue-320");
-    await tab(system, /รายการสิทธิ์/);
+    await navigate(system, /รายการสิทธิ์/);
     await button(system, "เปิดสิทธิ์");
     await button(system, "ยืนยันเปิดสิทธิ์");
     await expectText(system, "เปิดสิทธิ์เรียบร้อยแล้ว");
@@ -354,6 +439,7 @@ async function check() {
       !(await viewer.locator("body").innerText()).includes("Test Member"),
     );
     await capture(viewer, "viewer");
+    await openMenu(staff);
     await button(staff, "ออกจากระบบ");
     await expectText(staff, "เข้าสู่ระบบเจ้าหน้าที่");
     await staff.setViewportSize({ width: 320, height: 740 });
@@ -361,7 +447,7 @@ async function check() {
     const picker = staff.getByRole("dialog", { name: "เลือกบทบาททดสอบ" });
     await picker.waitFor();
     await capture(staff, "dev-picker");
-    await button(picker, "Program Admin");
+    await chooseRole(picker, "Program Admin");
     await picker.waitFor({ state: "hidden" });
     await button(staff, "เพิ่มสมาชิก");
     await button(staff, "ปิด");
@@ -370,7 +456,7 @@ async function check() {
       await picker.getByRole("button", { name: "Program Admin" }).isDisabled(),
       true,
     );
-    await button(picker, "Executive Viewer");
+    await chooseRole(picker, "Executive Viewer");
     await expectText(staff, "สมาชิกที่ลงทะเบียน");
     assert.equal(
       await staff.getByRole("button", { name: "เพิ่มสมาชิก" }).count(),
@@ -388,8 +474,8 @@ async function check() {
     await staff.reload();
     await expectText(staff, "สมาชิกที่ลงทะเบียน");
     await button(staff, "สลับบทบาท");
-    await button(picker, "Super Admin");
-    await expectText(staff, "super@c2t.test");
+    await chooseRole(picker, "Tech Admin");
+    await accountLabel(staff, "super");
     assert.deepEqual(
       (await session()).grants.map((g) => g.role),
       ["S"],
@@ -398,11 +484,13 @@ async function check() {
       await (await staff.request.get(base + "api/v1/admin/cohorts")).json(),
       [],
     );
+    await openMenu(staff);
     await button(staff, "ออกจากระบบ");
     await button(staff, "เลือกบทบาททดสอบ");
-    await button(picker, "Service Center");
-    await tab(staff, /คำขอ/);
+    await chooseRole(picker, "Service Center");
+    await navigate(staff, /คำขอ/);
     assert.ok((await session()).grants.every((g) => g.role === "C"));
+    await openMenu(staff);
     await button(staff, "ออกจากระบบ");
     await expectText(staff, "เข้าสู่ระบบเจ้าหน้าที่");
     assert.deepEqual(errors, []);

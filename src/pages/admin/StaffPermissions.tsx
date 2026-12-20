@@ -1,4 +1,4 @@
-import { useMediaQuery } from "@mantine/hooks";
+import type { AccessPage } from "./StaffShell";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
@@ -11,7 +11,6 @@ import {
   NativeSelect,
   Paper,
   Stack,
-  Tabs,
   Text,
   Textarea,
   TextInput,
@@ -111,7 +110,7 @@ function scope(g: Entry) {
     .join(" · ");
 }
 function Catalogue({ cards }: { cards: Card[] }) {
-  const [selected, pick] = useState("P");
+  const [selected, pick] = useState("L");
   const [q, search] = useState("");
   const role = cards.find((r) => r.role === selected)!;
   const rights = role.rights.filter((r) =>
@@ -178,10 +177,11 @@ function Proposal({
   sessions: { id: string; title: string }[];
 }) {
   const gs = staff.grants.filter((g) => g.cohortId === cohort.id);
+  const central = gs.some((g) => g.role === "L");
   const leadOnly = !gs.some((g) => ["D", "P"].includes(g.role));
   const [role, choose] = useState<Role>("R");
   const options = (Object.keys(names) as Role[]).filter(
-    (r) => !leadOnly || ["R", "C"].includes(r),
+    (r) => !leadOnly || ["R", "C"].includes(r) || (central && r === "B"),
   );
   return (
     <>
@@ -204,7 +204,7 @@ function Proposal({
       </Text>
       <input type="hidden" name="cohortId" value={cohort.id} />
       {["R", "C", "H"].includes(role) &&
-        (leadOnly ? (
+        (leadOnly && !central ? (
           <NativeSelect
             name="team"
             label="ทีมดูแล"
@@ -255,15 +255,16 @@ function Proposal({
   );
 }
 export function StaffPermissions({
+  page,
   staff,
   cohort,
   sessions,
 }: {
+  page: AccessPage;
   staff: Staff;
   cohort?: Cohort;
   sessions: { id: string; title: string }[];
 }) {
-  const narrow = useMediaQuery("(max-width: 409px)");
   const system = staff.grants.some((g) => g.role === "S");
   const cache = useQueryClient();
   const [cmd, open] = useState<Command>();
@@ -347,11 +348,8 @@ export function StaffPermissions({
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={1} size="h2">
-          ทีมงานและสิทธิ์
-        </Title>
         <Group gap="xs">
-          {system && (
+          {system && (page === "people" || page === "requests") && (
             <Button
               leftSection={<Plus size={16} />}
               onClick={() => show({ action: "create" })}
@@ -359,7 +357,7 @@ export function StaffPermissions({
               สร้างบัญชี
             </Button>
           )}
-          {eligible && (
+          {eligible && page === "requests" && (
             <Button onClick={() => show({ action: "request" })}>ขอสิทธิ์</Button>
           )}
         </Group>
@@ -370,213 +368,157 @@ export function StaffPermissions({
         </Alert>
       )}
       <Paper p="md" radius="md" shadow="xs">
-        <Tabs variant="pills" defaultValue="requests">
-          <Tabs.List
-            bg="gray.0"
-            p={4}
-            style={{
-              borderRadius: 10,
-              display: "grid",
-              gridTemplateColumns:
-                system && !narrow ? "repeat(4,1fr)" : "repeat(2,1fr)",
-            }}
-          >
-            <Tabs.Tab
-              mih={44}
-              px={8}
-
-              value="requests"
-            >
-              รายการสิทธิ์
-            </Tabs.Tab>
-            {system && (
-              <Tabs.Tab
-                mih={44}
-                px={8}
-
-                value="people"
-              >
-                บัญชี
-              </Tabs.Tab>
-            )}
-            <Tabs.Tab
-              mih={44}
-              px={8}
-
-              value="matrix"
-            >
-              ดูตามบทบาท
-            </Tabs.Tab>
-            {system && (
-              <Tabs.Tab
-                mih={44}
-                px={8}
-
-                value="audit"
-              >
-                ประวัติ
-              </Tabs.Tab>
-            )}
-          </Tabs.List>
-          <Tabs.Panel value="requests" pt="md">
-            <Stack>
-              <Text size="sm" c="gray.7">
-                {system
-                  ? "ตรวจคำขอและเปิดสิทธิ์ที่ผ่านอนุมัติแล้ว"
-                  : "คำขอที่คุณส่งและรายการที่คุณพิจารณาได้ในทุกรุ่นที่รับผิดชอบ"}
+        {page === "requests" && (
+          <Stack>
+            <Text size="sm" c="gray.7">
+              {system
+                ? "ตรวจคำขอและเปิดสิทธิ์ที่ผ่านอนุมัติแล้ว"
+                : "คำขอที่คุณส่งและรายการที่คุณพิจารณาได้ในทุกรุ่นที่รับผิดชอบ"}
+            </Text>
+            <TextInput
+              aria-label="ค้นหารายการสิทธิ์"
+              placeholder="ค้นหาอีเมล บทบาท หรือรุ่น"
+              leftSection={<Search size={18} />}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            {!entries.length && (
+              <Text py="md" ta="center" c="gray.7">
+                {filter ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีคำขอ"}
               </Text>
-              <TextInput
-                aria-label="ค้นหารายการสิทธิ์"
-                placeholder="ค้นหาอีเมล บทบาท หรือรุ่น"
-                leftSection={<Search size={18} />}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              {!entries.length && (
-                <Text py="md" ta="center" c="gray.7">
-                  {filter ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีคำขอ"}
-                </Text>
-              )}
-              {entries.map((g) => {
-                const expired =
-                  !!g.endsAt && Date.parse(g.endsAt) <= Date.now();
-                const active = g.state === "active" && !expired;
-                return (
-                  <div key={g.id}>
-                    <Divider mb="sm" />
-                    <Group justify="space-between" gap="sm">
-                      <Stack gap={3} flex="1 1 270px" miw={0}>
-                        <Group gap="xs">
-                          <Text fw={600}>{g.administrator.contact}</Text>
-                          <Badge
-                            variant="light"
-                            color={
-                              expired
-                                ? "gray"
-                                : active
-                                  ? "teal"
-                                  : g.state === "requested" ||
-                                      g.state === "approved"
-                                    ? "orange"
-                                    : "gray"
-                            }
-                          >
-                            {expired
-                              ? "หมดอายุ"
-                              : active && Date.parse(g.startsAt) > Date.now()
-                                ? "รอเริ่ม"
-                                : states[g.state]}
-                          </Badge>
-                        </Group>
-                        <Text>{scope(g)}</Text>
-                        <Text size="sm" c="gray.7">
-                          {g.endsAt
-                            ? dates.format(new Date(g.startsAt)) +
-                              " – " +
-                              dates.format(new Date(g.endsAt))
-                            : "ไม่มีกำหนดสิ้นสุด"}
-                        </Text>
-                        {g.state !== "active" && (
-                          <Text size="sm">{g.reason}</Text>
-                        )}
-                        {g.high && g.state === "requested" && (
-                          <Text size="sm" c="orange.9">
-                            ต้องมีหลักฐานอนุมัติจากเจ้าของโครงการ
-                          </Text>
-                        )}
-                      </Stack>
+            )}
+            {entries.map((g) => {
+              const expired = !!g.endsAt && Date.parse(g.endsAt) <= Date.now();
+              const active = g.state === "active" && !expired;
+              return (
+                <div key={g.id}>
+                  <Divider mb="sm" />
+                  <Group justify="space-between" gap="sm">
+                    <Stack gap={3} flex="1 1 270px" miw={0}>
                       <Group gap="xs">
-                        {g.canReview && (
-                          <>
-                            <Button
-                              onClick={() =>
-                                show({ action: "review", entry: g })
-                              }
-                            >
-                              อนุมัติ
-                            </Button>
-                            <Button
-                              variant="light"
-                              color="red"
-                              onClick={() =>
-                                show({ action: "reject", entry: g })
-                              }
-                            >
-                              ไม่อนุมัติ
-                            </Button>
-                          </>
-                        )}
-                        {g.canApply && (
-                          <Button
-                            onClick={() => show({ action: "apply", entry: g })}
-                          >
-                            เปิดสิทธิ์
-                          </Button>
-                        )}
-                        {g.canRevoke && (
-                          <Button
-                            variant="subtle"
-                            color="red"
-                            onClick={() => show({ action: "revoke", entry: g })}
-                          >
-                            ถอนสิทธิ์
-                          </Button>
-                        )}
+                        <Text fw={600}>{g.administrator.contact}</Text>
+                        <Badge
+                          variant="light"
+                          color={
+                            expired
+                              ? "gray"
+                              : active
+                                ? "teal"
+                                : g.state === "requested" ||
+                                    g.state === "approved"
+                                  ? "orange"
+                                  : "gray"
+                          }
+                        >
+                          {expired
+                            ? "หมดอายุ"
+                            : active && Date.parse(g.startsAt) > Date.now()
+                              ? "รอเริ่ม"
+                              : states[g.state]}
+                        </Badge>
                       </Group>
+                      <Text>{scope(g)}</Text>
+                      <Text size="sm" c="gray.7">
+                        {g.endsAt
+                          ? dates.format(new Date(g.startsAt)) +
+                            " – " +
+                            dates.format(new Date(g.endsAt))
+                          : "ไม่มีกำหนดสิ้นสุด"}
+                      </Text>
+                      {g.state !== "active" && (
+                        <Text size="sm">{g.reason}</Text>
+                      )}
+                      {g.high && g.state === "requested" && (
+                        <Text size="sm" c="orange.9">
+                          ต้องมีหลักฐานอนุมัติจากเจ้าของโครงการ
+                        </Text>
+                      )}
+                    </Stack>
+                    <Group gap="xs">
+                      {g.canReview && (
+                        <>
+                          <Button
+                            onClick={() => show({ action: "review", entry: g })}
+                          >
+                            อนุมัติ
+                          </Button>
+                          <Button
+                            variant="light"
+                            color="red"
+                            onClick={() => show({ action: "reject", entry: g })}
+                          >
+                            ไม่อนุมัติ
+                          </Button>
+                        </>
+                      )}
+                      {g.canApply && (
+                        <Button
+                          onClick={() => show({ action: "apply", entry: g })}
+                        >
+                          เปิดสิทธิ์
+                        </Button>
+                      )}
+                      {g.canRevoke && (
+                        <Button
+                          variant="subtle"
+                          color="red"
+                          onClick={() => show({ action: "revoke", entry: g })}
+                        >
+                          ถอนสิทธิ์
+                        </Button>
+                      )}
                     </Group>
-                  </div>
-                );
-              })}
-            </Stack>
-          </Tabs.Panel>
-          <Tabs.Panel value="people" pt="md">
-            <Stack>
-              {data.accounts.map((a) => (
-                <Group key={a.id} justify="space-between">
-                  <Text>{a.contact}</Text>
-                  {!a.enabled ? (
-                    <Badge color="gray">ระงับแล้ว</Badge>
-                  ) : (
-                    a.id !== staff.id && (
-                      <Button
-                        color="red"
-                        variant="subtle"
-                        onClick={() => show({ action: "disable", account: a })}
-                      >
-                        ระงับบัญชี
-                      </Button>
-                    )
-                  )}
-                </Group>
-              ))}
-            </Stack>
-          </Tabs.Panel>
-          <Tabs.Panel value="matrix" pt="md">
-            <Catalogue cards={data.roles} />
-          </Tabs.Panel>
-          <Tabs.Panel value="audit" pt="md">
-            <Stack>
-              {data.audit.map((a) => {
-                const subject =
-                  data.grants.find((g) => g.id === a.entityId)?.administrator
-                    .contact ?? person(a.entityId);
-                return (
-                  <div key={a.id}>
-                    <Text fw={600}>
-                      {auditNames[a.action] ?? a.action}{" "}
-                      {a.action !== "staff.login" && subject}
-                    </Text>
-                    <Text c="gray.7" size="sm">
-                      {person(a.administratorId)} ·{" "}
-                      {dates.format(new Date(a.occurredAt))}
-                    </Text>
-                    {a.reason && <Text size="sm">{a.reason}</Text>}
-                  </div>
-                );
-              })}
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
+                  </Group>
+                </div>
+              );
+            })}
+          </Stack>
+        )}
+        {page === "people" && (
+          <Stack>
+            {data.accounts.map((a) => (
+              <Group key={a.id} justify="space-between">
+                <Text>{a.contact}</Text>
+                {!a.enabled ? (
+                  <Badge color="gray">ระงับแล้ว</Badge>
+                ) : (
+                  a.id !== staff.id && (
+                    <Button
+                      color="red"
+                      variant="subtle"
+                      onClick={() => show({ action: "disable", account: a })}
+                    >
+                      ระงับบัญชี
+                    </Button>
+                  )
+                )}
+              </Group>
+            ))}
+          </Stack>
+        )}
+        {page === "matrix" && <Catalogue cards={data.roles} />}
+        {page === "audit" && (
+          <Stack>
+            {data.audit.map((a) => {
+              const subject =
+                data.grants.find((g) => g.id === a.entityId)?.administrator
+                  .contact ?? person(a.entityId);
+              return (
+                <div key={a.id}>
+                  <Text fw={600}>
+                    {auditNames[a.action] ?? a.action}{" "}
+                    {a.action !== "staff.login" && subject}
+                  </Text>
+                  <Text c="gray.7" size="sm">
+                    {person(a.administratorId)} ·{" "}
+                    {dates.format(new Date(a.occurredAt))}
+                  </Text>
+                  {a.reason && <Text size="sm">{a.reason}</Text>}
+                </div>
+              );
+            })}
+          </Stack>
+        )}
       </Paper>
       <Modal
         opened={!!cmd}

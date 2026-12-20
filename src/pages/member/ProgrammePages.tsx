@@ -361,6 +361,20 @@ export function ProgrammeSessionPage() {
                 </div>
               )}
             </header>
+            {session.points !== undefined && (
+              <section className="flex items-center justify-between gap-4 rounded-2xl bg-white p-4 sm:px-6">
+                <h2 className="text-lg font-semibold text-cuw-navy">
+                  {
+                    { th: "คะแนนของฉัน", en: "My score", zh: "我的成绩" }[
+                      language
+                    ]
+                  }
+                </h2>
+                <strong className="text-xl text-cuw-navy">
+                  {session.points} / 100
+                </strong>
+              </section>
+            )}
             {session.description && (
               <section
                 aria-labelledby="session-overview-title"

@@ -11,11 +11,12 @@ import {
   NativeSelect,
   Paper,
   Stack,
-  Tabs,
   Text,
+  Table,
+  Pagination,
   Textarea,
-  TextInput,
   Title,
+  TextInput,
 } from "@mantine/core";
 import {
   QueryClient,
@@ -24,15 +25,24 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, Search } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { StaffShell, type MenuItem, type AccessPage } from "./StaffShell";
+import {
+  Overview,
+  SessionDesk,
+  Deals,
+  Referral,
+  type OperationData,
+} from "./Operations";
 import { apiRequest, PortalApiError } from "@/api/portal";
 import logo from "@/assets/brand/c2t-wordmark.svg";
 
 import { DevRolePicker } from "./DevRolePicker";
 import { StaffPermissions } from "./StaffPermissions";
 import {
-  names,
   dates,
+  destination,
   message,
   submit,
   type Role,
@@ -43,6 +53,7 @@ type Person = {
   id: string;
   name: string;
   contact?: string;
+  canContact: boolean;
   team?: string;
   rmGrantId?: string | null;
   studentId: string | null;
@@ -69,23 +80,28 @@ type Ticket = {
   reference: string;
   status: "received" | "in_progress" | "resolved";
 };
-type Detail = Cohort & {
-  members: Person[];
-  sessions: Meeting[];
-  requests: Ticket[];
-  roles: Role[];
-  rmOptions: { id: string; team: string; administrator: { contact: string } }[];
-  summary?: { learners: number; classes: number; open: number };
-  reviews: {
-    id: string;
-    kind: "suspend" | "restore" | "unpublish";
-    entityId: string;
-    reason: string;
-    state: string;
-    canReview: boolean;
-    canApply: boolean;
-  }[];
-};
+export type Detail = Cohort &
+  OperationData & {
+    members: Person[];
+    sessions: Meeting[];
+    requests: Ticket[];
+    roles: Role[];
+    rmOptions: {
+      id: string;
+      team: string;
+      administrator: { contact: string };
+    }[];
+    summary?: { learners: number; classes: number; open: number };
+    reviews: {
+      id: string;
+      kind: "suspend" | "restore" | "unpublish";
+      entityId: string;
+      reason: string;
+      state: string;
+      canReview: boolean;
+      canApply: boolean;
+    }[];
+  };
 const labels = {
   approved: "อนุมัติแล้ว",
   pending: "รออนุมัติ",
@@ -260,18 +276,26 @@ const categories: Record<string, string> = {
 };
 function Console({ staff }: { staff: Staff }) {
   const cache = useQueryClient();
-  const [choice, select] = useState("");
+  const [params, navigate] = useSearchParams();
+  const choice = params.get("cohort");
+  const requested = params.get("view");
   const [editor, edit] = useState<Editor>();
   const [search, filter] = useState("");
+  const [memberStatus, chooseStatus] = useState("");
+  const [pageNumber, paginate] = useState(1);
   const [dialog, confirm] = useState<Dialog>();
   const [notice, notify] = useState("");
-  const [access, switchArea] = useState(false);
-  const canManage = staff.grants.some((g) =>
-    ["D", "P", "H", "S"].includes(g.role),
-  );
-  const systemOnly =
-    staff.grants.length > 0 && staff.grants.every((g) => g.role === "S");
-  const permissions = systemOnly || (access && canManage);
+  const [lastPage, setLastPage] = useState(requested);
+  if (lastPage !== requested) {
+    setLastPage(requested);
+    chooseStatus("");
+    paginate(1);
+    filter("");
+    edit(undefined);
+    confirm(undefined);
+    notify("");
+  }
+  const system = staff.grants.some((g) => g.role === "S");
   const cohorts = useQuery({
     queryKey: ["cohorts", staff.id],
     queryFn: ({ signal }) => apiRequest<Cohort[]>("/admin/cohorts", { signal }),
@@ -293,11 +317,52 @@ function Console({ staff }: { staff: Staff }) {
   });
   const data = detail.isError || cohorts.isError ? undefined : detail.data;
   const has = (...roles: Role[]) => data?.roles.some((r) => roles.includes(r));
-  const ops = has("P");
-  const tickets = has("C", "R", "H");
-  const roster = has("P", "D", "R", "H");
-  const reviews = has("P", "D");
-  const showSchedule = has("P", "D", "H", "C", "R", "E");
+  const ops = has("P", "L");
+  const tickets = has("C", "R", "H", "L");
+  const roster = has("P", "L", "D", "R", "H");
+  const work: MenuItem[] = [];
+  const access: (MenuItem & { page: AccessPage })[] = [];
+  if (data) {
+    if (data.summary) work.push({ page: "summary" });
+    if (has("L", "R")) work.push({ page: "calls" });
+    if (tickets) work.push({ page: "tickets", count: data.requests.length });
+    if (has("B"))
+      work.push({
+        page: "deals",
+        count: data.deals.filter((d) => d.stage === "new").length,
+      });
+    if (has("D")) work.push({ page: "marks" });
+    if (roster)
+      work.push({
+        page: "members",
+        label:
+          has("R") && !has("D", "P", "H", "L") ? "ผู้เรียนของฉัน" : "ทะเบียนสมาชิก",
+      });
+    if (has("P", "D", "H", "C", "R", "E", "L"))
+      work.push({
+        page: "sessions",
+        label: has("E") && !roster ? "คาบที่ได้รับมอบหมาย" : undefined,
+      });
+    if (has("P", "D", "L"))
+      work.push({ page: "reviews", count: data.reviews.length });
+  }
+  if (system || has("D", "H", "P", "L")) {
+    access.push({ page: "requests" });
+    if (system) access.push({ page: "people" });
+    access.push({ page: "matrix" });
+    if (system) access.push({ page: "audit" });
+  }
+  const defaultPage = has("P")
+    ? "members"
+    : has("C", "H") && !has("L")
+      ? "tickets"
+      : (work[0]?.page ?? access[0]?.page);
+  const active =
+    [...work, ...access].find((m) => m.page === requested)?.page ?? defaultPage;
+  const permissions = access.find((item) => item.page === active)?.page;
+  function select(cohort: string) {
+    if (active) navigate(destination(active, cohort));
+  }
   const write = useMutation({
     mutationFn: ({
       to,
@@ -310,10 +375,15 @@ function Console({ staff }: { staff: Staff }) {
     }) => submit<{ id: string }>(to, body, method),
     onSuccess: async (result, vars) => {
       if (vars.to === "/cohorts") {
-        select(result.id);
+        await cache.invalidateQueries();
+        navigate(destination("members", result.id));
         filter("");
       }
-      if (vars.to.endsWith("/members")) filter("");
+      if (vars.to.endsWith("/members")) {
+        filter("");
+        chooseStatus("");
+        paginate(1);
+      }
       edit(undefined);
       confirm(undefined);
       notify(
@@ -367,16 +437,25 @@ function Console({ staff }: { staff: Staff }) {
   const logout = useMutation({
     mutationFn: () => apiRequest<void>("/admin/session", { method: "DELETE" }),
     onSuccess: () => {
+      navigate({}, { replace: true });
       cache.setQueryData(["staff"], null);
       cache.removeQueries({ predicate: (q) => q.queryKey[0] !== "staff" });
       cache.getMutationCache().clear();
     },
   });
-  const rows = data?.members.filter((p) =>
-    (p.name + " " + p.contact + " " + (p.studentId ?? ""))
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
+  const assignable = has("L", "H");
+  const rows = data?.members.filter(
+    (p) =>
+      (!memberStatus ||
+        (memberStatus === "available"
+          ? p.status === "approved" && !p.rmGrantId
+          : p.status === memberStatus)) &&
+      (p.name + " " + (p.contact ?? "") + " " + (p.studentId ?? ""))
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
+  const pages = Math.max(1, Math.ceil((rows?.length ?? 0) / 15));
+  const page = Math.min(pageNumber, pages);
   const error = write.error || cohorts.error || detail.error || logout.error;
   useEffect(() => {
     if (error instanceof PortalApiError && error.status === 401) {
@@ -386,242 +465,159 @@ function Console({ staff }: { staff: Staff }) {
   }, [cache, error]);
 
   const warning = error ? <Alert color="red">{message(error)}</Alert> : null;
-  const tab =
-    tickets && !ops
-      ? "tickets"
-      : has("D") && !ops && data?.reviews.length
-        ? "reviews"
-        : roster
-          ? "members"
-          : showSchedule
-            ? "sessions"
-            : "summary";
   return (
-    <div
-      lang="th"
-      className="min-h-dvh bg-slate-50 text-slate-900"
-      style={{ overflowWrap: "anywhere" }}
+    <StaffShell
+      staff={staff}
+      active={active}
+      work={work}
+      access={access}
+      cohorts={usable}
+      cohort={cohort}
+      select={select}
+      refresh={() => void cache.invalidateQueries()}
+      create={has("D") ? () => show("cohort") : undefined}
+      busy={write.isPending}
+      signingOut={logout.isPending}
+      logout={() => logout.mutate()}
     >
-      <header className="bg-white border-b border-slate-200">
-        <Container size="md" py="md">
-          <Group justify="space-between" gap="xs">
-            <Group gap="sm">
-              <img src={logo} alt="C2T" width={64} />
-              <Text fw={600} visibleFrom="xs">
-                ทีมหลักสูตร
-              </Text>
-            </Group>
-            <DevRolePicker
-              staff={staff}
-              disabled={logout.isPending || write.isPending}
-            />
-            <Group gap="xs">
-              <Text size="sm">{staff.contact}</Text>
-              <Button
-                variant="subtle"
-                size="sm"
-                loading={logout.isPending}
-                onClick={() => logout.mutate()}
+      <Stack gap="md">
+        {!editor && !dialog && warning}
+        {cohorts.isLoading && <Loader />}
+        {staff.grants.length === 0 && (
+          <Alert title="ยังไม่มีสิทธิ์ที่ใช้งานได้">
+            ติดต่อผู้ดูแลเพื่อขอบทบาทและรุ่นที่รับผิดชอบ แล้วโหลดข้อมูลอีกครั้ง{" "}
+            <Button
+              mt="sm"
+              variant="light"
+              onClick={() => void cache.invalidateQueries()}
+            >
+              โหลดข้อมูลใหม่
+            </Button>
+          </Alert>
+        )}
+        {choice && id && choice !== id && (
+          <Alert color="orange">รุ่นเดิมไม่พร้อมใช้งาน ขณะนี้แสดง {cohort.label}</Alert>
+        )}
+        {requested && active && requested !== active && (
+          <Alert color="orange">
+            เมนูนี้ไม่พร้อมสำหรับสิทธิ์ปัจจุบัน กรุณาเลือกเมนูที่เปิดใช้งานได้
+          </Alert>
+        )}
+        {permissions ? (
+          <StaffPermissions
+            page={permissions}
+            key={id}
+            staff={staff}
+            cohort={cohort}
+            sessions={data?.sessions ?? []}
+          />
+        ) : (
+          <>
+            {notice && (
+              <Alert
+                role="status"
+                color="teal"
+                withCloseButton
+                onClose={() => notify("")}
               >
-                ออกจากระบบ
-              </Button>
-            </Group>
-          </Group>
-          {canManage && !systemOnly && (
-            <Group mt="md" gap={6}>
-              <Button
-                flex="1 0 auto"
-                variant={!permissions ? "filled" : "light"}
-                onClick={() => switchArea(false)}
-              >
-                งานประจำรุ่น
-              </Button>
-              <Button
-                flex="1 0 auto"
-                variant={permissions ? "filled" : "light"}
-                onClick={() => switchArea(true)}
-              >
-                ทีมงานและสิทธิ์
-              </Button>
-            </Group>
-          )}
-        </Container>
-      </header>
-      <Container component="main" size="md" py="lg">
-        <Stack gap="md">
-          {!editor && !dialog && warning}
-          {cohorts.isLoading && <Loader />}
-          {staff.grants.length === 0 && (
-            <Alert title="ยังไม่มีสิทธิ์ที่ใช้งานได้">
-              ติดต่อผู้ดูแลเพื่อขอบทบาทและรุ่นที่รับผิดชอบ แล้วโหลดข้อมูลอีกครั้ง{" "}
-              <Button
-                mt="sm"
-                variant="light"
-                onClick={() => void cache.invalidateQueries()}
-              >
-                โหลดข้อมูลใหม่
-              </Button>
-            </Alert>
-          )}
-          {!systemOnly && !!id && (
-            <>
-              <Group wrap="nowrap" gap="xs">
-                <NativeSelect
-                  flex={1}
-                  size="md"
-                  miw={0}
-                  aria-label="รุ่นเรียน"
-                  value={id}
-                  data={usable.map((c) => ({
-                    value: c.id,
-                    label: "รุ่น " + c.number + " · " + c.label,
-                  }))}
-                  onChange={(e) => {
-                    select(e.target.value);
-                    filter("");
-                    show();
-                  }}
-                  disabled={write.isPending}
-                />
-                <Button
-                  variant="light"
-                  aria-label="โหลดข้อมูลใหม่"
-                  loading={detail.isFetching}
-                  onClick={() => void cache.invalidateQueries()}
-                >
-                  <RefreshCw size={18} />
-                </Button>
-              </Group>
-              <Group gap={6} justify="space-between">
-                <Text size="sm" c="gray.7">
-                  {(data?.roles ?? []).map((r) => names[r]).join(" · ")}
-                </Text>
-                {!permissions && has("D") && (
-                  <Button
-                    variant="default"
-                    leftSection={<Plus size={16} />}
-                    onClick={() => show("cohort")}
-                  >
-                    สร้างรุ่น
-                  </Button>
-                )}
-              </Group>
-            </>
-          )}
-          {permissions ? (
-            <StaffPermissions
-              key={id}
-              staff={staff}
-              cohort={cohort}
-              sessions={data?.sessions ?? []}
-            />
-          ) : (
-            <>
-              {notice && (
-                <Alert
-                  role="status"
-                  color="teal"
-                  withCloseButton
-                  onClose={() => notify("")}
-                >
-                  {notice}
-                </Alert>
-              )}
-              {detail.isLoading && <Loader />}
-              {data && (
+                {notice}
+              </Alert>
+            )}
+            {detail.isLoading && <Loader />}
+            {data && active === "summary" && data.summary && (
+              <Overview data={data} />
+            )}
+            {data && (active === "calls" || active === "marks") && (
+              <SessionDesk data={data} page={active} />
+            )}
+            {data && active === "deals" && <Deals data={data} />}
+            {data &&
+              ["members", "sessions", "tickets", "reviews"].includes(
+                active ?? "",
+              ) && (
                 <Paper p="md" radius="md" shadow="xs">
-                  <Tabs
-                    defaultValue={tab}
-                    key={id + data.roles.join()}
-                    keepMounted={false}
-                  >
-                    <Tabs.List grow>
-                      {data.summary && (
-                        <Tabs.Tab px={5} mih={44} value="summary">
-                          ภาพรวม
-                        </Tabs.Tab>
-                      )}
-                      {roster && (
-                        <Tabs.Tab px={5} mih={44} value="members">
-                          สมาชิก ({data.members.length})
-                        </Tabs.Tab>
-                      )}
-                      {showSchedule && (
-                        <Tabs.Tab px={5} mih={44} value="sessions">
-                          {has("E") && !roster
-                            ? "คาบที่ได้รับมอบหมาย"
-                            : "ตารางเรียน"}
-                        </Tabs.Tab>
-                      )}
-                      {tickets && (
-                        <Tabs.Tab px={5} mih={44} value="tickets">
-                          คำขอ ({data.requests.length})
-                        </Tabs.Tab>
-                      )}
-                      {reviews && (
-                        <Tabs.Tab px={5} mih={44} value="reviews">
-                          รอพิจารณา ({data.reviews.length})
-                        </Tabs.Tab>
-                      )}
-                    </Tabs.List>
-                    {data.summary && (
-                      <Tabs.Panel value="summary" pt="lg">
-                        <Stack>
-                          <Group justify="space-between">
-                            <Text>สมาชิกที่ลงทะเบียน</Text>
-                            <Title order={3}>{data.summary.learners}</Title>
-                          </Group>
-                          <Group justify="space-between">
-                            <Text>นัดที่เผยแพร่</Text>
-                            <Title order={3}>{data.summary.classes}</Title>
-                          </Group>
-                          <Group justify="space-between">
-                            <Text>คำขอที่ยังไม่ปิด</Text>
-                            <Title order={3}>{data.summary.open}</Title>
-                          </Group>
-                        </Stack>
-                      </Tabs.Panel>
-                    )}
-                    <Tabs.Panel value="members" pt="lg">
-                      <Stack>
-                        <Group justify="space-between">
-                          <TextInput
-                            size="md"
-                            flex={1}
-                            miw={180}
-                            aria-label="ค้นหาสมาชิก"
-                            placeholder={
-                              has("P", "R")
-                                ? "ค้นหาชื่อ อีเมล เบอร์โทร หรือรหัส"
-                                : "ค้นหาชื่อหรือรหัส"
-                            }
-                            value={search}
-                            onChange={(e) => filter(e.target.value)}
-                          />
-                          {ops && (
-                            <Button
-                              leftSection={<Plus size={18} />}
-                              onClick={() => show("member")}
-                            >
-                              เพิ่มสมาชิก
-                            </Button>
-                          )}
-                        </Group>
-                        {rows?.length === 0 && (
-                          <Text py="xl" ta="center" c="gray.7">
-                            {search ? "ไม่พบสมาชิก" : "รุ่นนี้ยังไม่มีสมาชิก"}
-                          </Text>
+                  {active === "members" && (
+                    <Stack>
+                      <Group justify="space-between">
+                        <TextInput
+                          size="md"
+                          flex={1}
+                          miw={180}
+                          aria-label="ค้นหาสมาชิก"
+                          leftSection={<Search size={19} />}
+                          placeholder={
+                            has("P", "L", "R")
+                              ? "ค้นหาชื่อ อีเมล เบอร์โทร หรือรหัส"
+                              : "ค้นหาชื่อหรือรหัส"
+                          }
+                          value={search}
+                          onChange={(e) => {
+                            filter(e.target.value);
+                            paginate(1);
+                          }}
+                        />
+                        <NativeSelect
+                          aria-label="กรองทะเบียน"
+                          size="md"
+                          value={memberStatus}
+                          onChange={(e) => {
+                            chooseStatus(e.currentTarget.value);
+                            paginate(1);
+                          }}
+                          data={[
+                            { value: "", label: "ทุกสถานะ" },
+                            ...(assignable
+                              ? [{ value: "available", label: "ยังไม่มีผู้ดูแล" }]
+                              : []),
+                            { value: "pending", label: "รอตรวจทะเบียน" },
+                            { value: "approved", label: "เปิดสิทธิ์แล้ว" },
+                            { value: "suspended", label: "พักสิทธิ์" },
+                          ]}
+                        />
+                        {ops && (
+                          <Button
+                            leftSection={<Plus size={18} />}
+                            onClick={() => show("member")}
+                          >
+                            เพิ่มสมาชิก
+                          </Button>
                         )}
-                        {rows?.map((p) => (
-                          <Stack gap="md" key={p.id}>
-                            <Divider />
-                            <Group justify="space-between">
-                              <Stack
-                                gap={3}
-                                style={{ overflowWrap: "anywhere" }}
-                              >
-                                <Group gap="sm">
+                      </Group>
+                      {rows?.length === 0 && (
+                        <Text py="xl" ta="center" c="gray.7">
+                          {search || memberStatus
+                            ? "ไม่พบสมาชิก"
+                            : "รุ่นนี้ยังไม่มีสมาชิก"}
+                        </Text>
+                      )}
+                      {rows && rows.length > 0 && (
+                        <Table
+                          className="staff-table"
+                          verticalSpacing="md"
+                          highlightOnHover
+                        >
+                          <Table.Thead>
+                            <Table.Tr>
+                              <Table.Th>ผู้เรียน ({rows.length})</Table.Th>
+                              <Table.Th>สถานะ</Table.Th>
+                              {assignable && <Table.Th>ผู้ดูแลหลัก</Table.Th>}
+                              {(ops || has("R")) && (
+                                <Table.Th ta="right">ดำเนินการ</Table.Th>
+                              )}
+                            </Table.Tr>
+                          </Table.Thead>
+                          <Table.Tbody>
+                            {rows.slice((page - 1) * 15, page * 15).map((p) => (
+                              <Table.Tr key={p.id}>
+                                <Table.Td>
                                   <Text fw={600}>{p.name}</Text>
+                                  <Text size="sm" c="gray.7">
+                                    {[p.contact, p.studentId]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </Text>
+                                </Table.Td>
+                                <Table.Td>
                                   <Badge
                                     color={
                                       p.status === "approved"
@@ -634,321 +630,343 @@ function Console({ staff }: { staff: Staff }) {
                                   >
                                     {labels[p.status]}
                                   </Badge>
-                                </Group>
-                                <Text size="sm" c="gray.7">
-                                  {p.contact}
-                                  {p.studentId &&
-                                    (p.contact ? " · " : "") + p.studentId}
-                                </Text>
-                              </Stack>
-
-                              {p.team && (
-                                <NativeSelect
-                                  label="RM ประจำตัว"
-                                  value={p.rmGrantId ?? ""}
-                                  data={[
-                                    { value: "", label: "ยังไม่มี RM" },
-                                    ...data.rmOptions
-                                      .filter((r) => r.team === p.team)
-                                      .map((r) => ({
-                                        value: r.id,
-                                        label: r.administrator.contact,
-                                      })),
-                                  ]}
-                                  disabled={write.isPending}
-                                  onChange={(e) =>
-                                    patch("/members/" + p.id + "/rm", {
-                                      grantId: e.target.value || null,
-                                    })
-                                  }
-                                />
-                              )}
-                              {ops &&
-                                (data.reviews.some(
-                                  (r) => r.entityId === p.id,
-                                ) ? (
-                                  <Text c="gray.7">มีคำขอแล้ว</Text>
-                                ) : p.status === "pending" ? (
-                                  <Button
-                                    disabled={write.isPending}
-                                    onClick={() =>
-                                      patch("/members/" + p.id, {
-                                        status: "approved",
-                                      })
-                                    }
-                                  >
-                                    อนุมัติ
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    variant="subtle"
-                                    color={
-                                      p.status === "approved"
-                                        ? "red"
-                                        : undefined
-                                    }
-                                    onClick={() =>
-                                      review(
-                                        p.status === "approved"
-                                          ? "suspend"
-                                          : "restore",
-                                        p.id,
-                                        p.name,
-                                      )
-                                    }
-                                  >
-                                    {p.status === "approved"
-                                      ? "ขอระงับสิทธิ์"
-                                      : "ขอคืนสิทธิ์"}
-                                  </Button>
-                                ))}
-                            </Group>
-                          </Stack>
-                        ))}
-                      </Stack>
-                    </Tabs.Panel>
-                    <Tabs.Panel value="sessions" pt="lg">
-                      <Stack>
-                        <Group justify="space-between">
-                          <Text c="gray.7">เวลากรุงเทพฯ</Text>
-                          {ops && (
-                            <Button
-                              leftSection={<Plus size={18} />}
-                              onClick={() => show("session")}
-                            >
-                              เพิ่มนัดหมาย
-                            </Button>
-                          )}
-                        </Group>
-                        {data.sessions.length === 0 && (
-                          <Text c="gray.7" ta="center" py="xl">
-                            ยังไม่มีนัดหมาย
-                          </Text>
-                        )}
-                        {data.sessions.map((m) => (
-                          <Stack gap="md" key={m.id}>
-                            <Divider />
-                            <Group justify="space-between">
-                              <Stack gap={4}>
-                                <Text fw={600}>{m.title}</Text>
-                                <Text c="gray.7" size="sm">
-                                  {dates.formatRange(
-                                    new Date(m.startsAt),
-                                    new Date(m.endsAt),
-                                  )}{" "}
-                                  · {m.venue}
-                                </Text>
-                                <Text
-                                  size="sm"
-                                  c={m.publishedAt ? "teal.9" : "orange.9"}
-                                >
-                                  {m.publishedAt ? "เผยแพร่แล้ว" : "ฉบับร่าง"}
-                                </Text>
-                              </Stack>
-
-                              {ops &&
-                                (data.reviews.some(
-                                  (r) => r.entityId === m.id,
-                                ) ? (
-                                  <Text>รอพิจารณา</Text>
-                                ) : (
-                                  <Button
-                                    variant="light"
-                                    disabled={write.isPending}
-                                    onClick={() =>
-                                      m.publishedAt
-                                        ? review("unpublish", m.id, m.title)
-                                        : patch("/sessions/" + m.id, {
-                                            published: true,
+                                </Table.Td>
+                                {assignable && (
+                                  <Table.Td>
+                                    {p.team ? (
+                                      <NativeSelect
+                                        aria-label={"ผู้ดูแลหลัก " + p.name}
+                                        maw={225}
+                                        value={
+                                          data.rmOptions.some(
+                                            (o) => o.id === p.rmGrantId,
+                                          )
+                                            ? (p.rmGrantId ?? "")
+                                            : ""
+                                        }
+                                        data={[
+                                          { value: "", label: "ยังไม่ได้มอบหมาย" },
+                                          ...data.rmOptions
+                                            .filter((r) => r.team === p.team)
+                                            .map((r) => ({
+                                              value: r.id,
+                                              label: r.administrator.contact,
+                                            })),
+                                        ]}
+                                        disabled={write.isPending}
+                                        onChange={(e) =>
+                                          patch("/members/" + p.id + "/rm", {
+                                            grantId: e.target.value || null,
                                           })
-                                    }
-                                  >
-                                    {m.publishedAt ? "ขอหยุดเผยแพร่" : "เผยแพร่"}
-                                  </Button>
-                                ))}
-                            </Group>
-                          </Stack>
-                        ))}
-                      </Stack>
-                    </Tabs.Panel>
-                    <Tabs.Panel value="tickets" pt="lg">
-                      <Stack>
-                        {data.requests.length === 0 ? (
-                          <Text py="lg" ta="center" c="gray.7">
-                            ไม่มีคำขอที่ต้องดูแล
-                          </Text>
-                        ) : (
-                          <Text size="sm" c="gray.7">
-                            เปิดอ่านรายละเอียดได้เมื่อเป็นผู้รับผิดชอบเรื่องนั้น
-                          </Text>
+                                        }
+                                      />
+                                    ) : (
+                                      "—"
+                                    )}
+                                  </Table.Td>
+                                )}
+                                {(ops || has("R")) && (
+                                  <Table.Td>
+                                    <Group gap={6} justify="flex-end">
+                                      {p.canContact && (
+                                        <Referral data={data} member={p} />
+                                      )}
+                                      {ops &&
+                                        (data.reviews.some(
+                                          (r) => r.entityId === p.id,
+                                        ) ? (
+                                          <Text c="gray.7">มีคำขอแล้ว</Text>
+                                        ) : p.status === "pending" ? (
+                                          <Button
+                                            disabled={write.isPending}
+                                            onClick={() =>
+                                              patch("/members/" + p.id, {
+                                                status: "approved",
+                                              })
+                                            }
+                                          >
+                                            อนุมัติ
+                                          </Button>
+                                        ) : (
+                                          <Button
+                                            variant="subtle"
+                                            size="sm"
+                                            color={
+                                              p.status === "approved"
+                                                ? "red"
+                                                : undefined
+                                            }
+                                            onClick={() =>
+                                              review(
+                                                p.status === "approved"
+                                                  ? "suspend"
+                                                  : "restore",
+                                                p.id,
+                                                p.name,
+                                              )
+                                            }
+                                          >
+                                            {p.status === "approved"
+                                              ? "ขอระงับสิทธิ์"
+                                              : "ขอคืนสิทธิ์"}
+                                          </Button>
+                                        ))}
+                                    </Group>
+                                  </Table.Td>
+                                )}
+                              </Table.Tr>
+                            ))}
+                          </Table.Tbody>
+                        </Table>
+                      )}
+                      {pages > 1 && (
+                        <Pagination
+                          value={page}
+                          total={pages}
+                          onChange={paginate}
+                          siblings={1}
+                        />
+                      )}
+                    </Stack>
+                  )}
+                  {active === "sessions" && (
+                    <Stack>
+                      <Group justify="space-between">
+                        <Text c="gray.7">เวลากรุงเทพฯ</Text>
+                        {ops && (
+                          <Button
+                            leftSection={<Plus size={18} />}
+                            onClick={() => show("session")}
+                          >
+                            เพิ่มนัดหมาย
+                          </Button>
                         )}
-                        {data.requests.map((t) => (
-                          <Stack gap={6} key={t.id}>
-                            <Divider mb={8} />
-                            <Group gap="xs">
-                              <Text fw={600}>{t.reference}</Text>
-                              <Badge variant="light">{labels[t.status]}</Badge>
-                            </Group>
-                            <Text size="sm" c="gray.7">
-                              {categories[t.category]} ·{" "}
-                              {t.language.toUpperCase()} ·{" "}
-                              {dates.format(new Date(t.createdAt))}
-                            </Text>
-                            {t.subject && (
-                              <>
-                                <Text fw={600}>
-                                  {t.subject} · {t.name}
-                                </Text>
-                                <Text style={{ whiteSpace: "pre-wrap" }}>
-                                  {t.description}
-                                </Text>
-                              </>
-                            )}
-                            <Group gap="xs" mt={6}>
-                              {t.status === "received" && (
+                      </Group>
+                      {data.sessions.length === 0 && (
+                        <Text c="gray.7" ta="center" py="xl">
+                          ยังไม่มีนัดหมาย
+                        </Text>
+                      )}
+                      {data.sessions.map((m) => (
+                        <Stack gap="md" key={m.id}>
+                          <Divider />
+                          <Group justify="space-between">
+                            <Stack gap={4}>
+                              <Text fw={600}>{m.title}</Text>
+                              <Text c="gray.7" size="sm">
+                                {dates.formatRange(
+                                  new Date(m.startsAt),
+                                  new Date(m.endsAt),
+                                )}{" "}
+                                · {m.venue}
+                              </Text>
+                              <Text
+                                size="sm"
+                                c={m.publishedAt ? "teal.9" : "orange.9"}
+                              >
+                                {m.publishedAt ? "เผยแพร่แล้ว" : "ฉบับร่าง"}
+                              </Text>
+                            </Stack>
+
+                            {ops &&
+                              (data.reviews.some((r) => r.entityId === m.id) ? (
+                                <Text>รอพิจารณา</Text>
+                              ) : (
                                 <Button
+                                  variant="light"
                                   disabled={write.isPending}
                                   onClick={() =>
-                                    patch("/requests/" + t.id, {
-                                      status: "in_progress",
-                                    })
+                                    m.publishedAt
+                                      ? review("unpublish", m.id, m.title)
+                                      : patch("/sessions/" + m.id, {
+                                          published: true,
+                                        })
                                   }
                                 >
-                                  รับเรื่อง
+                                  {m.publishedAt ? "ขอหยุดเผยแพร่" : "เผยแพร่"}
                                 </Button>
-                              )}
-                              {t.subject && (
-                                <Button
-                                  onClick={() =>
-                                    show(undefined, {
-                                      title: "ตอบและปิดเรื่อง",
-                                      target: t.subject!,
-                                      path: "/requests/" + t.id,
-                                      body: { status: "resolved" },
-                                      answer: true,
-                                    })
-                                  }
-                                >
-                                  ตอบและปิดเรื่อง
-                                </Button>
-                              )}
-                              {t.canTake && (
-                                <Button
-                                  variant="light"
-                                  onClick={() =>
-                                    show(undefined, {
-                                      title: "รับช่วง",
-                                      target: t.reference,
-                                      path: "/requests/" + t.id,
-                                      body: {
-                                        status: "transfer",
-                                        target: "self",
-                                      },
-                                    })
-                                  }
-                                >
-                                  รับช่วง
-                                </Button>
-                              )}
-                              {t.canAssign && (
-                                <Button
-                                  variant="light"
-                                  onClick={() =>
-                                    show(undefined, {
-                                      title: "ส่งให้ RM ประจำตัว",
-                                      target: t.reference,
-                                      path: "/requests/" + t.id,
-                                      body: {
-                                        status: "transfer",
-                                        target: "rm",
-                                      },
-                                    })
-                                  }
-                                >
-                                  ส่งให้ RM ประจำตัว
-                                </Button>
-                              )}
-                            </Group>
-                          </Stack>
-                        ))}
-                      </Stack>
-                    </Tabs.Panel>
-                    <Tabs.Panel value="reviews" pt="lg">
-                      <Stack>
-                        {data.reviews.length === 0 && (
-                          <Text py="lg" ta="center" c="gray.7">
-                            ไม่มีคำขอรอพิจารณา
+                              ))}
+                          </Group>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  )}
+                  {active === "tickets" && (
+                    <Stack>
+                      {data.requests.length === 0 ? (
+                        <Text py="lg" ta="center" c="gray.7">
+                          ไม่มีคำขอที่ต้องดูแล
+                        </Text>
+                      ) : (
+                        <Text size="sm" c="gray.7">
+                          เปิดอ่านรายละเอียดได้เมื่อเป็นผู้รับผิดชอบเรื่องนั้น
+                        </Text>
+                      )}
+                      {data.requests.map((t) => (
+                        <Stack gap={6} key={t.id}>
+                          <Divider mb={8} />
+                          <Group gap="xs">
+                            <Text fw={600}>{t.reference}</Text>
+                            <Badge variant="light">{labels[t.status]}</Badge>
+                          </Group>
+                          <Text size="sm" c="gray.7">
+                            {categories[t.category]} ·{" "}
+                            {t.language.toUpperCase()} ·{" "}
+                            {dates.format(new Date(t.createdAt))}
                           </Text>
-                        )}
-                        {data.reviews.map((r) => (
-                          <Stack gap={6} key={r.id}>
-                            <Text fw={600}>
-                              {kinds[r.kind]} ·{" "}
-                              {data.members.find((p) => p.id === r.entityId)
-                                ?.name ??
-                                data.sessions.find((m) => m.id === r.entityId)
-                                  ?.title}
-                            </Text>
-                            <Text>{r.reason}</Text>
-                            <Text c="gray.7" size="sm">
-                              {r.state === "requested"
-                                ? "รอผู้อำนวยการพิจารณา"
-                                : "อนุมัติแล้ว รอเจ้าหน้าที่หลักสูตรดำเนินการ"}
-                            </Text>
-                            <Group gap="xs">
-                              {r.canReview && (
-                                <>
-                                  <Button
-                                    disabled={write.isPending}
-                                    onClick={() =>
-                                      patch("/reviews/" + r.id, {
-                                        decision: "approve",
-                                      })
-                                    }
-                                  >
-                                    {r.kind === "unpublish"
-                                      ? "อนุมัติและหยุดเผยแพร่"
-                                      : "อนุมัติคำขอ"}
-                                  </Button>
-                                  <Button
-                                    variant="light"
-                                    color="red"
-                                    disabled={write.isPending}
-                                    onClick={() =>
-                                      patch("/reviews/" + r.id, {
-                                        decision: "reject",
-                                      })
-                                    }
-                                  >
-                                    ไม่อนุมัติ
-                                  </Button>
-                                </>
-                              )}
-                              {r.canApply && (
+                          {t.subject && (
+                            <>
+                              <Text fw={600}>
+                                {t.subject} · {t.name}
+                              </Text>
+                              <Text style={{ whiteSpace: "pre-wrap" }}>
+                                {t.description}
+                              </Text>
+                            </>
+                          )}
+                          <Group gap="xs" mt={6}>
+                            {t.status === "received" && (
+                              <Button
+                                disabled={write.isPending}
+                                onClick={() =>
+                                  patch("/requests/" + t.id, {
+                                    status: "in_progress",
+                                  })
+                                }
+                              >
+                                รับเรื่อง
+                              </Button>
+                            )}
+                            {t.subject && (
+                              <Button
+                                onClick={() =>
+                                  show(undefined, {
+                                    title: "ตอบและปิดเรื่อง",
+                                    target: t.subject!,
+                                    path: "/requests/" + t.id,
+                                    body: { status: "resolved" },
+                                    answer: true,
+                                  })
+                                }
+                              >
+                                ตอบและปิดเรื่อง
+                              </Button>
+                            )}
+                            {t.canTake && (
+                              <Button
+                                variant="light"
+                                onClick={() =>
+                                  show(undefined, {
+                                    title: "รับช่วง",
+                                    target: t.reference,
+                                    path: "/requests/" + t.id,
+                                    body: {
+                                      status: "transfer",
+                                      target: "self",
+                                    },
+                                  })
+                                }
+                              >
+                                รับช่วง
+                              </Button>
+                            )}
+                            {t.canAssign && (
+                              <Button
+                                variant="light"
+                                onClick={() =>
+                                  show(undefined, {
+                                    title: "ส่งให้ผู้ดูแลหลัก",
+                                    target: t.reference,
+                                    path: "/requests/" + t.id,
+                                    body: {
+                                      status: "transfer",
+                                      target: "rm",
+                                    },
+                                  })
+                                }
+                              >
+                                ส่งให้ผู้ดูแลหลัก
+                              </Button>
+                            )}
+                          </Group>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  )}
+                  {active === "reviews" && (
+                    <Stack>
+                      {data.reviews.length === 0 && (
+                        <Text py="lg" ta="center" c="gray.7">
+                          ไม่มีคำขอรอพิจารณา
+                        </Text>
+                      )}
+                      {data.reviews.map((r) => (
+                        <Stack gap={6} key={r.id}>
+                          <Text fw={600}>
+                            {kinds[r.kind]} ·{" "}
+                            {data.members.find((p) => p.id === r.entityId)
+                              ?.name ??
+                              data.sessions.find((m) => m.id === r.entityId)
+                                ?.title}
+                          </Text>
+                          <Text>{r.reason}</Text>
+                          <Text c="gray.7" size="sm">
+                            {r.state === "requested"
+                              ? "รอผู้อำนวยการพิจารณา"
+                              : "อนุมัติแล้ว รอเจ้าหน้าที่หลักสูตรดำเนินการ"}
+                          </Text>
+                          <Group gap="xs">
+                            {r.canReview && (
+                              <>
                                 <Button
                                   disabled={write.isPending}
                                   onClick={() =>
                                     patch("/reviews/" + r.id, {
-                                      decision: "apply",
+                                      decision: "approve",
                                     })
                                   }
                                 >
-                                  ยืนยัน{kinds[r.kind]}
+                                  {r.kind === "unpublish"
+                                    ? "อนุมัติและหยุดเผยแพร่"
+                                    : "อนุมัติคำขอ"}
                                 </Button>
-                              )}
-                            </Group>
-                            <Divider my="xs" />
-                          </Stack>
-                        ))}
-                      </Stack>
-                    </Tabs.Panel>
-                  </Tabs>
+                                <Button
+                                  variant="light"
+                                  color="red"
+                                  disabled={write.isPending}
+                                  onClick={() =>
+                                    patch("/reviews/" + r.id, {
+                                      decision: "reject",
+                                    })
+                                  }
+                                >
+                                  ไม่อนุมัติ
+                                </Button>
+                              </>
+                            )}
+                            {r.canApply && (
+                              <Button
+                                disabled={write.isPending}
+                                onClick={() =>
+                                  patch("/reviews/" + r.id, {
+                                    decision: "apply",
+                                  })
+                                }
+                              >
+                                ยืนยัน{kinds[r.kind]}
+                              </Button>
+                            )}
+                          </Group>
+                          <Divider my="xs" />
+                        </Stack>
+                      ))}
+                    </Stack>
+                  )}
                 </Paper>
               )}
-            </>
-          )}
-        </Stack>
-      </Container>
+          </>
+        )}
+      </Stack>
       <Modal
         opened={!!editor || !!dialog}
         title={editor ? titles[editor] : dialog?.title}
@@ -1005,10 +1023,11 @@ function Console({ staff }: { staff: Staff }) {
           </form>
         )}
       </Modal>
-    </div>
+    </StaffShell>
   );
 }
 function StaffSession() {
+  const [params] = useSearchParams();
   const result = useQuery<Staff | null>({
     queryKey: ["staff"],
     refetchInterval: (query) => {
@@ -1040,7 +1059,7 @@ function StaffSession() {
   return result.data ? (
     <Console
       key={
-        result.data.id +
+        [params.get("cohort"), result.data.id].join("|") +
         "-" +
         result.data.grants
           .map((g) => g.id)
