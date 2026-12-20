@@ -8,14 +8,53 @@ import {
 import { CurrentAccess, type Access } from "../access/session.guard.js";
 import { Database, DatabaseModule } from "../database/database.module.js";
 
-const fields = {
-  id: true,
-  title: true,
-  description: true,
-  venue: true,
-  startsAt: true,
-  endsAt: true,
-} as const;
+import { ReflectionController, RoundsController } from "./rounds.controller.js";
+function fields({ enrollmentId }: Access) {
+  return {
+    round: {
+      select: {
+        state: true,
+        closesAt: true,
+        replies: { where: { enrollmentId }, select: { status: true } },
+      },
+    },
+
+    id: true,
+    title: true,
+    description: true,
+    venue: true,
+    startsAt: true,
+    endsAt: true,
+  } as const;
+}
+function describe<
+  T extends {
+    endsAt: Date;
+    round: {
+      state: string;
+      closesAt: Date;
+      replies: { status: string }[];
+    } | null;
+  },
+>({ round, ...session }: T) {
+  const now = new Date();
+  const mine = round?.replies[0];
+  const visible =
+    round &&
+    session.endsAt <= now &&
+    (mine?.status === "submitted" ||
+      (round.state === "open" && round.closesAt > now));
+  return {
+    ...session,
+    documentIds: [],
+    ...(visible
+      ? {
+          reflectionClosesAt: round.closesAt,
+          reflectionStatus: mine?.status ?? "pending",
+        }
+      : {}),
+  };
+}
 
 function visibleTo({ cohortId }: Access) {
   return { cohortId, publishedAt: { lte: new Date() } };
@@ -29,10 +68,10 @@ class ProgrammeController {
   async list(@CurrentAccess() access: Access) {
     const rows = await this.db.programmeSession.findMany({
       where: visibleTo(access),
-      select: fields,
+      select: fields(access),
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     });
-    return rows.map((row) => ({ ...row, documentIds: [] }));
+    return rows.map(describe);
   }
 
   @Get(":sessionId")
@@ -42,7 +81,7 @@ class ProgrammeController {
   ) {
     const session = await this.db.programmeSession.findFirst({
       where: { id, ...visibleTo(access) },
-      select: fields,
+      select: fields(access),
     });
     if (!session) throw new NotFoundException();
     const result = await this.db.classMark.findUnique({
@@ -55,12 +94,14 @@ class ProgrammeController {
       select: { published: true, points: true },
     });
     return {
-      ...session,
-      documentIds: [],
+      ...describe(session),
       ...(result?.published ? { points: result.points } : {}),
     };
   }
 }
 
-@Module({ imports: [DatabaseModule], controllers: [ProgrammeController] })
+@Module({
+  imports: [DatabaseModule],
+  controllers: [ProgrammeController, ReflectionController, RoundsController],
+})
 export class ProgrammeModule {}

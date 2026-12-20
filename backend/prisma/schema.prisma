@@ -52,6 +52,7 @@ model Enrollment {
   marks         ClassMark[]
   deals         BusinessDeal[]
   placement     ClassPlacement?
+  reflections   ReflectionReply[]
   attendance    ClassAttendance[]
   rmGrantId     String?
   rmGrant       StaffGrant?       @relation(fields: [rmGrantId], references: [id], onDelete: SetNull)
@@ -86,6 +87,7 @@ model ProgrammeSession {
   calls       SupportCall[]
   marks       ClassMark[]
   attendance  ClassAttendance[]
+  round       ReflectionRound?
 
   @@index([cohortId, startsAt])
 }
@@ -330,4 +332,37 @@ model ClassAttendance {
 
   @@id([enrollmentId, sessionId])
   @@index([sessionId])
+}
+
+enum RoundState {
+  open
+  paused
+  closed
+}
+
+model ReflectionRound {
+  sessionId String            @id
+  session   ProgrammeSession  @relation(fields: [sessionId], references: [id])
+  closesAt  DateTime
+  state     RoundState        @default(open)
+  version   Int               @default(1)
+  replies   ReflectionReply[]
+}
+
+enum ReplyStatus {
+  draft
+  submitted
+}
+
+model ReflectionReply {
+  enrollmentId String
+  enrollment   Enrollment      @relation(fields: [enrollmentId], references: [id])
+  sessionId    String
+  round        ReflectionRound @relation(fields: [sessionId], references: [sessionId])
+  status       ReplyStatus
+  answers      Json
+  updatedAt    DateTime        @updatedAt
+
+  @@id([enrollmentId, sessionId])
+  @@index([sessionId, status])
 }

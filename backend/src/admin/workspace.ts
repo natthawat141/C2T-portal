@@ -150,6 +150,60 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
       };
     }),
   );
+  // Show replies only to the current holder of the original permission, in the same scope.
+  const closed = cases.length
+    ? await tx.supportRequest.findMany({
+        where: {
+          status: "resolved",
+          enrollment: { cohortId },
+          ownerGrantId: { in: cases.map((g) => g.id) },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          reference: true,
+          ownerGrantId: true,
+          category: true,
+          language: true,
+          subject: true,
+          description: true,
+          answer: true,
+          status: true,
+          createdAt: true,
+          enrollment: {
+            select: {
+              team: true,
+              rmGrantId: true,
+              member: { select: { displayName: true } },
+            },
+          },
+        },
+      })
+    : [];
+  const resolved = closed.flatMap(({ ownerGrantId, enrollment, ...item }) =>
+    cases.some(
+      (g) =>
+        g.id === ownerGrantId &&
+        (g.role !== "R" || g.id === enrollment.rmGrantId) &&
+        allows(g, "SUP03", {
+          cohortId,
+          ownerGrantId,
+          team: enrollment.team,
+          rmGrantId: enrollment.rmGrantId,
+          queue: item.language,
+        }),
+    )
+      ? [
+          {
+            ...item,
+            name: enrollment.member.displayName,
+            canTake: false,
+            canAssign: false,
+          },
+        ]
+      : [],
+  );
   const reviews = full
     ? await tx.changeReview.findMany({
         where: { cohortId, state: { in: ["requested", "approved"] } },
@@ -303,6 +357,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
     ),
     sessions,
     requests,
+    resolved,
     history: inRole(gs, "V") && gs.every((g) => g.role === "V") ? [] : history,
     rmOptions,
     summary,

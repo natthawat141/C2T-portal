@@ -334,7 +334,7 @@ test("Role catalogue and least privilege across two cohorts, teams, owners and l
   assert.deepEqual(
     roleCards.map((g) => [g.role, g.rights.length]),
     [
-      ["L", 28],
+      ["L", 33],
       ["B", 2],
       ["S", 6],
       ["D", 38],

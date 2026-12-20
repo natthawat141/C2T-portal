@@ -28,11 +28,42 @@ export async function seedOperations(db: Database) {
       },
       update: {},
     });
+    for (const [days, title, venue] of [
+      [-5, "Founding Cohort Briefing", "Bangkok · ห้องประชุม 1"],
+      [7, "Cross-border Growth Strategy", "Bangkok · ห้องประชุม 2"],
+      [14, "Executive Networking Dinner", "Bangkok · Member Lounge"],
+    ] as const) {
+      const id = "demo-programme-" + days;
+      const start = new Date();
+      start.setUTCDate(start.getUTCDate() + days);
+      start.setUTCHours(days === 14 ? 11 : 2, 0, 0, 0);
+      await tx.programmeSession.upsert({
+        where: { id },
+        create: {
+          id,
+          cohortId,
+          title,
+          venue,
+          description: "คาบตัวอย่างสำหรับทดสอบหลังบ้าน",
+          startsAt: start,
+          endsAt: new Date(+start + 7200000),
+          publishedAt: new Date(Math.min(Date.now(), +start - 3600000)),
+        },
+        update: {},
+      });
+    }
+    const owner = await tx.administrator.findUniqueOrThrow({
+      where: { contact: "bd@c2t.test" },
+    });
     for (const [i, displayName] of [
       "Lin Mei",
       "Chen Wei",
       "ณัฐพล ส.",
       "ปวริศา ว.",
+      "Liu Fang",
+      "Xu Jian",
+      "ธนา พ.",
+      "ศรัณย์ ก.",
     ].entries()) {
       const id = "demo-follow-up-" + i;
       await tx.member.upsert({
@@ -52,8 +83,8 @@ export async function seedOperations(db: Database) {
           memberId: id,
           cohortId,
           createdAt: new Date(),
-          status: "approved",
-          rmGrantId: i === 2 ? null : "demo-staff-rm",
+          status: i === 7 ? "pending" : "approved",
+          rmGrantId: i === 2 || i === 7 ? null : "demo-staff-rm",
         },
         update: {},
       });
@@ -65,6 +96,30 @@ export async function seedOperations(db: Database) {
             ...key,
             outcome: i === 0 ? "retry" : "confirmed",
             nextAt: i === 0 ? new Date(Date.now() + 3600000) : null,
+          },
+          update: {},
+        });
+      }
+      if (i > 3 && i < 7) {
+        const stage = (["contacted", "negotiating", "won"] as const)[i - 4]!;
+        const leadId = "demo-pipeline-" + i;
+        await tx.businessDeal.upsert({
+          where: { id: leadId },
+          create: {
+            id: leadId,
+            stage,
+            ownerId: owner.id,
+            enrollmentId: id,
+            topic: [
+              "หาผู้แทนจำหน่ายในไทย",
+              "จับคู่โรงงานบรรจุภัณฑ์",
+              "แนะนำพาร์ตเนอร์ด้านขนส่ง",
+            ][i - 4]!,
+            nextStep: [
+              "นัดคุยกับทีมจัดซื้อ",
+              "รอตรวจข้อเสนอร่วมกัน",
+              "ทั้งสองฝ่ายนัดเริ่มงานแล้ว",
+            ][i - 4]!,
           },
           update: {},
         });
