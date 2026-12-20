@@ -85,7 +85,7 @@
   font-size: 16px;
   font-weight: 630;
 }
-.wb-title span,
+.wb-title > span,
 .wb-ok,
 .wb-line small,
 .wb-follow p {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Alert,
+  Checkbox,
   Badge,
   Button,
   Container,
@@ -56,6 +57,7 @@ type Person = {
   canContact: boolean;
   team?: string;
   rmGrantId?: string | null;
+  openCases?: number;
   studentId: string | null;
   status: "approved" | "pending" | "suspended";
 };
@@ -70,6 +72,7 @@ type Meeting = {
 };
 type Ticket = {
   answer?: string;
+  messages?: { id: string; author: string; text: string; createdAt: string }[];
   id: string;
   name?: string;
   subject?: string;
@@ -79,11 +82,19 @@ type Ticket = {
   createdAt: string;
   canAssign: boolean;
   canTake: boolean;
+  expectedOwner?: string;
   reference: string;
   status: "received" | "in_progress" | "resolved";
 };
 export type Detail = Cohort &
   OperationData & {
+    referrals: {
+      nextAt: string | null;
+      id: string;
+      enrollmentId: string;
+      stage: string;
+      owner: string | null;
+    }[];
     members: Person[];
     sessions: Meeting[];
     requests: Ticket[];
@@ -118,15 +129,17 @@ function StaffLogin() {
   const cache = useQueryClient();
   const [contact, setContact] = useState("admin@c2t.test");
   const [testCode, setTestCode] = useState("");
+  const [requested, setRequested] = useState(false);
   const [code, setCode] = useState("");
   const login = useMutation({
     mutationFn: async () => {
-      if (!testCode) {
-        const result = await submit<{ localCode: string }>(
+      if (!requested) {
+        const result = await submit<{ localCode?: string }>(
           "/auth/otp/request",
           { contact },
         );
-        setTestCode(result.localCode);
+        setTestCode(result.localCode ?? "");
+        setRequested(true);
         return;
       }
       const staff = await submit<Staff>("/auth/otp/verify", { contact, code });
@@ -149,7 +162,7 @@ function StaffLogin() {
           <Title order={1} size="h2">
             เข้าสู่ระบบเจ้าหน้าที่
           </Title>
-          {!testCode && <DevRolePicker disabled={login.isPending} />}
+          {!requested && <DevRolePicker disabled={login.isPending} />}
           <TextInput
             label="อีเมลเจ้าหน้าที่"
             type="email"
@@ -157,11 +170,12 @@ function StaffLogin() {
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             required
-            readOnly={!!testCode}
+            readOnly={requested}
             size="md"
           />
-          {testCode && (
+          {requested && (
             <>
+              <Text size="sm">หากอีเมลนี้ใช้งานได้ โปรดตรวจสอบรหัสยืนยันในอีเมล</Text>
               <TextInput
                 size="md"
                 label="รหัสยืนยัน 6 หลัก"
@@ -173,35 +187,40 @@ function StaffLogin() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
-              <Button
-                type="button"
-                variant="light"
-                onClick={() => setCode(testCode)}
-              >
-                กรอกรหัสทดสอบ
-              </Button>
+              {testCode && (
+                <Button
+                  type="button"
+                  variant="light"
+                  onClick={() => setCode(testCode)}
+                >
+                  กรอกรหัสทดสอบ
+                </Button>
+              )}
             </>
           )}
           {login.isError && <Alert color="red">{message(login.error)}</Alert>}
           <Button type="submit" loading={login.isPending}>
-            {testCode ? "เข้าสู่ระบบ" : "ขอรหัสยืนยัน"}
+            {requested ? "เข้าสู่ระบบ" : "ขอรหัสยืนยัน"}
           </Button>
-          {testCode && (
+          {requested && (
             <Button
               type="button"
               variant="subtle"
               onClick={() => {
                 setCode("");
                 setTestCode("");
+                setRequested(false);
                 login.reset();
               }}
             >
               เปลี่ยนอีเมลหรือขอรหัสใหม่
             </Button>
           )}
-          <Text c="gray.7" size="sm">
-            ทดสอบในเครื่องเท่านั้น ระบบจะไม่ส่งอีเมล
-          </Text>
+          {testCode && (
+            <Text c="gray.7" size="sm">
+              ทดสอบในเครื่องเท่านั้น ระบบจะไม่ส่งอีเมล
+            </Text>
+          )}
         </Stack>
       </Paper>
     </Container>
@@ -297,8 +316,16 @@ function Console({ staff }: { staff: Staff }) {
   const [search, filter] = useState("");
   const [memberStatus, chooseStatus] = useState(params.get("filter") ?? "");
   const [pageNumber, paginate] = useState(1);
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [bulkTarget, setBulkTarget] = useState("");
+  const [bulkReview, setBulkReview] = useState(false);
+  const [bulkSnapshot, setBulkSnapshot] = useState<Person[]>([]);
   const [dialog, confirm] = useState<Dialog>();
   const [notice, notify] = useState("");
+  const [handoffs, setHandoffs] = useState<{
+    cohort: string;
+    refs: string[];
+  }>();
   const viewKey = requested + "|" + params.get("filter");
   const [lastPage, setLastPage] = useState(viewKey);
   if (lastPage !== viewKey) {
@@ -368,6 +395,7 @@ function Console({ staff }: { staff: Staff }) {
     [...work, ...access].find((m) => m.page === requested)?.page ?? defaultPage;
   const permissions = access.find((item) => item.page === active)?.page;
   function select(cohort: string) {
+    setSelectedMembers([]);
     if (active) navigate(destination(active, cohort));
   }
   const write = useMutation({
@@ -379,8 +407,10 @@ function Console({ staff }: { staff: Staff }) {
       to: string;
       body: unknown;
       method?: "PATCH";
-    }) => submit<{ id: string }>(to, body, method),
+    }) => submit<{ id: string; handoffs?: string[] }>(to, body, method),
     onSuccess: async (result, vars) => {
+      if (result.handoffs?.length && id)
+        setHandoffs({ cohort: id, refs: result.handoffs });
       if (vars.to === "/cohorts") {
         await cache.invalidateQueries();
         navigate(destination("members", result.id));
@@ -400,7 +430,18 @@ function Console({ staff }: { staff: Staff }) {
       );
       await cache.invalidateQueries();
     },
-    onError: () => void cache.invalidateQueries(),
+    onError: (error) => {
+      void cache.invalidateQueries();
+      if (
+        error instanceof PortalApiError &&
+        error.status === 409 &&
+        dialog?.body.status === "transfer"
+      ) {
+        confirm(undefined);
+        write.reset();
+        notify("สถานะเรื่องหรือผู้ดูแลเปลี่ยนแล้ว โปรดตรวจข้อมูลล่าสุดก่อนส่งต่ออีกครั้ง");
+      }
+    },
   });
   function show(editor?: Editor, modal?: Dialog) {
     write.reset();
@@ -461,12 +502,15 @@ function Console({ staff }: { staff: Staff }) {
     (p) =>
       (!memberStatus ||
         (memberStatus === "available"
-          ? p.status === "approved" && !p.rmGrantId
+          ? p.status === "approved" &&
+            (!p.rmGrantId || !data.rmOptions.some((r) => r.id === p.rmGrantId))
           : p.status === memberStatus)) &&
       (p.name + " " + (p.contact ?? "") + " " + (p.studentId ?? ""))
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
+  const selectedRows =
+    data?.members.filter((m) => selectedMembers.includes(m.id)) ?? [];
   const pages = Math.max(1, Math.ceil((rows?.length ?? 0) / 15));
   const page = Math.min(pageNumber, pages);
   const error = write.error || cohorts.error || detail.error || logout.error;
@@ -535,6 +579,33 @@ function Console({ staff }: { staff: Staff }) {
                 onClose={() => notify("")}
               >
                 {notice}
+              </Alert>
+            )}
+            {active === "members" && handoffs && handoffs.cohort === id && (
+              <Alert
+                color="blue"
+                withCloseButton
+                onClose={() => setHandoffs(undefined)}
+                title={"คุณรับช่วงจากผู้ดูแลเดิม " + handoffs.refs.length + " เรื่อง"}
+              >
+                <Text size="sm">เปิดเรื่องเพื่อตอบหรือส่งต่อให้ผู้ดูแลใหม่</Text>
+                <Group gap="xs" mah="30vh" style={{ overflowY: "auto" }}>
+                  {handoffs.refs.map((ref) => (
+                    <Button
+                      variant="subtle"
+                      key={ref}
+                      onClick={() =>
+                        navigate(
+                          destination("tickets", id) +
+                            "&reference=" +
+                            encodeURIComponent(ref),
+                        )
+                      }
+                    >
+                      {ref}
+                    </Button>
+                  ))}
+                </Group>
               </Alert>
             )}
             {detail.isLoading && <Loader />}
@@ -613,6 +684,45 @@ function Console({ staff }: { staff: Staff }) {
                           </Button>
                         )}
                       </Group>
+                      {assignable && rows && rows.length > 0 && (
+                        <Group>
+                          <Checkbox
+                            label={`เลือกทั้งหมด ${rows.length} คนตามตัวกรอง`}
+                            checked={rows.every((r) =>
+                              selectedMembers.includes(r.id),
+                            )}
+                            onChange={(e) =>
+                              setSelectedMembers(
+                                e.currentTarget.checked
+                                  ? [
+                                      ...new Set([
+                                        ...selectedMembers,
+                                        ...rows.map((r) => r.id),
+                                      ]),
+                                    ]
+                                  : selectedMembers.filter(
+                                      (id) => !rows.some((r) => r.id === id),
+                                    ),
+                              )
+                            }
+                          />
+                          <Text size="sm">
+                            เลือกแล้ว {selectedMembers.length} คน
+                          </Text>
+                          <Button
+                            disabled={!selectedMembers.length}
+                            onClick={() => {
+                              setBulkTarget("");
+                              setBulkSnapshot(
+                                selectedRows.map((m) => ({ ...m })),
+                              );
+                              setBulkReview(true);
+                            }}
+                          >
+                            ตรวจและมอบหมาย
+                          </Button>
+                        </Group>
+                      )}
                       {rows?.length === 0 && (
                         <Text py="xl" ta="center" c="gray.7">
                           {search || memberStatus
@@ -628,6 +738,7 @@ function Console({ staff }: { staff: Staff }) {
                         >
                           <Table.Thead>
                             <Table.Tr>
+                              {assignable && <Table.Th>เลือก</Table.Th>}
                               <Table.Th>ผู้เรียน ({rows.length})</Table.Th>
                               <Table.Th>สถานะ</Table.Th>
                               {assignable && <Table.Th>ผู้ดูแลหลัก</Table.Th>}
@@ -639,6 +750,23 @@ function Console({ staff }: { staff: Staff }) {
                           <Table.Tbody>
                             {rows.slice((page - 1) * 15, page * 15).map((p) => (
                               <Table.Tr key={p.id}>
+                                {assignable && (
+                                  <Table.Td>
+                                    <Checkbox
+                                      aria-label={"เลือก " + p.name}
+                                      checked={selectedMembers.includes(p.id)}
+                                      onChange={(e) =>
+                                        setSelectedMembers(
+                                          e.currentTarget.checked
+                                            ? [...selectedMembers, p.id]
+                                            : selectedMembers.filter(
+                                                (id) => id !== p.id,
+                                              ),
+                                        )
+                                      }
+                                    />
+                                  </Table.Td>
+                                )}
                                 <Table.Td>
                                   <button
                                     className="wb-link"
@@ -692,6 +820,8 @@ function Console({ staff }: { staff: Staff }) {
                                         onChange={(e) =>
                                           patch("/members/" + p.id + "/rm", {
                                             grantId: e.target.value || null,
+                                            previousGrantId:
+                                              p.rmGrantId ?? null,
                                           })
                                         }
                                       />
@@ -856,6 +986,65 @@ function Console({ staff }: { staff: Staff }) {
         )}
       </Stack>
       <Modal
+        opened={bulkReview}
+        onClose={() => setBulkReview(false)}
+        title="ตรวจการมอบหมายผู้ดูแล"
+      >
+        <Stack>
+          <Text>
+            เลือก {bulkSnapshot.length} คน · ตรวจรายชื่อและเรื่องที่ยังเปิดก่อนยืนยัน
+          </Text>
+          <div style={{ maxHeight: "36vh", overflowY: "auto" }}>
+            {bulkSnapshot.map((m) => (
+              <Text key={m.id} size="sm">
+                {m.name} · {m.openCases ?? 0} เรื่องเปิด
+              </Text>
+            ))}
+          </div>
+          <Text size="sm">
+            หากเปลี่ยนผู้ดูแล เรื่องที่ผู้ดูแลเดิมรับไว้จะส่งกลับให้ผู้มอบหมายดูแลต่อ
+          </Text>
+          <NativeSelect
+            label="ผู้ดูแลใหม่"
+            value={bulkTarget}
+            onChange={(e) => setBulkTarget(e.currentTarget.value)}
+            data={[
+              { value: "", label: "เลือกผู้ดูแล" },
+              ...(data?.rmOptions ?? [])
+                .filter((r) => bulkSnapshot.every((m) => m.team === r.team))
+                .map((r) => ({ value: r.id, label: r.administrator.contact })),
+            ]}
+          />
+          {warning}
+          <Button
+            disabled={!bulkTarget || !bulkSnapshot.length || write.isPending}
+            onClick={() => {
+              write.mutate(
+                {
+                  to: path + "/members/rm/bulk",
+                  body: {
+                    grantId: bulkTarget,
+                    members: bulkSnapshot.map((m) => ({
+                      id: m.id,
+                      previousGrantId: m.rmGrantId ?? null,
+                      openCases: m.openCases ?? 0,
+                    })),
+                  },
+                },
+                {
+                  onSuccess: () => {
+                    setBulkReview(false);
+                    setSelectedMembers([]);
+                  },
+                },
+              );
+            }}
+          >
+            ยืนยันมอบหมาย
+          </Button>
+        </Stack>
+      </Modal>
+      <Modal
         opened={!!editor || !!dialog}
         title={
           editor === "session" && draft
@@ -903,7 +1092,13 @@ function Console({ staff }: { staff: Staff }) {
                 />
               )}
               <Textarea
-                label={dialog.answer ? "เหตุผลปิดเรื่องสำหรับทีม" : "เหตุผล"}
+                label={
+                  dialog.answer
+                    ? dialog.body.status === "reply"
+                      ? "บันทึกสำหรับทีม"
+                      : "เหตุผลปิดเรื่องสำหรับทีม"
+                    : "เหตุผล"
+                }
                 name="reason"
                 minLength={3}
                 maxLength={300}

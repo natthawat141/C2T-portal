@@ -1,6 +1,6 @@
 const en = {
   general: "For classes, meeting points or general questions, message your RM.",
-  form: "For account access, membership or personal data requests.",
+  form: "For programme, membership, account or other requests.",
   account: "Account & personal data",
   refresh: "Refresh",
   stale: "Could not refresh. Showing the last available status.",
@@ -16,7 +16,7 @@ const en = {
 };
 const th: typeof en = {
   general: "สอบถามเรื่องเรียน จุดนัดพบ หรือเรื่องทั่วไปกับทีมดูแลได้โดยตรง",
-  form: "สำหรับปัญหาเข้าบัญชี เรื่องสมาชิก หรือคำขอเกี่ยวกับข้อมูลส่วนบุคคล",
+  form: "สำหรับคำขอเรื่องหลักสูตร สมาชิก บัญชี หรือเรื่องอื่น ๆ",
   account: "บัญชีและข้อมูลส่วนบุคคล",
   refresh: "อัปเดต",
   stale: "อัปเดตไม่ได้ กำลังแสดงสถานะล่าสุดที่โหลดไว้",
@@ -31,7 +31,7 @@ const th: typeof en = {
 };
 const zh: typeof en = {
   general: "课程、集合地点等一般问题，请直接联系您的会员服务团队。",
-  form: "用于账户登录、会员资格或个人信息相关申请。",
+  form: "用于课程、会员、账户或其他相关申请。",
   account: "账户与个人信息",
   refresh: "刷新",
   stale: "无法刷新，当前显示的是上次获取的状态。",

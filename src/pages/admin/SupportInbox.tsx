@@ -84,7 +84,11 @@ function TicketDetails({
       title: target === "rm" ? "ส่งให้ผู้ดูแลหลัก" : "รับช่วง",
       target: t.reference,
       path,
-      body: { status: "transfer", target },
+      body: {
+        status: "transfer",
+        target,
+        expectedOwner: t.expectedOwner ?? "",
+      },
     });
   return (
     <section className="inbox-reading" aria-label={"รายละเอียด " + t.reference}>
@@ -106,7 +110,16 @@ function TicketDetails({
             <b>{t.name || "ผู้เรียน"}</b>
             <p>{t.description}</p>
           </div>
-          {closed && t.answer && (
+          {t.messages?.map((m) => (
+            <div className="inbox-answer" key={m.id}>
+              <b>
+                {m.author === "member" ? "ผู้เรียน" : "ทีมดูแล"} ·{" "}
+                {dates.format(new Date(m.createdAt))}
+              </b>
+              <p>{m.text}</p>
+            </div>
+          ))}
+          {closed && t.answer && !t.messages?.length && (
             <div className="inbox-answer">
               <b>
                 <CheckCheck size={16} aria-hidden /> คำตอบที่ส่งแล้ว
@@ -139,6 +152,23 @@ function TicketDetails({
               }}
             >
               รับเรื่อง
+            </Button>
+          )}
+          {owned && (
+            <Button
+              disabled={busy}
+              variant="light"
+              onClick={() =>
+                show(undefined, {
+                  title: "ตอบและรอติดตาม",
+                  target: t.subject!,
+                  path,
+                  body: { status: "reply" },
+                  answer: true,
+                })
+              }
+            >
+              ตอบและรอติดตาม
             </Button>
           )}
           {owned && (
@@ -185,7 +215,7 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
   const [tab, switchTab] = useState<Tab>(
     keys.find((k) => k === params.get("filter")) ?? "open",
   );
-  const [query, search] = useState("");
+  const [query, search] = useState(params.get("reference") ?? "");
   const [category, chooseCategory] = useState("");
   const [language, chooseLanguage] = useState("");
   const [selected, select] = useState<string>();

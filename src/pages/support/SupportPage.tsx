@@ -40,7 +40,12 @@ import { useI18n } from "@/i18n";
 import { supportCopy } from "@/i18n/support";
 import { serviceCopy } from "./serviceCopy";
 
-const categories: SupportCategory[] = ["membership", "account"];
+const categories: SupportCategory[] = [
+  "programme",
+  "membership",
+  "account",
+  "other",
+];
 // This API cannot record an owner or a reply. Do not offer an unverified closure.
 const progressStates = ["received", "in_progress"] as const;
 const rmId = "rm-concierge";
@@ -73,6 +78,7 @@ export default function SupportPage() {
   const [received, setReceived] = useState<SupportRequest>();
   const [changing, setChanging] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [followText, setFollowText] = useState<Record<string, string>>({});
   const [pendingDraft, setPendingDraft] = useState(false);
   const composer = useContext(ChatDraftContext);
   const openDetail = useOpenDetail();
@@ -435,7 +441,7 @@ export default function SupportPage() {
                 )}
                 <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
                   {item.description}
-                  {item.answer && (
+                  {item.answer && !item.messages?.length && (
                     <span className="mt-3 block whitespace-pre-wrap rounded-xl bg-slate-100 p-3">
                       <strong className="block">
                         {language === "th"
@@ -448,6 +454,85 @@ export default function SupportPage() {
                     </span>
                   )}
                 </p>
+                {item.messages?.map((m) => (
+                  <div
+                    key={m.id}
+                    className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-100 p-3"
+                  >
+                    <strong className="block">
+                      {m.author === "member"
+                        ? language === "th"
+                          ? "คุณ"
+                          : language === "zh"
+                            ? "您"
+                            : "You"
+                        : language === "th"
+                          ? "ทีมดูแล"
+                          : language === "zh"
+                            ? "服务团队"
+                            : "Care team"}
+                    </strong>
+                    {m.text}
+                  </div>
+                ))}
+                {sqliteMode && !canManage && item.status !== "resolved" && (
+                  <form
+                    className="mt-3 grid gap-2"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setChanging(item.id);
+                      setError(false);
+                      try {
+                        const updated = await supportApi.followUp(
+                          item.id,
+                          followText[item.id] || "",
+                        );
+                        setItems((previous) =>
+                          previous.map((entry) =>
+                            entry.id === item.id ? updated : entry,
+                          ),
+                        );
+                        setFollowText((previous) => ({
+                          ...previous,
+                          [item.id]: "",
+                        }));
+                      } catch {
+                        setError(true);
+                      } finally {
+                        setChanging(null);
+                      }
+                    }}
+                  >
+                    <Textarea
+                      aria-label={
+                        language === "th"
+                          ? "ข้อความติดตามเรื่อง"
+                          : language === "zh"
+                            ? "跟进消息"
+                            : "Follow-up message"
+                      }
+                      value={followText[item.id] ?? ""}
+                      maxLength={3000}
+                      onChange={(event) =>
+                        setFollowText((previous) => ({
+                          ...previous,
+                          [item.id]: event.target.value,
+                        }))
+                      }
+                    />
+                    {error && <p role="alert">{copy.error}</p>}
+                    <Button
+                      type="submit"
+                      disabled={busy || !followText[item.id]?.trim()}
+                    >
+                      {language === "th"
+                        ? "ส่งข้อความเพิ่มเติม"
+                        : language === "zh"
+                          ? "发送跟进消息"
+                          : "Send follow-up"}
+                    </Button>
+                  </form>
+                )}
                 {!sqliteMode && !canManage && item.status !== "resolved" && (
                   <Button
                     variant="secondary"

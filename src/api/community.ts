@@ -112,12 +112,14 @@ export interface DirectoryMemberProfile extends DirectoryMember {
 }
 
 export interface MemberGroup {
+  memberCount?: number;
   cohortLabel: string;
   rankingStatus?: "pending" | "published";
   rankingUpdatedAt?: string;
   leaderboard: { groupId?: string; title: string; score: number }[];
   history: {
     reason: "attendance" | "opening";
+    title?: string;
     delta: number;
     occurredAt?: string;
   }[];

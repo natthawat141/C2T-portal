@@ -16,6 +16,7 @@ export interface SupportRequest extends SupportInput {
   createdAt: string;
   senderName?: string;
   answer?: string | null;
+  messages?: { id: string; author: string; text: string; createdAt: string }[];
 }
 
 interface SupportList {
@@ -34,6 +35,16 @@ export const supportApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     });
+  },
+  followUp(id: string, text: string) {
+    return apiRequest<SupportRequest>(
+      `${path}/${encodeURIComponent(id)}/messages`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      },
+    );
   },
   setStatus(id: string, status: SupportRequest["status"]) {
     return apiRequest<SupportRequest>(`${path}/${encodeURIComponent(id)}`, {

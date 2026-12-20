@@ -232,11 +232,12 @@ async function check() {
     await navigate(staff, "ให้คะแนน");
     await button(staff, "ให้คะแนน");
     await fill(staff, "points", "87");
-    await staff.getByRole("checkbox").check();
+    assert.ok(await staff.getByRole("checkbox").isDisabled());
+    await capture(staff, "grade-future");
     await button(staff, "บันทึกคะแนน");
     await expectText(staff, "87 / 100");
     await member.reload();
-    await expectText(member, "87 / 100");
+    assert.equal(await member.getByText("87 / 100").count(), 0);
     const branch = await db.cohort.findUniqueOrThrow({ where: { number: 2 } });
     const senior = await account("support"),
       junior = await account("rm"),
@@ -265,7 +266,7 @@ async function check() {
     const myGroup = async () =>
       (await member.request.get(base + "api/v1/community/group")).json();
     assert.equal(await myGroup(), null);
-    await button(manager, "ประกาศกลุ่ม");
+    await button(manager, "ตรวจและประกาศกลุ่ม");
     await button(manager, "ยืนยันประกาศกลุ่ม");
     await manager
       .getByRole("button", { name: "หยุดแสดงกลุ่ม", exact: true })
@@ -278,6 +279,16 @@ async function check() {
     await capture(member, "member-team");
     assert.equal(await member.locator('a[href^="/chats/"]').count(), 0);
     await navigate(manager, "เช็กชื่อ");
+    await expectText(manager, "เปิดเช็กชื่อก่อนเริ่มเรียน 60 นาที");
+    const original = (await sessions())[0];
+    await db.programmeSession.update({
+      where: { id: original.id },
+      data: {
+        startsAt: new Date(Date.now() + 15 * 60000),
+        endsAt: new Date(Date.now() + 75 * 60000),
+      },
+    });
+    await manager.reload();
     await button(
       manager.getByRole("group", { name: "เช็กชื่อ Test Member" }),
       "มาสาย",
@@ -287,7 +298,7 @@ async function check() {
     await button(manager, "หยุดแสดงกลุ่ม");
     await button(manager, "ยืนยันหยุดแสดงกลุ่ม");
     await manager
-      .getByRole("button", { name: "ประกาศกลุ่ม", exact: true })
+      .getByRole("button", { name: "ตรวจและประกาศกลุ่ม", exact: true })
       .waitFor();
     assert.equal(await myGroup(), null);
     console.log("Published the roster to Home and hid it after attendance");
@@ -312,6 +323,14 @@ async function check() {
       },
     });
     await button(manager, "โหลดข้อมูลใหม่");
+    await navigate(manager, "เช็กชื่อ");
+    await manager.locator("main select").first().selectOption(past.id);
+    await manager.reload();
+    await expectText(manager, "เช็กแล้ว 0 / 1 คน");
+    assert.equal(
+      await manager.locator("main select").first().inputValue(),
+      past.id,
+    );
     await navigate(manager, "แบบประเมิน");
     await button(manager, "เปิดรอบ");
     await button(manager, "ยืนยันเปิดรอบ");
@@ -331,6 +350,15 @@ async function check() {
     await expectText(manager, "ส่งแล้ว 1 / 1");
     console.log("Opened a round, submitted from Home and verified the tally");
     await manager.close();
+    await staff.goto(base + "admin?view=marks&cohort=" + branch.id);
+    await button(staff, "ให้คะแนน");
+    await fill(staff, "points", "91");
+    await staff.getByRole("dialog").getByRole("checkbox").check();
+    await button(staff, "บันทึกคะแนน");
+    await expectText(staff, "91 / 100");
+    await member.goto(base + "programme/sessions/" + past.id);
+    await expectText(member, "91 / 100");
+    await capture(member, "score-after-class");
     const assignee = await signIn("rm", 320);
     await expectText(assignee, "Test Member");
     await openMenu(assignee);
@@ -345,7 +373,7 @@ async function check() {
     await fill(assignee, "topic", "Meeting in Shanghai");
     await assignee.getByRole("checkbox").check();
     await button(assignee, "ยืนยันส่งต่อ");
-    await expectText(assignee, "ส่งแล้ว · ส่งเรื่องใหม่");
+    await expectText(assignee, "ส่งเรื่องใหม่ให้ BD");
     await assignee.goto(base + "admin?view=marks");
     await expectText(assignee, "Test Member");
     assert.equal(

@@ -35,7 +35,10 @@ export const menuPolicy: Record<Page, Screen> = {
   attendance: { title: "เช็กชื่อ", scopes: programme },
   groups: { title: "กลุ่มผู้เรียน", scopes: programme },
   rounds: { title: "แบบประเมิน", scopes: programme },
-  marks: { title: "ให้คะแนน", scopes: { D: "บันทึกและประกาศ" } },
+  marks: {
+    title: "ให้คะแนน",
+    scopes: { D: "บันทึกและประกาศ", E: "คะแนนทีมเฉพาะคาบ" },
+  },
   reports: { title: "รายงานรุ่น", scopes: { P: read, L: read, D: read } },
   system: { title: "ภาพรวมระบบ", scopes: { S: read } },
   requests: {

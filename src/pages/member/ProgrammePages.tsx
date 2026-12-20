@@ -41,6 +41,7 @@ import {
   SessionMeta,
   SessionRow,
 } from "./ProgrammeContent";
+import { ScoreAppeal } from "./ScoreAppeal";
 import { ProgrammeFeedback } from "./ProgrammeFeedback";
 import { ProgrammeHeader } from "./ProgrammeHeader";
 import { ChoiceSelect } from "@/components/ui/select";
@@ -375,6 +376,11 @@ export function ProgrammeSessionPage() {
                 </strong>
               </section>
             )}
+            {sqliteMode &&
+              session.points !== undefined &&
+              Date.parse(session.endsAt) <= now && (
+                <ScoreAppeal sessionId={session.id} />
+              )}
             {session.description && (
               <section
                 aria-labelledby="session-overview-title"

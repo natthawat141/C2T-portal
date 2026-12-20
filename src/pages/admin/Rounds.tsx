@@ -32,6 +32,9 @@ type Round = {
   closesAt: string;
   state: Exclude<keyof typeof states, "pending">;
   submitted: number;
+  eligible: number;
+  legacy: boolean;
+  ratings?: { count: number; average: number };
 };
 type Report = { eligible: number; rounds: Round[] };
 type Change = {
@@ -120,7 +123,7 @@ export function Rounds({ data }: { data: Detail }) {
   return (
     <Stack gap="md" className="staff-rounds">
       <div className="rounds-head">
-        <Text size="sm">แบบประเมินรายสัปดาห์ · ผู้เรียนที่ได้รับอนุมัติ {eligible} คน</Text>
+        <Text size="sm">แบบประเมินรายสัปดาห์ · ผู้เรียนปัจจุบัน {eligible} คน</Text>
         {!canWrite && (
           <Badge variant="light" color="gray">
             ดูได้อย่างเดียว
@@ -178,6 +181,7 @@ export function Rounds({ data }: { data: Detail }) {
               <Table.Tbody>
                 {rows.map(({ s, round, state }) => {
                   const count = round?.submitted ?? 0;
+                  const total = round?.eligible ?? 0;
                   const action = (action: Change["action"]) => {
                     const change = {
                       sessionId: s.id,
@@ -214,15 +218,31 @@ export function Rounds({ data }: { data: Detail }) {
                         {round ? (
                           <>
                             <Text size="sm">
-                              ส่งแล้ว {count} / {eligible}
+                              ส่งแล้ว {count} / {total}
                             </Text>
                             <Progress
                               size="sm"
                               mt={6}
-                              value={eligible ? (100 * count) / eligible : 0}
+                              value={total ? (100 * count) / total : 0}
                               aria-label="สัดส่วนผู้ส่งคำตอบ"
                               color="teal"
                             />
+                            {round.legacy && (
+                              <Text size="xs" c="orange.9" mt={4}>
+                                ข้อมูลเดิม · ตรวจสอบฐานผู้มีสิทธิ์
+                              </Text>
+                            )}
+                            {state === "closed" && (
+                              <Text size="xs" c="gray.7" mt={6}>
+                                {round.ratings
+                                  ? "ค่าเฉลี่ย " +
+                                    round.ratings.average.toFixed(1) +
+                                    " / 5 จาก " +
+                                    round.ratings.count +
+                                    " คน"
+                                  : "แสดงค่าเฉลี่ยเมื่อมีผู้ให้คะแนน 5 คนขึ้นไป"}
+                              </Text>
+                            )}
                           </>
                         ) : (
                           <Text c="dimmed" size="sm">

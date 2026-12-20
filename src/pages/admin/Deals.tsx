@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,7 +31,8 @@ import {
   XCircle,
 } from "lucide-react";
 import type { Detail } from "./ConnectedAdmin";
-import { dates, message, submit } from "./staffApi";
+import { useWorkClock } from "./useWorkClock";
+import { dates, message, submit, bangkok } from "./staffApi";
 import "./deals.css";
 
 const stages = {
@@ -64,6 +66,7 @@ export type Deal = {
   canEdit: boolean;
   canTransfer: boolean;
   nextStep: string | null;
+  nextAt: string | null;
   updatedAt: string;
   createdAt: string;
   owner: string | null;
@@ -71,7 +74,8 @@ export type Deal = {
   history: { action: string; occurredAt: string }[];
 };
 type Patch =
-  { stage: Stage; nextStep: string } | { stage: "transfer"; ownerId: string };
+  | { stage: Stage; nextStep: string; nextAt?: string }
+  | { stage: "transfer"; ownerId: string };
 type ViewProps = { rows: Deal[]; open: (d: Deal) => void };
 const ownerName = (d: Deal) => (d.mine ? "ฉัน" : (d.owner ?? "ยังไม่มีผู้ดูแล"));
 const stamp = (date: string) => dates.format(new Date(date));
@@ -121,6 +125,9 @@ function DealTable({ rows, open }: ViewProps) {
                 >
                   {d.topic}
                 </button>
+                {d.nextAt && (
+                  <div className="bd-secondary">ติดตาม {stamp(d.nextAt)}</div>
+                )}
                 {d.nextStep && <div className="bd-secondary">{d.nextStep}</div>}
               </Table.Td>
               <Table.Td>
@@ -179,6 +186,9 @@ function Board({ rows, open, stage }: ViewProps & { stage: Stage | "" }) {
                 onClick={() => open(d)}
               >
                 <strong>{d.topic}</strong>
+                {d.nextAt && (
+                  <span className="bd-secondary">ติดตาม {stamp(d.nextAt)}</span>
+                )}
                 <span>{d.displayName}</span>
                 {d.nextStep && (
                   <span className="bd-secondary">{d.nextStep}</span>
@@ -263,6 +273,14 @@ function DealDrawer({
       <Stack gap="md">
         <h2>{deal.topic}</h2>
         <dl>
+          <dt>เลขอ้างอิง</dt>
+          <dd style={{ overflowWrap: "anywhere" }}>{deal.id}</dd>
+          {deal.nextAt && (
+            <>
+              <dt>นัดติดตาม</dt>
+              <dd>{stamp(deal.nextAt)}</dd>
+            </>
+          )}
           <dt>สถานะ</dt>
           <dd>
             <Status stage={deal.stage} />
@@ -314,7 +332,12 @@ function DealDrawer({
                 )
                   save.mutate({ stage: "transfer", ownerId });
               } else if (deal.canEdit && note.trim().length >= 2) {
-                save.mutate({ stage, nextStep: note.trim() });
+                const nextAt = new FormData(e.currentTarget).get("nextAt");
+                save.mutate({
+                  stage,
+                  nextStep: note.trim(),
+                  nextAt: nextAt ? bangkok(nextAt) : undefined,
+                });
               }
             }}
           >
@@ -375,6 +398,21 @@ function DealDrawer({
                       setStage(next);
                     }}
                   />
+                  {!closed(stage) && (
+                    <TextInput
+                      name="nextAt"
+                      type="datetime-local"
+                      label="นัดติดตามครั้งถัดไป (เวลาไทย)"
+                      description="เว้นว่างเมื่อไม่มีนัดต่อ"
+                      defaultValue={
+                        deal.nextAt && Date.parse(deal.nextAt) > Date.now()
+                          ? new Date(Date.parse(deal.nextAt) + 7 * 3600000)
+                              .toISOString()
+                              .slice(0, 16)
+                          : ""
+                      }
+                    />
+                  )}
                   <Textarea
                     required
                     name="nextStep"
@@ -472,7 +510,16 @@ function DealDrawer({
 export function Deals({ data }: { data: Detail }) {
   const [selected, select] = useState("");
   const trigger = useRef<HTMLElement | null>(null);
-  const [stage, setStage] = useState<Stage | "">("");
+  const [params, changeParams] = useSearchParams();
+  const now = useWorkClock();
+  const due = params.get("filter") === "due";
+  const stage = order.find((v) => v === params.get("filter")) ?? "";
+  function setStage(value: Stage | "" | "due") {
+    const updated = new URLSearchParams(params);
+    if (value) updated.set("filter", value);
+    else updated.delete("filter");
+    changeParams(updated, { replace: true });
+  }
   const [owner, setOwner] = useState("");
   const [view, setView] = useState<"list" | "board">("list");
   const [query, search] = useState("");
@@ -484,13 +531,17 @@ export function Deals({ data }: { data: Detail }) {
     (d) =>
       (!owner ||
         owner === (d.mine ? "mine" : d.owner ? "others" : "unassigned")) &&
-      [d.topic, d.displayName, d.contact, d.owner, d.nextStep]
+      [d.id, d.topic, d.displayName, d.contact, d.owner, d.nextStep]
         .join(" ")
         .toLowerCase()
         .includes(q),
   );
   const rows = matching
-    .filter((d) => !stage || d.stage === stage)
+    .filter((d) =>
+      due
+        ? !!d.nextAt && Date.parse(d.nextAt) <= now
+        : !stage || d.stage === stage,
+    )
     .sort(
       (a, b) =>
         (oldest ? 1 : -1) * (Date.parse(a.updatedAt) - Date.parse(b.updatedAt)),
@@ -574,11 +625,27 @@ export function Deals({ data }: { data: Detail }) {
         </Button>
       </div>
       <div className="bd-stages" role="group" aria-label="กรองดีล">
+        {(due ||
+          matching.some((d) => d.nextAt && Date.parse(d.nextAt) <= now)) && (
+          <button
+            type="button"
+            aria-pressed={due}
+            onClick={() => setStage("due")}
+          >
+            ถึงนัดติดตาม{" "}
+            <span>
+              {
+                matching.filter((d) => d.nextAt && Date.parse(d.nextAt) <= now)
+                  .length
+              }
+            </span>
+          </button>
+        )}
         {["" as const, ...order].map((s) => (
           <button
             key={s}
             type="button"
-            aria-pressed={stage === s}
+            aria-pressed={!due && stage === s}
             onClick={() => setStage(s)}
           >
             {s ? stages[s].label : "ทั้งหมด"}

@@ -1,3 +1,5 @@
+import { ShiftReview } from "./ShiftReview";
+import { useWorkClock } from "./useWorkClock";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Alert, Loader, Button, Badge } from "@mantine/core";
@@ -50,17 +52,16 @@ function TimeBlock({ at }: { at: string }) {
   );
 }
 export function Overview({ data }: { data: Detail }) {
+  const now = useWorkClock();
   const { learners, classes, open } = data.summary!;
   const lead = data.roles.includes("L"),
     director = data.roles.includes("D"),
     manage = lead || director || data.roles.includes("P");
   const approved = data.members.filter((m) => m.status === "approved");
   const events = data.sessions.filter(
-    (s) => s.publishedAt && Date.parse(s.endsAt) > Date.now(),
+    (s) => s.publishedAt && Date.parse(s.endsAt) > now,
   );
-  const due = data.calls.filter(
-    (c) => c.nextAt && Date.parse(c.nextAt) <= Date.now(),
-  );
+  const due = data.calls.filter((c) => c.nextAt && Date.parse(c.nextAt) <= now);
   const pending = data.reviews.filter((r) => r.canReview || r.canApply);
   const metrics: Metric[] = [
     ["สมาชิกที่ลงทะเบียน", learners, UsersRound, manage ? "members" : undefined],
@@ -68,7 +69,7 @@ export function Overview({ data }: { data: Detail }) {
     ["คำขอที่ยังไม่ปิด", open, Inbox, lead ? "tickets" : undefined],
   ];
   if (manage)
-    metrics.push(["รอคุณพิจารณา", pending.length, ClipboardCheck, "reviews"]);
+    metrics.push(["คำขอเปลี่ยนข้อมูล", pending.length, ClipboardCheck, "reviews"]);
   const tasks: Task[] = [];
   if (lead) {
     const overdueBySession = events
@@ -80,7 +81,7 @@ export function Overview({ data }: { data: Detail }) {
         n,
         PhoneCall,
         "calls",
-        "&filter=retry&session=" + s.id,
+        "&filter=due&session=" + s.id,
       ]);
     tasks.push(
       [
@@ -111,17 +112,26 @@ export function Overview({ data }: { data: Detail }) {
   if (pending.length)
     tasks.push(["คำขอที่ต้องดำเนินการ", pending.length, ListChecks, "reviews"]);
   if (director) {
-    const draft = data.marks.find((m) => !m.published);
-    if (draft)
+    tasks.push(["คำขอตรวจสอบคะแนน", data.openAppeals, ListChecks, "marks"]);
+    for (const id of data.pendingTeamScores ?? [])
       tasks.push([
-        "รอประกาศคะแนน · " +
-          data.sessions.find((s) => s.id === draft.sessionId)?.title,
-        data.marks.filter(
-          (m) => m.sessionId === draft.sessionId && !m.published,
-        ).length,
+        "รอตรวจคะแนนทีม · " + data.sessions.find((s) => s.id === id)?.title,
+        1,
         GraduationCap,
         "marks",
-        "&session=" + draft.sessionId + "&filter=draft",
+        "&mode=team&session=" + encodeURIComponent(id),
+      ]);
+    for (const sessionId of new Set(
+      data.marks.filter((m) => !m.published).map((m) => m.sessionId),
+    ))
+      tasks.push([
+        "รอประกาศคะแนน · " +
+          data.sessions.find((s) => s.id === sessionId)?.title,
+        data.marks.filter((m) => m.sessionId === sessionId && !m.published)
+          .length,
+        GraduationCap,
+        "marks",
+        "&session=" + sessionId + "&filter=draft",
       ]);
   }
   if (data.roles.includes("B"))
@@ -130,6 +140,15 @@ export function Overview({ data }: { data: Detail }) {
       data.deals.filter((d) => d.stage === "new").length,
       Handshake,
       "deals",
+      "&filter=new",
+    ]);
+  if (data.roles.includes("B"))
+    tasks.push([
+      "ดีลถึงนัดติดตาม",
+      data.deals.filter((d) => d.nextAt && Date.parse(d.nextAt) <= now).length,
+      Handshake,
+      "deals",
+      "&filter=due",
     ]);
   const active = tasks.filter((t) => t[1] > 0);
   const next = events[0];
@@ -189,7 +208,22 @@ export function Overview({ data }: { data: Detail }) {
             <section>
               <div className="wb-title">
                 <h2>งานของคุณ</h2>
-                <span>{active.length} รายการ</span>
+                <span>
+                  {active.length} คิว · {active.reduce((n, t) => n + t[1], 0)}{" "}
+                  รายการ
+                </span>
+                {lead && (
+                  <ShiftReview
+                    data={data}
+                    tasks={active
+                      .filter((t) => t[3] !== "calls" && t[3] !== "tickets")
+                      .map(([label, count, , page, suffix]) => ({
+                        label,
+                        count,
+                        to: destination(page, data.id) + (suffix ?? ""),
+                      }))}
+                  />
+                )}
               </div>
               {active.map(([label, count, Icon, page, suffix], i) => (
                 <Link
@@ -417,6 +451,8 @@ export function Reports({ data }: { data: Detail }) {
         <div className="wb-report">
           {events.map((e) => {
             const rows = attendance.filter((a) => a.sessionId === e.id);
+            const fixed = query.data.rosters?.find((r) => r.sessionId === e.id);
+            const size = fixed?.enrollmentIds.length ?? members.length;
             const count = (key: string) =>
               rows.filter((a) => a.status === key).length;
             return (
@@ -427,24 +463,33 @@ export function Reports({ data }: { data: Detail }) {
               >
                 <span>
                   {e.title}
-                  <small>{dates.format(new Date(e.startsAt))}</small>
+                  <small>
+                    {dates.format(new Date(e.startsAt))}
+                    {fixed?.legacy ? " · ตรวจสอบรายชื่อเดิม" : ""}
+                  </small>
                 </span>
                 <div className="wb-badges">
-                  {[
-                    ["มา", count("present")],
-                    ["สาย", count("late")],
-                    ["ขาด", count("absent")],
-                    ["ลา", count("excused")],
-                    ["ยังไม่เช็ก", Math.max(0, members.length - rows.length)],
-                  ].map(([label, n], i) => (
-                    <Badge
-                      key={label}
-                      color={["teal", "orange", "red", "indigo", "gray"][i]}
-                      variant="light"
-                    >
-                      {label} {n}
+                  {Date.parse(e.startsAt) > Date.now() && !rows.length ? (
+                    <Badge color="gray" variant="light">
+                      ยังไม่เริ่มเรียน
                     </Badge>
-                  ))}
+                  ) : (
+                    [
+                      ["มา", count("present")],
+                      ["สาย", count("late")],
+                      ["ขาด", count("absent")],
+                      ["ลา", count("excused")],
+                      ["ยังไม่เช็ก", Math.max(0, size - rows.length)],
+                    ].map(([label, n], i) => (
+                      <Badge
+                        key={label}
+                        color={["teal", "orange", "red", "indigo", "gray"][i]}
+                        variant="light"
+                      >
+                        {label} {n}
+                      </Badge>
+                    ))
+                  )}
                 </div>
                 <ChevronRight size={16} />
               </Link>

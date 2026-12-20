@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ActionIcon,
@@ -48,6 +48,7 @@ export type ClassroomData = {
   groups: LearnerGroup[];
   placements: Placement[];
   attendance: Roll[];
+  rosters: { sessionId: string; enrollmentIds: string[]; legacy: boolean }[];
 };
 type Props = { data: Detail; page: "groups" | "attendance" };
 type Command = {
@@ -103,13 +104,35 @@ function Desk({
   const canWrite = data.roles.some((r) => r === "L" || r === "P");
   const roll = page === "attendance";
   const { published, rosterVersion } = classroom;
-  const editGroups = canWrite && !published;
-  const [q, search] = useState("");
-  const [status, chooseStatus] = useState("");
-  const [group, chooseGroup] = useState("");
-  const [params] = useSearchParams();
+  const editGroups = canWrite;
+  const [params, setParams] = useSearchParams();
+  const [q, search] = useState(params.get("q") ?? "");
+  const [status, chooseStatus] = useState(params.get("status") ?? "");
+  const [group, chooseGroup] = useState(params.get("group") ?? "");
+  function setFilter(key: string, value: string) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  }
   const [selected, chooseSession] = useState(params.get("session") ?? "");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [pageNo, go] = useState(1);
+  const [correction, correct] = useState<{
+    name: string;
+    previous: Status;
+    row: Omit<Roll, "sessionId">;
+    sessionId: string;
+  }>();
   const [dialog, open] = useState<Dialog>();
   const [name, typeName] = useState("");
   const [amount, setAmount] = useState("1");
@@ -122,6 +145,7 @@ function Desk({
       await cache.invalidateQueries({ queryKey: ["classroom", data.id] });
       void cache.invalidateQueries({ queryKey: ["cohorts"] });
       tell(cmd.success);
+      correct(undefined);
       open(undefined);
     },
     onError: () => {
@@ -159,12 +183,19 @@ function Desk({
     open(d);
   }
   const sessions = data.sessions.filter(
-    (s) => s.publishedAt && Date.parse(s.publishedAt) <= Date.now(),
+    (s) => s.publishedAt && Date.parse(s.publishedAt) <= now,
   );
   const meeting =
     sessions.find((s) => s.id === selected) ??
-    sessions.find((s) => Date.parse(s.endsAt) > Date.now()) ??
+    sessions.find(
+      (s) =>
+        Date.parse(s.startsAt) <= Date.now() &&
+        Date.parse(s.endsAt) > Date.now(),
+    ) ??
+    sessions.find((s) => Date.parse(s.startsAt) > now) ??
     sessions.at(-1);
+  const attendanceOpen =
+    !!meeting && Date.parse(meeting.startsAt) - now <= 60 * 60 * 1000;
   const marks = new Map(
     classroom.attendance
       .filter((a) => a.sessionId === meeting?.id)
@@ -176,8 +207,15 @@ function Desk({
   );
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
   const groupOptions = groups.map((g) => ({ label: g.name, value: g.id }));
+  const lockedRoster = roll
+    ? classroom.rosters?.find((r) => r.sessionId === meeting?.id)
+    : undefined;
   const learners = data.members
-    .filter((m) => m.status === "approved")
+    .filter((m) =>
+      lockedRoster
+        ? lockedRoster.enrollmentIds.includes(m.id)
+        : m.status === "approved",
+    )
     .map((m) => {
       const p = placement.get(m.id);
       const assigned = p?.groupId ?? null;
@@ -195,9 +233,7 @@ function Desk({
   const ready = learners.length > 0 && free.length === 0 && groups.length > 0;
   const staleDialog =
     dialog?.type === "publication"
-      ? dialog.rosterVersion !== rosterVersion ||
-        dialog.published === published ||
-        (dialog.published && !ready)
+      ? dialog.rosterVersion !== rosterVersion || (dialog.published && !ready)
       : !editGroups;
   function preview() {
     const counts = new Map(sizes);
@@ -285,7 +321,14 @@ function Desk({
               label: s.title + " · " + dates.format(new Date(s.startsAt)),
             }))}
             onChange={(e) => {
-              chooseSession(e.currentTarget.value);
+              const sessionId = e.currentTarget.value;
+              chooseSession(sessionId);
+              setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.set("session", sessionId);
+                next.delete("status");
+                return next;
+              });
               go(1);
               chooseStatus("");
               tell("");
@@ -296,6 +339,14 @@ function Desk({
           <Text size="sm" fw={550}>
             {groups.length} กลุ่ม · จัดแล้ว {learners.length - free.length} จาก{" "}
             {learners.length} คน
+          </Text>
+        )}
+        {roll && meeting && (
+          <Text size="sm">{dates.format(new Date(meeting.startsAt))}</Text>
+        )}
+        {roll && !attendanceOpen && (
+          <Text size="sm" c="dimmed">
+            เปิดเช็กชื่อก่อนเริ่มเรียน 60 นาที
           </Text>
         )}
         {!canWrite ? (
@@ -329,19 +380,31 @@ function Desk({
                 สร้างกลุ่ม
               </Button>
             )}
-            {(published || ready) && (
+            {published && (
               <Button
-                variant={published ? "default" : "filled"}
+                variant="subtle"
+                color="gray"
+                disabled={busy}
+                onClick={() =>
+                  show({ type: "publication", published: false, rosterVersion })
+                }
+              >
+                หยุดแสดงกลุ่ม
+              </Button>
+            )}
+            {ready && (
+              <Button
+                variant="filled"
                 disabled={busy}
                 onClick={() =>
                   show({
                     type: "publication",
-                    published: !published,
+                    published: true,
                     rosterVersion,
                   })
                 }
               >
-                {published ? "หยุดแสดงกลุ่ม" : "ประกาศกลุ่ม"}
+                {published ? "ตรวจและประกาศกลุ่มอีกครั้ง" : "ตรวจและประกาศกลุ่ม"}
               </Button>
             )}
           </Group>
@@ -350,7 +413,7 @@ function Desk({
       {!roll && (
         <Text c="dimmed" size="sm">
           {published
-            ? "ประกาศแล้ว · หยุดแสดงกลุ่มก่อนแก้ไขรายชื่อหรือชื่อกลุ่ม"
+            ? "ประกาศแล้ว · การแก้ไขเป็นร่าง ผู้เรียนจะเห็นเมื่อประกาศอีกครั้ง"
             : ready
               ? "จัดกลุ่มครบแล้ว · ผู้เรียนจะเห็นกลุ่มเมื่อประกาศ"
               : "ยังไม่ประกาศ · ต้องจัดกลุ่มให้ผู้เรียนที่อนุมัติครบทุกคนก่อนประกาศ"}
@@ -369,6 +432,7 @@ function Desk({
               aria-pressed={status === t.value}
               onClick={() => {
                 chooseStatus(t.value);
+                setFilter("status", t.value);
                 go(1);
               }}
             >
@@ -378,6 +442,11 @@ function Desk({
         </div>
       )}
       {!dialog && error}
+      {lockedRoster?.legacy && (
+        <Alert color="orange" my="sm">
+          รายชื่อย้อนหลังอ้างอิงข้อมูลตอนย้ายระบบ โปรดเทียบกับรายชื่อวันเรียนก่อนใช้ยอด
+        </Alert>
+      )}
       <div role="status" className="classroom-saved">
         {notice && (
           <>
@@ -403,6 +472,7 @@ function Desk({
                   aria-pressed={group === g.id}
                   onClick={() => {
                     chooseGroup(g.id);
+                    setFilter("group", g.id);
                     go(1);
                   }}
                 >
@@ -434,6 +504,7 @@ function Desk({
               value={q}
               onChange={(e) => {
                 search(e.currentTarget.value);
+                setFilter("q", e.currentTarget.value);
                 go(1);
               }}
             />
@@ -449,6 +520,7 @@ function Desk({
                 ]}
                 onChange={(e) => {
                   chooseGroup(e.currentTarget.value);
+                  setFilter("group", e.currentTarget.value);
                   go(1);
                 }}
               />
@@ -512,9 +584,21 @@ function Desk({
                                   size="compact-sm"
                                   variant={current === s ? "filled" : "default"}
                                   color={outcomes[s][1]}
-                                  disabled={busy}
+                                  disabled={busy || !attendanceOpen}
                                   onClick={() => {
-                                    if (current !== s)
+                                    if (current && current !== s && meeting) {
+                                      save.reset();
+                                      correct({
+                                        name: m.name,
+                                        previous: current,
+                                        sessionId: meeting.id,
+                                        row: {
+                                          enrollmentId: m.id,
+                                          status: s,
+                                          version: m.attendance!.version,
+                                        },
+                                      });
+                                    } else if (current !== s)
                                       save.mutate({
                                         path: "/attendance",
                                         body: {
@@ -602,6 +686,63 @@ function Desk({
         </section>
       </div>
       <Modal
+        opened={!!correction}
+        onClose={() => {
+          if (!busy) {
+            correct(undefined);
+            save.reset();
+          }
+        }}
+        title="แก้ไขการเข้าเรียน"
+        centered
+      >
+        {correction && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy || meeting?.id !== correction.sessionId) return;
+              const reason = new FormData(e.currentTarget).get("reason");
+              save.mutate({
+                path: "/attendance",
+                body: {
+                  reason,
+                  sessionId: correction.sessionId,
+                  rows: [correction.row],
+                },
+                success:
+                  correction.name + " · " + outcomes[correction.row.status][0],
+              });
+            }}
+          >
+            <Stack>
+              <Text>
+                {meeting?.title} ·{" "}
+                {meeting && dates.format(new Date(meeting.startsAt))}
+              </Text>
+              <Text fw={600}>
+                {correction.name} · {outcomes[correction.previous][0]} →{" "}
+                {outcomes[correction.row.status][0]}
+              </Text>
+              <TextInput
+                label="เหตุผลที่แก้ไข"
+                name="reason"
+                minLength={3}
+                maxLength={300}
+                required
+              />
+              {error}
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={meeting?.id !== correction.sessionId}
+              >
+                ยืนยันแก้ไข
+              </Button>
+            </Stack>
+          </form>
+        )}
+      </Modal>
+      <Modal
         opened={!!dialog}
         title={title}
         centered
@@ -657,12 +798,35 @@ function Desk({
                 <Alert color="orange">
                   รายชื่อหรือสถานะกลุ่มเปลี่ยนไป กรุณาปิดหน้าต่างแล้วตรวจสอบอีกครั้ง
                 </Alert>
+              ) : dialog.type === "publication" && !dialog.published ? (
+                <Alert color="orange">
+                  ผู้เรียนทั้งรุ่นจะไม่เห็นกลุ่ม แชต และอันดับจนกว่าจะประกาศอีกครั้ง
+                  หากต้องการแก้รายชื่อ ให้แก้ฉบับร่างได้โดยไม่ต้องหยุดแสดง
+                </Alert>
               ) : dialog.type === "publication" ? (
-                <Text size="sm">
-                  {dialog.published
-                    ? "เมื่อโหลดหน้าใหม่ ผู้เรียนจะเห็นชื่อกลุ่มของตนและรายชื่อเพื่อนในกลุ่มตามการตั้งค่าความเป็นส่วนตัว ต้องหยุดแสดงกลุ่มก่อนจึงจะแก้ไขได้"
-                    : "เมื่อโหลดหน้าใหม่ ผู้เรียนจะไม่เห็นกลุ่มและรายชื่อเพื่อนในกลุ่มจนกว่าจะประกาศอีกครั้ง ข้อมูลการจัดกลุ่มเดิมจะยังอยู่และแก้ไขได้"}
-                </Text>
+                <div className="classroom-preview">
+                  <Text size="sm">
+                    ตรวจรายชื่อก่อนประกาศ ผู้เรียนจะเห็นข้อมูลตามฉบับนี้
+                  </Text>
+                  {groups.some((g) => !sizes.get(g.id)) && (
+                    <Alert color="orange">
+                      มีกลุ่มที่ไม่มีสมาชิก กรุณาตรวจสอบก่อนประกาศ
+                    </Alert>
+                  )}
+                  {groups.map((g) => (
+                    <div key={g.id}>
+                      <Text fw={600} size="sm">
+                        {g.name} · {sizes.get(g.id) ?? 0} คน
+                      </Text>
+                      <Text size="sm">
+                        {learners
+                          .filter((m) => m.assigned === g.id)
+                          .map((m) => m.name)
+                          .join(", ") || "ไม่มีสมาชิก"}
+                      </Text>
+                    </div>
+                  ))}
+                </div>
               ) : dialog.type === "spread" ? (
                 <>
                   <Text size="sm">

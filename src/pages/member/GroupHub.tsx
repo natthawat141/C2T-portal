@@ -1,4 +1,5 @@
 import { sqliteMode } from "@/api/portal";
+import { PublishedGroupChat } from "./PublishedGroupChat";
 import { useMemberGroup } from "./useMemberGroup";
 import { MemberAction } from "./MemberAction";
 import { MemberPanel } from "@/components/common/MemberPanel";
@@ -295,7 +296,7 @@ function Standings({ group }: { group: MemberGroup }) {
                 className="flex items-center justify-between gap-3 py-2 text-cuw-secondary"
               >
                 <div>
-                  <p>{labels[row.reason]}</p>
+                  <p>{row.title ?? labels[row.reason]}</p>
                   {row.occurredAt && (
                     <time className="text-[15px]" dateTime={row.occurredAt}>
                       {formatCommunityDate(row.occurredAt, language)}
@@ -448,6 +449,8 @@ function Overview({ group }: { group: MemberGroup }) {
             </h2>
             <p className="mt-0.5 text-[15px] text-white/90">
               {memberCopy[language].cohort} {group.cohortLabel}
+              {group.memberCount != null &&
+                ` · ${group.memberCount} ${language === "th" ? "คน" : language === "zh" ? "人" : "members"}`}
             </p>
           </div>
           {!!group.chatThreadId && (
@@ -461,28 +464,33 @@ function Overview({ group }: { group: MemberGroup }) {
           )}
         </div>
       </section>
+      {sqliteMode && !ranked && (
+        <PublishedGroupChat key={group.id} groupId={group.id} />
+      )}
       {ranked ? (
-        <Disclosure
-          icon={UsersRound}
-          label={labels.teammates + " (" + group.members.length + ")"}
-          preview={
-            <span
-              aria-hidden
-              className="flex -space-x-2 group-open:hidden max-[360px]:hidden"
-            >
-              {group.members.slice(0, 3).map((person) => (
-                <PersonAvatar
-                  key={person.id}
-                  name={person.displayName}
-                  src={person.avatarUrl}
-                  className="size-8 text-xs ring-2 ring-white"
-                />
-              ))}
-            </span>
-          }
-        >
-          <MemberList items={group.members} />
-        </Disclosure>
+        group.members.length > 0 && (
+          <Disclosure
+            icon={UsersRound}
+            label={labels.teammates + " (" + group.members.length + ")"}
+            preview={
+              <span
+                aria-hidden
+                className="flex -space-x-2 group-open:hidden max-[360px]:hidden"
+              >
+                {group.members.slice(0, 3).map((person) => (
+                  <PersonAvatar
+                    key={person.id}
+                    name={person.displayName}
+                    src={person.avatarUrl}
+                    className="size-8 text-xs ring-2 ring-white"
+                  />
+                ))}
+              </span>
+            }
+          >
+            <MemberList items={group.members} />
+          </Disclosure>
+        )
       ) : (
         <section className="border-t border-cuw-line px-4 py-3 sm:px-6">
           <h3 className="mb-1 text-lg font-semibold">{labels.teammates}</h3>
@@ -514,6 +522,9 @@ function Overview({ group }: { group: MemberGroup }) {
       >
         {ranked && <Standings group={group} />}
         <div className="min-w-0">
+          {sqliteMode && ranked && (
+            <PublishedGroupChat key={group.id} groupId={group.id} />
+          )}
           {!sqliteMode && <Activities ranked={ranked} />}
           <Disclosure label={labels.others} icon={ClipboardList}>
             {links.map(({ to, icon: Icon, label }) => (

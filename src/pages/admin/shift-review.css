@@ -1,0 +1,13 @@
+.shift-review a {
+  display: block;
+  margin-top: 0.4rem;
+  color: #205ac5;
+  text-decoration: underline;
+}
+.shift-review pre {
+  white-space: pre-wrap;
+  font: inherit;
+  background: #f5f7fa;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+}
