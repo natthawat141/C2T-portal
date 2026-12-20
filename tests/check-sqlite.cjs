@@ -186,7 +186,9 @@ async function check() {
     await button(member, "เข้าสู่หน้าหลัก");
     await member.waitForURL("**/home");
     console.log("OTP, approval and onboarding completed");
+    await button(staff, "ย่อเมนู");
     await navigate(staff, "ตารางเรียน");
+    await button(staff, "ขยายเมนู");
     await button(staff, "เพิ่มนัดหมาย");
     await fill(staff, "title", "Executive Roundtable");
     await fill(staff, "venue", "Bangkok");

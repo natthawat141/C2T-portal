@@ -7,7 +7,7 @@ import {
   NativeSelect,
   Tooltip,
 } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
+import { useMediaQuery, useSessionStorage } from "@mantine/hooks";
 import {
   BriefcaseBusiness,
   GraduationCap,
@@ -87,7 +87,11 @@ export function StaffShell({
 }: ShellProps) {
   const small = useMediaQuery("(max-width: 899px)");
   const [open, setOpen] = useState(false);
-  const [collapsed, collapse] = useState(false);
+  const [collapsed, collapse] = useSessionStorage({
+    key: "c2t.staff.sidebar.collapsed",
+    defaultValue: false,
+    getInitialValueInEffect: false,
+  });
   const mini = collapsed && !small;
   const current = [...work, ...access].find((m) => m.page === active);
   const heading = current
