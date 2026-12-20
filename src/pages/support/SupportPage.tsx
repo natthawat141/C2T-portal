@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { SocialDialog } from "@/pages/member/SocialDialog";
 import {
   useCallback,
@@ -205,19 +206,21 @@ export default function SupportPage() {
         </SocialDialog>
       )}
       <ScheduleBack
-        fallback={fromSettings ? "/account/settings" : "/chats"}
+        fallback={
+          fromSettings ? "/account/settings" : sqliteMode ? "/home" : "/chats"
+        }
         label={fromSettings ? accountCopy[language].settings : copy.back}
       />
       <header className="mb-5 mt-2">
         <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
           {copy.title}
         </h1>
-        {loaded && (
+        {!sqliteMode && loaded && (
           <p className="mt-2 text-base leading-6 text-cuw-secondary">
             {canManage ? labels.staff : labels.general}
           </p>
         )}
-        {!canManage && (loaded || stale) && (
+        {!sqliteMode && !canManage && (loaded || stale) && (
           <Button asChild className="mt-3 min-h-12 w-full sm:w-fit">
             <ScheduleLink to={chatPath(rmId)}>
               <MessageCircle aria-hidden className="size-5" />
@@ -432,7 +435,7 @@ export default function SupportPage() {
                 <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
                   {item.description}
                 </p>
-                {!canManage && item.status !== "resolved" && (
+                {!sqliteMode && !canManage && item.status !== "resolved" && (
                   <Button
                     variant="secondary"
                     className="mt-3 w-full sm:w-fit"

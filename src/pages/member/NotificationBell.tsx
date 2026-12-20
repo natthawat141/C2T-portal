@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { lazy, Suspense, useRef, useState } from "react";
 import { ScheduleLink } from "./ScheduleLink";
 import { Bell, ChevronRight, Settings, X } from "lucide-react";
@@ -23,6 +24,7 @@ const NotificationList = lazy(() => import("./NotificationList"));
 
 export function NotificationSettingsLink() {
   const { language } = useI18n();
+  if (sqliteMode) return null;
   return (
     <ScheduleLink
       to="/account/settings#alerts"

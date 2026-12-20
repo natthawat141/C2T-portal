@@ -1,3 +1,5 @@
+import { sqliteMode } from "@/api/portal";
+import { apiRequest } from "@/api/portal";
 import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { ScheduleBack } from "./ScheduleLink";
@@ -300,6 +302,59 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   );
 }
 
+function loadCohorts(signal: AbortSignal) {
+  return apiRequest<{ id: string; label: string; current: boolean }[]>(
+    "/cohorts",
+    { signal },
+  );
+}
+function CohortPicker() {
+  const resource = useProgrammeResource(loadCohorts);
+  const { language, t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function choose(id: string) {
+    setBusy(true);
+    try {
+      const result = await apiRequest<{ onboardingCompleted: boolean }>(
+        "/cohorts/" + encodeURIComponent(id) + "/select",
+        { method: "POST" },
+      );
+      window.location.assign(result.onboardingCompleted ? "/home" : "/welcome");
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  }
+  return (
+    <ResourceBody resource={resource}>
+      {(items) =>
+        items.length > 1 ? (
+          <div className="p-4">
+            <label className="flex gap-3 items-center font-medium">
+              {{ th: "รุ่นเรียน", en: "Cohort", zh: "班级" }[language]}
+              <select
+                disabled={busy}
+                value={items.find((c) => c.current)?.id}
+                className="min-h-11 flex-1 min-w-0 bg-slate-100 px-3 rounded-lg"
+                onChange={(e) => void choose(e.target.value)}
+              >
+                {items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {error && <p role="alert">{t.common.requestError}</p>}
+          </div>
+        ) : (
+          <></>
+        )
+      }
+    </ResourceBody>
+  );
+}
 export function AccountPage() {
   const { pathname, hash } = useLocation();
   const editing = pathname === "/account/edit" || hash.startsWith("#profile-");
@@ -315,6 +370,7 @@ function AccountView({ editing }: { editing: boolean }) {
             <ProfileDetails profile={profile} />
           ) : (
             <div className="pb-6 text-cuw-navy">
+              {sqliteMode && <CohortPicker />}
               <ProfileOverview profile={profile} />
             </div>
           )

@@ -1,3 +1,5 @@
+import { sqliteMode } from "@/api/portal";
+import { ConnectedAdmin } from "./ConnectedAdmin";
 import { useEffect, useState, useRef } from "react";
 import { Refine, useOne, useUpdate } from "@refinedev/core";
 import { useSearchParams } from "react-router";
@@ -146,15 +148,23 @@ export default function AdminPage() {
   return (
     <MantineProvider theme={theme} forceColorScheme="light">
       <DatesProvider settings={{ locale: "th", firstDayOfWeek: 1 }}>
-        <Refine resources={resources} dataProvider={provider} options={options}>
-          <Workspace />
-          <Toaster
-            theme="light"
-            position="top-center"
-            duration={2000}
-            visibleToasts={1}
-          />
-        </Refine>
+        {sqliteMode ? (
+          <ConnectedAdmin />
+        ) : (
+          <Refine
+            resources={resources}
+            dataProvider={provider}
+            options={options}
+          >
+            <Workspace />
+            <Toaster
+              theme="light"
+              position="top-center"
+              duration={2000}
+              visibleToasts={1}
+            />
+          </Refine>
+        )}
       </DatesProvider>
     </MantineProvider>
   );

@@ -1,4 +1,4 @@
-import { apiRequest, PortalApiError } from "./portal";
+import { sqliteMode, apiRequest, PortalApiError } from "./portal";
 import type {
   OnboardingDraft,
   RequestOtpResponse,
@@ -17,15 +17,29 @@ function write<T>(path: string, method: "POST" | "PUT", body: unknown) {
   });
 }
 
+// Do not put development codes into the session store or browser history.
+let testChallenge: { contact: string; code: string } | undefined;
 export const authApi = {
-  requestOtp(contact: string) {
-    return write<RequestOtpResponse>("/auth/otp/request", "POST", { contact });
+  localCode(contact: string) {
+    return testChallenge?.contact === contact ? testChallenge.code : undefined;
   },
-  verifyOtp(contact: string, code: string) {
-    return write<VerifyOtpResult>("/auth/otp/verify", "POST", {
+  async requestOtp(contact: string) {
+    const { localCode, ...result } = await write<
+      RequestOtpResponse & { localCode?: string }
+    >("/auth/otp/request", "POST", { contact });
+    testChallenge =
+      sqliteMode && localCode
+        ? { contact: result.contact, code: localCode }
+        : undefined;
+    return result;
+  },
+  async verifyOtp(contact: string, code: string) {
+    const result = await write<VerifyOtpResult>("/auth/otp/verify", "POST", {
       contact,
       code,
     });
+    if (result.ok) testChallenge = undefined;
+    return result;
   },
   checkStatus() {
     return apiRequest<StatusCheckResult>("/auth/access-status");

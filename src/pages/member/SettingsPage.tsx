@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { ScheduleBack } from "./ScheduleLink";
 import { useMemberGroup, visibleRooms } from "./useMemberGroup";
 import { alertLabels, useAlerts, type AlertPrefs } from "./notifications";
@@ -235,25 +236,27 @@ export default function SettingsPage() {
           <LuxuryLanguageSwitcher rowLabel={community.language} />
         </div>
       </CommunityPanel>
-      <CommunityPanel label={copy.alerts}>
-        <AlertSettings />
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Bell size={20} aria-hidden="true" />
-          {copy.alerts}
-        </h2>
-        <p className="mt-2 text-[15px] leading-6 text-cuw-secondary">
-          {copy.alertsHint}
-        </p>
-        <ResourceBody resource={threads}>
-          {(rooms) => (
-            <ul className="mt-3 divide-y divide-cuw-line">
-              {visibleRooms(rooms, group).map((r) => (
-                <RoomToggle key={r.id} thread={r} />
-              ))}
-            </ul>
-          )}
-        </ResourceBody>
-      </CommunityPanel>
+      {!sqliteMode && (
+        <CommunityPanel label={copy.alerts}>
+          <AlertSettings />
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <Bell size={20} aria-hidden="true" />
+            {copy.alerts}
+          </h2>
+          <p className="mt-2 text-[15px] leading-6 text-cuw-secondary">
+            {copy.alertsHint}
+          </p>
+          <ResourceBody resource={threads}>
+            {(rooms) => (
+              <ul className="mt-3 divide-y divide-cuw-line">
+                {visibleRooms(rooms, group).map((r) => (
+                  <RoomToggle key={r.id} thread={r} />
+                ))}
+              </ul>
+            )}
+          </ResourceBody>
+        </CommunityPanel>
+      )}
       <CommunityPanel>
         <h2 className="text-lg font-semibold">{copy.data}</h2>
         <div className="divide-y divide-cuw-line">

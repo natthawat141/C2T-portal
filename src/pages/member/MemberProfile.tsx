@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { alertLabels } from "./notifications";
 import { Link } from "react-router";
@@ -89,8 +90,10 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
               className="shrink-0 text-cuw-green"
               aria-label={account.verified}
             />
-            {memberCopy[language].cohort} {profile.cohortLabel} ·{" "}
-            {profile.tierLabel}
+            {!sqliteMode && memberCopy[language].cohort + " "}
+            {profile.cohortLabel}
+            {(!sqliteMode || profile.tierLabel !== "C2T") &&
+              " · " + profile.tierLabel}
             <ChevronRight size={16} className="group-open:rotate-90" />
           </summary>
           <p className="pb-3 text-cuw-secondary">{account.verifyHint}</p>
@@ -137,33 +140,37 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
               label: memberCopy[language].openHelpCenter,
               Icon: CircleHelp,
             },
-          ].map(({ href, label, Icon, value }) => (
-            <Link
-              state={href === "/support" ? { from: "/account" } : undefined}
-              key={href}
-              to={href}
-              className="flex min-h-14 items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"
-            >
-              <Icon
-                size={21}
-                className="shrink-0 text-cuw-blue"
-                aria-hidden="true"
-              />
-              <span className="flex flex-1 flex-wrap justify-between gap-x-2">
-                <span>{label}</span>
-                {value && (
-                  <span className="font-normal text-[15px] text-cuw-secondary">
-                    {value}
-                  </span>
-                )}
-              </span>
-              <ChevronRight
-                size={18}
-                className="shrink-0 text-cuw-secondary"
-                aria-hidden="true"
-              />
-            </Link>
-          ))}
+          ]
+            .filter(
+              (item) => !sqliteMode || item.href !== "/account/settings#alerts",
+            )
+            .map(({ href, label, Icon, value }) => (
+              <Link
+                state={href === "/support" ? { from: "/account" } : undefined}
+                key={href}
+                to={href}
+                className="flex min-h-14 items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"
+              >
+                <Icon
+                  size={21}
+                  className="shrink-0 text-cuw-blue"
+                  aria-hidden="true"
+                />
+                <span className="flex flex-1 flex-wrap justify-between gap-x-2">
+                  <span>{label}</span>
+                  {value && (
+                    <span className="font-normal text-[15px] text-cuw-secondary">
+                      {value}
+                    </span>
+                  )}
+                </span>
+                <ChevronRight
+                  size={18}
+                  className="shrink-0 text-cuw-secondary"
+                  aria-hidden="true"
+                />
+              </Link>
+            ))}
         </div>
         <dl className="mt-4 divide-y divide-cuw-line">
           {[

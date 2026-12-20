@@ -1,7 +1,7 @@
 import { useMemberGroup, visibleRooms } from "./useMemberGroup";
 import { useEffect, useState } from "react";
 import { enabled, useAlerts } from "./notifications";
-import { chatApi, type ChatThread } from "@/api/portal";
+import { sqliteMode, chatApi, type ChatThread } from "@/api/portal";
 
 const refreshInterval = 4_000;
 
@@ -41,7 +41,11 @@ export function useChatUnread(pathname: string) {
         // Keep the last known messages and badge while retrying.
         if (!active.signal.aborted) setStatus("failed");
       } finally {
-        if (!active.signal.aborted && document.visibilityState === "visible") {
+        if (
+          !sqliteMode &&
+          !active.signal.aborted &&
+          document.visibilityState === "visible"
+        ) {
           timer = window.setTimeout(() => void refresh(), refreshInterval);
         }
       }

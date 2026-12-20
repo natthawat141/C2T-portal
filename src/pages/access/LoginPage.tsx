@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import { authApi } from "@/api";
-import { isLocalDemo } from "@/api/portal";
+import { sqliteMode, isLocalDemo } from "@/api/portal";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
@@ -32,7 +32,7 @@ import { useSession } from "@/state/session";
 import { normalizeContact } from "./contact";
 
 export default function LoginPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { session, setPendingContact } = useSession();
   const navigate = useNavigate();
 
@@ -178,6 +178,28 @@ export default function LoginPage() {
             {t.login.contactTeam}
           </Button>
         </div>
+        {sqliteMode && (
+          <div className="text-center text-sm text-muted-foreground">
+            <p>
+              {
+                {
+                  th: "ทดสอบในเครื่อง ไม่มีการส่ง SMS หรืออีเมล",
+                  en: "Local testing only. No SMS or email will be sent.",
+                  zh: "本地测试，不发送短信或邮件。",
+                }[language]
+              }
+            </p>
+            <button
+              type="button"
+              className="min-h-11 font-semibold text-cuw-navy underline"
+              onClick={() =>
+                setValue("contact", "member@c2t.test", { shouldValidate: true })
+              }
+            >
+              member@c2t.test
+            </button>
+          </div>
+        )}
         {isLocalDemo && (
           <details className="group border-t pt-2 text-[15px] text-cuw-secondary">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden">

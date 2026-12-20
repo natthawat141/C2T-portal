@@ -16,7 +16,12 @@ export type {
   FeedComment,
   MemberEvent,
 } from "../shared/models";
-import { apiRequest, PortalApiError, type Feedback } from "./portal";
+import {
+  sqliteMode,
+  apiRequest,
+  PortalApiError,
+  type Feedback,
+} from "./portal";
 import type { Language, VisibilityOption } from "./types";
 
 export type RelationshipAction =
@@ -147,7 +152,9 @@ export const communityApi = {
   saveFeedback: (id: string, input: Feedback) =>
     write<Feedback>(`/events/${encodeURIComponent(id)}/feedback`, "PUT", input),
   listEvents: (signal?: AbortSignal) =>
-    get<MemberEvent[]>("/events", signal).then(previewSchedule),
+    sqliteMode
+      ? Promise.resolve<MemberEvent[]>([])
+      : get<MemberEvent[]>("/events", signal).then(previewSchedule),
   getEvent: (id: string, signal?: AbortSignal) =>
     programmePublished
       ? get<MemberEvent>(`/events/${encodeURIComponent(id)}`, signal)
@@ -156,7 +163,10 @@ export const communityApi = {
     write<MemberEvent>(`/events/${encodeURIComponent(id)}/rsvp`, "PUT", {
       status,
     }),
-  listPosts: (signal?: AbortSignal) => get<FeedPost[]>("/feed", signal),
+  listPosts: (signal?: AbortSignal) =>
+    sqliteMode
+      ? Promise.resolve<FeedPost[]>([])
+      : get<FeedPost[]>("/feed", signal),
   publishPost: (text: string, photo?: string, audience: Audience = "club") =>
     write<FeedPost>("/feed", "POST", { text, photo, audience }),
   editPost: (id: string, text: string) =>
@@ -194,9 +204,13 @@ export const communityApi = {
   getCard: (signal?: AbortSignal) =>
     get<MembershipCard>("/membership-card", signal),
   listAttendance: (signal?: AbortSignal) =>
-    get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
+    sqliteMode
+      ? Promise.resolve<AttendanceRecord[]>([])
+      : get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
   getGroup: (signal?: AbortSignal) =>
-    get<MemberGroup | null>("/group", signal).then(previewGroup),
+    sqliteMode
+      ? Promise.resolve<MemberGroup | null>(null)
+      : get<MemberGroup | null>("/group", signal).then(previewGroup),
   listMembers: (signal?: AbortSignal) =>
     get<DirectoryMember[]>("/members", signal),
 };

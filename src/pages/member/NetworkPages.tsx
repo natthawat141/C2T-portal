@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { useOpenDetail, useScheduleScroll } from "./ScheduleScroll";
 import { useMemberDetails } from "./useMemberDetails";
 import { useCallback, useState } from "react";
@@ -320,11 +321,11 @@ function Profile({
             )}
           </>
         )}
-        <RelationshipButtons member={member} reload={reload} />
+        {!sqliteMode && <RelationshipButtons member={member} reload={reload} />}
         {member.relationship === "friends" && member.studentCard && (
           <CardViewer card={member.studentCard} friend />
         )}
-        {!blocked && !member.canMessage && (
+        {!sqliteMode && !blocked && !member.canMessage && (
           <p className="text-sm text-cuw-secondary">{t.cross}</p>
         )}
       </section>
@@ -356,10 +357,10 @@ function Profile({
       )}
       <Link
         className="mx-5 inline-flex min-h-11 items-center gap-2 text-cuw-blue"
-        to="/feed"
+        to={sqliteMode ? "/members" : "/feed"}
       >
         <ArrowLeft className="size-4" />
-        {copy.feed}
+        {sqliteMode ? copy.members : copy.feed}
       </Link>
     </>
   );

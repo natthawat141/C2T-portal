@@ -1,3 +1,5 @@
+import { useSession } from "@/state/session";
+import { sqliteMode } from "@/api/portal";
 import { programmeText } from "./programmePreviewText";
 import type { MemberTabPress } from "@/components/layout/useMemberTabs";
 import { MemberAction } from "./MemberAction";
@@ -143,7 +145,11 @@ function appointmentPrompt(
       status: scheduleCopy[language].active,
     };
   }
-  if (!("rsvp" in item)) return { action: home.prepare, status: null };
+  if (!("rsvp" in item))
+    return {
+      action: sqliteMode ? memberCopy[language].sessionDetails : home.prepare,
+      status: null,
+    };
   if (isRequiredPending(item))
     return { action: home.confirm, status: scheduleCopy[language].required };
   if (item.rsvp === null)
@@ -291,14 +297,18 @@ function MemberCare() {
   return (
     <ScheduleLink
       className="home-care"
-      to={room ? chatPath(room.id) : "/chats"}
+      to={sqliteMode ? "/support" : room ? chatPath(room.id) : "/chats"}
     >
       {room ? (
         <ConversationPreview thread={room}>{preview}</ConversationPreview>
       ) : (
         <>
           <MessageCircle aria-hidden className="home-symbol" />
-          <span>{communityCopy[language].chats}</span>
+          <span>
+            {sqliteMode
+              ? memberCopy[language].openHelpCenter
+              : communityCopy[language].chats}
+          </span>
         </>
       )}
     </ScheduleLink>
@@ -437,7 +447,9 @@ function MobileShortcuts({ group }: { group: MemberGroup | null }) {
       Icon: CalendarDays,
     },
     ...(group ? [{ href: "/group", label: copy.group, Icon: UsersRound }] : []),
-    { href: "/events", label: copy.events, Icon: Ticket },
+    sqliteMode
+      ? { href: "/account/card", label: copy.memberCard, Icon: IdCard }
+      : { href: "/events", label: copy.events, Icon: Ticket },
     { href: "/members", label: copy.members, Icon: ContactRound },
   ];
   return (
@@ -462,6 +474,7 @@ function MobileShortcuts({ group }: { group: MemberGroup | null }) {
 }
 
 export function HomePage() {
+  const { session } = useSession();
   const { language } = useI18n();
   const copy = memberCopy[language];
   const home = homeCopy[language];
@@ -626,7 +639,10 @@ export function HomePage() {
           )}
           {!desktop && <MobileShortcuts group={firstLook ? null : group} />}
         </div>
-        {(loading || featured || hasHistory || upcoming.length > 0) && (
+        {(loading ||
+          (featured && (!sqliteMode || desktop)) ||
+          hasHistory ||
+          upcoming.length > 0) && (
           <div className="home-schedule">
             {loading ? (
               <LoadingPreview kind="schedule" label={copy.loading} />
@@ -645,6 +661,11 @@ export function HomePage() {
                   )}
                 </div>
                 <div className="home-next-list">
+                  {sqliteMode && !upcoming.length && !hasHistory && (
+                    <p className="py-3 text-cuw-secondary">
+                      {session.profile?.cohortLabel}
+                    </p>
+                  )}
                   {upcoming.map((item) => (
                     <AppointmentRow
                       key={appointmentPath(item)}
@@ -664,16 +685,18 @@ export function HomePage() {
                         </span>
                         <ChevronRight size={18} aria-hidden />
                       </ScheduleLink>
-                      <ScheduleLink
-                        to="/programme?learning=1"
-                        className="home-row"
-                      >
-                        <GraduationCap className="home-symbol" aria-hidden />
-                        <span className="flex-1 font-semibold">
-                          {programmeCopy[language].learnMore}
-                        </span>
-                        <ChevronRight size={18} aria-hidden />
-                      </ScheduleLink>
+                      {!sqliteMode && (
+                        <ScheduleLink
+                          to="/programme?learning=1"
+                          className="home-row"
+                        >
+                          <GraduationCap className="home-symbol" aria-hidden />
+                          <span className="flex-1 font-semibold">
+                            {programmeCopy[language].learnMore}
+                          </span>
+                          <ChevronRight size={18} aria-hidden />
+                        </ScheduleLink>
+                      )}
                     </>
                   )}
                 </div>
@@ -690,34 +713,51 @@ export function HomePage() {
             )}
           </div>
         )}
-        <div className="home-services">
-          {desktop && group && <Team group={group} />}
-          <div className="home-shortcuts">
-            <ScheduleLink to="/account/card">
-              <IdCard aria-hidden size={20} />
-              {community.memberCard}
-            </ScheduleLink>
-            {!desktop && (
-              <>
-                <ScheduleLink to="/programme/documents">
-                  <FolderOpen aria-hidden size={20} />
-                  {community.documents}
-                </ScheduleLink>
-                <ScheduleLink to="/programme/attendance">
-                  <ClipboardCheck aria-hidden size={20} />
-                  {community.attendance}
-                </ScheduleLink>
-              </>
+        {!sqliteMode ? (
+          <div className="home-services">
+            {desktop && group && <Team group={group} />}
+            <div className="home-shortcuts">
+              <ScheduleLink to="/account/card">
+                <IdCard aria-hidden size={20} />
+                {community.memberCard}
+              </ScheduleLink>
+              {!desktop && (
+                <>
+                  <ScheduleLink to="/programme/documents">
+                    <FolderOpen aria-hidden size={20} />
+                    {community.documents}
+                  </ScheduleLink>
+                  <ScheduleLink to="/programme/attendance">
+                    <ClipboardCheck aria-hidden size={20} />
+                    {community.attendance}
+                  </ScheduleLink>
+                </>
+              )}
+              <ScheduleLink to="/support">
+                <CircleHelp aria-hidden size={20} />
+                {memberCopy[language].openHelpCenter}
+              </ScheduleLink>
+            </div>
+            {desktop && (
+              <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />
             )}
-            <ScheduleLink to="/support">
-              <CircleHelp aria-hidden size={20} />
-              {memberCopy[language].openHelpCenter}
-            </ScheduleLink>
           </div>
-          {desktop && (
-            <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />
-          )}
-        </div>
+        ) : (
+          desktop && (
+            <div className="home-services">
+              <div className="home-shortcuts">
+                <ScheduleLink to="/account/card">
+                  <IdCard aria-hidden size={20} />
+                  {community.memberCard}
+                </ScheduleLink>
+                <ScheduleLink to="/members">
+                  <ContactRound aria-hidden size={20} />
+                  {community.members}
+                </ScheduleLink>
+              </div>
+            </div>
+          )
+        )}
       </section>
     </div>
   );

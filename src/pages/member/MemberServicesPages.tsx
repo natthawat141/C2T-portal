@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { useMemberDetails } from "./useMemberDetails";
 import { socialCopy } from "@/i18n/social";
 import { useScheduleScroll } from "./ScheduleScroll";
@@ -169,6 +170,9 @@ export function MembersPage() {
             });
             return (
               <>
+                {sqliteMode && (
+                  <h1 className="mb-3 font-semibold text-xl">{copy.members}</h1>
+                )}
                 <div className="flex items-center gap-2 sm:gap-3">
                   <div className="relative min-w-0 flex-1">
                     <Search
@@ -190,61 +194,63 @@ export function MembersPage() {
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-1 gap-y-2 pt-2 pb-1 text-[15px] font-medium min-[380px]:text-base">
-                  <div
-                    className="flex items-center gap-1"
-                    role="group"
-                    aria-label={copy.members}
-                  >
-                    {[false, true].map((friends) => (
-                      <button
-                        key={String(friends)}
-                        type="button"
-                        className="min-h-11 rounded-full px-2.5 text-cuw-secondary hover:bg-cuw-blue-soft aria-pressed:bg-cuw-blue-soft aria-pressed:text-cuw-blue aria-pressed:font-semibold min-[410px]:px-3 sm:px-4"
-                        aria-pressed={friendsOnly === friends}
-                        onClick={() =>
-                          setDirectory({ ...directory, friendsOnly: friends })
+                {!sqliteMode && (
+                  <div className="flex flex-wrap items-center gap-x-1 gap-y-2 pt-2 pb-1 text-[15px] font-medium min-[380px]:text-base">
+                    <div
+                      className="flex items-center gap-1"
+                      role="group"
+                      aria-label={copy.members}
+                    >
+                      {[false, true].map((friends) => (
+                        <button
+                          key={String(friends)}
+                          type="button"
+                          className="min-h-11 rounded-full px-2.5 text-cuw-secondary hover:bg-cuw-blue-soft aria-pressed:bg-cuw-blue-soft aria-pressed:text-cuw-blue aria-pressed:font-semibold min-[410px]:px-3 sm:px-4"
+                          aria-pressed={friendsOnly === friends}
+                          onClick={() =>
+                            setDirectory({ ...directory, friendsOnly: friends })
+                          }
+                        >
+                          {friends ? t.myFriends : t.all}
+                        </button>
+                      ))}
+                    </div>
+                    {cohorts.length > 1 && (
+                      <ChoiceSelect
+                        aria-label={t.cohort}
+                        variant="filter"
+                        className="ms-auto min-h-11 max-[359px]:gap-1 max-[359px]:px-2"
+                        value={cohort}
+                        onValueChange={(value) =>
+                          setDirectory({ ...directory, cohort: value })
                         }
-                      >
-                        {friends ? t.myFriends : t.all}
-                      </button>
-                    ))}
-                  </div>
-                  {cohorts.length > 1 && (
-                    <ChoiceSelect
-                      aria-label={t.cohort}
-                      variant="filter"
-                      className="ms-auto min-h-11 max-[359px]:gap-1 max-[359px]:px-2"
-                      value={cohort}
-                      onValueChange={(value) =>
-                        setDirectory({ ...directory, cohort: value })
-                      }
-                      options={[
-                        { value: "", label: labels.cohorts },
-                        ...cohorts.map((value) => ({
-                          value,
-                          label: `${t.cohort} ${Number(value) || value}`,
-                        })),
-                      ]}
-                    />
-                  )}
-                  <ScheduleLink
-                    to="/friends"
-                    aria-label={
-                      incoming ? `${t.requests} (${incoming})` : t.requests
-                    }
-                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-cuw-surface px-3 text-cuw-blue hover:bg-cuw-blue-soft"
-                  >
-                    <UserRoundPlus aria-hidden size={21} />
-                    {t.requests}
-                    {incoming > 0 && (
-                      <span className="min-w-6 rounded-full bg-cuw-blue px-1.5 text-center text-sm leading-6 font-semibold text-white tabular-nums">
-                        {incoming}
-                      </span>
+                        options={[
+                          { value: "", label: labels.cohorts },
+                          ...cohorts.map((value) => ({
+                            value,
+                            label: `${t.cohort} ${Number(value) || value}`,
+                          })),
+                        ]}
+                      />
                     )}
-                    <ChevronRight size={19} aria-hidden className="ms-auto" />
-                  </ScheduleLink>
-                </div>
+                    <ScheduleLink
+                      to="/friends"
+                      aria-label={
+                        incoming ? `${t.requests} (${incoming})` : t.requests
+                      }
+                      className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-cuw-surface px-3 text-cuw-blue hover:bg-cuw-blue-soft"
+                    >
+                      <UserRoundPlus aria-hidden size={21} />
+                      {t.requests}
+                      {incoming > 0 && (
+                        <span className="min-w-6 rounded-full bg-cuw-blue px-1.5 text-center text-sm leading-6 font-semibold text-white tabular-nums">
+                          {incoming}
+                        </span>
+                      )}
+                      <ChevronRight size={19} aria-hidden className="ms-auto" />
+                    </ScheduleLink>
+                  </div>
+                )}
                 {friendsOnly && !lower && !cohort && !results.length ? (
                   <p
                     role="status"

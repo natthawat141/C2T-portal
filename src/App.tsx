@@ -333,13 +333,16 @@ function createMemberRoutes() {
   );
 }
 
-// Only local mock builds can load the staff demo, outside the member session provider.
+// Both local modes keep the staff workspace outside the member session provider.
 const memberRoutes = createMemberRoutes();
 const staffPreview =
   import.meta.env.DEV &&
   !import.meta.env.VITE_API_BASE_URL?.trim() &&
   import.meta.env.VITE_ENABLE_MOCK_API !== "false";
-if (staffPreview) {
+if (
+  staffPreview ||
+  (import.meta.env.DEV && import.meta.env.MODE === "sqlite")
+) {
   const Admin = lazy(() => import("./pages/admin/AdminPage"));
   memberRoutes.unshift({
     id: "staff-preview",

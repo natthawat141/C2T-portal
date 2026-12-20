@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { useSession } from "@/state/session";
 import { ChatDraftProvider } from "@/components/chat/ChatDraftProvider";
 import {
@@ -22,7 +23,7 @@ import {
   UsersRound,
   UserRound,
 } from "lucide-react";
-import { Link, Outlet, useLocation, useMatch } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
 import wordmark from "@/assets/brand/c2t-wordmark.svg";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { useI18n } from "@/i18n";
@@ -33,6 +34,20 @@ import { useChatUnread } from "@/pages/member/useChatUnread";
 
 export default function MemberPortalLayout() {
   const { session } = useSession();
+  const { pathname } = useLocation();
+  if (sqliteMode) {
+    // Old bookmarks must not open actions that require the preview-only services.
+    if (/^\/chats(\/|$)/.test(pathname))
+      return <Navigate to="/support" replace />;
+    if (/^\/(feed|friends|group)(\/|$)/.test(pathname))
+      return <Navigate to="/members" replace />;
+    if (
+      /^\/(events|programme\/(documents|attendance|reflection))(\/|$)/.test(
+        pathname,
+      )
+    )
+      return <Navigate to="/programme" replace />;
+  }
   return (
     <MemberUIProvider>
       <KonstaProvider theme="ios" materialTouchRipple={false}>
@@ -98,16 +113,18 @@ function MemberShell() {
       active: /^\/(programme|events)(\/|$)/.test(pathname),
     },
     {
-      href: "/feed",
-      label: community.community,
+      href: sqliteMode ? "/members" : "/feed",
+      label: sqliteMode ? community.members : community.community,
       icon: UsersRound,
       active: network,
     },
     {
-      href: "/chats",
-      label: community.chats,
+      href: sqliteMode ? "/support" : "/chats",
+      label: sqliteMode
+        ? { th: "ช่วยเหลือ", en: "Help", zh: "帮助" }[language]
+        : community.chats,
       icon: MessageCircle,
-      active: isMessages,
+      active: sqliteMode ? pathname === "/support" : isMessages,
     },
     {
       href: "/account",
@@ -222,7 +239,7 @@ function MemberShell() {
             </button>
           </p>
         )}
-        {network && <NetworkNav onSelect={onTabPress} />}
+        {network && !sqliteMode && <NetworkNav onSelect={onTabPress} />}
         <Suspense
           fallback={
             <div className="mx-auto w-full max-w-4xl px-4 py-6">

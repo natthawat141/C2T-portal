@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import { programmeText } from "./programmePreviewText";
 import sessionArt from "@/assets/art/c2t-roundtable.webp";
 import { HomeCalendarAction } from "./HomeCalendarAction";
@@ -143,7 +144,7 @@ export function ProgrammePage() {
   } = useMemberAgenda();
   const [params, setParams] = useSearchParams();
   useScheduleScroll(!loading);
-  const learning = params.has("learning");
+  const learning = !sqliteMode && params.has("learning");
   const period = params.get("period");
   const filter = period === "all" || period === "past" ? period : "upcoming";
   const filters = [
@@ -196,7 +197,10 @@ export function ProgrammePage() {
               ? t.learning
               : filters.find((f) => f.value === filter)?.label
           }
-          className="min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line"
+          className={
+            "min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line" +
+            (sqliteMode ? " lg:col-span-2" : "")
+          }
         >
           {failed && (
             <div className="flex items-center gap-3 p-4" role="alert">
@@ -258,12 +262,14 @@ export function ProgrammePage() {
             </div>
           )}
         </section>
-        <div className={learning ? "" : "hidden lg:block"}>
-          <Resources
-            learning={learning}
-            showReflections={!learning && reflections.length > 0}
-          />
-        </div>
+        {!sqliteMode && (
+          <div className={learning ? "" : "hidden lg:block"}>
+            <Resources
+              learning={learning}
+              showReflections={!learning && reflections.length > 0}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -371,36 +377,41 @@ export function ProgrammeSessionPage() {
                 </p>
               </section>
             )}
-            <section
-              aria-labelledby="session-materials-title"
-              className="rounded-cuw-12 bg-white"
-            >
-              <h2
-                id="session-materials-title"
-                ref={materials}
-                tabIndex={-1}
-                className="scroll-mt-4 lg:scroll-mt-24 border-b border-cuw-line px-4 py-4 text-lg font-semibold text-cuw-navy sm:px-5"
+            {!sqliteMode && (
+              <section
+                aria-labelledby="session-materials-title"
+                className="rounded-cuw-12 bg-white"
               >
-                {copy.learningMaterials}
-              </h2>
-              <ResourceBody resource={documentsResource}>
-                {(documents) => (
-                  <DocumentList
-                    documents={documentsForSession(session, documents)}
-                  />
-                )}
-              </ResourceBody>
-            </section>
-            {(session.questionSubmitted ||
-              Date.parse(session.startsAt) > now) && (
-              <ProgrammeFeedback id={session.id} kind="preClass" />
+                <h2
+                  id="session-materials-title"
+                  ref={materials}
+                  tabIndex={-1}
+                  className="scroll-mt-4 lg:scroll-mt-24 border-b border-cuw-line px-4 py-4 text-lg font-semibold text-cuw-navy sm:px-5"
+                >
+                  {copy.learningMaterials}
+                </h2>
+                <ResourceBody resource={documentsResource}>
+                  {(documents) => (
+                    <DocumentList
+                      documents={documentsForSession(session, documents)}
+                    />
+                  )}
+                </ResourceBody>
+              </section>
             )}
+            {!sqliteMode &&
+              (session.questionSubmitted ||
+                Date.parse(session.startsAt) > now) && (
+                <ProgrammeFeedback id={session.id} kind="preClass" />
+              )}
             {session.feedbackSubmitted && Date.parse(session.endsAt) <= now && (
               <ProgrammeFeedback id={session.id} kind="feedback" />
             )}
             <Button asChild variant="link">
-              <ScheduleLink to="/chats/rm-concierge">
-                {programmeCopy[language].rm}
+              <ScheduleLink
+                to={sqliteMode ? "/support" : "/chats/rm-concierge"}
+              >
+                {sqliteMode ? copy.openHelpCenter : programmeCopy[language].rm}
               </ScheduleLink>
             </Button>
             {(session.reflectionStatus === "submitted" ||

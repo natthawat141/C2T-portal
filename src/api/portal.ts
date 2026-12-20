@@ -107,6 +107,8 @@ export class PortalApiError extends Error {
   }
 }
 
+export const sqliteMode =
+  import.meta.env.DEV && import.meta.env.MODE === "sqlite";
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
 const base = (configuredBase || "/api/v1").replace(/\/+$/, "");
 export const isLocalDemo =
@@ -144,6 +146,7 @@ async function request(path: string, options: RequestInit = {}) {
       response.status === 401 &&
       path !== "/session" &&
       !path.startsWith("/auth/") &&
+      !path.startsWith("/admin/") &&
       typeof window !== "undefined" &&
       !options.signal?.aborted
     )
@@ -241,6 +244,7 @@ export const programmeApi = {
   },
 
   listDocuments(signal?: AbortSignal) {
+    if (sqliteMode) return Promise.resolve<ProgrammeDocument[]>([]);
     return apiRequest<ProgrammeDocument[]>("/programme/documents", {
       signal,
     }).then(previewSchedule);
@@ -258,6 +262,7 @@ export const programmeApi = {
 
 export const chatApi = {
   listThreads(signal?: AbortSignal) {
+    if (sqliteMode) return Promise.resolve<ChatThread[]>([]);
     return apiRequest<ChatThread[]>("/chat/threads", { signal }).then(
       previewThreads,
     );

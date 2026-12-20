@@ -1,3 +1,4 @@
+import { sqliteMode } from "@/api/portal";
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 import { CalendarDays, Ticket, GraduationCap } from "lucide-react";
@@ -66,7 +67,7 @@ export function ProgrammeHeader({
         </div>
         {action}
       </div>
-      {!detail && (
+      {!detail && !sqliteMode && (
         <div className="px-0.5 pb-3 [&_.member-segments_.k-button]:[font-size:min(1rem,5.3vw)]!">
           <SectionNav label={memberCopy[language].programme} links={links} />
         </div>

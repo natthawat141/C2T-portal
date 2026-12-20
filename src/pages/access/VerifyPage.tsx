@@ -4,7 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { Navigate, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { authApi } from "@/api";
-import { isLocalDemo } from "@/api/portal";
+import { sqliteMode, isLocalDemo } from "@/api/portal";
 import skyline from "@/assets/art/sino-thai-skyline-hero.png";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
@@ -22,11 +22,12 @@ import { useOnboarding } from "@/state/onboarding";
 import { useSession } from "@/state/session";
 
 export default function VerifyPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { session, setVerifiedAccess, setPendingContact } = useSession();
   const { hydrateDraft } = useOnboarding();
   const navigate = useNavigate();
 
+  const localCode = authApi.localCode(session.contact);
   const otpInput = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
   const [hasOtpError, setHasOtpError] = useState(false);
@@ -134,7 +135,13 @@ export default function VerifyPage() {
           {t.verify.title}
         </h2>
         <p className="m-0 text-base leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-          {t.verify.subtitle}
+          {sqliteMode
+            ? {
+                th: "ใช้รหัสทดสอบในเครื่อง",
+                en: "Use a local test code",
+                zh: "请使用本地测试验证码",
+              }[language]
+            : t.verify.subtitle}
           {session.contactMasked ? ` (${session.contactMasked})` : ""}
         </p>
       </div>
@@ -172,6 +179,25 @@ export default function VerifyPage() {
                 ))}
               </InputOTPGroup>
             </InputOTP>
+            {localCode && (
+              <button
+                className="rounded-xl bg-slate-100 text-cuw-navy min-h-11 font-semibold"
+                type="button"
+                disabled={submitting || resending}
+                onClick={() => {
+                  setCode(localCode);
+                  setHasOtpError(false);
+                }}
+              >
+                {
+                  {
+                    th: "กรอกรหัสทดสอบ",
+                    en: "Fill test code",
+                    zh: "填入测试验证码",
+                  }[language]
+                }
+              </button>
+            )}
             {hasOtpError && (
               <p
                 id="otp-error"

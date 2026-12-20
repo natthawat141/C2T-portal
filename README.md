@@ -4,6 +4,23 @@ The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendan
 
 [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
 
+## Portal with a local NestJS API
+
+Use this mode to test member and staff workflows against the **same SQLite database**. Use Node 22.18+ in the 22.x line or Node 24+. Run these commands from the Portal root.
+
+```sh
+npm ci
+npm --prefix backend ci
+npm --prefix backend run db:setup
+npm --prefix backend run dev:local
+```
+
+In a second terminal run `npm run dev:sqlite`. Open [member login](http://127.0.0.1:8788/login) as `member@c2t.test` or [staff login](http://127.0.0.1:8788/admin) as `admin@c2t.test`. Request a code and choose **Fill test code** or **กรอกรหัสทดสอบ**. Use synthetic data only. This development mode returns a local challenge to the browser and does not prove control of a mailbox or phone.
+
+The staff workspace in this mode can create cohorts, enroll and approve members, suspend and restore access, publish class schedules and manage support requests. Members can complete onboarding, edit their profile, switch between approved cohorts, see a personal student card and browse visible profiles in their active cohort. Classes, student IDs and tickets are cohort-specific. Profile edits apply to the same person across cohorts.
+
+Run `npm run test:sqlite` with a Playwright Chromium installation or set `CHROME_PATH` to the browser executable. This test launches a temporary API, database and Vite instance, independent of the development database. See the [API notes](backend/README.md) for details.
+
 ## Local preview
 
 Requires Node.js 20.19+ or 22.12+.
