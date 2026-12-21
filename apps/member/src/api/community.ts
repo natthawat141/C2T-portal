@@ -1,3 +1,4 @@
+import type { SocialLink } from "@c2t/types/social-links";
 import {
   previewGroup,
   previewSchedule,
@@ -39,6 +40,8 @@ export interface EditableProfile {
   coverPosition?: number;
   locationAudience?: ProfileAudience;
   bioAudience?: ProfileAudience;
+  socialAudience?: ProfileAudience;
+  socialLinks?: SocialLink[];
   career?: import("./types").CareerOption;
   gender?: import("./types").GenderOption;
   genderSelfText?: string;
@@ -107,6 +110,9 @@ export interface DirectoryMember {
 }
 
 export interface DirectoryMemberProfile extends DirectoryMember {
+  cover?: EditableProfile["cover"];
+  coverPosition?: number;
+  socialLinks?: SocialLink[];
   recent: FeedPost[];
   studentCard?: StudentCard;
 }

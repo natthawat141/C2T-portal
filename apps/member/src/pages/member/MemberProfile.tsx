@@ -1,3 +1,4 @@
+import { ProfileLinks, SocialAudience } from "./ProfileLinks";
 import { ScheduleLink } from "./ScheduleLink";
 import { sqliteMode } from "@/api/portal";
 import { AppearanceShortcut } from "@/appearance/AppearancePicker";
@@ -34,11 +35,21 @@ import roundtable from "@c2t/brand/c2t-roundtable.webp";
 import river from "@/assets/art/sino-thai-editorial-panel.png";
 
 const covers = { bridge, garden, roundtable, river };
-function Cover({ form }: { form: EditableProfile }) {
+export function ProfileCover({
+  form,
+  compact = false,
+}: {
+  form: Pick<EditableProfile, "cover" | "coverPosition">;
+  compact?: boolean;
+}) {
   return (
     <img
       src={covers[form.cover ?? "bridge"]}
-      className="aspect-[3/1] max-h-56 w-full object-cover"
+      className={
+        compact
+          ? "h-[clamp(6rem,27vw,9rem)] w-full object-cover"
+          : "aspect-[3/1] max-h-56 w-full object-cover"
+      }
       style={{ objectPosition: "50% " + (form.coverPosition ?? 50) + "%" }}
       alt=""
     />
@@ -52,7 +63,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
   return (
     <>
       <div className="member-cover relative">
-        <Cover form={profile} />
+        <ProfileCover form={profile} />
         <Link
           to="/account/settings"
           className="absolute top-2 right-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white/95 px-3 text-[16px] font-medium sm:top-3 sm:right-4 sm:px-4 sm:text-base text-cuw-blue shadow-sm hover:bg-white"
@@ -107,6 +118,9 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             {profile.location}
           </p>
         )}
+        <div className="member-social">
+          <ProfileLinks links={profile.socialLinks} owner />
+        </div>
         <div className="member-card-link -mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
           <Link
             to="/account/card"
@@ -235,7 +249,7 @@ export function CoverEditor({ form, patch }: EditProps) {
   const labels = profileLabels[language];
   return (
     <>
-      <Cover form={form} />
+      <ProfileCover form={form} />
       <details className="mx-4 border-b border-cuw-line py-1 sm:mx-6">
         <summary className="min-h-11 cursor-pointer py-2.5 font-medium text-cuw-blue">
           {labels.cover}
@@ -347,6 +361,7 @@ export function VisibilityOptions({ form, patch }: EditProps) {
   if (form.visibility === "hidden") return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
+      <SocialAudience form={form} patch={patch} />
       {(["locationAudience", "bioAudience"] as const).map((key) => (
         <div key={key}>
           <label htmlFor={key}>{labels[key]}</label>

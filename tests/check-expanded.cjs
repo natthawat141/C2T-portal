@@ -742,10 +742,29 @@ async function checkMemberTabs(page) {
     await a
       .getByRole("textbox", { name: "Company or organization" })
       .fill("Sino–Thai Studio");
+    await a.getByText("Social links", { exact: true }).click();
+    await a.getByLabel("Instagram", { exact: true }).fill("@c2t_demo");
     await a.getByRole("button", { name: "Save profile" }).click();
     await a.getByText("Profile saved.").waitFor();
     await a.getByRole("link", { name: "Close", exact: true }).click();
     await a.getByText("Sino–Thai Studio", { exact: true }).waitFor();
+    const social = a.getByRole("link", { name: /Instagram.*c2t_demo/ });
+    assert.equal(
+      await social.getAttribute("href"),
+      "https://www.instagram.com/c2t_demo",
+    );
+    await a.getByRole("link", { name: "Edit links", exact: true }).click();
+    await a.reload();
+    assert.equal(
+      await a.getByLabel("Instagram", { exact: true }).inputValue(),
+      "@c2t_demo",
+    );
+    await a.getByRole("button", { name: "Remove Instagram" }).click();
+    await a.getByRole("button", { name: "Save", exact: true }).click();
+    await a.getByText("Profile saved.").waitFor();
+    await a.getByRole("link", { name: "Close", exact: true }).click();
+    await a.getByRole("link", { name: "Add social links" }).waitFor();
+    assert.equal(await social.count(), 0);
     await a.getByRole("link", { name: "Edit profile" }).click();
     await a.reload();
     await a.getByRole("textbox", { name: "Company or organization" }).waitFor();

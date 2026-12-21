@@ -1,10 +1,15 @@
+import type { ReactNode } from "react";
+import { ProfileCover } from "./MemberProfile";
+import { ProfileLinks } from "./ProfileLinks";
 import { sqliteMode } from "@/api/portal";
 import { useOpenDetail, useScheduleScroll } from "./ScheduleScroll";
 import { useMemberDetails } from "./useMemberDetails";
 import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import {
-  ArrowLeft,
+  BriefcaseBusiness,
+  MapPin,
+  GraduationCap,
   BadgeCheck,
   Ellipsis,
   Flag,
@@ -12,7 +17,7 @@ import {
   Ban,
   UserPlus,
   UserMinus,
-  UsersRound,
+  UserRoundCheck,
 } from "lucide-react";
 import {
   communityApi,
@@ -37,10 +42,12 @@ function RelationshipButtons({
   member,
   reload,
   compact = false,
+  card,
 }: {
   member: DirectoryMember;
   reload: () => void;
   compact?: boolean;
+  card?: ReactNode;
 }) {
   const { language } = useI18n();
   const navigate = useOpenDetail();
@@ -81,19 +88,19 @@ function RelationshipButtons({
   );
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-2 [&_button]:min-h-11 [&_button]:rounded-full">
+      <div
+        className={
+          compact
+            ? "flex flex-wrap items-center justify-center gap-2 [&_button]:min-h-11 [&_button]:rounded-full"
+            : "mt-4 flex flex-wrap gap-2 [&>button]:min-h-12 [&>button]:min-w-[6.5rem] [&>button]:flex-1 [&>button]:rounded-2xl [&>button]:px-2 [&>button]:text-[15px] max-[360px]:[&>button_svg]:hidden"
+        }
+      >
         {state === "blocked" ? (
           <Button disabled={busy} onClick={() => act("unblock")}>
             {t.unblock}
           </Button>
         ) : (
           <>
-            {state === "friends" && (
-              <span className="flex items-center gap-1.5 text-sm text-cuw-secondary">
-                <UsersRound className="size-4" />
-                {t.connected}
-              </span>
-            )}
             {state === "none" && (
               <Button onClick={() => act("request")} disabled={busy}>
                 <UserPlus />
@@ -124,26 +131,36 @@ function RelationshipButtons({
               </>
             )}
             {!compact && member.canMessage && (
-              <Button disabled={busy} onClick={() => act("chat")}>
+              <Button
+                variant={
+                  state === "none" || state === "incoming"
+                    ? "secondary"
+                    : "default"
+                }
+                disabled={busy}
+                onClick={() => act("chat")}
+              >
                 <MessageCircle />
                 {copy.openChat}
               </Button>
             )}
-            {!compact && (
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={busy}
-                aria-label={t.options}
-                onClick={() => setDialog("options")}
-              >
-                <Ellipsis />
-              </Button>
-            )}
+            {card}
           </>
         )}
-        {!dialog && warning}
       </div>
+      {!compact && state !== "blocked" && (
+        <Button
+          className="absolute top-1.5 right-4 rounded-full bg-cuw-surface sm:right-6"
+          variant="ghost"
+          size="icon"
+          disabled={busy}
+          aria-label={t.options}
+          onClick={() => setDialog("options")}
+        >
+          <Ellipsis />
+        </Button>
+      )}
+      {!dialog && warning}
       {dialog === "report" ? (
         <ReportDialog
           kind="members"
@@ -277,79 +294,126 @@ function Profile({
 }) {
   const { language } = useI18n();
   const t = socialCopy[language];
-  const copy = communityCopy[language];
   const details = useMemberDetails();
   const { career, location, profileBio, position } = details(member);
   const [showStatus, setShowStatus] = useState(false);
   const blocked = member.relationship === "blocked";
   return (
     <>
-      <section className="space-y-2 bg-linear-to-b from-cuw-blue-soft/70 to-white px-5 py-6 text-center [overflow-wrap:anywhere]">
-        <PersonAvatar
-          name={member.displayName}
-          src={member.avatarUrl}
-          className="mx-auto size-[88px] text-xl ring-4 ring-white"
-        />
-        <h2 className="text-2xl font-semibold">{member.displayName}</h2>
-        {blocked ? (
-          <p>{t.blockedHint}</p>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm text-cuw-blue"
-              onClick={() => setShowStatus(true)}
-            >
-              <BadgeCheck className="size-4" />
-              {t.verified} · {t.cohort} {member.cohortLabel}
-            </button>
-            {showStatus && (
-              <SocialDialog
-                title={t.verified}
-                close={() => setShowStatus(false)}
-                cancel={t.done}
+      <section className="bg-white [overflow-wrap:anywhere]">
+        {!blocked && <ProfileCover form={member} compact />}
+        <div className="relative px-4 pb-5 sm:px-6">
+          <div className="flex items-end justify-between gap-2">
+            <PersonAvatar
+              name={member.displayName}
+              src={blocked ? undefined : member.avatarUrl}
+              className={
+                blocked
+                  ? "mt-4 size-20 text-xl"
+                  : "relative -mt-9 size-[88px] text-2xl ring-4 ring-white"
+              }
+            />
+            {!blocked && member.relationship === "friends" && (
+              <span className="mr-14 flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-cuw-secondary">
+                <UserRoundCheck aria-hidden className="size-[18px]" />
+                {t.connected}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 flex items-center gap-0.5">
+            <h2 className="min-w-0 text-[26px] leading-9 font-semibold">
+              {member.displayName}
+            </h2>
+            {!blocked && member.cohortLabel && (
+              <button
+                type="button"
+                aria-label={t.verified}
+                className="grid size-11 shrink-0 place-items-center rounded-full text-cuw-blue hover:bg-cuw-blue-soft"
+                onClick={() => setShowStatus(true)}
               >
-                {t.verifiedHint}
-              </SocialDialog>
+                <BadgeCheck
+                  className="size-[23px] fill-cuw-blue text-white"
+                  aria-hidden
+                />
+              </button>
             )}
-            <p>{[position, member.organization].filter(Boolean).join(" · ")}</p>
-            {location && (
-              <p className="text-sm text-cuw-secondary">{location}</p>
-            )}
-            {member.memberNumber && !member.studentCard && (
-              <p className="text-sm text-cuw-secondary">
-                {copy.memberNumber} · {member.memberNumber}
-              </p>
-            )}
-          </>
-        )}
-        <RelationshipButtons member={member} reload={reload} />
-        {member.relationship === "friends" && member.studentCard && (
-          <CardViewer card={member.studentCard} friend />
-        )}
-        {!sqliteMode && !blocked && !member.canMessage && (
-          <p className="text-sm text-cuw-secondary">{t.cross}</p>
-        )}
+          </div>
+          {blocked ? (
+            <p className="mt-1 text-cuw-secondary">{t.blockedHint}</p>
+          ) : (
+            <>
+              {showStatus && (
+                <SocialDialog
+                  title={t.verified}
+                  close={() => setShowStatus(false)}
+                  cancel={t.done}
+                >
+                  {t.verifiedHint}
+                  {member.memberNumber && !member.studentCard && (
+                    <p className="text-cuw-secondary [overflow-wrap:anywhere]">
+                      {communityCopy[language].memberNumber} ·{" "}
+                      {member.memberNumber}
+                    </p>
+                  )}
+                </SocialDialog>
+              )}
+              {(position || member.organization) && (
+                <p className="text-[17px] leading-6">
+                  {[position, member.organization].filter(Boolean).join(" · ")}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[15px] leading-6 text-cuw-secondary [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&_svg]:shrink-0">
+                {member.cohortLabel && (
+                  <span>
+                    <GraduationCap size={18} aria-hidden />
+                    {t.cohort} {member.cohortLabel}
+                  </span>
+                )}
+                {location && (
+                  <span>
+                    <MapPin size={16} aria-hidden />
+                    {location}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+          <RelationshipButtons
+            member={member}
+            reload={reload}
+            card={
+              member.relationship === "friends" &&
+              member.studentCard && (
+                <CardViewer card={member.studentCard} friend />
+              )
+            }
+          />
+          {!sqliteMode && !blocked && !member.canMessage && (
+            <p className="mt-2 text-sm text-cuw-secondary">{t.cross}</p>
+          )}
+          {!blocked && <ProfileLinks links={member.socialLinks} />}
+        </div>
       </section>
-      {profileBio && (
-        <section className="space-y-2 border-t border-cuw-line px-5 py-4">
-          <h2 className="font-semibold">{t.about}</h2>
-          <p className="whitespace-pre-wrap text-cuw-secondary [overflow-wrap:anywhere]">
-            {profileBio}
-          </p>
+      {!blocked && (profileBio || career || member.industry) && (
+        <section className="space-y-2 border-t-[6px] border-cuw-surface bg-white px-4 py-4 [overflow-wrap:anywhere] sm:px-6">
+          <h2 className="text-lg font-semibold">
+            {profileBio ? t.about : t.career}
+          </h2>
+          {profileBio && (
+            <p className="leading-7 whitespace-pre-wrap">{profileBio}</p>
+          )}
+          {(career || member.industry) && (
+            <p className="flex items-center gap-2 text-[15px] text-cuw-secondary">
+              <BriefcaseBusiness className="size-[17px] shrink-0" aria-hidden />
+              {profileBio && <span className="sr-only">{t.career}</span>}
+              {[career, member.industry].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </section>
       )}
-      {(career || member.industry) && (
-        <section className="space-y-2 border-t border-cuw-line px-5 py-4">
-          <h2 className="font-semibold">{t.career}</h2>
-          <p className="text-cuw-secondary [overflow-wrap:anywhere]">
-            {[career, member.industry].filter(Boolean).join(" · ")}
-          </p>
-        </section>
-      )}
-      {member.recent.length > 0 && (
+      {!blocked && member.recent.length > 0 && (
         <section>
-          <h2 className="border-t border-cuw-line px-5 py-4 font-semibold">
+          <h2 className="border-t-[6px] border-cuw-surface bg-white px-4 pt-4 pb-1 text-lg font-semibold sm:px-6">
             {t.recent}
           </h2>
           {member.recent.map((post) => (
@@ -357,13 +421,6 @@ function Profile({
           ))}
         </section>
       )}
-      <Link
-        className="mx-5 inline-flex min-h-11 items-center gap-2 text-cuw-blue"
-        to={sqliteMode ? "/members" : "/feed"}
-      >
-        <ArrowLeft className="size-4" />
-        {sqliteMode ? copy.members : copy.feed}
-      </Link>
     </>
   );
 }
@@ -388,7 +445,7 @@ export function MemberProfilePage() {
     zh: "暂时无法查看此个人资料。",
   }[language];
   return (
-    <div className="network-profile mx-auto w-full max-w-[660px] text-cuw-navy">
+    <div className="network-profile mx-auto w-full max-w-[660px] bg-white text-cuw-navy">
       <CommunityHeader title={socialCopy[language].profile} />
       {unavailable ? (
         <p role="status" className="px-5 py-6 text-base text-cuw-secondary">

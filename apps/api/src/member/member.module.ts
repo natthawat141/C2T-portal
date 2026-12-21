@@ -349,6 +349,15 @@ class MemberController {
           cohortLabel: blocked ? "" : p.cohortLabel,
           relationship: relation,
           canMessage: false,
+          ...(id &&
+            !blocked && {
+              cover: p.cover,
+              coverPosition: p.coverPosition,
+              ...((p.socialAudience === "members_only" ||
+                ((p.socialAudience ?? "friends") === "friends" &&
+                  relation === "friends")) &&
+                p.socialLinks?.length && { socialLinks: p.socialLinks }),
+            }),
           ...(!blocked &&
           (p.bioAudience === "members_only" ||
             (p.bioAudience === "friends" && relation === "friends"))

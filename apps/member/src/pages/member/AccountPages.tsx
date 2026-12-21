@@ -1,3 +1,6 @@
+import { socialUrl, type SocialLink } from "@c2t/types/social-links";
+import { SocialLinkEditor } from "./ProfileLinks";
+import { socialCopy } from "@/i18n/social";
 import { sqliteMode } from "@/api/portal";
 import { apiRequest } from "@/api/portal";
 import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
@@ -30,6 +33,18 @@ import { StudentCard, CardViewer, CardOwnerDetails } from "./StudentCard";
 import { ResourceBody } from "./ProgrammeContent";
 import { useProgrammeResource } from "./useProgrammeResource";
 
+// Keep company, shared and numeric profile URLs intact when a handle cannot reproduce them.
+function editableLinks(links: SocialLink[] = []) {
+  return links.map((link) => {
+    if (link.platform === "other") return link;
+    const url = link.url.replace(/\/$/, "");
+    const handle = "@" + url.split("/").at(-1);
+    return socialUrl(link.platform, handle) === url
+      ? { ...link, url: handle }
+      : link;
+  });
+}
+
 function ProfileDetails({ profile }: { profile: AccountProfile }) {
   const { language, t } = useI18n();
   const copy = communityCopy[language];
@@ -38,13 +53,17 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   const [form, setForm] = useState<EditableProfile>({
     ...profile,
     preferredLanguage: language,
+    socialAudience: profile.socialAudience ?? "friends",
+    socialLinks: editableLinks(profile.socialLinks),
   });
 
   const [baseline, setBaseline] = useState(form);
-  const dirty = Object.keys(baseline).some(
-    (field) =>
-      form[field as keyof EditableProfile] !==
-      baseline[field as keyof EditableProfile],
+  const dirty = Object.keys({ ...baseline, ...form }).some((field) =>
+    field === "socialLinks"
+      ? JSON.stringify(form.socialLinks?.filter((link) => link.url.trim())) !==
+        JSON.stringify(baseline.socialLinks)
+      : form[field as keyof EditableProfile] !==
+        baseline[field as keyof EditableProfile],
   );
   const patch = (delta: Partial<EditableProfile>) => {
     setForm((previous) => ({ ...previous, ...delta }));
@@ -56,6 +75,8 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   const [busy, setBusy] = useState(false);
   const { hash, state } = useLocation();
   const privacy = hash === "#profile-visibility";
+  const linksOnly = hash === "#profile-social";
+  const fullEdit = !privacy && !linksOnly;
   useUnsavedChanges(dirty || busy, labels.discard);
   const back =
     privacy && state?.from === "/account/qr?mode=friend"
@@ -103,6 +124,8 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
         genderSelfText: form.genderSelfText,
         interestsTopics: form.interestsTopics,
         networkingGoals: form.networkingGoals,
+        socialLinks: form.socialLinks?.filter((link) => link.url.trim()),
+        socialAudience: form.socialAudience,
         bioAudience: form.bioAudience,
         locationAudience: form.locationAudience,
         avatarUrl: form.avatarUrl,
@@ -111,12 +134,16 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
         position: form.position,
         location: form.location,
         profileBio: form.profileBio,
-        preferredLanguage: privacy ? profile.preferredLanguage : language,
+        preferredLanguage: fullEdit ? language : profile.preferredLanguage,
         visibility: form.visibility,
         birthDate: form.birthDate,
       });
-      setForm(updated);
-      setBaseline(updated);
+      const saved = {
+        ...updated,
+        socialLinks: editableLinks(updated.socialLinks),
+      };
+      setForm(saved);
+      setBaseline(saved);
       if (session.profile) {
         setVerifiedAccess({
           status: "approved",
@@ -140,7 +167,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     <div className="member-profile-edit text-cuw-navy">
       <header className="flex items-center justify-between px-4 py-2 sm:px-6">
         <h1 className="text-xl font-semibold">
-          {privacy ? copy.visibility : account.edit}
+          {privacy
+            ? copy.visibility
+            : linksOnly
+              ? socialCopy[language].socialTitle
+              : account.edit}
         </h1>
         <Link
           to={back}
@@ -149,13 +180,13 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
           {status === "saved" ? account.close : account.cancel}
         </Link>
       </header>
-      {!privacy && (
+      {fullEdit && (
         <fieldset disabled={status === "saving"}>
           <CoverEditor form={form} patch={patch} />
         </fieldset>
       )}
       <section className="px-4 py-5 sm:px-6">
-        {!privacy && (
+        {fullEdit && (
           <p className="mb-5 text-[15px] text-cuw-secondary">
             {copy.registeredName} · {profile.registeredName}
           </p>
@@ -171,7 +202,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             disabled={status === "saving"}
             className="min-w-0 space-y-5"
           >
-            {!privacy && (
+            {fullEdit && (
               <>
                 <AvatarPicker
                   value={form.avatarUrl ?? ""}
@@ -222,6 +253,16 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                 </Field>
                 <details className="group">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
+                    {socialCopy[language].socialTitle}
+                    <ChevronDown
+                      className="size-5 shrink-0 group-open:rotate-180"
+                      aria-hidden
+                    />
+                  </summary>
+                  <SocialLinkEditor form={form} patch={patch} />
+                </details>
+                <details className="group">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
                     {t.basic.optional}
                     <ChevronDown
                       className="size-5 shrink-0 group-open:rotate-180"
@@ -258,6 +299,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                 </details>
               </>
             )}
+            {linksOnly && <SocialLinkEditor form={form} patch={patch} />}
             {privacy && (
               <>
                 <ProfileVisibility
@@ -279,7 +321,9 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                 ? copy.saving
                 : privacy
                   ? account.saveVisibility
-                  : copy.saveProfile}
+                  : linksOnly
+                    ? socialCopy[language].save
+                    : copy.saveProfile}
             </Button>
             {status === "saved" && (
               <p

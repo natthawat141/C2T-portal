@@ -1,3 +1,4 @@
+import { parseSocialLinks, socialUrl } from "@c2t/types/social-links";
 import { createServer } from "node:http";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -11,6 +12,10 @@ test("Friend requests, profile visibility, private posts and blocks are isolated
     location: "hidden",
     locationAudience: "hidden",
     bioAudience: "friends",
+    socialAudience: "friends",
+    socialLinks: [
+      { platform: "instagram", url: "https://www.instagram.com/c2t_demo" },
+    ],
   }));
   const resolveMembership = (req) =>
     req.headers.user
@@ -64,6 +69,7 @@ test("Friend requests, profile visibility, private posts and blocks are isolated
     await api(null, "/feed", "GET", undefined, 401);
     await api("bill", "/feed", "POST", { text: "", audience: "public" }, 422);
     assert.equal((await api("alex", "/members/bill")).profileBio, undefined);
+    assert.equal((await api("alex", "/members/bill")).socialLinks, undefined);
     const own = await api(
       "bill",
       "/feed",
@@ -82,6 +88,17 @@ test("Friend requests, profile visibility, private posts and blocks are isolated
     await action("alex", "bill", "accept");
     const member = await api("alex", "/members/bill");
     assert.equal(member.profileBio, "private");
+    assert.deepEqual(member.socialLinks, profiles[1].socialLinks);
+    assert(
+      !(await api("alex", "/members")).some((item) => "socialLinks" in item),
+    );
+    profiles[1].socialAudience = "hidden";
+    assert.equal((await api("alex", "/members/bill")).socialLinks, undefined);
+    profiles[1].socialAudience = "members_only";
+    assert.deepEqual(
+      (await api("cary", "/members/bill")).socialLinks,
+      profiles[1].socialLinks,
+    );
     assert.equal(member.location, undefined);
     assert.equal(member.bioAudience, undefined);
     assert.equal(member.recent[0].id, own.id);
@@ -100,6 +117,7 @@ test("Friend requests, profile visibility, private posts and blocks are isolated
     await action("bill", "alex", "block");
     await api("alex", "/members/bill", "GET", undefined, 404);
     assert.equal((await api("bill", "/members/alex")).relationship, "blocked");
+    assert.equal((await api("bill", "/members/alex")).socialLinks, undefined);
     await api("alex", path + "/comments", "POST", { text: "bad" }, 404);
     assert.equal((await api("bill", "/feed"))[0].comments.length, 0);
     await action("bill", "alex", "unblock");
@@ -114,4 +132,48 @@ test("Friend requests, profile visibility, private posts and blocks are isolated
   } finally {
     server.close();
   }
+});
+
+test("Social links accept handles and profile URLs, reject wrong hosts, credentials, duplicates and unsafe schemes", () => {
+  assert.equal(
+    socialUrl("linkedin", "alex-demo"),
+    "https://www.linkedin.com/in/alex-demo",
+  );
+  assert.equal(
+    socialUrl("instagram", "@demo_c2t"),
+    "https://www.instagram.com/demo_c2t",
+  );
+  assert.equal(
+    socialUrl("instagram", "instagram.com/demo_c2t/?igsh=tracking"),
+    "https://www.instagram.com/demo_c2t/",
+  );
+  assert.equal(
+    socialUrl("facebook", "https://m.facebook.com/profile.php?id=42&ref=share"),
+    "https://www.facebook.com/profile.php?id=42",
+  );
+  assert.equal(
+    socialUrl("other", "example.org/path"),
+    "https://example.org/path",
+  );
+  for (const [platform, url] of [
+    ["other", "javascript:alert(1)"],
+    ["other", "data:text/html,text"],
+    ["linkedin", "https://linkedin.com.example.org/in/abc"],
+    ["instagram", "https://example.org/@user"],
+    ["other", "https://user:pass@example.org/test"],
+    ["facebook", "https://www.facebook.com/l.php?u=example.org"],
+    ["other", "https://"],
+    ["other", "/account"],
+    ["unknown", "https://example.org"],
+  ])
+    assert.equal(parseSocialLinks([{ platform, url }]), null);
+  const entry = { platform: "other", url: "example.org" };
+  assert.equal(parseSocialLinks([entry, entry]), null);
+  assert.equal(
+    parseSocialLinks(
+      [1, 2, 3, 4].map((n) => ({ ...entry, url: "example.org/" + n })),
+    ),
+    null,
+  );
+  assert.deepEqual(parseSocialLinks([]), []);
 });

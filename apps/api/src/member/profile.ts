@@ -1,3 +1,4 @@
+import { parseSocialLinks } from "@c2t/types/social-links";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { Database } from "../database/database.module.js";
@@ -57,6 +58,16 @@ export const profileSchema = z.strictObject({
   coverPosition: z.number().min(0).max(100).optional(),
   bioAudience: audience.optional(),
   locationAudience: audience.optional(),
+  socialAudience: audience.optional(),
+  socialLinks: z
+    .unknown()
+    .transform((value, ctx) => {
+      const links = parseSocialLinks(value);
+      if (links) return links;
+      ctx.addIssue({ code: "custom", message: "Invalid social links" });
+      return z.NEVER;
+    })
+    .optional(),
 });
 type Registration = Prisma.EnrollmentGetPayload<{
   include: { member: true; cohort: true };

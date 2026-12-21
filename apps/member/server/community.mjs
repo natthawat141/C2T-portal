@@ -1,3 +1,4 @@
+import { parseSocialLinks } from "@c2t/types/social-links";
 import { getSocialNetwork, socialDirectory as directory } from "./social.mjs";
 import { feedbackInput } from "./programme-feedback.mjs";
 import { validAvatar } from "./accessMock.mjs";
@@ -98,6 +99,7 @@ const choices = {
   ],
   locationAudience: ["hidden", "members_only", "friends"],
   bioAudience: ["hidden", "members_only", "friends"],
+  socialAudience: ["friends", "hidden", "members_only"],
 };
 const profileText = {
   industry: 150,
@@ -118,6 +120,11 @@ function profileExtras(input, defaults = false) {
       patch[field] = defaults
         ? String(input[field] ?? "")
         : validatedText(input[field] ?? "", max);
+  }
+  if (defaults || input.socialLinks !== undefined) {
+    const links = parseSocialLinks(input.socialLinks === undefined ? [] : input.socialLinks);
+    if (!links) fail(422, "invalid_profile");
+    patch.socialLinks = links;
   }
   if (defaults || input.coverPosition !== undefined) {
     const position = input.coverPosition ?? 50;
@@ -391,7 +398,7 @@ export function createCommunityMockMiddleware({
           network.isFriend(viewer, post.authorId)),
     );
   }
-  function members(request, viewer, cohortLabel, groupId) {
+  function members(request, viewer, cohortLabel, groupId, detailId) {
     const shared = listMemberProfiles?.(request) ?? [];
     // A request explicitly shares only the sender's chat identity, never a private profile.
     const known = (listApprovedMembers?.() ?? [])
@@ -403,7 +410,7 @@ export function createCommunityMockMiddleware({
       .map(({ id, displayName }) => ({ id, displayName }));
     return [...directory, ...shared, ...known]
       .filter((item) => !groupId || item.groupIds?.includes(groupId))
-      .map((item) => network.project(viewer, item, cohortLabel))
+      .map((item) => network.project(viewer, item, cohortLabel, detailId === item.id))
       .filter(Boolean);
   }
   async function report(request, response, viewer, kind, target) {
@@ -633,6 +640,8 @@ export function createCommunityMockMiddleware({
           request,
           memberId,
           profile.cohortLabel,
+          undefined,
+          rest.length === 1 ? id : undefined,
         );
         if (rest.length === 0) {
           allowedMethod(request, response, ["GET"]);

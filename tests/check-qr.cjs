@@ -148,6 +148,57 @@ module.exports = async function checkQr({
     .getByRole("button", { name: "ยอมรับ" })
     .waitFor({ state: "hidden" });
   assert.equal((await db.memberConnection.findFirstOrThrow()).state, "friends");
+  // The same friend relationship gates links in the profile detail response.
+  const community = base + "api/v1/community/";
+  const saveLinks = (
+    links,
+    visibility = "members_only",
+    socialAudience = "friends",
+  ) =>
+    second.request.put(community + "profile", {
+      headers: { Origin: new URL(base).origin },
+      data: {
+        displayName: "Member 82",
+        organization: "",
+        position: "",
+        location: "",
+        profileBio: "",
+        birthDate: null,
+        preferredLanguage: "th",
+        visibility,
+        socialAudience,
+        socialLinks: links,
+      },
+    });
+  const shared = [
+    { platform: "linkedin", url: "https://www.linkedin.com/in/c2t-demo" },
+  ];
+  const detail = async (viewer) =>
+    (await viewer.request.get(community + "members/m81")).json();
+  assert.equal(
+    (
+      await saveLinks([
+        { platform: "linkedin", url: "https://example.org/in/other" },
+      ])
+    ).status(),
+    422,
+  );
+  assert.ok((await saveLinks(shared)).ok());
+  assert.deepEqual((await detail(first)).socialLinks, shared);
+  assert.equal((await detail(privateMember)).socialLinks, undefined);
+  const directory = await (
+    await first.request.get(community + "members")
+  ).json();
+  assert.ok(!directory.some((item) => "socialLinks" in item));
+  assert.ok((await saveLinks(shared, "members_only", "hidden")).ok());
+  assert.equal((await detail(first)).socialLinks, undefined);
+  assert.ok((await saveLinks(shared, "hidden", "members_only")).ok());
+  assert.equal(
+    (await first.request.get(community + "members/m81")).status(),
+    404,
+  );
+  assert.ok((await saveLinks(shared, "members_only", "members_only")).ok());
+  assert.deepEqual((await detail(privateMember)).socialLinks, shared);
   const friend = await body(second, api + "issue", { purpose: "friend" });
   await post(second, api + "friend", { code: friend.code }, 409);
   await post(privateMember, api + "friend", { code: friend.code }, 404);
@@ -161,6 +212,16 @@ module.exports = async function checkQr({
     data: { state: "blocked", actorId: "p81" },
   });
   await post(first, api + "friend", { code: friend.code }, 404);
+  assert.equal(
+    (await first.request.get(community + "members/m81")).status(),
+    404,
+  );
+  assert.ok((await saveLinks([])).ok());
+  assert.deepEqual(
+    (await (await second.request.get(community + "profile")).json())
+      .socialLinks,
+    [],
+  );
   const token = await body(staff, adminApi + "class", { sessionId });
   await db.classAttendance.create({
     data: { sessionId, enrollmentId: "p82", status: "excused" },

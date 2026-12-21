@@ -85,7 +85,7 @@ function createSocialNetwork() {
     relations.set(key(a, b), next);
     if (!fixture(b)) relations.set(key(b, a), reverse);
   }
-  function project(viewer, item, cohortLabel) {
+  function project(viewer, item, cohortLabel, detail = false) {
     const { id, displayName, avatarUrl, memberNumber, chatThreadId } = item;
     const state = relationship(viewer, id);
     if (state === "blocked")
@@ -109,6 +109,13 @@ function createSocialNetwork() {
       relationship: state,
       canMessage: canChat,
       chatThreadId: canChat ? chatThreadId : undefined,
+      ...(detail && {
+        cover: item.cover,
+        coverPosition: item.coverPosition,
+        ...(visible(item.socialAudience ?? "friends") && item.socialLinks?.length && {
+          socialLinks: item.socialLinks,
+        }),
+      }),
       ...(visible(item.bioAudience) && {
         profileBio: item.profileBio,
         career: item.career,

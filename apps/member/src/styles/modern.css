@@ -169,7 +169,7 @@ html[data-appearance="modern"] {
   .member-bio > p:empty {
     display: none;
   }
-  .member-bio > :is(h1, p, details) {
+  .member-bio > :is(h1, p, details, .member-social) {
     margin: 0 -1rem;
     background: white;
     padding-inline: 1.25rem;
@@ -177,7 +177,8 @@ html[data-appearance="modern"] {
   .member-bio > h1 {
     padding-top: 0.625rem;
   }
-  .member-bio > :is(p, details):has(+ .member-card-link) {
+  .member-bio > .member-social {
+    display: flow-root;
     padding-bottom: 0.5rem;
     border-radius: 0 0 1.5rem 1.5rem;
   }
@@ -262,7 +263,7 @@ html[data-appearance="modern"] {
     .member-bio {
       padding-inline: 0;
     }
-    .member-bio > :is(h1, p, details) {
+    .member-bio > :is(h1, p, details, .member-social) {
       margin: 0;
       padding-inline: 1.5rem;
     }

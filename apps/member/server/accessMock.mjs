@@ -231,6 +231,8 @@ export function createAccessMockMiddleware() {
       "genderSelfText",
       "locationAudience",
       "bioAudience",
+      "socialAudience",
+      "socialLinks",
       "interestsTopics",
       "networkingGoals",
       "avatarUrl",
@@ -377,6 +379,8 @@ export function createAccessMockMiddleware() {
         account.completedAt = new Date().toISOString();
         account.profile = {
           ...draft,
+          socialAudience: "friends",
+          socialLinks: [],
           cover: "bridge",
           coverPosition: 50,
           bioAudience: "hidden",
@@ -447,6 +451,10 @@ export function createAccessMockMiddleware() {
         industry: account.profile.industry ?? "",
         career: account.profile.career ?? "",
         bioAudience: account.profile.bioAudience ?? "hidden",
+        cover: account.profile.cover,
+        coverPosition: account.profile.coverPosition,
+        socialLinks: account.profile.socialLinks,
+        socialAudience: account.profile.socialAudience ?? "friends",
         locationAudience: account.profile.locationAudience ?? "hidden",
         organization: account.profile.organization || "",
         position: account.profile.position || "",

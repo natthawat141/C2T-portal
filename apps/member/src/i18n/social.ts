@@ -1,6 +1,42 @@
 import type { Language } from "@/api/types";
 
 const labels = {
+  socialTitle: ["Social links", "โซเชียลและเว็บไซต์", "社交账号与网站"],
+  addSocial: ["Add social links", "เพิ่มลิงก์โซเชียล", "添加社交链接"],
+  editSocial: ["Edit links", "แก้ไขลิงก์", "编辑链接"],
+  socialIntro: [
+    "Enter a username or paste a profile link.",
+    "ใส่ชื่อผู้ใช้หรือวางลิงก์โปรไฟล์ได้เลย",
+    "输入用户名或粘贴个人主页链接。",
+  ],
+  moreLink: ["Add another link", "เพิ่มลิงก์อื่น", "添加其他链接"],
+  removeLink: ["Remove", "ลบลิงก์", "移除"],
+  website: ["Website or other link", "เว็บไซต์หรือลิงก์อื่น", "网站或其他链接"],
+  socialAudience: [
+    "Who can see your links?",
+    "ใครเห็นลิงก์ของคุณได้",
+    "谁可以查看您的链接？",
+  ],
+  socialHidden: [
+    "Your profile is hidden. Only you can see your links.",
+    "คุณซ่อนโปรไฟล์อยู่ จึงมีเพียงคุณที่เห็นลิงก์",
+    "个人资料已隐藏，仅自己可查看链接。",
+  ],
+  invalidLink: [
+    "Check the profile link or username.",
+    "ตรวจสอบชื่อผู้ใช้หรือลิงก์ของแพลตฟอร์มนี้",
+    "请检查此平台的用户名或主页链接。",
+  ],
+  invalidWebsite: [
+    "Enter a website address, such as example.com.",
+    "กรอกที่อยู่เว็บไซต์ เช่น example.com",
+    "请输入网址，例如 example.com。",
+  ],
+  duplicateLink: [
+    "You already added this link.",
+    "เพิ่มลิงก์นี้แล้ว",
+    "此链接已添加。",
+  ],
   audience: ["Who can see your post?", "ผู้ที่เห็นโพสต์", "谁可以看到这条动态？"],
   club: ["Club members", "สมาชิกคลับ", "俱乐部会员"],
   friends: ["Friends only", "เฉพาะเพื่อน", "仅好友"],
