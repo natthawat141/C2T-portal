@@ -195,7 +195,7 @@ html[data-appearance="modern"] {
     border-radius: 1.125rem 1.125rem 0.625rem 0.625rem;
   }
   .team-podium:first-child {
-    background: var(--modern-navy);
+    background: var(--feature-color);
   }
   .team-podium:first-child .team-rank {
     color: white;

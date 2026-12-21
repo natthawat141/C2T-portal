@@ -9,6 +9,7 @@
 @import "./modern-agenda.css";
 @import "./modern-social.css";
 @import "./interactions.css";
+@import "./ruby.css";
 
 /* Include only the utility classes for the Konsta controls used in the portal. */
 @source "../../../../node_modules/konsta/shared/classes/SegmentedClasses.js";

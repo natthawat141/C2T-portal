@@ -412,6 +412,14 @@ async function check() {
     await member.goto(base + "account/settings");
     const theme = (id) =>
       member.locator(`label:has(input[name="appearance"][value="${id}"])`);
+    await theme("ruby").click();
+    await member.reload();
+    await member
+      .locator('html[data-member-theme="ruby"][data-appearance="modern"]')
+      .waitFor();
+    await theme("ruby").waitFor();
+    assert.ok(await theme("ruby").locator("input").isChecked());
+    await capture(member, "member-ruby");
     await theme("classic").click();
     await member.reload();
     await member.locator('html[data-appearance="classic"]').waitFor();
@@ -461,8 +469,20 @@ async function check() {
     await expectText(member, "Executive Roundtable");
     await member.locator(".home-hero .home-art").waitFor();
     await member.goto(base + "account/settings");
+    await theme("ruby").click();
+    await member.goto(base + "account");
+    for (const label of ["Next cohort", "C2T รุ่นทดสอบ"]) {
+      await selector.selectOption({ label });
+      await member.waitForURL("**/home");
+      await member.goto(base + "account");
+      await selector.waitFor();
+      assert.equal(await selector.locator("option:checked").innerText(), label);
+      await member.locator('html[data-member-theme="ruby"]').waitFor();
+    }
+    await member.goto(base + "account/settings");
+    assert.ok(await theme("ruby").locator("input").isChecked());
     await theme("modern").click();
-    await member.locator('html[data-appearance="modern"]').waitFor();
+    await member.locator('html[data-member-theme="modern"]').waitFor();
     console.log("Member appearance persisted across reload and cohort changes");
     await staff
       .getByRole("combobox", { name: "รุ่นเรียน" })

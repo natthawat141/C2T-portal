@@ -57,7 +57,7 @@
   }
 }
 @media (width < 64rem) {
-  /* Both themes keep identical tab positions when the language or badge changes. */
+  /* All themes keep identical tab positions when the language or badge changes. */
   .member-dock.k-toolbar {
     position: sticky;
     bottom: 0;

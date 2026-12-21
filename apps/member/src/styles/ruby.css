@@ -1,0 +1,87 @@
+/* The chooser previews the same silk detail while another theme is active. */
+:root {
+  --ruby-banner:
+    url("./ruby-silk.svg") right center / min(78%, 29rem) 100% no-repeat,
+    radial-gradient(ellipse at 86% 95%, #c42e34 0%, transparent 64%),
+    linear-gradient(118deg, #650d26, #99132d 67%, #750a21);
+}
+
+html[data-member-theme="ruby"] {
+  --feature-color: #80122a;
+  --ruby-gold: #ffe3a7;
+  --ruby-bronze: #875512;
+  --ruby-cream: #fbf2e1;
+  --ring: #981c3540;
+  --segment-track: #f0ece8;
+  --segment-shadow: 0 1px 3px #3c1e1717;
+  --modern-shadow: 0 2px 7px #46180d06;
+  --unread-bg: var(--brand-accent);
+  --pinned-bg: #faf8f6;
+  --member-chat-hover: #f4dadd;
+
+  .home-hero[data-featured] {
+    background: var(--ruby-banner);
+    box-shadow: 0 5px 14px -8px #5d0a2859;
+  }
+  .home-hero .agenda-date,
+  .home-hero .home-place svg {
+    color: var(--ruby-gold);
+  }
+  .home-place .text-cuw-secondary {
+    color: #fff6eb;
+  }
+  .home-hero .home-appointment-actions .member-action.k-button {
+    background: linear-gradient(112deg, #efc880, #ffe9b8 50%, #f3cf8e);
+    color: #530e20;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .home-hero .home-appointment-actions .member-action.k-button:hover {
+      background: #ffe6b2;
+    }
+  }
+  .home-hero
+    .home-appointment-actions
+    .member-action.k-button:is(:active, [data-touch-pressed]) {
+    background: #eac179;
+  }
+
+  .programme-header .member-segments .k-button:not([aria-current]) {
+    color: var(--ink-secondary);
+  }
+  .programme-header .member-segments .k-button[aria-current],
+  .home-quick a[href] svg,
+  .home-schedule .home-date strong,
+  .network-switcher a[aria-current],
+  .inbox-filters button[aria-pressed="true"] {
+    color: var(--brand-accent);
+  }
+  .home-feedback .home-symbol,
+  .team-mark {
+    color: var(--ruby-bronze);
+    background: var(--ruby-cream);
+  }
+  .member-dock a[aria-current]::before,
+  .inbox-filters button[aria-pressed="true"]::before {
+    background: #ae7a29;
+  }
+  .team-podium:first-child {
+    background: linear-gradient(150deg, var(--brand-accent), #650d26);
+  }
+  .team-podium:first-child .team-rank {
+    color: var(--ruby-gold);
+  }
+  .member-bio .member-card-link {
+    background: var(--ruby-cream);
+    box-shadow: none;
+  }
+  .member-card-link > a {
+    color: var(--ruby-bronze);
+  }
+  .member-card-link svg:first-child {
+    background: var(--ruby-bronze);
+  }
+  [data-slot="drawer-overlay"],
+  [data-slot="dialog-overlay"] {
+    background: #29141a45;
+  }
+}

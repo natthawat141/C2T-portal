@@ -35,7 +35,7 @@ html[data-appearance="modern"] {
   }
 
   .home-hero[data-featured] {
-    background: var(--modern-navy);
+    background: var(--feature-color);
     color: white;
   }
 
@@ -110,7 +110,7 @@ html[data-appearance="modern"] {
 
   .home-hero .home-appointment-actions .member-action.k-button {
     background: white;
-    color: var(--modern-navy);
+    color: var(--feature-color);
     min-height: 3rem;
     border-radius: 0.75rem;
     box-shadow: none;

@@ -78,6 +78,7 @@ export function AppearanceProvider({
     const root = document.documentElement;
     const { layout, palette } = themes[selected];
     root.dataset.appearance = layout;
+    root.dataset.memberTheme = selected;
     for (const [name, value] of Object.entries(palette)) {
       root.style.setProperty("--" + name, value);
     }

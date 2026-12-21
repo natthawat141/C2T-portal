@@ -5,7 +5,7 @@ html[data-appearance="modern"] {
   --font-editorial-serif: var(--cuw-font-sans);
   --segment-track: #e9ecf0;
   --segment-shadow: 0 1px 3px #1018281c;
-  --modern-navy: #23466f;
+  --feature-color: #23466f;
   --ring: #2160bf45;
   --accent: var(--brand-accent-soft);
   --modern-shadow: 0 2px 7px #10265c06;

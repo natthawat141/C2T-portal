@@ -15,7 +15,11 @@ async function checkDock({ page, id }, theme) {
     }, language);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.locator(`html[data-appearance="${theme}"]`).waitFor();
+    await page.locator(`html[data-member-theme="${theme}"]`).waitFor();
+    assert.equal(
+      await page.locator("html").getAttribute("data-appearance"),
+      theme === "classic" ? "classic" : "modern",
+    );
     await page
       .locator(
         `html:lang(${language}) .member-dock a[aria-describedby="member-chat-unread"]`,
@@ -144,18 +148,25 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const active = (tab, theme) =>
-    tab.locator(`html[data-appearance="${theme}"]`).waitFor();
+    tab.locator(`html[data-member-theme="${theme}"]`).waitFor();
   const choice = (name) => page.getByRole("radio", { name, exact: true });
   const themeKey = "c2t.appearance." + id;
   const cookiesA = await context.cookies();
   const cookiesB = await other.context.cookies();
   try {
-    for (const theme of ["modern", "classic"]) await checkDock(other, theme);
+    for (const theme of ["modern", "classic", "ruby"])
+      await checkDock(other, theme);
     await page.goto("/account");
     const shortcut = page.getByRole("button", { name: /App theme/ });
     const sheet = page.getByRole("dialog", { name: "App theme" });
     await shortcut.click();
     assert.ok(await choice("Modern").isChecked());
+    const redGold = "Red & Gold";
+    assert.equal(await sheet.getByRole("radio").count(), 3);
+    await sheet.getByText(redGold, { exact: true }).click();
+    await active(page, "ruby");
+    assert.ok(await choice(redGold).isChecked());
+    await screenshot(page, "appearance-ruby-sheet");
     await sheet.getByText("Classic", { exact: true }).click();
     await active(page, "classic");
     await sheet.getByRole("button", { name: "Done" }).click();
@@ -179,6 +190,27 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
     await chat.goto("/chats/rm-concierge");
     const draft = chat.locator("main textarea").first();
     await draft.fill("Unsent message");
+    await page
+      .locator("label")
+      .filter({ has: choice(redGold) })
+      .click();
+    await active(chat, "ruby");
+    assert.equal(await draft.inputValue(), "Unsent message");
+    await page.reload();
+    await active(page, "ruby");
+    await choice(redGold).waitFor({ state: "attached" });
+    assert.ok(await choice(redGold).isChecked());
+    await screenshot(page, "appearance-ruby");
+    await page.goto("/home");
+    const hero = page.locator(".home-hero[data-featured]");
+    await hero.waitFor();
+    assert.equal(await hero.locator(".home-art").count(), 0);
+    assert.match(
+      await hero.evaluate((el) => getComputedStyle(el).backgroundImage),
+      /gradient/,
+    );
+    await screenshot(page, "home-ruby");
+    await page.goto("/account/settings");
     await page
       .locator("label")
       .filter({ has: choice("Classic") })

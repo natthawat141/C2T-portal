@@ -54,7 +54,7 @@ function MemberChatAction({ member }: { member: DirectoryMember }) {
   const chatLabel =
     communityCopy[language].openChat + " · " + member.displayName;
   const actionClass =
-    "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-cuw-blue-soft px-3 font-medium text-cuw-blue hover:bg-[#dee8f6] sm:px-4";
+    "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-cuw-blue-soft px-3 font-medium text-cuw-blue hover:bg-[var(--member-chat-hover,#dee8f6)] sm:px-4";
   const content = (
     <>
       <MessageCircle

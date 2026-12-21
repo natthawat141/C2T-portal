@@ -32,7 +32,7 @@ export function ConversationPreview({
       className={cn(
         "inline-flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums text-white",
         contact && "absolute -right-1.5 -top-1.5 ring-2 ring-white",
-        thread.muted ? "bg-cuw-secondary" : "bg-[#2261ca]",
+        thread.muted ? "bg-cuw-secondary" : "bg-[var(--unread-bg,#2261ca)]",
       )}
     >
       <span className="sr-only">
