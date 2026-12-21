@@ -8,6 +8,7 @@
 @import "./modern-access.css";
 @import "./modern-agenda.css";
 @import "./modern-social.css";
+@import "./interactions.css";
 
 /* Include only the utility classes for the Konsta controls used in the portal. */
 @source "../../../../node_modules/konsta/shared/classes/SegmentedClasses.js";
@@ -159,6 +160,12 @@
   button,
   summary {
     touch-action: manipulation;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
+  }
+  :is(button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
   }
   button,
   a,
@@ -210,8 +217,10 @@
     opacity: 1;
   }
 
-  .cuw-form-control:hover:not(:disabled, [data-disabled]) {
-    border-color: var(--control-edge);
+  @media (hover: hover) and (pointer: fine) {
+    .cuw-form-control:hover:not(:disabled, [data-disabled]) {
+      border-color: var(--control-edge);
+    }
   }
 
   .cuw-form-control:is(:focus, [data-state="open"], [data-active="true"]) {
@@ -252,12 +261,7 @@
   border: 1px solid transparent;
 }
 
-.cuw-btn-primary:hover:not(:disabled) {
-  background-color: var(--action-primary-hover);
-  border-color: var(--action-primary-hover);
-}
-
-.cuw-btn-primary:active:not(:disabled) {
+.cuw-btn-primary:is(:active, [data-touch-pressed]):not(:disabled) {
   background-color: var(--action-primary-active);
   border-color: var(--action-primary-active);
 }
@@ -268,13 +272,8 @@
   border: 1px solid transparent;
 }
 
-.cuw-btn-outline:hover:not(:disabled) {
-  background-color: var(--control-surface);
-  border-color: var(--control-edge);
-}
-
-.cuw-btn-outline:active:not(:disabled) {
-  background-color: var(--brand-accent-soft);
+.cuw-btn-outline:is(:active, [data-touch-pressed]):not(:disabled) {
+  background-color: var(--row-press);
 }
 
 .cuw-btn-link {
@@ -284,7 +283,7 @@
   text-underline-offset: 0.25em;
 }
 
-.cuw-btn-link:is(:hover, :focus-visible):not(:disabled) {
+.cuw-btn-link:is(:active, :focus-visible):not(:disabled) {
   color: var(--action-primary-bg);
   text-decoration-color: currentColor;
 }
@@ -293,17 +292,33 @@
 .cuw-lang-choice {
   color: #5b697c;
   background: transparent;
-  transition:
-    color 240ms ease,
-    background-color 240ms ease;
 }
 
-.cuw-lang-choice:hover,
-.cuw-lang-choice:focus-visible {
-  background-color: #f6f9fd;
+.cuw-lang-choice:is(:active, :focus-visible) {
+  background-color: var(--row-press);
   color: var(--ink-primary);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .cuw-btn-primary:hover:not(:disabled, :active) {
+    background-color: var(--action-primary-hover);
+  }
+  .cuw-btn-outline:hover:not(:disabled, :active) {
+    background-color: color-mix(
+      in srgb,
+      var(--brand-accent) 9%,
+      var(--brand-accent-soft)
+    );
+  }
+  .cuw-btn-link:hover:not(:disabled) {
+    color: var(--action-primary-bg);
+    text-decoration-color: currentColor;
+  }
+  .cuw-lang-choice:hover:not(:active) {
+    background-color: var(--row-hover);
+    color: var(--ink-primary);
+  }
+}
 .cuw-lang-choice[aria-pressed="true"] {
   background-color: var(--brand-accent-soft);
   color: var(--action-primary-bg);

@@ -65,7 +65,7 @@ export function Resources({
         <ScheduleLink
           key={href}
           to={href}
-          className="flex min-h-16 items-center gap-3 px-4 py-2 text-base font-medium text-cuw-navy hover:bg-cuw-blue-soft/40 sm:px-6"
+          className="flex min-h-16 items-center gap-3 px-4 py-2 text-base font-medium text-cuw-navy member-row sm:px-6"
         >
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cuw-blue-soft text-cuw-blue">
             <Icon size={21} aria-hidden />
@@ -201,7 +201,7 @@ function WorkSection({
       <h2>
         <button
           type="button"
-          className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start text-[17px] font-semibold text-cuw-navy hover:bg-cuw-blue-soft/40 focus-visible:outline-offset-[-3px] sm:px-6"
+          className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start text-[17px] font-semibold text-cuw-navy member-row focus-visible:outline-offset-[-3px] sm:px-6"
           onClick={toggle}
           aria-expanded={open}
           aria-controls={id}
@@ -243,7 +243,7 @@ function WorkSection({
                       encodeURIComponent(session.id)
                     : appointmentPath(session) + "#" + kind
                 }
-                className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-cuw-blue-soft sm:px-6"
+                className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 member-row sm:px-6"
               >
                 <span className="min-w-0 grow basis-44 [overflow-wrap:anywhere]">
                   <span className="block text-base font-semibold text-cuw-navy">

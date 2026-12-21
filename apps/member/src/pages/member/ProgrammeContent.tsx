@@ -81,7 +81,7 @@ export function SessionDate({ session }: { session: Appointment }) {
   return (
     <time
       dateTime={session.startsAt}
-      className="agenda-date flex w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl bg-cuw-blue-soft py-1.5 text-cuw-blue sm:w-14"
+      className="agenda-date flex w-[52px] shrink-0 flex-col items-center justify-center py-1.5 text-cuw-blue sm:w-14"
     >
       <span
         aria-hidden="true"
@@ -207,7 +207,7 @@ export function SessionRow({
         data-invited={
           (!started && "rsvp" in session && session.rsvp === null) || undefined
         }
-        className="appointment-row flex items-start gap-3.5 px-4 py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
+        className="appointment-row flex items-start gap-3.5 px-4 py-4 text-cuw-navy focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
       >
         <SessionDate session={session} />
         <div className="min-w-0 flex-1 space-y-1">

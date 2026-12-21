@@ -150,7 +150,7 @@ export function MemberList({
             />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-[17px] font-semibold text-cuw-navy group-hover:underline">
+                <span className="text-[17px] font-semibold text-cuw-navy">
                   {member.displayName}
                 </span>
                 {showCohort && member.cohortLabel && (

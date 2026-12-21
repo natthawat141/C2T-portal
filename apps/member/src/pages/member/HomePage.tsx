@@ -279,7 +279,7 @@ function Reflections({
       </div>
       <ScheduleLink
         aria-describedby="home-feedback home-feedback-session"
-        className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-cuw-blue after:absolute after:inset-0 hover:underline"
+        className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-cuw-blue after:absolute after:inset-0"
         to={"/programme/reflection?session=" + encodeURIComponent(feedback.id)}
       >
         {feedback.reflectionStatus === "draft"
@@ -386,7 +386,7 @@ function MoreServices({ showLearning }: { showLearning: boolean }) {
         <li key={href}>
           <ScheduleLink
             to={href}
-            className="flex min-h-12 items-center gap-3 border-t border-cuw-line py-2 ps-2 font-medium text-cuw-blue hover:bg-cuw-surface"
+            className="flex min-h-12 items-center gap-3 px-2 py-2 font-medium text-cuw-blue"
           >
             <Icon aria-hidden size={20} className="shrink-0" />
             {label}

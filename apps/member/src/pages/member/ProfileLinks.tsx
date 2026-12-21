@@ -8,11 +8,11 @@ import {
   type SocialLink,
   type SocialPlatform,
 } from "@c2t/types/social-links";
-import type { EditableProfile, ProfileAudience } from "@/api/community";
+import type { EditableProfile } from "@/api/community";
 import { Input } from "@/components/ui/input";
-import { ChoiceSelect } from "@/components/ui/select";
+import { detailChoices } from "@/shared/profileAudiences";
+import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { useI18n } from "@/i18n";
-import { profileLabels } from "@/i18n/account";
 import { socialCopy } from "@/i18n/social";
 
 const networks = ["linkedin", "instagram", "facebook"] as const;
@@ -111,7 +111,7 @@ export function ProfileLinks({
                 target="_blank"
                 rel="noopener noreferrer ugc"
                 title={href}
-                className="flex min-h-14 items-center gap-2.5 rounded-lg py-1.5 hover:bg-cuw-surface active:bg-cuw-blue-soft"
+                className="member-row -mx-2 flex min-h-14 items-center gap-2.5 px-2 py-1.5"
               >
                 <NetworkIcon platform={platform} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -148,25 +148,23 @@ type EditorProps = {
   patch: (delta: Partial<EditableProfile>) => void;
 };
 
-export function SocialAudience({ form, patch }: EditorProps) {
+export function SocialAudience({
+  form,
+  patch,
+  editingLinks = false,
+}: EditorProps & { editingLinks?: boolean }) {
   const { language } = useI18n();
   const copy = socialCopy[language];
-  const audiences = profileLabels[language].audiences;
   return (
     <div>
-      <label htmlFor="profile-social-audience" className="font-medium">
-        {copy.socialAudience}
-      </label>
-      <ChoiceSelect<ProfileAudience>
+      <AudiencePicker
         id="profile-social-audience"
-        className="mt-2"
+        icon={<Link2 size={21} />}
+        label={editingLinks ? copy.socialAudience : copy.socialTitle}
+        title={copy.socialAudience}
+        choices={detailChoices}
         value={form.socialAudience ?? "friends"}
-        options={[
-          { value: "hidden", label: audiences[0] },
-          { value: "friends", label: audiences[1] },
-          { value: "members_only", label: audiences[2] },
-        ]}
-        onValueChange={(socialAudience) => patch({ socialAudience })}
+        onChange={(socialAudience) => patch({ socialAudience })}
       />
       {form.visibility === "hidden" && (
         <p className="mt-2 text-sm text-cuw-secondary">{copy.socialHidden}</p>
@@ -304,7 +302,7 @@ export function SocialLinkEditor({ form, patch }: EditorProps) {
             {copy.moreLink}
           </button>
         )}
-      <SocialAudience form={form} patch={patch} />
+      <SocialAudience form={form} patch={patch} editingLinks />
     </div>
   );
 }

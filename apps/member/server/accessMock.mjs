@@ -379,12 +379,12 @@ export function createAccessMockMiddleware() {
         account.completedAt = new Date().toISOString();
         account.profile = {
           ...draft,
-          socialAudience: "friends",
+          socialAudience: "members_only",
           socialLinks: [],
           cover: "bridge",
           coverPosition: 50,
-          bioAudience: "hidden",
-          locationAudience: "hidden",
+          bioAudience: "members_only",
+          locationAudience: "members_only",
         };
         account.draft = undefined;
         if (session.contact !== "care@demo.test")

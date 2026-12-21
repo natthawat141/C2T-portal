@@ -120,9 +120,6 @@ html[data-appearance="modern"] {
     padding-block: 0.875rem;
     border: none;
   }
-  .member-directory > li > a:active {
-    opacity: 0.75;
-  }
   .network-profile > section:first-of-type {
     background: var(--surface-card);
   }
@@ -173,7 +170,12 @@ html[data-appearance="modern"] {
     background: var(--action-primary-bg);
     border-radius: 2rem;
   }
-  .team-cover .member-action.k-button:hover {
+  @media (hover: hover) and (pointer: fine) {
+    .team-cover .member-action.k-button:hover {
+      background: var(--action-primary-hover);
+    }
+  }
+  .team-cover .member-action.k-button:active {
     background: var(--action-primary-hover);
   }
   .team-cover .member-action:focus-visible {
@@ -239,7 +241,12 @@ html[data-appearance="modern"] {
     background: transparent;
     touch-action: manipulation;
   }
-  .inbox-controls :is(.inbox-compose, a):is(:hover, :active) {
+  @media (hover: hover) and (pointer: fine) {
+    .inbox-controls :is(.inbox-compose, a):hover {
+      background: var(--surface-subtle);
+    }
+  }
+  .inbox-controls :is(.inbox-compose, a):active {
     background: var(--surface-subtle);
   }
   :is(.inbox-controls, .new-chat-sheet) input[type="search"] {
@@ -288,9 +295,6 @@ html[data-appearance="modern"] {
   }
   .new-chat-sheet li button:active {
     background: var(--control-surface);
-  }
-  .inbox-room:not(:hover, :active, [aria-current]) {
-    background: var(--surface-card);
   }
   .chat-room,
   .chat-history {

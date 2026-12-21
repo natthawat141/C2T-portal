@@ -197,6 +197,7 @@ async function next(page, target) {
     await verifyViewport(page, "basic-mobile");
     await page.getByRole("button", { name: /ข้ามอาชีพและความสนใจ/ }).click();
     await page.waitForURL("**/onboarding/review");
+    await page.locator("#profile-visibility").waitFor();
     await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
     await page.waitForURL("**/onboarding/basic");
     await page.setViewportSize({ width: 1440, height: 960 });
@@ -342,6 +343,21 @@ async function next(page, target) {
     await page.waitForURL("**/onboarding/interests");
     await page.getByRole("button", { name: "ข้ามส่วนนี้" }).click();
     await page.waitForURL("**/onboarding/review");
+    const audience = page.locator("#profile-visibility");
+    assert.match(await audience.innerText(), /ทุกคน/);
+    await audience.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /เฉพาะฉัน/ })
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.match(await audience.innerText(), /เฉพาะฉัน/);
+    await audience.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /ทุกคน/ })
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     await verifyViewport(page, "review-mobile");
     await page.getByRole("button", { name: /บันทึกและเข้าสู่/ }).click();
     await page.waitForURL("**/onboarding/save-error");
@@ -352,7 +368,15 @@ async function next(page, target) {
     const profile = await page.request.get(
       new URL("/api/v1/community/profile", base).href,
     );
-    assert.equal((await profile.json()).visibility, "hidden");
+    const initial = await profile.json();
+    for (const field of [
+      "visibility",
+      "bioAudience",
+      "locationAudience",
+      "socialAudience",
+    ]) {
+      assert.equal(initial[field], "members_only", field);
+    }
     await verifyViewport(page, "done-mobile");
     const homeSessions = page.waitForResponse(
       (response) =>
@@ -516,7 +540,7 @@ async function next(page, target) {
     );
     await page.goBack();
     await page.getByRole("link", { name: "Profile visibility" }).click();
-    await page.locator("#profile-visibility:focus").waitFor();
+    await page.locator("#profile-visibility-title:focus").waitFor();
     await page.goBack();
     await signOut.click();
     await page

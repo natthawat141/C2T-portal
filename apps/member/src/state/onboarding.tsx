@@ -38,7 +38,7 @@ function createInitialDraft(
     interestsTopics: "",
     networkingGoals: "",
     profileBio: "",
-    visibility: "hidden",
+    visibility: "members_only",
     updatedAt: new Date().toISOString(),
   };
 }

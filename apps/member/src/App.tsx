@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { useTouchFeedback } from "@/hooks/useTouchFeedback";
 import { MotionConfig } from "motion/react";
 import {
   createBrowserRouter,
@@ -338,6 +339,7 @@ function createMemberRoutes() {
 const router = createBrowserRouter(createMemberRoutes());
 
 export default function App() {
+  useTouchFeedback();
   return (
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">

@@ -177,6 +177,17 @@ async function check() {
     await button(member, /บันทึกและเข้าสู่/);
     await button(member, "เข้าสู่หน้าหลัก");
     await member.waitForURL("**/home");
+    const readProfile = async () =>
+      (await member.request.get(base + "api/v1/community/profile")).json();
+    const initialProfile = await readProfile();
+    for (const key of [
+      "visibility",
+      "socialAudience",
+      "locationAudience",
+      "bioAudience",
+    ]) {
+      assert.equal(initialProfile[key], "members_only", key);
+    }
     console.log("OTP, approval and onboarding completed");
     await button(staff, "ย่อเมนู");
     await navigate(staff, "ตารางเรียน");
@@ -409,6 +420,16 @@ async function check() {
     await member.evaluate(() => document.fonts.ready);
     await capture(member, "member-classic");
     await member.goto(base + "account");
+    await member.goto(base + "account#profile-visibility");
+    await member.locator("#locationAudience").click();
+    await member
+      .getByRole("dialog")
+      .getByRole("button", { name: /เฉพาะฉัน/ })
+      .click();
+    await member.getByRole("button", { name: "บันทึก", exact: true }).click();
+    await expectText(member, "บันทึกแล้ว");
+    assert.equal((await readProfile()).locationAudience, "hidden");
+    await member.goto(base + "account");
     // Enrol the same member in a second cohort and exercise the account selector.
     await button(staff, "สร้างรุ่น");
     await fill(staff, "number", "3");
@@ -433,6 +454,7 @@ async function check() {
     await button(member, "เข้าสู่หน้าหลัก");
     await member.waitForURL("**/home");
     assert.equal((await sessions()).length, 0);
+    assert.equal((await readProfile()).locationAudience, "hidden");
     await member.goto(base + "account");
     await selector.selectOption({ label: "C2T รุ่นทดสอบ" });
     await member.waitForURL("**/home");

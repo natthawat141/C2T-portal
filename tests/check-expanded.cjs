@@ -376,6 +376,11 @@ async function checkMemberTabs(page) {
       'main[data-page="/account"] .member-cover > img',
     );
     await profileCover.evaluate((image) => image.decode());
+    // Image decoding can finish before the account view has settled.
+    await b.waitForFunction(
+      (image) => image.getBoundingClientRect().x === 0,
+      await profileCover.elementHandle(),
+    );
     const cover = await profileCover.boundingBox();
     assert.equal(cover.x, 0);
     assert.equal(cover.width, 390);
@@ -405,7 +410,7 @@ async function checkMemberTabs(page) {
     await b
       .getByRole("link", { name: "Only you can see your student card." })
       .click();
-    await b.locator("#profile-visibility:focus").waitFor();
+    await b.locator("#profile-visibility-title:focus").waitFor();
     assert.equal(await b.locator("#profile-displayName").count(), 0);
     await b.getByRole("link", { name: "Cancel", exact: true }).click();
     await b.waitForURL("**/account/card");
@@ -769,6 +774,39 @@ async function checkMemberTabs(page) {
     await a.getByText("Profile saved.").waitFor();
     await a.getByRole("link", { name: "Close", exact: true }).click();
     await a.getByText("Sino–Thai Studio", { exact: true }).waitFor();
+    const viewedByRin = async () =>
+      (
+        await rin.context.request.get("/api/v1/community/members/" + avery.id)
+      ).json();
+    const sharedProfile = await viewedByRin();
+    assert.equal(sharedProfile.organization, "Sino–Thai Studio");
+    assert.equal(sharedProfile.socialLinks[0].platform, "instagram");
+    await a.getByRole("link", { name: /Profile visibility/ }).click();
+    const choose = async (selector, option) => {
+      await a.locator(selector).click();
+      const dialog = a.getByRole("dialog");
+      await dialog.getByRole("button", { name: option }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await a.locator(selector + ":focus").waitFor();
+    };
+    await choose("#bioAudience", /^Only me/);
+    await choose("#profile-social-audience", /^Friends/);
+    await choose("#profile-visibility", /^Only me/);
+    assert.equal(await a.locator("#bioAudience").count(), 0);
+    await choose("#profile-visibility", /^Everyone/);
+    assert.match(await a.locator("#bioAudience").innerText(), /Only me/);
+    await a.getByRole("button", { name: "Save", exact: true }).click();
+    await a.getByText("Saved", { exact: true }).waitFor();
+    await a.reload();
+    await a.locator("#profile-visibility-title:focus").waitFor();
+    assert.match(
+      await a.locator("#profile-social-audience").innerText(),
+      /Friends/,
+    );
+    const limitedProfile = await viewedByRin();
+    assert.equal(limitedProfile.organization, undefined);
+    assert.equal(limitedProfile.socialLinks, undefined);
+    await a.getByRole("link", { name: "Cancel", exact: true }).click();
     const social = a.getByRole("link", { name: /Instagram.*c2t_demo/ });
     assert.equal(
       await social.getAttribute("href"),

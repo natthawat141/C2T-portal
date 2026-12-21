@@ -1,3 +1,5 @@
+import { profileChoices, detailChoices } from "@/shared/profileAudiences";
+import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { ProfileLinks, SocialAudience } from "./ProfileLinks";
 import { ScheduleLink } from "./ScheduleLink";
 import { sqliteMode } from "@/api/portal";
@@ -7,6 +9,7 @@ import { alertLabels } from "./notifications";
 import { Link } from "react-router";
 import {
   BadgeCheck,
+  BriefcaseBusiness,
   ChevronRight,
   IdCard,
   QrCode,
@@ -124,7 +127,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
         <div className="member-card-link -mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
           <Link
             to="/account/card"
-            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft"
+            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy"
           >
             <IdCard className="text-cuw-blue" size={21} aria-hidden />
             {copy.viewCard}
@@ -135,10 +138,10 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             />
           </Link>
         </div>
-        <div className="member-preferences divide-y divide-cuw-line border-b border-cuw-line">
+        <div className="member-preferences border-b border-cuw-line">
           <ScheduleLink
             to="/account/qr"
-            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft"
+            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy"
           >
             <QrCode className="text-cuw-blue" size={21} aria-hidden />
             {
@@ -356,29 +359,59 @@ export function ProfileOptions({ form, patch }: EditProps) {
   );
 }
 export function VisibilityOptions({ form, patch }: EditProps) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const labels = profileLabels[language];
-  if (form.visibility === "hidden") return null;
+  const hidden = form.visibility === "hidden";
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <SocialAudience form={form} patch={patch} />
-      {(["locationAudience", "bioAudience"] as const).map((key) => (
-        <div key={key}>
-          <label htmlFor={key}>{labels[key]}</label>
-          <ChoiceSelect
-            id={key}
-            className="mt-2"
-            value={form[key] ?? "hidden"}
-            onValueChange={(value) => patch({ [key]: value })}
-            options={["hidden", "friends", "members_only"].map(
-              (value, index) => ({
-                value,
-                label: labels.audiences[index],
-              }),
-            )}
+    <div className="space-y-3">
+      <div className="rounded-2xl bg-white p-1.5 sm:p-2">
+        <AudiencePicker
+          id="profile-visibility"
+          title={accountCopy[language].visibilityQuestion}
+          label={form.displayName}
+          subtitle={labels.profile}
+          icon={
+            <Avatar className="size-10">
+              <AvatarImage src={form.avatarUrl || undefined} alt="" />
+              <AvatarFallback className="bg-cuw-blue-soft font-semibold text-cuw-blue">
+                {initials(form.displayName)}
+              </AvatarFallback>
+            </Avatar>
+          }
+          choices={profileChoices}
+          value={form.visibility}
+          onChange={(visibility) => patch({ visibility })}
+        />
+      </div>
+      {!hidden && (
+        <div className="rounded-2xl bg-white p-1.5 sm:p-2">
+          <AudiencePicker
+            id="bioAudience"
+            title={labels.bio}
+            label={labels.bio}
+            icon={<BriefcaseBusiness size={20} />}
+            choices={detailChoices}
+            value={form.bioAudience ?? "hidden"}
+            onChange={(bioAudience) => patch({ bioAudience })}
+          />
+          <SocialAudience form={form} patch={patch} />
+          <AudiencePicker
+            id="locationAudience"
+            title={labels.location}
+            label={labels.location}
+            icon={<MapPin size={20} />}
+            choices={detailChoices}
+            value={form.locationAudience ?? "hidden"}
+            onChange={(locationAudience) => patch({ locationAudience })}
           />
         </div>
-      ))}
+      )}
+      <p
+        aria-live="polite"
+        className="px-2 text-[15px] leading-6 text-cuw-secondary"
+      >
+        {hidden ? t.review.visibilityHidden : labels.networkHint}
+      </p>
     </div>
   );
 }

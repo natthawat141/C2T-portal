@@ -193,7 +193,12 @@
     #102d53ee 100%
   );
 }
-.team-cover .member-action.k-button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .team-cover .member-action.k-button:hover {
+    background: var(--brand-accent-soft);
+  }
+}
+.team-cover .member-action.k-button:active {
   background: var(--brand-accent-soft);
 }
 .team-cover .member-action:focus-visible {

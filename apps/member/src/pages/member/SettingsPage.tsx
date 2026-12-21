@@ -192,8 +192,7 @@ export default function SettingsPage() {
   const community = communityCopy[language];
   const { group } = useMemberGroup();
   const threads = useProgrammeResource(chatApi.listThreads);
-  const row =
-    "flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft";
+  const row = "flex min-h-14 items-center gap-3 font-medium text-cuw-navy";
   return (
     <div className="member-settings mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
       <header className="flex items-center gap-1">
@@ -206,7 +205,7 @@ export default function SettingsPage() {
       </header>
       <AppearancePicker />
       <CommunityPanel>
-        <div className="-my-2 divide-y divide-cuw-line">
+        <div className="settings-links -my-2">
           {[
             {
               url: "/account#profile-displayName",
@@ -261,7 +260,7 @@ export default function SettingsPage() {
       )}
       <CommunityPanel>
         <h2 className="text-lg font-semibold">{copy.data}</h2>
-        <div className="divide-y divide-cuw-line">
+        <div className="settings-links">
           {(["access", "remove"] as const).map((kind) => (
             <Link to={`/support?data=${kind}`} key={kind} className={row}>
               {copy[kind]}

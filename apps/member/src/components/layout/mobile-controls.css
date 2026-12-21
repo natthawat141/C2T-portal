@@ -231,10 +231,6 @@
   border-radius: 0.75rem;
 }
 @media (width < 64rem) {
-  :is(.member-panel-body, .member-panel-trigger) a:active,
-  .member-panel-trigger:active {
-    background: var(--surface-subtle);
-  }
   :is(.home-page, .team-hub) :is(button, summary, a),
   .member-panel :is(button, a) {
     touch-action: manipulation;
@@ -262,7 +258,12 @@
   outline: 2px solid var(--brand-accent);
   outline-offset: 3px;
 }
-.member-action.k-button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .member-action.k-button:hover {
+    background: var(--action-primary-hover);
+  }
+}
+.member-action.k-button:is(:active, [data-touch-pressed]) {
   background: var(--action-primary-hover);
 }
 .member-action.member-action-soft {
@@ -270,7 +271,12 @@
   color: var(--brand-accent);
   box-shadow: none;
 }
-.member-action.member-action-soft:hover {
+@media (hover: hover) and (pointer: fine) {
+  .member-action.member-action-soft:hover {
+    background: #e2ecf6;
+  }
+}
+.member-action.member-action-soft:is(:active, [data-touch-pressed]) {
   background: #e2ecf6;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -299,7 +305,6 @@
     .home-page .home-row
   ):active {
     scale: 0.986;
-    background: var(--surface-subtle);
     transition-duration: 70ms;
   }
   :is(
@@ -335,9 +340,6 @@
   }
   .member-segments .k-button svg {
     display: none;
-  }
-  .appointment-row time {
-    background: var(--surface-subtle);
   }
   .appointment-list .appointment-row .session-meta {
     flex-direction: column;

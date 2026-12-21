@@ -3,11 +3,16 @@ import { SocialLinkEditor } from "./ProfileLinks";
 import { socialCopy } from "@/i18n/social";
 import { sqliteMode } from "@/api/portal";
 import { apiRequest } from "@/api/portal";
-import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { ScheduleBack } from "./ScheduleLink";
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronRight, ChevronDown, Check, LockKeyhole } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  ChevronDown,
+  Check,
+  LockKeyhole,
+} from "lucide-react";
 import {
   ProfileOverview,
   ProfileOptions,
@@ -88,7 +93,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
           : "/account";
   useEffect(() => {
     if (!hash.startsWith("#profile-")) return;
-    const field = document.getElementById(hash.slice(1));
+    const field = document.getElementById(
+      hash === "#profile-visibility"
+        ? "profile-visibility-title"
+        : hash.slice(1),
+    );
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: "center" });
   }, [hash]);
@@ -163,15 +172,63 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   }
 
   const account = accountCopy[language];
+  if (privacy) {
+    return (
+      <form
+        onSubmit={submit}
+        className="mx-auto max-w-xl px-3 pb-6 text-cuw-navy sm:px-5 sm:pt-4"
+      >
+        <header className="mb-2 flex min-h-16 items-center gap-2">
+          <Link
+            to={back}
+            aria-label={status === "saved" ? account.close : account.cancel}
+            className="member-row -ms-1 grid size-11 shrink-0 place-items-center text-cuw-blue"
+          >
+            <ArrowLeft aria-hidden size={22} />
+          </Link>
+          <h1
+            id="profile-visibility-title"
+            tabIndex={-1}
+            className="flex-1 text-xl font-semibold leading-snug outline-none"
+          >
+            {copy.visibility}
+          </h1>
+          {status === "saved" ? (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 text-[15px] text-cuw-green"
+            >
+              <Check aria-hidden size={16} />
+              {labels.saved}
+            </span>
+          ) : (
+            dirty && (
+              <button
+                type="submit"
+                disabled={status === "saving"}
+                className="member-row min-h-11 px-2 font-semibold text-cuw-blue"
+              >
+                {status === "saving" ? copy.saving : socialCopy[language].save}
+              </button>
+            )
+          )}
+        </header>
+        <fieldset disabled={status === "saving"} className="min-w-0">
+          <VisibilityOptions form={form} patch={patch} />
+        </fieldset>
+        {(status === "error" || status === "invalid-date") && (
+          <p role="alert" className="mt-3 text-cuw-red-text">
+            {status === "invalid-date" ? copy.birthdayFuture : copy.saveError}
+          </p>
+        )}
+      </form>
+    );
+  }
   return (
     <div className="member-profile-edit text-cuw-navy">
       <header className="flex items-center justify-between px-4 py-2 sm:px-6">
         <h1 className="text-xl font-semibold">
-          {privacy
-            ? copy.visibility
-            : linksOnly
-              ? socialCopy[language].socialTitle
-              : account.edit}
+          {linksOnly ? socialCopy[language].socialTitle : account.edit}
         </h1>
         <Link
           to={back}
@@ -300,16 +357,6 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
               </>
             )}
             {linksOnly && <SocialLinkEditor form={form} patch={patch} />}
-            {privacy && (
-              <>
-                <ProfileVisibility
-                  value={form.visibility}
-                  onChange={(visibility) => patch({ visibility })}
-                  disabled={status === "saving"}
-                />
-                <VisibilityOptions form={form} patch={patch} />
-              </>
-            )}
           </fieldset>
           <div className="flex flex-wrap items-center gap-3 border-t border-cuw-line pt-4">
             <Button
@@ -319,11 +366,9 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
             >
               {status === "saving"
                 ? copy.saving
-                : privacy
-                  ? account.saveVisibility
-                  : linksOnly
-                    ? socialCopy[language].save
-                    : copy.saveProfile}
+                : linksOnly
+                  ? socialCopy[language].save
+                  : copy.saveProfile}
             </Button>
             {status === "saved" && (
               <p

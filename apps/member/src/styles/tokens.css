@@ -1,6 +1,8 @@
 :root {
   /* Shared colours are set on the document from shared/ui/tokens.ts. */
   /* Member controls and grouped lists */
+  --row-hover: color-mix(in srgb, var(--brand-accent) 5%, var(--surface-card));
+  --row-press: color-mix(in srgb, var(--brand-accent) 10%, var(--surface-card));
   --radius-tag: 6px;
   --radius-control: 14px;
   --radius-card: 18px;

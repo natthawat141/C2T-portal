@@ -87,6 +87,52 @@ async function checkDock({ page, id }, theme) {
       }
     }
   }
+  // A narrow desktop window still supports hover. Check spacing and feedback
+  // on each target, without treating its date or neighbour as a second button.
+  await page.setViewportSize({ width: 732, height: 810 });
+  const background = (target) =>
+    target.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const date = page.locator(".home-date").first();
+  const transparent = "rgba(0, 0, 0, 0)";
+  assert.equal(await background(date), transparent);
+  for (const target of [
+    page.locator(".home-date-row").first(),
+    page.locator(".home-shortcuts a").first(),
+  ]) {
+    const normal = await background(target);
+    await target.hover();
+    await page.waitForFunction(
+      ([el, bg]) => getComputedStyle(el).backgroundColor !== bg,
+      [await target.elementHandle(), normal],
+    );
+    const style = await target.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [
+        parseFloat(css.borderTopLeftRadius),
+        parseFloat(css.paddingInlineStart),
+      ];
+    });
+    assert.ok(
+      style[0] >= 8 && style[1] >= 6,
+      theme + " rounded and inset hover",
+    );
+    assert.equal(await background(date), transparent);
+    await page.mouse.move(2, 2);
+    await page.waitForFunction(
+      ([el, bg]) => getComputedStyle(el).backgroundColor === bg,
+      [await target.elementHandle(), normal],
+    );
+
+    // Scrolling cancels the touch. No pressed state should stick to the row.
+    const touch = { pointerType: "touch", isPrimary: true };
+    await target.dispatchEvent("pointerdown", touch);
+    assert.notEqual(await background(target), normal);
+    await target.dispatchEvent("pointercancel", touch);
+    await page.waitForFunction(
+      ([el, bg]) => getComputedStyle(el).backgroundColor === bg,
+      [await target.elementHandle(), normal],
+    );
+  }
   await page.setViewportSize({ width: 1024, height: 844 });
   assert.ok(await page.locator(".member-dock").isHidden());
   assert.ok(await page.locator(".member-top-bar nav").isVisible());

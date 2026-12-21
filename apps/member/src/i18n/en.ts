@@ -241,10 +241,10 @@ export const en: Dictionary = {
     visibilityHidden:
       "Your profile and card are hidden. People in your cohort can still find your name and message you in Chats.",
     visibilityShare:
-      "Approved members see your name, photo, cohort and member number. Only confirmed friends can see your student card.",
+      "Everyone in your C2T network can see your name and photo. New profiles also share the bio, work details and location you enter.",
     directoryPreview: "Preview what others see",
     newProfileAudience:
-      "Your work, introduction and location stay private until you share them in Me.",
+      "Change who sees each detail in Me → Profile visibility.",
     submit: "Save & enter club", // TODO verify
   },
   done: {

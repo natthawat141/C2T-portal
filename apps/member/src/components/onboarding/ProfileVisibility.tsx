@@ -1,9 +1,9 @@
+import { UserRound } from "lucide-react";
 import type { VisibilityOption } from "@/api/types";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { ChoiceSelect } from "@/components/ui/select";
+import { profileChoices } from "@/shared/profileAudiences";
+import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { useI18n } from "@/i18n";
 import { accountCopy } from "@/i18n/account";
-import { communityCopy } from "@/i18n/community";
 
 export function ProfileVisibility({
   value,
@@ -15,24 +15,18 @@ export function ProfileVisibility({
   disabled?: boolean;
 }) {
   const { t, language } = useI18n();
-  const copy = communityCopy[language];
+  const title = accountCopy[language].visibilityQuestion;
   return (
-    <Field className="min-w-0 gap-2">
-      <FieldLabel
-        htmlFor="profile-visibility"
-        className="font-medium text-cuw-navy"
-      >
-        {accountCopy[language].visibilityQuestion}
-      </FieldLabel>
-      <ChoiceSelect<VisibilityOption>
+    <div>
+      <AudiencePicker
         id="profile-visibility"
+        title={title}
+        label={title}
+        icon={<UserRound size={20} />}
         value={value}
+        choices={profileChoices}
+        onChange={onChange}
         disabled={disabled}
-        onValueChange={onChange}
-        options={[
-          { value: "hidden", label: copy.visibilityHidden },
-          { value: "members_only", label: copy.visibilityMembers },
-        ]}
       />
       <p
         aria-live="polite"
@@ -42,6 +36,6 @@ export function ProfileVisibility({
           ? t.review.visibilityHidden
           : t.review.visibilityShare}
       </p>
-    </Field>
+    </div>
   );
 }

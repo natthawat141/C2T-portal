@@ -13,8 +13,10 @@
     box-shadow 150ms,
     background-color 150ms;
 }
-[data-slot="select-trigger"][data-variant="filter"]:hover {
-  border-color: var(--control-edge);
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="select-trigger"][data-variant="filter"]:hover {
+    border-color: var(--control-edge);
+  }
 }
 [data-slot="select-trigger"][data-variant="filter"]:is(
     :focus-visible,

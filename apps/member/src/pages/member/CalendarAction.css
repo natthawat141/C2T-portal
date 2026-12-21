@@ -40,6 +40,11 @@
   color: var(--ink-secondary);
 }
 
-.home-add-calendar:is(:hover, :active) {
+@media (hover: hover) and (pointer: fine) {
+  .home-add-calendar:hover {
+    background: #e2eaf4;
+  }
+}
+.home-add-calendar:active {
   background: #e2eaf4;
 }

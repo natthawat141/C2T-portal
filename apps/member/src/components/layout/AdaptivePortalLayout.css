@@ -215,7 +215,13 @@
   border-radius: 50%;
   cursor: pointer;
 }
-.c2t-entry-input button:is(:hover, :focus-visible) {
+@media (hover: hover) and (pointer: fine) {
+  .c2t-entry-input button:hover {
+    background: var(--brand-accent-soft);
+    color: var(--brand-accent);
+  }
+}
+.c2t-entry-input button:is(:active, :focus-visible) {
   background: var(--brand-accent-soft);
   color: var(--brand-accent);
 }

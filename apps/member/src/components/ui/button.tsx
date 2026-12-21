@@ -4,18 +4,18 @@ import { cn } from "cn";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-cuw-control border border-transparent bg-clip-padding text-base font-medium whitespace-normal transition-colors duration-150 select-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_[data-icon='inline-end']]:transition-transform motion-safe:group-hover/button:[&_[data-icon='inline-end']]:translate-x-0.5",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-cuw-control border border-transparent bg-clip-padding text-base font-medium whitespace-normal transition-colors duration-150 select-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "cuw-btn-primary font-semibold",
         outline: "cuw-btn-outline",
         secondary:
-          "bg-[#F1F4F8] text-cuw-navy hover:bg-[#E5EBF2] aria-expanded:bg-[#E5EBF2] aria-expanded:text-cuw-navy",
+          "bg-[#F1F4F8] text-cuw-navy hover:bg-[var(--row-press)] active:bg-cuw-line aria-expanded:bg-[#E5EBF2] aria-expanded:text-cuw-navy",
         ghost:
-          "text-slate-600 hover:bg-[#F1F4F8] hover:text-cuw-navy aria-expanded:bg-[#F1F4F8] aria-expanded:text-cuw-navy",
+          "text-slate-600 hover:bg-[var(--row-hover)] hover:text-cuw-navy active:bg-[var(--row-press)] aria-expanded:bg-[#F1F4F8] aria-expanded:text-cuw-navy",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20",
+          "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
         link: "cuw-btn-link",
       },
       size: {

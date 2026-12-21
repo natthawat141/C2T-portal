@@ -345,11 +345,7 @@ function ThreadLink({
       aria-current={selected ? "page" : undefined}
       className={cn(
         "inbox-room relative flex min-h-[78px] py-2 items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
-        selected
-          ? "bg-cuw-blue-soft"
-          : thread.pinned
-            ? "bg-[#f7f9fc] hover:bg-cuw-blue-soft"
-            : "hover:bg-cuw-surface active:bg-cuw-blue-soft",
+        selected ? "bg-cuw-blue-soft" : thread.pinned ? "bg-[#f7f9fc]" : "",
       )}
     >
       <ConversationPreview thread={thread} inbox>

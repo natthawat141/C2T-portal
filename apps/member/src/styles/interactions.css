@@ -1,0 +1,72 @@
+/* Use the whole hit area without painting over the active selection. */
+.member-row,
+.home-service-list a,
+.home-calendar-option,
+.member-panel-trigger {
+  border-radius: 0.75rem;
+}
+
+/* Rows aligned with a section heading need breathing room on both sides. */
+.member-preferences > :is(button, a),
+.member-card-link > a,
+.settings-links > :is(button, a),
+.member-directory > li > a,
+.team-event {
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.75rem;
+}
+
+:is(.member-preferences, .settings-links) > button {
+  width: calc(100% + 1rem);
+}
+
+.member-directory > li > a {
+  margin-block: -0.375rem;
+  padding-block: 0.375rem;
+  margin-inline-end: 0;
+}
+
+:is(
+  .member-row,
+  .member-preferences > :is(button, a),
+  .member-card-link > a,
+  .settings-links > :is(button, a),
+  .member-directory > li > a,
+  .team-event,
+  .inbox-room,
+  .member-panel-trigger,
+  .home-page .home-row,
+  .home-page .home-care,
+  .home-page .home-feedback,
+  .home-shortcuts a,
+  .home-service-list a,
+  .home-quick a,
+  .home-calendar-option,
+  .appointment-row
+):where(
+  :not(:disabled, [aria-disabled="true"], [aria-current], [aria-pressed="true"])
+) {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--row-hover);
+    }
+  }
+  &:is(:active, [data-touch-pressed]) {
+    background-color: var(--row-press);
+    transition-duration: 0ms;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .member-dock a:not([aria-current]):hover,
+  .member-segments .k-button:not([aria-current]):hover {
+    color: var(--brand-accent);
+  }
+  html[data-appearance]
+    .member-top-bar
+    > div
+    > button:not([aria-expanded="true"]):hover {
+    background-color: var(--row-hover);
+  }
+}

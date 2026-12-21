@@ -45,7 +45,7 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
           <li key={record.sessionId}>
             <ScheduleLink
               to={`/programme/sessions/${encodeURIComponent(record.sessionId)}`}
-              className="flex min-h-12 items-center gap-2 rounded-xl py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft"
+              className="member-row -mx-2 flex min-h-12 items-center gap-2 px-2 py-4 text-cuw-navy"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-base font-semibold [overflow-wrap:anywhere]">
