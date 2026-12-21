@@ -7,7 +7,13 @@ import type {
 export interface DraftAttachment {
   key: string;
   file: File;
-  state: "uploading" | "failed" | "ready";
+  state:
+    | "uploading"
+    | "failed"
+    | "ready"
+    | "emptyFile"
+    | "oversizedFile"
+    | "unsupportedFile";
   uploaded?: ChatAttachment;
 }
 

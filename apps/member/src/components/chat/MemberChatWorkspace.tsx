@@ -535,14 +535,16 @@ export function MemberChatWorkspace({
 
   function attachFile(id: string, file: File) {
     const key = crypto.randomUUID();
-    const allowed =
-      file.size > 0 &&
-      file.size <= CHAT_ATTACHMENT_LIMIT_BYTES &&
-      /\.(?:png|jpe?g|gif|webp|pdf|txt)$/i.test(file.name);
-    changeDraft(id, {
-      attachment: { key, file, state: allowed ? "uploading" : "failed" },
-    });
-    if (!allowed) return;
+    const state =
+      file.size === 0
+        ? "emptyFile"
+        : file.size > CHAT_ATTACHMENT_LIMIT_BYTES
+          ? "oversizedFile"
+          : !/\.(?:png|jpe?g|gif|webp|pdf|txt)$/i.test(file.name)
+            ? "unsupportedFile"
+            : "uploading";
+    changeDraft(id, { attachment: { key, file, state } });
+    if (state !== "uploading") return;
 
     function settle(uploaded?: ChatAttachment) {
       setDrafts((current) => {

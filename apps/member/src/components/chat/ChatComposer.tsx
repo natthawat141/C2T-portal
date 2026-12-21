@@ -2,13 +2,13 @@ import {
   useEffect,
   useId,
   useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 import {
   SendHorizontal,
   Check,
+  ChevronRight,
   FileText,
   Image as ImageIcon,
   Paperclip,
@@ -18,15 +18,11 @@ import {
 import type { ChatMessage } from "@/api/portal";
 import { stickers } from "@/assets/stickers";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { memberChatCopy } from "@/i18n/memberChat";
+import { ComposerPicker } from "./ComposerPicker";
 import { fileDetail, getQuoteText, type ChatDraft } from "./chatDraft";
 
 const messageLimit = 4000;
@@ -66,11 +62,10 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [stickersOpen, setStickersOpen] = useState(false);
   const composing = useRef(false);
   const queued = useRef(false);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const attachmentButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const statusId = useId();
   const editId = editing?.message.id;
@@ -184,29 +179,36 @@ export function ChatComposer({
                     {attachment.state !== "ready" && (
                       <p
                         className={
-                          attachment.state === "failed"
-                            ? "text-xs text-cuw-red-text"
-                            : "text-xs text-cuw-secondary"
+                          attachment.state === "uploading"
+                            ? "text-xs text-cuw-secondary"
+                            : "text-sm text-cuw-red-text"
                         }
                         role="status"
                       >
                         {attachment.state === "failed"
-                          ? copy.uploadError + " · " + copy.limit
-                          : copy.uploading}
+                          ? copy.uploadError
+                          : copy[attachment.state]}
                       </p>
                     )}
                   </div>
-                  {attachment.state === "failed" && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="shrink-0"
-                      onClick={onRetryAttachment}
-                    >
-                      {copy.tryUpload}
-                    </Button>
-                  )}
+                  {attachment.state !== "ready" &&
+                    attachment.state !== "uploading" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 shrink-0 text-cuw-blue"
+                        onClick={
+                          attachment.state === "failed"
+                            ? onRetryAttachment
+                            : () => attachmentButton.current?.click()
+                        }
+                      >
+                        {attachment.state === "failed"
+                          ? copy.tryUpload
+                          : copy.changeFile}
+                      </Button>
+                    )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -237,12 +239,15 @@ export function ChatComposer({
                 if (file) onPickAttachment(file);
               }}
             />
-            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-              <PopoverTrigger asChild>
+            <ComposerPicker
+              title={copy.attachment}
+              description={copy.limit}
+              trigger={
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
+                  ref={attachmentButton}
                   title={copy.attachment}
                   aria-label={copy.attachment}
                   className="size-11 rounded-full bg-cuw-blue-soft text-cuw-blue motion-safe:active:scale-95"
@@ -253,63 +258,54 @@ export function ChatComposer({
                     className="size-6"
                   />
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                aria-label={copy.attachment}
-                side="top"
-                align="start"
-                collisionPadding={10}
-                className="max-h-[var(--radix-popover-content-available-height)] w-[min(21rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3"
-              >
-                <p className="px-2 text-base font-semibold text-cuw-navy">
-                  {copy.attachment}
-                </p>
-                {[
-                  {
-                    icon: ImageIcon,
-                    name: copy.photos,
-                    formats: "PNG · JPEG · GIF · WebP",
-                    accept: "image/png,image/jpeg,image/gif,image/webp",
-                  },
-                  {
-                    icon: FileText,
-                    name: copy.files,
-                    formats: "PDF · TXT",
-                    accept: "application/pdf,text/plain,.pdf,.txt",
-                  },
-                ].map(({ icon: Icon, name, formats, accept }) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => {
-                      if (!fileInput.current) return;
-                      fileInput.current.accept = accept;
-                      fileInput.current.click();
-                      setPickerOpen(false);
-                    }}
-                    className="flex items-center gap-3 rounded-xl bg-cuw-surface p-3 text-start text-base font-medium text-cuw-navy hover:bg-cuw-blue-soft"
-                  >
-                    <Icon className="size-6 text-cuw-blue" aria-hidden="true" />
-                    <span>
-                      {name}
-                      <span className="block text-xs text-cuw-secondary">
-                        {formats}
+              }
+            >
+              {(close) => (
+                <div className="grid gap-1">
+                  {[
+                    {
+                      icon: ImageIcon,
+                      name: copy.photos,
+                      formats: "PNG · JPEG · GIF · WebP",
+                      accept: "image/png,image/jpeg,image/gif,image/webp",
+                    },
+                    {
+                      icon: FileText,
+                      name: copy.files,
+                      formats: "PDF · TXT",
+                      accept: "application/pdf,text/plain,.pdf,.txt",
+                    },
+                  ].map(({ icon: Icon, name, formats, accept }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => {
+                        if (!fileInput.current) return;
+                        fileInput.current.accept = accept;
+                        fileInput.current.click();
+                        close();
+                      }}
+                      className="flex min-h-[72px] w-full items-center gap-3 rounded-xl py-2 text-start text-base font-medium text-cuw-navy active:bg-cuw-surface lg:px-2 lg:hover:bg-cuw-surface"
+                    >
+                      <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-cuw-blue-soft text-cuw-blue">
+                        <Icon className="size-6" aria-hidden />
                       </span>
-                    </span>
-                  </button>
-                ))}
-                <div className="flex items-center justify-between pl-2 text-sm text-cuw-secondary">
-                  {copy.limit}
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    onClick={() => setPickerOpen(false)}
-                  >
-                    {copy.cancel}
-                  </Button>
+                      <span className="min-w-0 flex-1">
+                        {name}
+                        <span className="block text-sm font-normal text-cuw-secondary">
+                          {formats}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        size={18}
+                        className="shrink-0 text-cuw-secondary"
+                        aria-hidden
+                      />
+                    </button>
+                  ))}
                 </div>
-              </PopoverContent>
-            </Popover>
+              )}
+            </ComposerPicker>
           </div>
         )}
         <div className="chat-input-row flex min-w-0 flex-1 items-end rounded-[24px] border border-transparent bg-[#f0f4f9] pr-0.5 focus-within:border-cuw-blue focus-within:bg-white focus-within:ring-1 focus-within:ring-cuw-blue">
@@ -337,8 +333,10 @@ export function ChatComposer({
             }}
           />
           {!editing && (
-            <Popover open={stickersOpen} onOpenChange={setStickersOpen}>
-              <PopoverTrigger asChild>
+            <ComposerPicker
+              title={copy.stickers}
+              description="ChinThai Essentials"
+              trigger={
                 <Button
                   type="button"
                   variant="ghost"
@@ -353,32 +351,10 @@ export function ChatComposer({
                     className="size-6"
                   />
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                aria-label={copy.stickers}
-                collisionPadding={10}
-                side="top"
-                align="start"
-                className="max-h-[min(75dvh,var(--radix-popover-content-available-height))] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3"
-              >
-                <div className="flex items-center justify-between pl-1">
-                  <p className="text-base font-semibold text-cuw-navy">
-                    {copy.stickers}
-                    <span className="block text-sm font-normal text-cuw-secondary">
-                      ChinThai Essentials
-                    </span>
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-lg"
-                    aria-label={copy.close}
-                    onClick={() => setStickersOpen(false)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
+              }
+            >
+              {(close) => (
+                <div className="grid grid-cols-4 gap-1.5 min-[560px]:max-lg:grid-cols-6">
                   {stickers.map((sticker) => (
                     <button
                       type="button"
@@ -386,10 +362,10 @@ export function ChatComposer({
                       aria-label={sticker.label}
                       title={sticker.label}
                       aria-pressed={activeSticker?.id === sticker.id}
-                      className="aspect-square min-w-0 overflow-hidden rounded-xl border border-transparent transition-colors hover:border-cuw-blue aria-pressed:border-cuw-blue"
+                      className="mx-auto aspect-square w-full min-w-0 max-w-24 overflow-hidden rounded-xl border border-transparent hover:bg-cuw-surface active:bg-cuw-blue-soft aria-pressed:border-cuw-blue motion-safe:transition-transform motion-safe:active:scale-95"
                       onClick={() => {
                         onSetSticker(sticker.id);
-                        setStickersOpen(false);
+                        close();
                       }}
                     >
                       <img
@@ -400,8 +376,8 @@ export function ChatComposer({
                     </button>
                   ))}
                 </div>
-              </PopoverContent>
-            </Popover>
+              )}
+            </ComposerPicker>
           )}
         </div>
         <Button

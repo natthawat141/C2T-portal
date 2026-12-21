@@ -67,12 +67,17 @@ module.exports = async function checkMobile(page, screenshot) {
       await page.waitForURL("**/home");
     }
   }
-  // Enter confirms a Chinese IME candidate before it can mean Send.
   await page.goto("/chats/rm-concierge");
   const input = main.locator("form textarea");
   const message = "请问上课地点在哪里？";
   const sent = main.getByRole("log").getByText(message, { exact: true });
   await input.fill(message);
+  await checkComposerSheets(page, screenshot);
+  assert.equal(await input.inputValue(), message);
+  assert.equal(await sent.count(), 0);
+
+  // Enter confirms a Chinese IME candidate before it can mean Send.
+  await input.focus();
   await input.dispatchEvent("compositionstart");
   await input.dispatchEvent("keydown", {
     key: "Enter",
@@ -98,3 +103,70 @@ module.exports = async function checkMobile(page, screenshot) {
     "Simplified Chinese mobile navigation, return paths and simulated IME input passed at 360px.",
   );
 };
+
+async function checkComposerSheets(page, screenshot) {
+  const priorSize = page.viewportSize();
+  const attach = page.getByRole("button", { name: "添加照片或文件" });
+  const stickers = page.getByRole("button", { name: "选择贴纸" });
+  const panel = page.getByRole("dialog");
+  async function openSheet(trigger, width, height) {
+    await page.setViewportSize({ width, height });
+    await trigger.click();
+    await panel.waitFor();
+    await page.waitForFunction(() => {
+      const sheet = document.querySelector('[role="dialog"]');
+      return (
+        sheet &&
+        Math.abs(sheet.getBoundingClientRect().bottom - innerHeight) < 1
+      );
+    });
+    const rect = await panel.boundingBox();
+    assert.equal(rect.x, 0);
+    assert.equal(rect.width, width);
+  }
+  await openSheet(attach, 508, 805);
+  await panel.getByRole("button", { name: /照片/ }).waitFor();
+  await screenshot(page, "chat-attachments-zh");
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("aria-label") === "添加照片或文件",
+  );
+
+  await openSheet(attach, 320, 568);
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    panel.getByRole("button", { name: /文件/ }).click(),
+  ]);
+  assert.match(
+    await picker.element().getAttribute("accept"),
+    /application\/pdf/,
+  );
+  await picker.setFiles({
+    name: "empty.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.alloc(0),
+  });
+  await panel.waitFor({ state: "hidden" });
+  const composer = page.locator(".chat-composer");
+  await composer.getByText("文件为空").waitFor();
+  await composer.getByRole("button", { name: "重新选择" }).click();
+  const [replacement] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    panel.getByRole("button", { name: /文件/ }).click(),
+  ]);
+  await replacement.setFiles({
+    name: "agenda.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Agenda"),
+  });
+  await panel.waitFor({ state: "hidden" });
+  await composer.getByText("agenda.txt").waitFor();
+  await composer.getByRole("button", { name: "移除附件" }).click();
+
+  await openSheet(stickers, priorSize.width, priorSize.height);
+  await panel.getByRole("button", { name: "Thanks", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
+  await composer.getByRole("button", { name: "移除贴纸" }).click();
+}
