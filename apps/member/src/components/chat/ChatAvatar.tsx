@@ -27,6 +27,7 @@ export function PersonAvatar({
   src?: string;
   className?: string;
 }) {
+  const modern = useAppearance() === "modern";
   const color =
     Array.from(name).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
     swatches.length;
@@ -34,7 +35,10 @@ export function PersonAvatar({
     <Avatar aria-hidden="true" className={cn("size-14 text-lg", className)}>
       {src && <AvatarImage alt="" src={src} />}
       <AvatarFallback
-        className={cn("font-semibold text-[length:inherit]", swatches[color])}
+        className={cn(
+          "font-semibold text-[length:inherit]",
+          modern ? "bg-cuw-surface text-cuw-ink" : swatches[color],
+        )}
       >
         {fallback ?? initials(name)}
       </AvatarFallback>
@@ -50,12 +54,13 @@ export function ChatAvatar({
   className?: string;
 }) {
   const modern = useAppearance() === "modern";
+  const avatarClass = cn("chat-avatar", className);
   if (thread.kind === "direct" || thread.participant) {
     return (
       <PersonAvatar
         name={thread.title}
         src={thread.participant?.avatarUrl}
-        className={className}
+        className={avatarClass}
       />
     );
   }
@@ -65,7 +70,7 @@ export function ChatAvatar({
         name="RM"
         fallback="RM"
         src={import.meta.env.DEV && isMemberDemo ? samplePortrait : undefined}
-        className={className}
+        className={avatarClass}
       />
     );
   }
@@ -74,16 +79,20 @@ export function ChatAvatar({
       aria-hidden="true"
       className={cn(
         "relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full",
-        thread.kind === "subgroup" &&
+        modern && "bg-cuw-surface text-cuw-ink",
+        !modern &&
+          thread.kind === "subgroup" &&
           "bg-linear-to-br from-[#368f96] to-[#155766] text-white",
-        thread.kind === "announcement" && "bg-[#fbe6d1] text-[#9d491a]",
-        thread.kind === "cohort" && "bg-cuw-blue-soft",
-        className,
+        !modern &&
+          thread.kind === "announcement" &&
+          "bg-[#fbe6d1] text-[#9d491a]",
+        !modern && thread.kind === "cohort" && "bg-cuw-blue-soft",
+        avatarClass,
       )}
     >
       {thread.kind === "cohort" &&
         (modern ? (
-          <GraduationCap className="size-[58%] text-cuw-blue" />
+          <GraduationCap className="size-[58%]" />
         ) : (
           <img
             alt=""

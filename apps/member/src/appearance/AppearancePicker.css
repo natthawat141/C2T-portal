@@ -75,7 +75,7 @@
   gap: 0.5rem;
   border-radius: 12px;
   background: #eef3fa;
-  color: #2563eb;
+  color: #1b5bb9;
 }
 .appearance-preview[data-preview="classic"] {
   color: #163966;
@@ -104,7 +104,7 @@
   opacity: 0.55;
 }
 .preview-feature {
-  background: linear-gradient(115deg, #2563eb, #1744ba);
+  background: var(--modern-navy, #23466f);
   color: white;
   min-height: clamp(3.25rem, 14vw, 5rem);
   padding: 9%;

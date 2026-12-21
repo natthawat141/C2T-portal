@@ -3,7 +3,10 @@ html[data-appearance="modern"] {
   --radius-control: 0.875rem;
   --radius-card: 1.25rem;
   --font-editorial-serif: var(--cuw-font-sans);
-  --ring: #2563eb45;
+  --segment-track: #e9ecf0;
+  --segment-shadow: 0 1px 3px #1018281c;
+  --modern-navy: #23466f;
+  --ring: #2160bf45;
   --accent: var(--brand-accent-soft);
   --modern-shadow: 0 2px 7px #10265c06;
 
@@ -84,7 +87,7 @@ html[data-appearance="modern"] {
   }
   .member-top-bar > div > button {
     color: var(--ink-primary);
-    background: var(--surface-subtle);
+    background: transparent;
     min-width: 44px;
   }
   .member-top-bar > div > button[aria-expanded="true"] {
@@ -100,35 +103,67 @@ html[data-appearance="modern"] {
   .member-top-bar > div > button:has(.lucide-globe) {
     padding-inline: 0.75rem;
   }
-  .member-dock {
-    background: #fffffff5;
-    box-shadow:
-      0 -1px 0 var(--border-hairline),
-      0 -0.25rem 1rem #10265c05;
-  }
-  .member-dock a {
-    gap: 0.25rem;
-    color: #59687f;
-  }
-  .member-dock .member-dock-selection {
-    inset: 0 auto auto;
-    left: calc(50% - 1.5rem);
-    width: 3rem;
-    height: 1.75rem;
-    border-radius: 1rem;
-    background: var(--brand-accent-soft);
-  }
-  .member-dock a[aria-current] {
-    color: var(--brand-accent);
-    font-weight: 700;
-  }
-  .member-dock a[aria-current] svg {
-    fill: none;
-    stroke-width: 2.3;
-  }
-  .member-dock-icon svg {
-    width: 1.45rem;
-    height: 1.45rem;
+  /* One full-width, safe-area-aware bar instead of Konsta's floating backdrop. */
+  @media (width < 64rem) {
+    .member-dock.k-toolbar {
+      display: block;
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
+      background: var(--surface-card);
+      box-shadow: 0 -1px 0 var(--border-hairline);
+      backdrop-filter: none;
+    }
+    .member-dock > div:not(.member-dock-items) {
+      display: none;
+    }
+    .member-dock-items {
+      container-type: inline-size;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0;
+      width: 100%;
+      height: auto;
+    }
+    .member-dock a {
+      min-width: 0;
+      min-height: 3.875rem;
+      padding: 0;
+      overflow: visible;
+      color: var(--ink-secondary);
+      border-radius: 0;
+      font-size: clamp(0.75rem, 3.35cqw, 0.8125rem);
+    }
+    .member-dock:lang(en) a {
+      font-size: clamp(0.6875rem, 3.15cqw, 0.8125rem);
+    }
+    .member-dock a > span {
+      color: inherit;
+      width: 100%;
+      gap: 2px;
+    }
+    .member-dock .k-tabbar-link-icon + span {
+      font: inherit;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .member-dock a[aria-current] {
+      color: var(--brand-accent);
+      font-weight: 650;
+    }
+    .member-dock a[aria-current] svg {
+      fill: none;
+      stroke-width: 2.25;
+    }
+    .member-dock-icon {
+      width: 1.75rem;
+    }
+    .member-dock-icon svg {
+      width: 24px;
+      height: 24px;
+    }
+    .member-dock a:focus-visible {
+      outline-offset: -3px;
+    }
   }
   .member-settings > header h1,
   .member-identity > header h1,
@@ -149,21 +184,13 @@ html[data-appearance="modern"] {
     background: var(--brand-accent-soft);
     border-radius: 0.7rem;
   }
-  :is(.member-settings, .member-preferences) a > svg.lucide-lock-keyhole {
-    color: #6950c5;
-    background: #f0edff;
-  }
-  :is(.member-settings, .member-preferences) a > svg.lucide-circle-help {
-    color: #087870;
-    background: #e5f7f3;
-  }
   .member-settings > section button > svg.lucide-globe {
     width: 2rem;
     height: 2rem;
     padding: 0.375rem;
     border-radius: 0.7rem;
-    color: #1764bb;
-    background: #e8f4ff;
+    color: var(--brand-accent);
+    background: var(--brand-accent-soft);
   }
 
   #portal-content:is(

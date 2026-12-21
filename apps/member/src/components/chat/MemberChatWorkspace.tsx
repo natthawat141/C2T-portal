@@ -1,4 +1,5 @@
 import { useAppearance } from "@/appearance/useAppearance";
+import { Link as MobileLink } from "konsta/react";
 import { useContext } from "react";
 import { ScheduleLink } from "@/pages/member/ScheduleLink";
 import { isStaffRoom, careRoomReference } from "./careRoom";
@@ -16,6 +17,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CircleHelp,
+  MessageCirclePlus,
   MessagesSquare,
   SquarePen,
   Search,
@@ -90,18 +92,21 @@ function ChatInbox({
   selectedThreadId,
   drafts,
   retry,
-  onNew,
+  onOpenConversation,
   onUpdate,
 }: {
   inbox: InboxState;
   selectedThreadId?: string;
   drafts: Record<string, ChatDraft>;
   retry: () => void;
-  onNew: () => void;
+  onOpenConversation: (thread: ChatThread) => void;
   onUpdate: (thread: ChatThread) => void;
 }) {
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
+  const modern = useAppearance() === "modern";
+  const [newOpen, setNewOpen] = useState(false);
+  const composeRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
   const term = query.trim();
@@ -147,13 +152,29 @@ function ChatInbox({
                 <CircleHelp className="size-[23px]" aria-hidden="true" />
               </ScheduleLink>
             </Button>
-            {canStart && (
+            {canStart && modern && (
+              <MobileLink
+                component="button"
+                linkProps={{ type: "button" }}
+                iconOnly
+                aria-label={copy.newMessage}
+                title={copy.newMessage}
+                aria-haspopup="dialog"
+                ref={composeRef}
+                onClick={() => setNewOpen(true)}
+                className="inbox-compose size-11 rounded-full"
+              >
+                <MessageCirclePlus size={25} aria-hidden="true" />
+              </MobileLink>
+            )}
+            {canStart && !modern && (
               <Button
                 type="button"
                 variant="ghost"
                 aria-label={copy.newMessage}
                 title={copy.newMessage}
-                onClick={onNew}
+                ref={composeRef}
+                onClick={() => setNewOpen(true)}
                 className="inbox-compose min-h-[44px] rounded-full bg-cuw-blue-soft px-[12px] text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
               >
                 <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
@@ -250,6 +271,17 @@ function ChatInbox({
           ))}
         </ul>
       </div>
+      {canStart && (
+        <NewConversationDialog
+          open={newOpen}
+          onOpenChange={setNewOpen}
+          returnFocusRef={composeRef}
+          onOpenConversation={(thread) => {
+            setNewOpen(false);
+            onOpenConversation(thread);
+          }}
+        />
+      )}
       {options && (
         <ResponsiveOverlay
           open
@@ -412,7 +444,6 @@ export function MemberChatWorkspace({
   const composer = useContext(ChatDraftContext);
   if (!composer) throw new Error("Missing chat draft provider");
   const { drafts, setDrafts, outbox, setOutbox } = composer;
-  const [newOpen, setNewOpen] = useState(false);
   const inboxEpoch = useRef(0);
   const pendingRead = useRef(new Set<string>());
   const pendingSend = useRef(new Set<string>());
@@ -629,7 +660,6 @@ export function MemberChatWorkspace({
 
   function openConversation(conversation: ChatThread) {
     updateThread(conversation);
-    setNewOpen(false);
     navigate(chatPath(conversation.id));
   }
 
@@ -659,7 +689,7 @@ export function MemberChatWorkspace({
             selectedThreadId={activeThread?.id}
             drafts={drafts}
             retry={retryInbox}
-            onNew={() => setNewOpen(true)}
+            onOpenConversation={openConversation}
             onUpdate={updateThread}
           />
         </div>
@@ -715,13 +745,6 @@ export function MemberChatWorkspace({
           />
         )}
       </div>
-      {!staff && (
-        <NewConversationDialog
-          open={newOpen}
-          onOpenChange={setNewOpen}
-          onOpenConversation={openConversation}
-        />
-      )}
     </div>
   );
 }

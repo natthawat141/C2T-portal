@@ -1,5 +1,72 @@
 const assert = require("node:assert/strict");
 
+// Check the hit areas, not only the glyphs. A badge must never move a tab.
+async function checkDock(page) {
+  await page.goto("/home");
+  for (const language of ["th", "en", "zh"]) {
+    await page.evaluate((value) => {
+      localStorage.setItem("cuw.lang", value);
+      localStorage.setItem("c2t.languageConfirmed", value);
+    }, language);
+    await page.reload();
+    await page
+      .locator(
+        `html:lang(${language}) .member-dock a[aria-describedby="member-chat-unread"]`,
+      )
+      .waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      // Let Chrome finish reflowing the previous tablet width before measuring.
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+      const boxes = await page.locator(".member-dock a").evaluateAll((links) =>
+        links.map((link) => {
+          const rect = link.getBoundingClientRect();
+          const icon = link.querySelector("svg").getBoundingClientRect();
+          const label = link
+            .querySelector(".k-tabbar-link-icon + span")
+            .getBoundingClientRect();
+          return {
+            width: rect.width,
+            height: rect.height,
+            center: icon.x + icon.width / 2,
+            top: icon.y,
+            labelHeight: label.height,
+            labelWidth: label.width,
+          };
+        }),
+      );
+      const name = language + " " + width;
+      assert.equal(boxes.length, 5, name);
+      for (const [index, tab] of boxes.entries()) {
+        assert.ok(Math.abs(tab.width - width / 5) < 1, name + " tab width");
+        assert.ok(
+          tab.height >= 44 && tab.height === boxes[0].height,
+          name + " hit area",
+        );
+        assert.ok(
+          Math.abs(tab.center - ((index + 0.5) * width) / 5) < 1,
+          name + " icon centre",
+        );
+        assert.equal(tab.top, boxes[0].top, name + " aligned icons");
+        assert.ok(
+          tab.labelWidth <= tab.width &&
+            tab.labelHeight === boxes[0].labelHeight,
+          name + " label fit",
+        );
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1024, height: 844 });
+  assert.ok(await page.locator(".member-dock").isHidden());
+  assert.ok(await page.locator(".member-top-bar nav").isVisible());
+}
+
 module.exports = async function checkAppearance(browser, member, screenshot) {
   const { page, context, id } = await member(browser, "Theme", { width: 390 });
   const other = await member(browser, "DifferentTheme", { width: 320 });
@@ -12,6 +79,7 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
   const cookiesA = await context.cookies();
   const cookiesB = await other.context.cookies();
   try {
+    await checkDock(other.page);
     await page.goto("/account");
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await choice("Modern").waitFor({ state: "attached" });

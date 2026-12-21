@@ -7,7 +7,7 @@ html[data-appearance="modern"] {
   .network-switcher nav {
     padding: 0.2rem;
     border-radius: 1rem;
-    background: var(--surface-subtle);
+    background: var(--segment-track);
   }
   .network-switcher a {
     isolation: isolate;
@@ -18,14 +18,15 @@ html[data-appearance="modern"] {
     overflow-wrap: anywhere;
   }
   .network-switcher a[aria-current] {
-    color: var(--action-primary-fg);
+    color: var(--ink-primary);
   }
   .network-switcher a > span[aria-hidden] {
     inset: 0;
     z-index: -1;
     height: auto;
     width: auto;
-    background: var(--action-primary-bg);
+    background: var(--surface-card);
+    box-shadow: var(--segment-shadow);
     border-radius: inherit;
   }
   @media (min-width: 25rem) {
@@ -51,7 +52,8 @@ html[data-appearance="modern"] {
     padding-block: 0.75rem 1rem;
   }
   .feed-prompt button:last-of-type {
-    background: var(--status-positive-soft);
+    background: var(--control-surface);
+    color: var(--ink-body);
     border-radius: 1rem;
     height: 2.75rem;
   }
@@ -202,11 +204,7 @@ html[data-appearance="modern"] {
     border-radius: 1.125rem 1.125rem 0.625rem 0.625rem;
   }
   .team-podium:first-child {
-    background: linear-gradient(
-      165deg,
-      var(--action-primary-bg),
-      var(--action-primary-active)
-    );
+    background: var(--modern-navy);
   }
   .team-podium:first-child .team-rank {
     color: white;
@@ -216,8 +214,8 @@ html[data-appearance="modern"] {
     color: var(--action-primary-active);
   }
   .team-podium:nth-child(3) {
-    background: #fff2df;
-    color: #8a430e;
+    background: var(--control-surface);
+    color: var(--ink-body);
   }
   .team-podium .team-score strong {
     font-variant-numeric: tabular-nums;
@@ -245,41 +243,62 @@ html[data-appearance="modern"] {
 
   /* Search and filters are kept out of the swipeable thread list. */
   .inbox-controls {
-    border: none;
+    border-color: var(--border-hairline);
   }
-  .inbox-compose {
-    background: var(--action-primary-bg);
-    color: var(--action-primary-fg);
+  .inbox-controls :is(.inbox-compose, a) {
+    color: var(--ink-primary);
+    background: transparent;
+    touch-action: manipulation;
   }
-  .inbox-compose:hover {
-    background: var(--action-primary-hover);
-  }
-  .inbox-controls input[type="search"] {
+  .inbox-controls :is(.inbox-compose, a):is(:hover, :active) {
     background: var(--surface-subtle);
-    border-radius: 1.5rem;
+  }
+  :is(.inbox-controls, .new-chat-sheet) input[type="search"] {
+    background: var(--control-surface);
+    border-radius: 0.75rem;
     border-color: transparent;
     box-shadow: none;
-    min-height: 2.875rem;
+    min-height: 2.75rem;
   }
   .inbox-filters {
     gap: 0.125rem;
-    margin: 0.5rem -0.25rem 0.25rem;
+    margin: 0.25rem -0.25rem 0;
   }
   .inbox-filters button {
-    min-height: 2.75rem;
-    isolation: isolate;
+    min-height: 2.875rem;
   }
-  .inbox-filters button::before {
-    inset: 0.25rem 0;
-    height: auto;
-    border-radius: 1.5rem;
-    z-index: -1;
+  .inbox-filters button[aria-pressed="true"] {
+    color: var(--ink-primary);
+    font-weight: 650;
   }
   .inbox-filters button[aria-pressed="true"]::before {
-    background: var(--brand-accent-soft);
+    background: currentColor;
   }
   .inbox-room {
-    min-height: 5rem;
+    min-height: 4.75rem;
+  }
+  .inbox-room::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 5rem;
+    height: 1px;
+    background: var(--border-hairline);
+  }
+  .chat-avatar,
+  :is(.chat-avatar, .new-chat-sheet) [data-slot^="avatar"] {
+    border-radius: 26%;
+  }
+  .new-chat-sheet {
+    max-height: 80dvh;
+  }
+  .new-chat-sheet ul {
+    max-height: none;
+  }
+  .new-chat-sheet [data-slot="dialog-header"] {
+    text-align: start;
+  }
+  .new-chat-sheet li button:active {
+    background: var(--control-surface);
   }
   .inbox-room:not(:hover, :active, [aria-current]) {
     background: var(--surface-card);
@@ -287,6 +306,9 @@ html[data-appearance="modern"] {
   .chat-room,
   .chat-history {
     background: var(--surface-card);
+  }
+  .chat-room > header :is(button, a) {
+    color: var(--ink-body);
   }
   .chat-room > header {
     border: 0;

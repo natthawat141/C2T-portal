@@ -12,6 +12,9 @@
 /* Include only the utility classes for the Konsta controls used in the portal. */
 @source "../../../../node_modules/konsta/shared/classes/SegmentedClasses.js";
 @source "../../../../node_modules/konsta/shared/classes/ButtonClasses.js";
+@source "../../../../node_modules/konsta/shared/classes/ToolbarClasses.js";
+@source "../../../../node_modules/konsta/shared/classes/TabbarLinkClasses.js";
+@source "../../../../node_modules/konsta/shared/classes/LinkClasses.js";
 
 @font-face {
   font-family: "Cormorant Editorial";

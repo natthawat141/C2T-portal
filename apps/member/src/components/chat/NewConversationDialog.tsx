@@ -1,7 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { MessageCircle, Search, X } from "lucide-react";
 import { chatApi, type ChatMember, type ChatThread } from "@/api/portal";
 import { PersonAvatar } from "./ChatAvatar";
+import { useAppearance } from "@/appearance/useAppearance";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +25,7 @@ import { memberChatCopy } from "@/i18n/memberChat";
 
 interface NewConversationDialogProps {
   open: boolean;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
   onOpenChange: (open: boolean) => void;
   onOpenConversation: (thread: ChatThread) => void;
 }
@@ -26,33 +35,69 @@ type Directory =
 
 export function NewConversationDialog({
   open,
+  returnFocusRef,
   onOpenChange,
   onOpenConversation,
 }: NewConversationDialogProps) {
+  const modern = useAppearance() === "modern";
+  const desktop = useIsDesktop();
+  const sheet = modern && !desktop;
+  const [openingId, setOpeningId] = useState<string>();
+  const Root = sheet ? Drawer : Dialog;
+  const Content = sheet ? DrawerContent : DialogContent;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && (
+    <Root
+      open={open}
+      onOpenChange={onOpenChange}
+      {...(sheet && { dismissible: !openingId, autoFocus: true })}
+    >
+      <Content
+        {...(!sheet && { showCloseButton: false })}
+        className={
+          sheet
+            ? "new-chat-sheet gap-3 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-cuw-navy"
+            : "flex max-h-[92dvh] max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-2xl p-4 text-cuw-navy sm:max-w-[27rem]"
+        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus({ preventScroll: true });
+        }}
+        onEscapeKeyDown={(e) => {
+          if (openingId) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (openingId) e.preventDefault();
+        }}
+      >
         <MemberDirectory
+          sheet={sheet}
+          openingId={openingId}
+          setOpeningId={setOpeningId}
           onClose={() => onOpenChange(false)}
           onOpenConversation={onOpenConversation}
         />
-      )}
-    </Dialog>
+      </Content>
+    </Root>
   );
 }
 
 function MemberDirectory({
+  sheet,
+  openingId,
+  setOpeningId,
   onOpenConversation,
   onClose,
 }: Pick<NewConversationDialogProps, "onOpenConversation"> & {
   onClose: () => void;
+  sheet: boolean;
+  openingId?: string;
+  setOpeningId: (id?: string) => void;
 }) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
   const [directory, setDirectory] = useState<Directory>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
-  const [openingId, setOpeningId] = useState<string>();
   const [openError, setOpenError] = useState(false);
   const q = query.trim().toLowerCase();
   const visible =
@@ -61,6 +106,14 @@ function MemberDirectory({
           member.displayName.toLowerCase().includes(q),
         )
       : [];
+  // Keep search still as matches narrow. Size the sheet to the unfiltered list.
+  const resultRows =
+    sheet && directory.state === "loaded"
+      ? Math.min(Math.max(directory.members.length, 1), 6)
+      : 0;
+  const resultStyle = resultRows
+    ? { height: `calc(${resultRows * 4}rem + ${resultRows - 1}px)` }
+    : undefined;
   const busy = !!openingId;
   useEffect(() => {
     const request = new AbortController();
@@ -94,22 +147,15 @@ function MemberDirectory({
     en: "You can message people in your cohort even if their profiles are private.",
     zh: "即使同届学员未公开个人资料，您仍可与他们私聊。",
   }[language];
+  const Title = sheet ? DrawerTitle : DialogTitle;
+  const Description = sheet ? DrawerDescription : DialogDescription;
   return (
-    <DialogContent
-      showCloseButton={false}
-      className="flex max-h-[92dvh] max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-2xl p-4 text-cuw-navy sm:max-w-[27rem]"
-      onEscapeKeyDown={(e) => {
-        if (busy) e.preventDefault();
-      }}
-      onPointerDownOutside={(e) => {
-        if (busy) e.preventDefault();
-      }}
-    >
+    <>
       <DialogHeader className="gap-1 text-left">
         <div className="flex items-center gap-2">
-          <DialogTitle className="flex-1 text-xl font-semibold">
+          <Title className="flex-1 text-xl font-semibold">
             {copy.newMessage}
-          </DialogTitle>
+          </Title>
           <Button
             variant="ghost"
             size="icon"
@@ -121,9 +167,9 @@ function MemberDirectory({
             <X className="size-5" />
           </Button>
         </div>
-        <DialogDescription className="text-[15px] leading-6 text-cuw-secondary">
+        <Description className="text-[15px] leading-6 text-cuw-secondary">
           {audienceHint}
-        </DialogDescription>
+        </Description>
       </DialogHeader>
       <div className="relative">
         <Search
@@ -163,12 +209,19 @@ function MemberDirectory({
         </div>
       )}
       {directory.state === "loaded" && !visible.length && (
-        <p role="status" className="text-base text-cuw-secondary">
+        <p
+          style={resultStyle}
+          role="status"
+          className="text-base text-cuw-secondary"
+        >
           {directory.members.length ? copy.noMembers : copy.emptyDirectory}
         </p>
       )}
       {!!visible.length && (
-        <ul className="max-h-[min(45dvh,24rem)] min-h-16 divide-y divide-cuw-line overflow-y-auto">
+        <ul
+          style={resultStyle}
+          className="max-h-[min(45dvh,24rem)] min-h-16 divide-y divide-cuw-line overflow-y-auto overscroll-contain"
+        >
           {visible.map((member) => {
             const person = (
               <>
@@ -196,12 +249,12 @@ function MemberDirectory({
                   {person}
                   {openingId === member.id ? (
                     <Spinner aria-hidden="true" />
-                  ) : (
+                  ) : !sheet ? (
                     <MessageCircle
                       aria-hidden="true"
                       className="size-5 text-cuw-blue"
                     />
-                  )}
+                  ) : null}
                 </button>
               </li>
             );
@@ -213,6 +266,6 @@ function MemberDirectory({
           {copy.directError}
         </p>
       )}
-    </DialogContent>
+    </>
   );
 }

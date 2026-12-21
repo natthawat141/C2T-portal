@@ -5,7 +5,8 @@ import {
   MemberGroupContext,
   useGroupResource,
 } from "@/pages/member/useMemberGroup";
-import { KonstaProvider } from "konsta/react";
+import { useAppearance } from "@/appearance/useAppearance";
+import { KonstaProvider, Tabbar, TabbarLink } from "konsta/react";
 import { motion, useReducedMotion } from "motion/react";
 import { NotificationBell } from "@/pages/member/NotificationBell";
 import { NetworkNav } from "@/pages/member/SectionNav";
@@ -76,6 +77,7 @@ function MemberShell() {
     friendsOnly: false,
   });
   const reduce = useReducedMotion();
+  const modern = useAppearance() === "modern";
   const {
     unreadCount,
     alerts: messageAlerts,
@@ -129,6 +131,55 @@ function MemberShell() {
       active: pathname.startsWith("/account"),
     },
   ];
+
+  const mobileItems = destinations.map(
+    ({ href, label, active, icon: Icon }) => {
+      const hasUnread = href === "/chats" && unreadCount > 0;
+      const linkProps = {
+        to: href,
+        onClick: (event: React.MouseEvent<HTMLAnchorElement>) =>
+          onTabPress(event, href),
+        "aria-current": active ? ("page" as const) : undefined,
+        "aria-describedby": hasUnread ? "member-chat-unread" : undefined,
+      };
+      const icon = (
+        <span aria-hidden className="member-dock-icon">
+          <Icon size={24} strokeWidth={active ? 1.85 : 1.65} />
+          {hasUnread && (
+            <span className="absolute -top-1 left-[67%] rounded-full ring-2 ring-white">
+              <UnreadBadge count={unreadCount} />
+            </span>
+          )}
+        </span>
+      );
+      if (modern) {
+        return (
+          <TabbarLink
+            key={href}
+            component={Link}
+            linkProps={linkProps}
+            active={active}
+            icon={icon}
+            label={label}
+          />
+        );
+      }
+      return (
+        <Link key={href} {...linkProps}>
+          {active && (
+            <motion.span
+              aria-hidden
+              className="member-dock-selection"
+              layoutId={reduce ? undefined : "member-tab"}
+              transition={{ type: "spring", stiffness: 490, damping: 38 }}
+            />
+          )}
+          {icon}
+          <span>{label}</span>
+        </Link>
+      );
+    },
+  );
 
   return (
     <div
@@ -267,41 +318,23 @@ function MemberShell() {
         </Suspense>
       </main>
 
-      {!isChatThread && (
-        <nav aria-label={copy.navigation} className="member-dock lg:hidden">
-          {destinations.map(({ href, label, active, icon: Icon }) => (
-            <Link
-              aria-current={active ? "page" : undefined}
-              key={href}
-              to={href}
-              onClick={(event) => onTabPress(event, href)}
-              aria-describedby={
-                href === "/chats" && unreadCount > 0
-                  ? "member-chat-unread"
-                  : undefined
-              }
-            >
-              {active && (
-                <motion.span
-                  aria-hidden
-                  className="member-dock-selection"
-                  layoutId={reduce ? undefined : "member-tab"}
-                  transition={{ type: "spring", stiffness: 490, damping: 38 }}
-                />
-              )}
-              <span aria-hidden className="member-dock-icon">
-                <Icon size={24} strokeWidth={active ? 1.85 : 1.65} />
-                {href === "/chats" && unreadCount > 0 && (
-                  <span className="absolute -top-1 left-[67%] rounded-full ring-2 ring-white">
-                    <UnreadBadge count={unreadCount} />
-                  </span>
-                )}
-              </span>
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
+      {!isChatThread &&
+        (modern ? (
+          <Tabbar
+            component="nav"
+            aria-label={copy.navigation}
+            icons
+            labels
+            className="member-dock lg:hidden"
+            innerClassName="member-dock-items"
+          >
+            {mobileItems}
+          </Tabbar>
+        ) : (
+          <nav aria-label={copy.navigation} className="member-dock lg:hidden">
+            {mobileItems}
+          </nav>
+        ))}
     </div>
   );
 }

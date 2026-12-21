@@ -885,11 +885,30 @@ async function checkMemberTabs(page) {
 
     // Keep one-to-one messaging available while self-created groups are paused.
     await b.goto("/chats");
-    await inboxButton("New conversation").click();
+    const compose = inboxButton("New conversation");
+    const target = await compose.boundingBox();
+    assert.ok(target && target.width === 44 && target.height >= 44);
+    await compose.click();
+    await preferences.locator('input[type="search"]').fill("Wang");
     await preferences.getByText("Wang Li", { exact: true }).first().waitFor();
     assert.equal(await inboxButton("New group").count(), 0);
+    assert.equal(
+      await preferences.getAttribute("data-vaul-drawer-direction"),
+      "bottom",
+    );
     await screenshot(b, "new-direct-chat");
     await b.keyboard.press("Escape");
+    await preferences.waitFor({ state: "hidden" });
+    await b.locator(".inbox-compose:focus").waitFor();
+    await compose.click();
+    assert.equal(
+      await preferences.locator('input[type="search"]').inputValue(),
+      "",
+    );
+    await preferences.getByText("Wang Li", { exact: true }).first().click();
+    await b.waitForURL("**/chats/direct-wang");
+    await b.locator("main textarea").waitFor();
+    assert.ok(await b.locator(".member-dock").isHidden());
 
     // Original Help Center has a real member request and a separate care queue.
     await rm.goto("/support");
