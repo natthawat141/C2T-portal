@@ -201,7 +201,7 @@ export default function SupportPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl pb-6 [overflow-wrap:anywhere]">
+    <div className="member-support mx-auto w-full max-w-4xl pb-6 [overflow-wrap:anywhere]">
       {pendingDraft && (
         <SocialDialog
           title={labels.discardDraft}

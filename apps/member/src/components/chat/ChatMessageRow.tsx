@@ -183,7 +183,7 @@ export function ChatMessageRow({
           dir="auto"
           {...menu.handlers}
           className={cn(
-            "w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
+            "message-bubble w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
             mine ? "ml-auto bg-cuw-blue text-white" : "bg-white",
             canAct &&
               "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",

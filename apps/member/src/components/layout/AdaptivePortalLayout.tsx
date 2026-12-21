@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { ChevronLeft } from "lucide-react";
 import type { OnboardingStep } from "@/api/types";
 import { isLocalDemo } from "@/api/portal";
+import { useAppearance } from "@/appearance/useAppearance";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
 import { DemoNavigator } from "@/components/common/DemoNavigator";
@@ -51,6 +52,7 @@ export function AdaptivePortalLayout({
   const current = activeStepperKey ? steps.indexOf(activeStepperKey) + 1 : 0;
   const progress = (current / steps.length) * 100;
   const access = variant === "access";
+  const showArtwork = useAppearance() === "classic";
   const showDemo = isLocalDemo && params.get("demo") === "1";
 
   const back = onBack && (
@@ -100,21 +102,23 @@ export function AdaptivePortalLayout({
   if (access)
     return (
       <div className="c2t-access min-h-dvh bg-white md:grid md:grid-cols-[46%_minmax(0,1fr)] lg:grid-cols-2">
-        <aside className="relative hidden h-dvh bg-cuw-blue-soft md:sticky md:top-0 md:block">
-          <img
-            src={panelImage}
-            alt=""
-            className="absolute inset-0 size-full object-cover"
-          />
-          <img
-            src={wordmark}
-            alt={t.brand}
-            className="absolute top-[11%] left-1/2 w-[clamp(106px,10vw,162px)] -translate-x-1/2"
-          />
-        </aside>
-        <div className="flex min-w-0 flex-col md:min-h-dvh">
+        {showArtwork && (
+          <aside className="relative hidden h-dvh bg-cuw-blue-soft md:sticky md:top-0 md:block">
+            <img
+              src={panelImage}
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+            />
+            <img
+              src={wordmark}
+              alt={t.brand}
+              className="absolute top-[11%] left-1/2 w-[clamp(106px,10vw,162px)] -translate-x-1/2"
+            />
+          </aside>
+        )}
+        <div className="c2t-access-stage flex min-w-0 flex-col md:min-h-dvh">
           <header>{headerBar}</header>
-          {mobileArtwork && (
+          {showArtwork && mobileArtwork && (
             <img
               src={mobileArtwork}
               alt=""
@@ -191,13 +195,13 @@ export function AdaptivePortalLayout({
               : "max-w-3xl",
           )}
         >
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:rounded-2xl md:border md:bg-white md:shadow-[0_8px_35px_#18365908]">
+          <div className="c2t-setup-form flex min-h-0 flex-1 flex-col overflow-hidden md:rounded-2xl md:border md:bg-white md:shadow-[0_8px_35px_#18365908]">
             <main
               aria-label={navTitle}
               className="min-h-0 flex-1 overflow-y-auto md:overflow-visible"
             >
               {current > 0 && (
-                <div className="relative md:hidden">
+                <div className="c2t-setup-progress relative md:hidden">
                   <div className="flex min-h-11 items-center justify-between px-5 text-[15px] font-medium text-cuw-secondary">
                     {t.common.progressLabel}
                     <span className="tabular-nums text-cuw-blue">

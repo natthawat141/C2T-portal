@@ -133,7 +133,7 @@ export function MembersPage() {
 
   return (
     <>
-      <section className="mx-auto w-full max-w-3xl px-3 pb-6 pt-3 text-cuw-navy min-[360px]:px-4 sm:px-6 sm:pt-5">
+      <section className="network-members mx-auto w-full max-w-3xl px-3 pb-6 pt-3 text-cuw-navy min-[360px]:px-4 sm:px-6 sm:pt-5">
         <ResourceBody resource={resource}>
           {(members) => {
             const visible = members.filter(
@@ -195,7 +195,7 @@ export function MembersPage() {
                   </div>
                 </div>
                 {!sqliteMode && (
-                  <div className="flex flex-wrap items-center gap-x-1 gap-y-2 pt-2 pb-1 text-[15px] font-medium min-[380px]:text-base">
+                  <div className="directory-filters flex flex-wrap items-center gap-x-1 gap-y-2 pt-2 pb-1 text-[15px] font-medium min-[380px]:text-base">
                     <div
                       className="flex items-center gap-1"
                       role="group"
@@ -238,7 +238,7 @@ export function MembersPage() {
                       aria-label={
                         incoming ? `${t.requests} (${incoming})` : t.requests
                       }
-                      className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-cuw-surface px-3 text-cuw-blue hover:bg-cuw-blue-soft"
+                      className="friend-requests flex min-h-12 w-full items-center gap-3 rounded-2xl bg-cuw-surface px-3 text-cuw-blue hover:bg-cuw-blue-soft"
                     >
                       <UserRoundPlus aria-hidden size={21} />
                       {t.requests}

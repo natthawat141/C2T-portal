@@ -123,7 +123,7 @@ export function ChatComposer({
   return (
     <form
       onSubmit={submit}
-      className="shrink-0 border-t border-cuw-line bg-white px-2.5 pt-2.5 max-[359px]:px-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-3"
+      className="chat-composer shrink-0 border-t border-cuw-line bg-white px-2.5 pt-2.5 max-[359px]:px-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-3"
     >
       {editing ? (
         <ComposerContext
@@ -312,7 +312,7 @@ export function ChatComposer({
             </Popover>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 items-end rounded-[24px] border border-transparent bg-[#f0f4f9] pr-0.5 focus-within:border-cuw-blue focus-within:bg-white focus-within:ring-1 focus-within:ring-cuw-blue">
+        <div className="chat-input-row flex min-w-0 flex-1 items-end rounded-[24px] border border-transparent bg-[#f0f4f9] pr-0.5 focus-within:border-cuw-blue focus-within:bg-white focus-within:ring-1 focus-within:ring-cuw-blue">
           <Textarea
             ref={editor}
             rows={1}

@@ -16,8 +16,8 @@ import { SelectThemeContext } from "./useAppearance";
 function preference(memberId?: string) {
   const key = memberId ? "c2t.appearance." + memberId : null;
   const listeners = new Set<() => void>();
-  let inMemory: ThemeId | undefined;
-  function read(): ThemeId {
+  let inMemory: { temporary: ThemeId } | undefined;
+  function read() {
     if (!key) return defaultTheme;
     if (inMemory) return inMemory;
     try {
@@ -32,15 +32,14 @@ function preference(memberId?: string) {
     listeners.forEach((listener) => listener());
   }
   function select(theme: ThemeId) {
-    if (!key) return false;
+    if (!key) return;
     try {
       localStorage.setItem(key, theme);
       inMemory = undefined;
     } catch {
-      inMemory = theme;
+      inMemory = { temporary: theme };
     }
     notify();
-    return !inMemory;
   }
   function subscribe(listener: () => void) {
     function sync(event: StorageEvent) {
@@ -67,7 +66,13 @@ export function AppearanceProvider({
   children: ReactNode;
 }) {
   const store = useMemo(() => preference(memberId), [memberId]);
-  const selected = useSyncExternalStore(store.subscribe, store.read);
+  const preferenceValue = useSyncExternalStore(store.subscribe, store.read);
+  const temporary = typeof preferenceValue === "object";
+  const selected = temporary ? preferenceValue.temporary : preferenceValue;
+  const controls = useMemo(
+    () => (memberId ? { select: store.select, temporary } : null),
+    [memberId, store, temporary],
+  );
   useLayoutEffect(() => {
     // Include popovers, dialogs and sheets mounted outside the app root.
     const root = document.documentElement;
@@ -79,7 +84,7 @@ export function AppearanceProvider({
   }, [selected]);
   return (
     <ThemeContext.Provider value={selected}>
-      <SelectThemeContext.Provider value={memberId ? store.select : null}>
+      <SelectThemeContext.Provider value={controls}>
         {children}
       </SelectThemeContext.Provider>
     </ThemeContext.Provider>

@@ -26,7 +26,7 @@ export default function OnboardingDonePage() {
       contentWidth="wide"
     >
       <div className="flex w-full flex-col items-center text-center">
-        <div className="relative -mt-9 mb-6 md:mt-0">
+        <div className="c2t-done-avatar relative -mt-9 mb-6 md:mt-0">
           <Avatar className="size-24 border-4 border-white bg-white shadow-md">
             <AvatarImage src={profile?.avatarUrl || undefined} alt={name} />
             <AvatarFallback className="bg-cuw-blue-soft text-2xl font-medium text-cuw-blue">

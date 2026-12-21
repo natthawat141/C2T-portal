@@ -1,3 +1,4 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { programmeText } from "./programmePreviewText";
 import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
 import riverCover from "@/assets/art/sino-thai-welcome-arrival.png";
@@ -80,7 +81,7 @@ export function SessionDate({ session }: { session: Appointment }) {
   return (
     <time
       dateTime={session.startsAt}
-      className="flex w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl bg-cuw-blue-soft py-1.5 text-cuw-blue sm:w-14"
+      className="agenda-date flex w-[52px] shrink-0 flex-col items-center justify-center rounded-2xl bg-cuw-blue-soft py-1.5 text-cuw-blue sm:w-14"
     >
       <span
         aria-hidden="true"
@@ -169,6 +170,7 @@ export function SessionRow({
   eventList?: boolean;
 }) {
   const { language } = useI18n();
+  const modern = useAppearance() === "modern";
   const t = scheduleCopy[language];
   const event = communityCopy[language];
   const started = Date.parse(session.startsAt) <= now;
@@ -202,6 +204,9 @@ export function SessionRow({
     <li>
       <ScheduleLink
         to={appointmentPath(session)}
+        data-invited={
+          (!started && "rsvp" in session && session.rsvp === null) || undefined
+        }
         className="appointment-row flex items-start gap-3.5 px-4 py-4 text-cuw-navy hover:bg-cuw-blue-soft/40 active:bg-cuw-blue-soft focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
       >
         <SessionDate session={session} />
@@ -220,7 +225,7 @@ export function SessionRow({
           {(live || status) && (
             <div
               className={cn(
-                "text-[15px] font-medium",
+                "agenda-status text-[15px] font-medium",
                 waiting
                   ? "text-[#875218]"
                   : live || ("rsvp" in session && session.rsvp === "going")
@@ -232,7 +237,7 @@ export function SessionRow({
             </div>
           )}
         </div>
-        {eventList && "coverStyle" in session ? (
+        {!modern && eventList && "coverStyle" in session ? (
           <img
             alt=""
             src={session.coverStyle === "river" ? riverCover : cityCover}

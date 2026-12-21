@@ -1,3 +1,4 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { sqliteMode } from "@/api/portal";
 import { programmeText } from "./programmePreviewText";
 import sessionArt from "@c2t/brand/c2t-roundtable.webp";
@@ -191,15 +192,16 @@ export function ProgrammePage() {
           )
         }
       />
-      <div className="-mx-4 grid items-start gap-2 bg-cuw-surface sm:-mx-7 lg:mx-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5 lg:bg-transparent">
+      <div className="programme-body -mx-4 grid items-start gap-2 bg-cuw-surface sm:-mx-7 lg:mx-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5 lg:bg-transparent">
         <section
+          data-learning={learning || undefined}
           aria-label={
             learning
               ? t.learning
               : filters.find((f) => f.value === filter)?.label
           }
           className={
-            "min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line" +
+            "programme-list min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line" +
             (sqliteMode ? " lg:col-span-2" : "")
           }
         >
@@ -236,7 +238,7 @@ export function ProgrammePage() {
               {filter !== "past" && pending.length > 0 && (
                 <ScheduleLink
                   to="/events?pending=1"
-                  className="mx-4 mt-2 flex min-h-12 items-center gap-2 rounded-2xl bg-[#fdf5e9] px-4 py-2 font-medium text-[#864816] hover:bg-[#fcf0de] sm:mx-6"
+                  className="agenda-invite mx-4 mt-2 flex min-h-12 items-center gap-2 rounded-2xl bg-[#fdf5e9] px-4 py-2 font-medium text-[#864816] hover:bg-[#fcf0de] sm:mx-6"
                 >
                   <Mail size={20} aria-hidden />
                   {labels.invitations} ({pending.length})
@@ -307,6 +309,7 @@ export function ProgrammeDocumentsPage() {
 }
 
 export function ProgrammeSessionPage() {
+  const modern = useAppearance() === "modern";
   const { sessionId } = useParams<{ sessionId: string }>();
   const { language } = useI18n();
   const copy = memberCopy[language];
@@ -325,7 +328,7 @@ export function ProgrammeSessionPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3 sm:space-y-5 max-sm:-mt-3">
+    <div className="programme-detail mx-auto w-full max-w-3xl space-y-3 sm:space-y-5 max-sm:-mt-3">
       <ScheduleBack fallback="/programme" label={copy.backToSchedule} />
       <ResourceBody
         resource={sessionResource}
@@ -334,11 +337,13 @@ export function ProgrammeSessionPage() {
         {(session) => (
           <>
             <header className="rounded-2xl bg-white p-4 sm:p-6">
-              <img
-                alt=""
-                src={sessionArt}
-                className="-mx-4 -mt-4 mb-4 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover object-[75%_62%] sm:-mx-6 sm:-mt-6 sm:h-48 sm:w-[calc(100%+3rem)]"
-              />
+              {!modern && (
+                <img
+                  alt=""
+                  src={sessionArt}
+                  className="-mx-4 -mt-4 mb-4 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover object-[75%_62%] sm:-mx-6 sm:-mt-6 sm:h-48 sm:w-[calc(100%+3rem)]"
+                />
+              )}
               <div className="flex min-w-0 items-start gap-3 sm:gap-5">
                 <SessionDate session={session} />
                 <div className="min-w-0 flex-1">

@@ -184,7 +184,7 @@ export function FeedComposer({
     <Dialog open={open} onOpenChange={changeOpen}>
       <section
         aria-label={copy.sharePost}
-        className="flex items-center gap-2.5 bg-white px-4 py-4 sm:px-5"
+        className="feed-prompt flex items-center gap-2.5 bg-white px-4 py-4 sm:px-5"
       >
         <FeedAvatar name={name} src={profile?.avatarUrl} />
         <DialogTrigger asChild>
@@ -247,7 +247,7 @@ export function FeedComposer({
             event.preventDefault();
             void submit();
           }}
-          className="flex min-h-0 flex-1 flex-col"
+          className="feed-editor flex min-h-0 flex-1 flex-col"
         >
           <header className="flex shrink-0 items-center gap-[8px] border-b border-cuw-line pt-[max(0.625rem,env(safe-area-inset-top))] pr-[16px] pb-[10px] pl-[8px] md:pl-3">
             <DialogClose asChild>

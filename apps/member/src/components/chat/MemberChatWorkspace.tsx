@@ -1,3 +1,4 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { useContext } from "react";
 import { ScheduleLink } from "@/pages/member/ScheduleLink";
 import { isStaffRoom, careRoomReference } from "./careRoom";
@@ -15,6 +16,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CircleHelp,
+  MessagesSquare,
   SquarePen,
   Search,
 } from "lucide-react";
@@ -125,7 +127,7 @@ function ChatInbox({
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-white"
       aria-label={t.chat.listTitle}
     >
-      <div className="@container shrink-0 border-b border-cuw-line px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
+      <div className="inbox-controls @container shrink-0 border-b border-cuw-line px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
           <h1 className="text-[clamp(26px,1.75rem,34px)] font-semibold tracking-tight text-cuw-navy">
             {t.chat.mobileTitle}
@@ -152,7 +154,7 @@ function ChatInbox({
                 aria-label={copy.newMessage}
                 title={copy.newMessage}
                 onClick={onNew}
-                className="min-h-[44px] rounded-full bg-cuw-blue-soft px-[12px] text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
+                className="inbox-compose min-h-[44px] rounded-full bg-cuw-blue-soft px-[12px] text-[15px] font-semibold text-cuw-blue shadow-none hover:bg-cuw-blue hover:text-white motion-safe:active:scale-95"
               >
                 <SquarePen className="size-[19px]" aria-hidden="true" />{" "}
                 {copy.compose}
@@ -181,7 +183,7 @@ function ChatInbox({
         <div
           role="group"
           aria-label={copy.filterLabel}
-          className="mt-1 -mx-1 flex flex-wrap items-center"
+          className="inbox-filters mt-1 -mx-1 flex flex-wrap items-center"
         >
           {visibleFilters.map((item) => (
             <button
@@ -309,7 +311,7 @@ function ThreadLink({
       to={chatPath(thread.id)}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "relative flex min-h-[78px] py-2 items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
+        "inbox-room relative flex min-h-[78px] py-2 items-center gap-3 px-4 max-[359px]:gap-2.5 max-[359px]:px-3 transition-colors focus-visible:-outline-offset-2 sm:px-5",
         selected
           ? "bg-cuw-blue-soft"
           : thread.pinned
@@ -342,18 +344,30 @@ function ChatOpening({
 }) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
+  const modern = useAppearance() === "modern";
   return (
     <section className="relative hidden min-w-0 items-center justify-center overflow-hidden bg-cuw-surface p-8 lg:flex">
-      <img
-        alt=""
-        src={art}
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full object-cover object-right opacity-40"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f8fafc] via-[#f8fafc]/95 to-[#f8fafc]/35"
-      />
+      {!modern && (
+        <>
+          <img
+            alt=""
+            src={art}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full object-cover object-right opacity-40"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f8fafc] via-[#f8fafc]/95 to-[#f8fafc]/35"
+          />
+        </>
+      )}
       <div className="relative max-w-sm text-center">
+        {modern && (
+          <MessagesSquare
+            aria-hidden
+            size={56}
+            className="mx-auto mb-5 text-cuw-blue"
+          />
+        )}
         <h2 className="text-2xl font-semibold tracking-tight text-cuw-navy">
           {staff
             ? {

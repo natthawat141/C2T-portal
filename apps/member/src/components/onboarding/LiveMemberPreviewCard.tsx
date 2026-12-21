@@ -1,5 +1,6 @@
 import { Briefcase, Eye, EyeOff, Globe, MapPin } from "lucide-react";
 import garden from "@/assets/art/garden.webp";
+import { useAppearance } from "@/appearance/useAppearance";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useI18n } from "@/i18n";
 import { initials } from "@/lib/initials";
@@ -8,6 +9,7 @@ import { useSession } from "@/state/session";
 
 export function LiveMemberPreviewCard() {
   const { t } = useI18n();
+  const showArtwork = useAppearance() === "classic";
   const {
     session: { profile },
   } = useSession();
@@ -27,8 +29,12 @@ export function LiveMemberPreviewCard() {
       aria-label={t.previewCard.title}
       className="sticky top-24 hidden overflow-hidden rounded-2xl border bg-white text-base text-cuw-secondary shadow-[0_8px_35px_#18365908] lg:block"
     >
-      <img src={garden} alt="" className="aspect-[1.9] w-full object-cover" />
-      <div className="relative -mt-11 flex flex-col items-center gap-3 px-6 pb-6 text-center [overflow-wrap:anywhere]">
+      {showArtwork && (
+        <img src={garden} alt="" className="aspect-[1.9] w-full object-cover" />
+      )}
+      <div
+        className={`relative ${showArtwork ? "-mt-11" : "pt-7"} flex flex-col items-center gap-3 px-6 pb-6 text-center [overflow-wrap:anywhere]`}
+      >
         <Avatar className="size-[88px] border-4 border-white bg-white shadow-sm">
           <AvatarImage
             src={(draft.avatarUrl ?? profile?.avatarUrl) || undefined}

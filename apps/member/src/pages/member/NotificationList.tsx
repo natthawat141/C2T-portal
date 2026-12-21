@@ -280,7 +280,7 @@ export default function NotificationList({
   const visibleThreads = compact ? threads.slice(0, 2) : threads;
   const clear = status === "ready" && !threads.length;
   return (
-    <div className="pb-2">
+    <div className="member-notices pb-2">
       {status === "loading" && (
         <LoadingPreview kind="chats" label={memberCopy[language].loading} />
       )}

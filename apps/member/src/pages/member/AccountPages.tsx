@@ -135,7 +135,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
 
   const account = accountCopy[language];
   return (
-    <div className="text-cuw-navy">
+    <div className="member-profile-edit text-cuw-navy">
       <header className="flex items-center justify-between px-4 py-2 sm:px-6">
         <h1 className="text-xl font-semibold">
           {privacy ? copy.visibility : account.edit}
@@ -369,7 +369,7 @@ function AccountView({ editing }: { editing: boolean }) {
           editing ? (
             <ProfileDetails profile={profile} />
           ) : (
-            <div className="pb-6 text-cuw-navy">
+            <div className="member-profile pb-6 text-cuw-navy">
               {sqliteMode && <CohortPicker />}
               <ProfileOverview profile={profile} />
             </div>
@@ -387,7 +387,7 @@ export function MemberCardPage() {
   const account = accountCopy[language];
   const resource = useProgrammeResource(communityApi.getCard);
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4 px-4 py-4">
+    <div className="member-identity mx-auto w-full max-w-xl space-y-4 px-4 py-4">
       <div className="flex items-center gap-2">
         <ScheduleBack iconOnly fallback="/account" label={copy.backToAccount} />
         <h1 className="text-[22px] font-semibold text-cuw-navy">

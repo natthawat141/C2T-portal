@@ -197,7 +197,7 @@ export function FeedComments({
 
   return (
     <div ref={host}>
-      <div className="mx-2 flex flex-wrap items-center justify-between gap-y-1 border-t border-cuw-line py-1.5 sm:mx-4">
+      <div className="post-actions mx-2 flex flex-wrap items-center justify-between gap-y-1 border-t border-cuw-line py-1.5 sm:mx-4">
         {children}
         <Button
           ref={trigger}

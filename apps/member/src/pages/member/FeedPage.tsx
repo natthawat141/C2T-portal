@@ -99,7 +99,7 @@ export function FeedEntry({
   return (
     <article
       aria-label={entry.author}
-      className="relative min-w-0 bg-white before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-cuw-line"
+      className="network-post relative min-w-0 bg-white before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-cuw-line"
     >
       <header className="flex items-start gap-2 px-4 pt-5 sm:px-5">
         {profileUrl ? (
@@ -162,7 +162,7 @@ function FeedTimeline({ initialPosts }: { initialPosts: FeedPost[] }) {
   const { language } = useI18n();
   const [posts, setPosts] = useState(initialPosts);
   return (
-    <div className="min-w-0">
+    <div className="network-feed min-w-0">
       <FeedComposer
         onPublished={(post) => setPosts((current) => [post, ...current])}
       />

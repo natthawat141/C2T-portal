@@ -215,7 +215,7 @@ export function FriendsPage() {
   const resource = useProgrammeResource(communityApi.listMembers);
   useScheduleScroll(!!resource.result);
   return (
-    <div className="mx-auto w-full max-w-5xl text-cuw-navy">
+    <div className="network-friends mx-auto w-full max-w-5xl text-cuw-navy">
       <CommunityHeader title={t.requests} />
       <ResourceBody resource={resource}>
         {(members) => (
@@ -386,7 +386,7 @@ export function MemberProfilePage() {
     zh: "暂时无法查看此个人资料。",
   }[language];
   return (
-    <div className="mx-auto w-full max-w-[660px] text-cuw-navy">
+    <div className="network-profile mx-auto w-full max-w-[660px] text-cuw-navy">
       <CommunityHeader title={socialCopy[language].profile} />
       {unavailable ? (
         <p role="status" className="px-5 py-6 text-base text-cuw-secondary">

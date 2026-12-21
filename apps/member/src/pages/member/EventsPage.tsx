@@ -1,3 +1,4 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { programmeText } from "./programmePreviewText";
 import { useMemberGroup } from "./useMemberGroup";
 import { HomeCalendarAction } from "./HomeCalendarAction";
@@ -345,7 +346,7 @@ export function EventsPage() {
       ) : (
         <div
           key={filter}
-          className="-mx-4 min-w-0 bg-white sm:-mx-7 lg:mx-0 lg:rounded-2xl lg:border lg:border-cuw-line motion-safe:animate-in motion-safe:fade-in-50 motion-safe:slide-in-from-top-1 motion-safe:duration-200"
+          className="programme-list programme-events -mx-4 min-w-0 bg-white sm:-mx-7 lg:mx-0 lg:rounded-2xl lg:border lg:border-cuw-line motion-safe:animate-in motion-safe:fade-in-50 motion-safe:slide-in-from-top-1 motion-safe:duration-200"
         >
           {(pending || category === "group") && (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 border-b border-cuw-line px-4 text-[15px] font-medium text-cuw-blue sm:px-6">
@@ -422,6 +423,7 @@ export function EventsPage() {
 }
 
 export function EventDetailPage() {
+  const modern = useAppearance() === "modern";
   const { eventId = "" } = useParams();
   const { language } = useI18n();
   const copy = communityCopy[language];
@@ -441,12 +443,18 @@ export function EventDetailPage() {
   if (item?.category === "group" && !membership.group)
     return <UnavailableEvent loading={!membership.result} />;
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-3.5">
+    <div className="programme-event-detail mx-auto w-full max-w-5xl space-y-3.5">
       <ScheduleBack fallback="/events" label={copy.backToEvents} />
       <ResourceBody resource={resource} missingMessage={copy.eventUnavailable}>
         {(event) => (
-          <div className="grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-8 lg:gap-11">
-            <EventCover event={event} />
+          <div
+            className={
+              modern
+                ? "event-body"
+                : "grid items-start gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-8 lg:gap-11"
+            }
+          >
+            {!modern && <EventCover event={event} />}
             <div className="min-w-0 space-y-5">
               <header className="space-y-3">
                 <h1 className="text-[clamp(1.62rem,5vw,2.45rem)] leading-[1.2] font-semibold tracking-[-0.04em] text-cuw-navy [overflow-wrap:anywhere]">

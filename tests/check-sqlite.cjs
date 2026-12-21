@@ -398,6 +398,17 @@ async function check() {
     await member.reload();
     await expectText(member, "Test Updated");
     await capture(member, "member-profile");
+    await member.goto(base + "account/settings");
+    const theme = (id) =>
+      member.locator(`label:has(input[name="appearance"][value="${id}"])`);
+    await theme("classic").click();
+    await member.reload();
+    await member.locator('html[data-appearance="classic"]').waitFor();
+    await theme("classic").waitFor();
+    assert.ok(await theme("classic").locator("input").isChecked());
+    await member.evaluate(() => document.fonts.ready);
+    await capture(member, "member-classic");
+    await member.goto(base + "account");
     // Enrol the same member in a second cohort and exercise the account selector.
     await button(staff, "สร้างรุ่น");
     await fill(staff, "number", "3");
@@ -415,6 +426,7 @@ async function check() {
     const selector = member.getByRole("combobox", { name: "รุ่นเรียน" });
     await selector.selectOption({ label: "Next cohort" });
     await member.waitForURL("**/welcome");
+    await member.locator('html[data-appearance="classic"]').waitFor();
     await button(member, "ตั้งค่าโปรไฟล์");
     await button(member, /ข้ามอาชีพและความสนใจ/);
     await button(member, /บันทึกและเข้าสู่/);
@@ -425,6 +437,11 @@ async function check() {
     await selector.selectOption({ label: "C2T รุ่นทดสอบ" });
     await member.waitForURL("**/home");
     await expectText(member, "Executive Roundtable");
+    await member.locator(".home-hero .home-art").waitFor();
+    await member.goto(base + "account/settings");
+    await theme("modern").click();
+    await member.locator('html[data-appearance="modern"]').waitFor();
+    console.log("Member appearance persisted across reload and cohort changes");
     await staff
       .getByRole("combobox", { name: "รุ่นเรียน" })
       .selectOption({ index: 1 });
@@ -482,6 +499,11 @@ async function check() {
       "resolved",
     );
     console.log("Card, profile persistence and support request verified");
+    // Leave the polling inbox before revocation. Check access explicitly below
+    // instead of racing its next refresh against the staff confirmation.
+    await member.goto(base + "account/settings");
+    await theme("modern").waitFor();
+    assert.ok(await theme("modern").locator("input").isChecked());
     await navigate(staff, /สมาชิก/);
     await expectText(staff, "อนุมัติแล้ว");
     await staff
@@ -511,6 +533,10 @@ async function check() {
     await expectText(staff, "ระงับแล้ว");
     assert.equal(
       (await member.request.get(base + "api/v1/session")).status(),
+      401,
+    );
+    assert.equal(
+      (await member.request.get(base + "api/v1/support/requests")).status(),
       401,
     );
     await member.close();

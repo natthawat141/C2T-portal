@@ -91,7 +91,7 @@ export function NetworkNav({ onSelect }: { onSelect: MemberTabPress }) {
         aria-label={copy.community}
         className="mx-auto flex max-w-xl text-base font-medium text-cuw-secondary"
       >
-        {links.map(({ href, label, active }) => (
+        {links.map(({ href, label, active, Icon }) => (
           <Link
             key={href}
             to={href}
@@ -99,6 +99,7 @@ export function NetworkNav({ onSelect }: { onSelect: MemberTabPress }) {
             aria-current={active ? "page" : undefined}
             className="relative flex min-h-12 min-w-0 flex-1 items-center justify-center px-1 py-2 text-center hover:bg-cuw-blue-soft aria-[current]:font-semibold aria-[current]:text-cuw-blue"
           >
+            <Icon className="network-icon hidden" size={18} aria-hidden />
             {label}
             {active && (
               <motion.span

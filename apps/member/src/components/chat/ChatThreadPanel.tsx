@@ -1,3 +1,4 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { careRoomReference } from "./careRoom";
 import { previewText } from "./previewText";
 import { ScheduleBack } from "@/pages/member/ScheduleLink";
@@ -141,6 +142,7 @@ export function ChatThreadPanel({
   onMetadata,
 }: ChatThreadPanelProps) {
   const { language, t } = useI18n();
+  const modern = useAppearance() === "modern";
   const copy = memberChatCopy[language];
   const [history, setHistory] = useState<MessageHistory>(pendingHistory);
   const [request, setRequest] = useState(0);
@@ -463,7 +465,7 @@ export function ChatThreadPanel({
   return (
     <section
       aria-labelledby="chat-thread-title"
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#eff4fa]"
+      className="chat-room flex min-h-0 min-w-0 flex-1 flex-col bg-[#eff4fa]"
     >
       <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-cuw-line bg-white px-1.5 py-2 sm:min-h-[72px] sm:gap-3 sm:px-6">
         <div className="lg:hidden">
@@ -579,12 +581,14 @@ export function ChatThreadPanel({
         </div>
       )}
 
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
-        <img
-          src={bridge}
-          alt=""
-          className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[60%] w-full object-cover object-bottom opacity-[0.18] mix-blend-multiply sm:object-contain"
-        />
+      <div className="chat-history relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
+        {!modern && (
+          <img
+            src={bridge}
+            alt=""
+            className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[60%] w-full object-cover object-bottom opacity-[0.18] mix-blend-multiply sm:object-contain"
+          />
+        )}
         <div
           ref={scrollArea}
           onScroll={(event) => {

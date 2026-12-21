@@ -933,6 +933,7 @@ async function checkMemberTabs(page) {
     const stages = await member(browser, "Stages", { width: 390 });
     await require("./check-member-stages.cjs")(stages, screenshot);
     await stages.context.close();
+    await require("./check-appearance.cjs")(browser, member, screenshot);
     await require("./check-session.cjs")(browser, member, screenshot);
     const chinese = await member(browser, "Mobile", { width: 360 });
     await require("./check-mobile.cjs")(chinese.page, screenshot);

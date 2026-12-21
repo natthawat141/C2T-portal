@@ -1,0 +1,349 @@
+html[data-appearance="modern"] {
+  /* Preserve the mobile switcher and its animated selection across routes. */
+  .network-switcher {
+    padding: max(0.625rem, env(safe-area-inset-top)) 0.875rem 0.5rem;
+    border: 0;
+  }
+  .network-switcher nav {
+    padding: 0.2rem;
+    border-radius: 1rem;
+    background: var(--surface-subtle);
+  }
+  .network-switcher a {
+    isolation: isolate;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    border-radius: 0.875rem;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+  .network-switcher a[aria-current] {
+    color: var(--action-primary-fg);
+  }
+  .network-switcher a > span[aria-hidden] {
+    inset: 0;
+    z-index: -1;
+    height: auto;
+    width: auto;
+    background: var(--action-primary-bg);
+    border-radius: inherit;
+  }
+  @media (min-width: 25rem) {
+    .network-switcher .network-icon {
+      display: block;
+    }
+  }
+
+  /* Keep photo posts full bleed. Give each post one visual break. */
+  .network-feed {
+    background: var(--surface-canvas);
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  .network-post::before {
+    content: none;
+  }
+  .network-post > header {
+    padding-top: 1rem;
+  }
+  .feed-prompt {
+    padding-block: 0.75rem 1rem;
+  }
+  .feed-prompt button:last-of-type {
+    background: var(--status-positive-soft);
+    border-radius: 1rem;
+    height: 2.75rem;
+  }
+  .network-post .post-actions {
+    border: 0;
+    padding-block: 0.4rem;
+  }
+  .network-post .post-actions button:not([aria-pressed="true"]) {
+    color: var(--ink-secondary);
+  }
+  .feed-editor > header {
+    border: 0;
+  }
+  .feed-editor button[aria-haspopup="dialog"] {
+    background: var(--brand-accent-soft);
+  }
+  @media (min-width: 48rem) {
+    main:has(.network-switcher) {
+      background-color: var(--surface-canvas);
+    }
+    .network-feed {
+      margin-block: 1rem;
+      gap: 1rem;
+    }
+    .network-post,
+    .feed-prompt,
+    .network-members,
+    .network-profile,
+    .network-friends {
+      border-radius: 1.25rem;
+      overflow: clip;
+      background: var(--surface-card);
+    }
+    .network-members,
+    .network-profile,
+    .network-friends {
+      margin-top: 1rem;
+    }
+    .feed-prompt {
+      padding-block: 1rem;
+    }
+  }
+
+  .network-members .directory-filters {
+    padding-block: 0.625rem;
+  }
+  .directory-filters button[aria-pressed="true"] {
+    background: var(--action-primary-bg);
+    color: var(--action-primary-fg);
+  }
+  @media (width < 22.5rem) {
+    .directory-filters [role="group"] button {
+      font-size: 0.875rem;
+      padding-inline: 0.375rem;
+    }
+  }
+  .network-members .friend-requests {
+    background: var(--brand-accent-soft);
+    min-height: 3.5rem;
+    font-weight: 600;
+    margin-block: 0.125rem 0.5rem;
+  }
+  .member-directory > li {
+    padding-block: 0.875rem;
+    border: none;
+  }
+  .member-directory > li > a:active {
+    opacity: 0.75;
+  }
+  .network-profile > section:first-of-type {
+    background: var(--surface-card);
+  }
+  .network-friends,
+  .network-profile {
+    padding-bottom: 1rem;
+    background: var(--surface-card);
+  }
+  .member-support > header h1 {
+    font-size: 1.75rem;
+    line-height: 1.35;
+  }
+  .member-support > header a {
+    border-radius: 2rem;
+  }
+  .member-support section {
+    border-radius: 1.25rem;
+  }
+
+  /* Team chat and roster remain visible before the rankings are published. */
+  .team-hub {
+    background: var(--surface-card);
+  }
+  .team-cover {
+    margin: 0;
+    border-radius: 0;
+  }
+  .team-cover::before {
+    content: none;
+  }
+  .team-cover > div {
+    padding-block: 1.125rem 0.5rem;
+    color: var(--ink-primary);
+  }
+  .team-cover > div > div {
+    flex-basis: 6.25rem;
+  }
+  .team-mark {
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    color: var(--brand-accent);
+    border-radius: 1.125rem;
+    background: var(--brand-accent-soft);
+  }
+  @media (max-width: 22.5rem) {
+    .team-mark {
+      display: none;
+    }
+  }
+  .team-cover p {
+    color: var(--ink-secondary);
+  }
+  .team-cover .member-action.k-button {
+    min-height: 2.75rem;
+    padding-inline: 0.95rem;
+    color: var(--action-primary-fg);
+    background: var(--action-primary-bg);
+    border-radius: 2rem;
+  }
+  .team-cover .member-action.k-button:hover {
+    background: var(--action-primary-hover);
+  }
+  .team-cover .member-action:focus-visible {
+    outline-color: var(--control-focus);
+  }
+  .team-hub > :is(.team-drawer-row, details) {
+    border: 0;
+  }
+  .team-content {
+    border-top: 0.625rem solid var(--surface-canvas);
+  }
+  .team-standings[data-podium="true"] {
+    column-gap: clamp(4px, 1.5vw, 0.75rem);
+  }
+  .team-podium {
+    justify-content: flex-end;
+    border-radius: 1.125rem 1.125rem 0.625rem 0.625rem;
+  }
+  .team-podium:first-child {
+    background: linear-gradient(
+      165deg,
+      var(--action-primary-bg),
+      var(--action-primary-active)
+    );
+  }
+  .team-podium:first-child .team-rank {
+    color: white;
+  }
+  .team-podium:nth-child(2) {
+    background: var(--brand-accent-soft);
+    color: var(--action-primary-active);
+  }
+  .team-podium:nth-child(3) {
+    background: #fff2df;
+    color: #8a430e;
+  }
+  .team-podium .team-score strong {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.25rem, 6vw, 1.625rem);
+  }
+  .team-activities .member-action {
+    border-radius: 1rem;
+  }
+
+  @media (width < 64rem) {
+    .team-content > .team-board {
+      border-bottom: 0.625rem solid var(--surface-canvas);
+    }
+  }
+  @media (min-width: 48rem) {
+    .team-hub {
+      margin-top: 1rem;
+      border-radius: 1.25rem;
+    }
+    .team-mark {
+      height: 3.75rem;
+      width: 3.75rem;
+    }
+  }
+
+  /* Search and filters are kept out of the swipeable thread list. */
+  .inbox-controls {
+    border: none;
+  }
+  .inbox-compose {
+    background: var(--action-primary-bg);
+    color: var(--action-primary-fg);
+  }
+  .inbox-compose:hover {
+    background: var(--action-primary-hover);
+  }
+  .inbox-controls input[type="search"] {
+    background: var(--surface-subtle);
+    border-radius: 1.5rem;
+    border-color: transparent;
+    box-shadow: none;
+    min-height: 2.875rem;
+  }
+  .inbox-filters {
+    gap: 0.125rem;
+    margin: 0.5rem -0.25rem 0.25rem;
+  }
+  .inbox-filters button {
+    min-height: 2.75rem;
+    isolation: isolate;
+  }
+  .inbox-filters button::before {
+    inset: 0.25rem 0;
+    height: auto;
+    border-radius: 1.5rem;
+    z-index: -1;
+  }
+  .inbox-filters button[aria-pressed="true"]::before {
+    background: var(--brand-accent-soft);
+  }
+  .inbox-room {
+    min-height: 5rem;
+  }
+  .inbox-room:not(:hover, :active, [aria-current]) {
+    background: var(--surface-card);
+  }
+  .chat-room,
+  .chat-history {
+    background: var(--surface-card);
+  }
+  .chat-room > header {
+    border: 0;
+    box-shadow: 0 1px 0 var(--border-hairline);
+  }
+  .message-bubble:not(.ring-2) {
+    box-shadow: none;
+  }
+  .message-bubble:not(.bg-transparent) {
+    padding-block: 0.625rem;
+    border-radius: 1.375rem;
+  }
+  .message-bubble.bg-white {
+    background: var(--surface-subtle);
+    border-bottom-left-radius: 0.4375rem;
+  }
+  .message-bubble.bg-cuw-blue {
+    background: var(--action-primary-bg);
+    border-bottom-right-radius: 0.4375rem;
+  }
+  .message-bubble.bg-white blockquote {
+    background: var(--surface-card);
+  }
+  .chat-composer {
+    border: 0;
+  }
+  .chat-input-row:not(:focus-within) {
+    background: var(--surface-subtle);
+  }
+  /* The post editor has an inset focus line and the message row has a shared focus ring. */
+  @media (forced-colors: none) {
+    .feed-editor textarea:focus-visible,
+    .chat-input-row textarea:focus-visible {
+      outline: none;
+    }
+  }
+  .chat-composer button[type="submit"]:disabled {
+    background: var(--surface-subtle);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(
+      .member-directory li > a,
+      .network-switcher a,
+      .inbox-filters button,
+      .friend-requests
+    ) {
+      transition:
+        transform 150ms ease-out,
+        opacity 150ms ease-out;
+    }
+    :is(
+      .member-directory li > a,
+      .network-switcher a,
+      .inbox-filters button,
+      .friend-requests
+    ):active {
+      transform: scale(0.97);
+    }
+  }
+}

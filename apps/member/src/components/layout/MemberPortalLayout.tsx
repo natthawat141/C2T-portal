@@ -202,6 +202,7 @@ function MemberShell() {
 
       <main
         id="portal-content"
+        data-page={pathname}
         tabIndex={-1}
         className={cn(
           "flex w-full min-w-0 flex-1 flex-col outline-none",

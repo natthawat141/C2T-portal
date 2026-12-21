@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { CalendarDays, Check, Palette } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { ThemeContext, themes, type ThemeId } from "@/shared/ui/appearance";
@@ -51,9 +51,8 @@ export function AppearancePicker() {
   const { language } = useI18n();
   const labelsForLanguage = labels[language];
   const current = useContext(ThemeContext);
-  const select = useContext(SelectThemeContext);
-  const [temporary, setTemporary] = useState(false);
-  if (!select) return null;
+  const controls = useContext(SelectThemeContext);
+  if (!controls) return null;
   return (
     <section id="appearance" aria-labelledby="appearance-title">
       <h2 id="appearance-title">
@@ -74,7 +73,7 @@ export function AppearancePicker() {
               name="appearance"
               value={theme}
               checked={current === theme}
-              onChange={() => setTemporary(!select(theme))}
+              onChange={() => controls.select(theme)}
             />
             <ThemePreview theme={theme} />
             <span className="appearance-caption">
@@ -87,7 +86,9 @@ export function AppearancePicker() {
         ))}
       </div>
       <p id="appearance-hint" role="status">
-        {temporary ? labelsForLanguage.temporary : labelsForLanguage.hint}
+        {controls.temporary
+          ? labelsForLanguage.temporary
+          : labelsForLanguage.hint}
       </p>
     </section>
   );

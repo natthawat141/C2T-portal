@@ -1,0 +1,326 @@
+/* The page root also reaches menus, dialogs and Vaul sheets outside #root. */
+html[data-appearance="modern"] {
+  --radius-control: 0.875rem;
+  --radius-card: 1.25rem;
+  --font-editorial-serif: var(--cuw-font-sans);
+  --ring: #2563eb45;
+  --accent: var(--brand-accent-soft);
+  --modern-shadow: 0 2px 7px #10265c06;
+
+  :is(button, a, [role="button"], input, select, textarea):focus-visible {
+    outline: 2px solid var(--control-focus);
+    outline-offset: 2px;
+  }
+  .lucide:not([class*="stroke-"]) {
+    stroke-width: 1.85;
+  }
+  .cuw-form-control:not(
+    [aria-invalid="true"],
+    :focus,
+    [data-state="open"],
+    [data-active="true"]
+  ) {
+    background-color: var(--control-surface);
+    border-color: transparent;
+  }
+  .cuw-form-control:is(:focus, [data-state="open"], [data-active="true"]) {
+    outline-offset: -1px;
+  }
+  [data-slot="button"][data-size="default"]:is(
+      .cuw-btn-primary,
+      .cuw-btn-outline
+    ) {
+    min-height: 3rem;
+  }
+  [data-slot="button"]:is(.cuw-btn-primary, .cuw-btn-outline) {
+    font-weight: 600;
+  }
+  [data-slot="drawer-overlay"],
+  [data-slot="dialog-overlay"] {
+    background-color: #14244340;
+    backdrop-filter: blur(3px);
+  }
+  [data-slot="drawer-content"][data-vaul-drawer-direction="bottom"] {
+    border-radius: 1.5rem 1.5rem 0 0;
+    border-top: 0;
+  }
+  [data-slot="drawer-content"][data-vaul-drawer-direction="bottom"]
+    > div:first-child {
+    width: 2.65rem;
+    height: 5px;
+    flex-shrink: 0;
+    margin-top: 0.625rem;
+    background: #ced5e1;
+  }
+  [data-slot="select-content"],
+  [data-slot="popover-content"] {
+    box-shadow:
+      0 10px 40px #10235021,
+      0 2px 6px #1023500d;
+  }
+  [data-slot="select-item"] {
+    min-height: 2.75rem;
+  }
+  [data-slot="select-item"][data-state="checked"] {
+    background: var(--brand-accent-soft);
+    color: var(--brand-accent);
+  }
+
+  .member-top-bar {
+    background: #fffffffa;
+    border-bottom: none;
+    box-shadow: var(--modern-shadow);
+  }
+  .member-top-bar nav a {
+    border-radius: 0.875rem;
+    gap: 0.5rem;
+  }
+  .member-top-bar nav a svg {
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+  .member-top-bar nav a[aria-current] svg {
+    stroke-width: 2.15;
+  }
+  .member-top-bar > div > button {
+    color: var(--ink-primary);
+    background: var(--surface-subtle);
+    min-width: 44px;
+  }
+  .member-top-bar > div > button[aria-expanded="true"] {
+    color: var(--brand-accent);
+    background: var(--brand-accent-soft);
+  }
+  .member-top-bar button:has(.lucide-bell) span {
+    background: #e23555;
+  }
+  .member-top-bar > div {
+    gap: 0.5rem;
+  }
+  .member-top-bar > div > button:has(.lucide-globe) {
+    padding-inline: 0.75rem;
+  }
+  .member-dock {
+    background: #fffffff5;
+    box-shadow:
+      0 -1px 0 var(--border-hairline),
+      0 -0.25rem 1rem #10265c05;
+  }
+  .member-dock a {
+    gap: 0.25rem;
+    color: #59687f;
+  }
+  .member-dock .member-dock-selection {
+    inset: 0 auto auto;
+    left: calc(50% - 1.5rem);
+    width: 3rem;
+    height: 1.75rem;
+    border-radius: 1rem;
+    background: var(--brand-accent-soft);
+  }
+  .member-dock a[aria-current] {
+    color: var(--brand-accent);
+    font-weight: 700;
+  }
+  .member-dock a[aria-current] svg {
+    fill: none;
+    stroke-width: 2.3;
+  }
+  .member-dock-icon svg {
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+  .member-settings > header h1,
+  .member-identity > header h1,
+  .member-updates > header h1,
+  .member-profile-edit > header h1 {
+    font-weight: 680;
+    font-size: 1.375rem;
+  }
+  .member-settings > section {
+    box-shadow: var(--modern-shadow);
+  }
+  .member-settings > section a > svg:where(:first-child),
+  .member-preferences > :is(a, button) > svg:where(:first-child) {
+    width: 2rem;
+    height: 2rem;
+    padding: 0.375rem;
+    color: var(--brand-accent);
+    background: var(--brand-accent-soft);
+    border-radius: 0.7rem;
+  }
+  :is(.member-settings, .member-preferences) a > svg.lucide-lock-keyhole {
+    color: #6950c5;
+    background: #f0edff;
+  }
+  :is(.member-settings, .member-preferences) a > svg.lucide-circle-help {
+    color: #087870;
+    background: #e5f7f3;
+  }
+  .member-settings > section button > svg.lucide-globe {
+    width: 2rem;
+    height: 2rem;
+    padding: 0.375rem;
+    border-radius: 0.7rem;
+    color: #1764bb;
+    background: #e8f4ff;
+  }
+
+  #portal-content:is(
+    [data-page="/account"],
+    [data-page="/account/edit"],
+    [data-page="/account/card"],
+    [data-page="/updates"]
+  ) {
+    background: var(--surface-canvas);
+  }
+
+  /* The member's chosen profile cover is content, unlike a page decoration. */
+  .member-cover {
+    background: white;
+  }
+  .member-cover > img {
+    height: clamp(7.5rem, 33vw, 12.5rem);
+  }
+  .member-cover > a {
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 2px 14px #17244412;
+  }
+  .member-bio {
+    padding-inline: 1rem;
+    background: linear-gradient(white 0 7.25rem, transparent 7.25rem);
+  }
+  .member-bio > :first-child > a {
+    background: var(--brand-accent-soft);
+    color: var(--brand-accent);
+    font-weight: 600;
+    padding-inline: 1.125rem;
+  }
+  .member-bio > h1 {
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .member-bio > p:empty {
+    display: none;
+  }
+  .member-bio > :is(h1, p, details) {
+    margin: 0 -1rem;
+    background: white;
+    padding-inline: 1.25rem;
+  }
+  .member-bio > h1 {
+    padding-top: 0.625rem;
+  }
+  .member-bio > :is(p, details):has(+ .member-card-link) {
+    padding-bottom: 0.5rem;
+    border-radius: 0 0 1.5rem 1.5rem;
+  }
+  .member-bio > details p {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+  .member-bio > :is(.member-preferences, .member-card-link, dl:not(:empty)),
+  .member-identity > section,
+  .member-updates .member-notices > section {
+    margin: 0.875rem 0 0;
+    padding: 0.25rem 1rem;
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--surface-card);
+    box-shadow: var(--modern-shadow);
+  }
+  .member-bio .member-card-link {
+    background: var(--brand-accent-soft);
+    box-shadow: inset 0 0 0 1px #dce8ff;
+  }
+  .member-card-link > a {
+    color: var(--brand-accent);
+    font-weight: 650;
+  }
+  .member-card-link svg:first-child {
+    width: 2rem;
+    height: 2rem;
+    padding: 0.35rem;
+    color: white;
+    background: var(--action-primary-bg);
+    border-radius: 0.7rem;
+  }
+  .member-profile-edit {
+    background: white;
+  }
+  .member-profile-edit > header {
+    padding-block: 0.875rem;
+  }
+  .member-identity > section {
+    padding: 1rem 1.125rem;
+    margin-top: 1.25rem;
+  }
+  .member-identity > section > div {
+    border: none;
+    padding: 0;
+  }
+  .member-identity > article > svg {
+    box-shadow: 0 10px 24px -10px #15355e55;
+  }
+  .member-updates > header {
+    margin-inline: 0;
+    background: color-mix(in srgb, var(--surface-canvas) 92%, transparent);
+  }
+  .member-updates .member-notices > section {
+    padding-bottom: 0.5rem;
+  }
+  .member-updates .member-notices > section:first-child {
+    margin-top: 0.25rem;
+  }
+  .member-notices h2,
+  .member-notices h3 {
+    color: var(--ink-primary);
+    font-weight: 650;
+  }
+  .member-notices a > svg:first-child {
+    border-radius: 0.875rem;
+  }
+  .member-notices a > svg:last-child {
+    color: var(--ink-muted);
+  }
+  @media (min-width: 48rem) {
+    .member-profile,
+    .member-profile-edit {
+      margin-top: 1.5rem;
+    }
+    .member-profile-edit,
+    .member-cover,
+    .member-cover > img {
+      border-radius: 1.5rem 1.5rem 0 0;
+    }
+    .member-bio {
+      padding-inline: 0;
+    }
+    .member-bio > :is(h1, p, details) {
+      margin: 0;
+      padding-inline: 1.5rem;
+    }
+    .member-bio > :first-child {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="button"],
+    .member-notices a,
+    .member-preferences > :is(button, a),
+    .member-settings a {
+      transition:
+        background-color 0.18s,
+        color 0.18s,
+        scale 0.18s ease-out;
+    }
+    [data-slot="button"]:not(:disabled):active,
+    .member-notices a:active,
+    .member-settings a:active,
+    .member-preferences > :is(button, a):active {
+      scale: 0.976;
+      transition-duration: 75ms;
+    }
+  }
+}

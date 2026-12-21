@@ -48,7 +48,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
   const account = accountCopy[language];
   return (
     <>
-      <div className="relative">
+      <div className="member-cover relative">
         <Cover form={profile} />
         <Link
           to="/account/settings"
@@ -58,7 +58,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           {account.settings}
         </Link>
       </div>
-      <div className="px-5 sm:px-7">
+      <div className="member-bio px-5 sm:px-7">
         <div className="flex items-end justify-between gap-2">
           <Avatar className="relative -mt-[min(2.75rem,12vw)] size-[min(6rem,26vw)] border-[3px] border-white bg-white sm:size-28">
             <AvatarImage src={profile.avatarUrl || undefined} alt="" />
@@ -104,7 +104,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             {profile.location}
           </p>
         )}
-        <div className="-mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
+        <div className="member-card-link -mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
           <Link
             to="/account/card"
             className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft"
@@ -118,7 +118,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             />
           </Link>
         </div>
-        <div className="divide-y divide-cuw-line border-b border-cuw-line">
+        <div className="member-preferences divide-y divide-cuw-line border-b border-cuw-line">
           <LuxuryLanguageSwitcher rowLabel={copy.language} />
           {[
             {

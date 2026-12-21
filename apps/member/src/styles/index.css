@@ -4,6 +4,10 @@
 @import "./tokens.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./modern.css";
+@import "./modern-access.css";
+@import "./modern-agenda.css";
+@import "./modern-social.css";
 
 /* Include only the utility classes for the Konsta controls used in the portal. */
 @source "../../../../node_modules/konsta/shared/classes/SegmentedClasses.js";

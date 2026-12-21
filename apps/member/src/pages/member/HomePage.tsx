@@ -1,12 +1,16 @@
+import { useAppearance } from "@/appearance/useAppearance";
 import { useSession } from "@/state/session";
 import { sqliteMode } from "@/api/portal";
 import { programmeText } from "./programmePreviewText";
 import type { MemberTabPress } from "@/components/layout/useMemberTabs";
+import { SessionDate } from "./ProgrammeContent";
 import { MemberAction } from "./MemberAction";
 
 import { useMemberGroup } from "./useMemberGroup";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
 import {
+  ArrowRight,
+  Clock3,
   BookOpen,
   BookOpenCheck,
   CalendarDays,
@@ -171,19 +175,24 @@ function FeaturedAppointment({
   active: boolean;
 }) {
   const { language } = useI18n();
+  const modern = useAppearance() === "modern";
   const { action, status } = appointmentPrompt(item, active, language);
   return (
     <>
       <h1 className="home-title">{item.title}</h1>
+      {modern && <SessionDate session={item} />}
       <div className="home-place">
-        <CalendarDays size={19} aria-hidden />
+        {modern ? (
+          <Clock3 size={19} aria-hidden />
+        ) : (
+          <CalendarDays size={19} aria-hidden />
+        )}
         <time dateTime={item.startsAt} className="font-semibold tabular-nums">
           {formatCommunityDate(item.startsAt, language, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
+            weekday: modern ? "long" : "short",
+            ...(!modern && { day: "numeric", month: "short" }),
           })}{" "}
-          <span className="inline-block">
+          <span className={modern ? undefined : "inline-block"}>
             <span className="inline-block">
               {appointmentTime(item, language)}
             </span>{" "}
@@ -201,8 +210,8 @@ function FeaturedAppointment({
         <p
           className={
             active || ("rsvp" in item && item.rsvp === "going")
-              ? "mt-2 font-semibold text-cuw-green"
-              : "mt-2 font-semibold text-[#85501d]"
+              ? "home-attendance mt-2 font-semibold text-cuw-green"
+              : "home-attendance mt-2 font-semibold text-[#85501d]"
           }
         >
           {status}
@@ -210,12 +219,13 @@ function FeaturedAppointment({
       )}
       <div className="home-appointment-actions">
         <MemberAction appointment to={appointmentPath(item)}>
-          {"rsvp" in item ? (
+          {modern ? null : "rsvp" in item ? (
             <CalendarDays size={19} aria-hidden />
           ) : (
             <BookOpen size={19} aria-hidden />
           )}
           {action}
+          {modern && <ArrowRight size={19} aria-hidden />}
         </MemberAction>
       </div>
     </>
@@ -481,6 +491,7 @@ export function HomePage() {
   const community = communityCopy[language];
   const { group, seenGroup } = useMemberGroup();
   const desktop = useIsDesktop();
+  const modern = useAppearance() === "modern";
   const {
     sessions,
     invitations,
@@ -524,8 +535,12 @@ export function HomePage() {
   if (required && !upcoming.includes(required)) upcoming.push(required);
   return (
     <div className="home-page bg-white [overflow-wrap:anywhere]">
-      <header className="home-hero relative isolate" aria-busy={loading}>
-        {featured && (
+      <header
+        className="home-hero relative isolate"
+        aria-busy={loading}
+        data-featured={featured && !loading ? "" : undefined}
+      >
+        {!modern && featured && (
           <img
             src={roundtableArt}
             alt=""

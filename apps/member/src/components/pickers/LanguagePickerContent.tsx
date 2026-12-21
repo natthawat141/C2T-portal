@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, ChevronRight, Globe, X } from "lucide-react";
 import type { Language } from "@/api/types";
+import { useAppearance } from "@/appearance/useAppearance";
 import bridge from "@/assets/art/c2t-bridge.webp";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
 import {
@@ -27,6 +28,7 @@ export function LanguagePickerContent({
   inDialog?: boolean;
 }) {
   const { language, hasChosenLanguage, setLanguage, t } = useI18n();
+  const showArtwork = useAppearance() === "classic";
   const { updateFields } = useOnboarding();
   function select(code: Language) {
     setLanguage(code);
@@ -38,12 +40,14 @@ export function LanguagePickerContent({
   );
   return (
     <div className="c2t-language">
-      <img
-        className="c2t-language-art"
-        src={bridge}
-        alt=""
-        fetchPriority="high"
-      />
+      {showArtwork && (
+        <img
+          className="c2t-language-art"
+          src={bridge}
+          alt=""
+          fetchPriority="high"
+        />
+      )}
       {hasChosenLanguage && onDone && (
         <button
           type="button"

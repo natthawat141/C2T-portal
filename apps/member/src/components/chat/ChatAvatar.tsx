@@ -1,4 +1,5 @@
-import { Megaphone, UsersRound } from "lucide-react";
+import { useAppearance } from "@/appearance/useAppearance";
+import { GraduationCap, Megaphone, UsersRound } from "lucide-react";
 import type { ChatThread } from "@/api/portal";
 import samplePortrait from "@c2t/brand/rm-demo.jpg?inline";
 import roundtable from "@c2t/brand/c2t-roundtable.webp";
@@ -48,6 +49,7 @@ export function ChatAvatar({
   thread: ChatThread;
   className?: string;
 }) {
+  const modern = useAppearance() === "modern";
   if (thread.kind === "direct" || thread.participant) {
     return (
       <PersonAvatar
@@ -79,13 +81,16 @@ export function ChatAvatar({
         className,
       )}
     >
-      {thread.kind === "cohort" && (
-        <img
-          alt=""
-          src={roundtable}
-          className="absolute inset-0 size-full origin-[55%_81%] scale-[1.75] object-cover object-right"
-        />
-      )}
+      {thread.kind === "cohort" &&
+        (modern ? (
+          <GraduationCap className="size-[58%] text-cuw-blue" />
+        ) : (
+          <img
+            alt=""
+            src={roundtable}
+            className="absolute inset-0 size-full origin-[55%_81%] scale-[1.75] object-cover object-right"
+          />
+        ))}
       {thread.kind === "subgroup" && (
         <UsersRound strokeWidth={1.8} className="size-[55%]" />
       )}

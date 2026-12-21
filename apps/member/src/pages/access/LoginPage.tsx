@@ -116,7 +116,7 @@ export default function LoginPage() {
         navTitle={t.brand}
         mobileArtwork={editorial}
       >
-        <div className="flex flex-col gap-1 text-center max-md:-mt-5 max-md:rounded-t-3xl max-md:bg-white max-md:pt-6 md:mb-3 md:text-left">
+        <div className="c2t-login-intro flex flex-col gap-1 text-center max-md:-mt-5 max-md:rounded-t-3xl max-md:bg-white max-md:pt-6 md:mb-3 md:text-left">
           <h1>{t.login.title}</h1>
           <p className="text-[17px] leading-relaxed text-cuw-secondary">
             {t.login.subtitle}

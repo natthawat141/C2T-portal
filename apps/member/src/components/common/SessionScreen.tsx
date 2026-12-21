@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Clock3, RefreshCw, WifiOff } from "lucide-react";
+import { useAppearance } from "@/appearance/useAppearance";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
 import bridge from "@/assets/art/c2t-bridge.webp";
 import { useI18n } from "@/i18n";
@@ -60,6 +61,8 @@ export function SessionScreen({
   const { language, t } = useI18n();
   const message = messages[language];
   const expired = reason === "expired";
+  const showArtwork = useAppearance() === "classic";
+  const StatusIcon = expired ? Clock3 : WifiOff;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -69,7 +72,13 @@ export function SessionScreen({
   return (
     <main className="c2t-session" aria-labelledby="session-heading">
       <img className="c2t-session-logo" src={wordmark} alt="C2T" />
-      <img className="c2t-session-art" src={bridge} alt="" />
+      {showArtwork ? (
+        <img className="c2t-session-art" src={bridge} alt="" />
+      ) : (
+        <span className="c2t-session-icon" aria-hidden="true">
+          <StatusIcon size={32} />
+        </span>
+      )}
       <div className="c2t-session-copy">
         <h1 id="session-heading" tabIndex={-1} ref={heading}>
           {message[reason]}

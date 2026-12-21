@@ -54,9 +54,9 @@ module.exports = async function checkStages({ page, context }, screenshot) {
   assert.ok(
     Math.abs(bounds.width + 2 * bounds.x - page.viewportSize().width) < 1,
   );
-  const art = await card.locator(".home-art").boundingBox();
-  const heading = await card.locator("h1").boundingBox();
-  assert.ok(heading.y >= art.y + art.height, "text is below the picture");
+  assert.equal(await card.locator(".home-art").count(), 0);
+  assert.ok(await card.locator(".agenda-date").isVisible());
+  assert.ok((await card.getByRole("link").first().boundingBox()).height >= 44);
   await link("/chats/rm-concierge").locator("img").waitFor();
   await screenshot(page, "home-unassigned");
   for (const href of [
