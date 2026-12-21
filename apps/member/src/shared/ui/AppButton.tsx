@@ -1,5 +1,6 @@
+import { usePalette } from "./appearance";
 import { isWeb, Text, View } from "@tamagui/core";
-import { colors, controls } from "./tokens";
+import { controls } from "./tokens";
 
 type AppButtonProps = {
   label: string;
@@ -20,6 +21,7 @@ export function AppButton({
   compact = false,
   accessibilityLabel,
 }: AppButtonProps) {
+  const colors = usePalette();
   const primary = variant === "primary";
   const locked = disabled || busy;
   return (

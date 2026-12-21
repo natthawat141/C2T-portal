@@ -1,7 +1,8 @@
+import { usePalette } from "./appearance";
 import { isWeb, Text, View } from "@tamagui/core";
-import { colors } from "./tokens";
 
 export function UnreadBadge({ count }: { count: number }) {
+  const colors = usePalette();
   if (count <= 0) return null;
   return (
     <View

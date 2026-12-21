@@ -14,6 +14,7 @@ import {
   type SessionResponse,
   type StatusCheckResult,
 } from "@/api";
+import { AppearanceProvider } from "@/appearance/AppearanceProvider";
 import { startPortalRead } from "@/api/startPortalRead";
 import { isLocalDemo } from "@/api/portal";
 import { useLocation, useNavigate, type Path } from "react-router";
@@ -290,27 +291,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={value}>
-      {ready && children}
-      {restoreStatus === "loading" && <PortalLoading checking />}
-      {restoreStatus === "expired" && (
-        <SessionScreen
-          canResume={!!destination}
-          reason="expired"
-          onAction={() => {
-            navigate("/login", { replace: true });
-            setRestoreStatus("ready");
-          }}
-        />
-      )}
-      {restoreStatus === "error" && (
-        <SessionScreen
-          reason="error"
-          onAction={() => {
-            setRestoreStatus("loading");
-            setRestoreAttempt((attempt) => attempt + 1);
-          }}
-        />
-      )}
+      <AppearanceProvider
+        memberId={
+          ready && session.status === "approved"
+            ? session.profile?.memberId
+            : undefined
+        }
+      >
+        {ready && children}
+        {restoreStatus === "loading" && <PortalLoading checking />}
+        {restoreStatus === "expired" && (
+          <SessionScreen
+            canResume={!!destination}
+            reason="expired"
+            onAction={() => {
+              navigate("/login", { replace: true });
+              setRestoreStatus("ready");
+            }}
+          />
+        )}
+        {restoreStatus === "error" && (
+          <SessionScreen
+            reason="error"
+            onAction={() => {
+              setRestoreStatus("loading");
+              setRestoreAttempt((attempt) => attempt + 1);
+            }}
+          />
+        )}
+      </AppearanceProvider>
     </SessionContext.Provider>
   );
 }

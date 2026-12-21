@@ -1,5 +1,5 @@
+import { usePalette } from "./appearance";
 import { isWeb, View } from "@tamagui/core";
-import { colors } from "./tokens";
 
 type PreviewProps = {
   kind: "home" | "feed" | "chats" | "schedule";
@@ -7,6 +7,7 @@ type PreviewProps = {
 };
 
 export function LoadingPreview({ kind, label }: PreviewProps) {
+  const colors = usePalette();
   const home = kind === "home";
   const fill = colors[home ? "border-control" : "surface-subtle"];
   const rows = kind === "chats" ? 5 : kind === "schedule" ? 3 : 1;

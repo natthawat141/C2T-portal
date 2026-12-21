@@ -1,3 +1,4 @@
+import { AppearancePicker } from "@/appearance/AppearancePicker";
 import { sqliteMode } from "@/api/portal";
 import { ScheduleBack } from "./ScheduleLink";
 import { useMemberGroup, visibleRooms } from "./useMemberGroup";
@@ -194,7 +195,7 @@ export default function SettingsPage() {
   const row =
     "flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft";
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
+    <div className="member-settings mx-auto w-full max-w-2xl space-y-4 text-cuw-navy">
       <header className="flex items-center gap-1">
         <ScheduleBack
           iconOnly
@@ -203,6 +204,7 @@ export default function SettingsPage() {
         />
         <h1 className="text-[22px] font-semibold">{copy.settings}</h1>
       </header>
+      <AppearancePicker />
       <CommunityPanel>
         <div className="-my-2 divide-y divide-cuw-line">
           {[
