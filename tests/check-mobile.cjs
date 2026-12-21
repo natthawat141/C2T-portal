@@ -39,6 +39,30 @@ module.exports = async function checkMobile(page, screenshot) {
       );
       await main.locator("a[href='/support']").click();
       await page.waitForURL("**/support");
+      const priorSize = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 568 });
+      const create = main.getByRole("button", { name: /新请求/ });
+      await create.waitFor();
+      await main.getByText("暂无请求。").waitFor();
+      const history = await main.locator("#support-history").boundingBox();
+      assert.ok(
+        history.y + history.height <= (await tabs.first().boundingBox()).y,
+      );
+      await create.click();
+      const sheet = page.getByRole("dialog");
+      const submit = sheet.getByRole("button", { name: "提交请求" });
+      await submit.waitFor();
+      await page.waitForFunction(() => {
+        const button = document.querySelector(
+          '[role="dialog"] button[type="submit"]',
+        );
+        return button && button.getBoundingClientRect().bottom <= innerHeight;
+      });
+      assert.ok(await submit.isDisabled());
+      await screenshot(page, "help-form-zh-small");
+      await sheet.getByRole("button", { name: "关闭" }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await page.setViewportSize(priorSize);
       await main.locator("a[href='/home']").first().click();
       await page.waitForURL("**/home");
     }

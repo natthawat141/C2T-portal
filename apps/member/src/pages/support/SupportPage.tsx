@@ -1,4 +1,4 @@
-import { sqliteMode } from "@/api/portal";
+import { sqliteMode, type ChatThread } from "@/api/portal";
 import { SocialDialog } from "@/pages/member/SocialDialog";
 import {
   useCallback,
@@ -9,7 +9,10 @@ import {
   type FormEvent,
 } from "react";
 import {
-  ChevronDown,
+  ChevronRight,
+  FilePenLine,
+  Inbox,
+  Send,
   MessageCircle,
   RefreshCw,
   CheckCircle2,
@@ -21,7 +24,7 @@ import {
   useOpenDetail,
   useScheduleScroll,
 } from "@/pages/member/ScheduleScroll";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useOutletContext, useSearchParams } from "react-router";
 import {
   supportApi,
   type SupportCategory,
@@ -31,8 +34,11 @@ import { useChatRefresh } from "@/components/chat/useChatRefresh";
 import { ChatDraftContext } from "@/components/chat/chatDraftContext";
 import { chatPath, emptyDraft } from "@/components/chat/chatDraft";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { Badge } from "@/components/ui/badge";
+import { ConversationPreview } from "@/components/chat/ConversationPreview";
+import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
+import { RequestThread } from "./RequestThread";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ChoiceSelect } from "@/components/ui/select";
@@ -51,7 +57,9 @@ const progressStates = ["received", "in_progress"] as const;
 const rmId = "rm-concierge";
 
 export default function SupportPage() {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
+  const { concierge } = useOutletContext<{ concierge?: ChatThread }>();
+  const room = concierge?.participant ? undefined : concierge;
   const copy = supportCopy[language];
   const labels = serviceCopy[language];
   const [items, setItems] = useState<SupportRequest[]>([]);
@@ -72,7 +80,9 @@ export default function SupportPage() {
   );
   const [subject, setSubject] = useState<string>();
   const [description, setDescription] = useState("");
-  const [expanded, setExpanded] = useState<boolean>();
+  const [showForm, setShowForm] = useState(Boolean(request));
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [failedReply, setFailedReply] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [received, setReceived] = useState<SupportRequest>();
@@ -85,10 +95,17 @@ export default function SupportPage() {
   const receipt = useRef<HTMLDivElement>(null);
   const title = subject ?? request;
   const dirty = Boolean(
-    description.trim() || (subject !== undefined && subject !== request),
+    description.trim() || (subject?.trim() && subject !== request),
   );
   const busy = saving || changing !== null;
-  const showForm = expanded ?? Boolean(request || !items.length);
+  const unsentReply = items.some(
+    (item) => item.status !== "resolved" && followText[item.id]?.trim(),
+  );
+  function refresh() {
+    setRefreshing(true);
+    setAttempt((value) => value + 1);
+  }
+
   const filtered =
     canManage && query.trim()
       ? items.filter((item) =>
@@ -97,7 +114,7 @@ export default function SupportPage() {
           ),
         )
       : items;
-  useUnsavedChanges(dirty, labels.discard);
+  useUnsavedChanges(dirty || unsentReply, labels.discard);
   useScheduleScroll(loaded);
 
   // Pause polling during a write, abort any preceding read and re-read on completion.
@@ -130,7 +147,7 @@ export default function SupportPage() {
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || !loaded || !title.trim() || !description.trim()) return;
+    if (busy || !loaded || !title.trim() || !description.trim()) return;
     setSaving(true);
     setError(false);
     try {
@@ -144,9 +161,10 @@ export default function SupportPage() {
         item,
         ...previous.filter((entry) => entry.id !== item.id),
       ]);
-      setSubject(undefined);
+      setSubject("");
+      setCategory("membership");
       setDescription("");
-      setExpanded(false);
+      setShowForm(false);
       setReceived(item);
     } catch {
       setError(true);
@@ -169,6 +187,24 @@ export default function SupportPage() {
       );
     } catch {
       setError(true);
+    } finally {
+      setChanging(null);
+    }
+  }
+
+  async function reply(item: SupportRequest) {
+    const text = followText[item.id]?.trim();
+    if (!text || busy || item.status === "resolved") return;
+    setChanging(item.id);
+    setFailedReply(undefined);
+    try {
+      const updated = await supportApi.followUp(item.id, text);
+      setItems((previous) =>
+        previous.map((entry) => (entry.id === item.id ? updated : entry)),
+      );
+      setFollowText((previous) => ({ ...previous, [item.id]: "" }));
+    } catch {
+      setFailedReply(item.id);
     } finally {
       setChanging(null);
     }
@@ -201,7 +237,7 @@ export default function SupportPage() {
   }
 
   return (
-    <div className="member-support mx-auto w-full max-w-4xl pb-6 [overflow-wrap:anywhere]">
+    <div className="member-support mx-auto w-full max-w-2xl pb-6 [overflow-wrap:anywhere]">
       {pendingDraft && (
         <SocialDialog
           title={labels.discardDraft}
@@ -212,30 +248,88 @@ export default function SupportPage() {
           </Button>
         </SocialDialog>
       )}
-      <ScheduleBack
-        fallback={
-          fromSettings ? "/account/settings" : sqliteMode ? "/home" : "/chats"
-        }
-        label={fromSettings ? accountCopy[language].settings : copy.back}
-      />
-      <header className="mb-5 mt-2">
+      <header className="mb-4 flex items-center gap-1 -ml-2 max-sm:-mt-2 sm:gap-2">
+        <ScheduleBack
+          iconOnly
+          fallback={
+            fromSettings ? "/account/settings" : sqliteMode ? "/home" : "/chats"
+          }
+          label={
+            fromSettings
+              ? accountCopy[language].settings
+              : sqliteMode
+                ? t.common.back
+                : copy.back
+          }
+        />
         <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
           {copy.title}
         </h1>
-        {!sqliteMode && loaded && (
-          <p className="mt-2 text-base leading-6 text-cuw-secondary">
-            {canManage ? labels.staff : labels.general}
-          </p>
-        )}
-        {!sqliteMode && !canManage && (loaded || stale) && (
-          <Button asChild className="mt-3 min-h-12 w-full sm:w-fit">
-            <ScheduleLink to={chatPath(rmId)}>
-              <MessageCircle aria-hidden className="size-5" />
-              {programmeCopy[language].rm}
-            </ScheduleLink>
-          </Button>
-        )}
       </header>
+
+      {!loaded && !stale && (
+        <div role="status" className="mb-4 grid gap-3">
+          <span className="sr-only">{copy.loading}</span>
+          {!sqliteMode && (
+            <Skeleton className="h-36 rounded-[20px] bg-white sm:h-24" />
+          )}
+          <Skeleton className="h-20 rounded-[20px] bg-white" />
+        </div>
+      )}
+      {canManage && (
+        <p className="mb-4 text-base leading-6 text-cuw-secondary">
+          {labels.staff}
+        </p>
+      )}
+      {!canManage && !sqliteMode && (loaded || stale) && (
+        <ScheduleLink
+          className="mb-3 flex flex-col gap-4 rounded-[20px] bg-white p-4 active:bg-cuw-blue-soft sm:flex-row sm:items-center sm:p-5"
+          to={chatPath(room?.id ?? rmId)}
+        >
+          {room && (
+            <span className="flex min-w-0 flex-1 items-center gap-3">
+              <ConversationPreview thread={room} contact>
+                {labels.general}
+              </ConversationPreview>
+            </span>
+          )}
+          <span className="cuw-btn-primary inline-flex min-h-12 flex-wrap items-center justify-center gap-2 rounded-full px-5 py-2 font-semibold">
+            <MessageCircle aria-hidden className="size-5" />
+            {programmeCopy[language].rm}
+          </span>
+        </ScheduleLink>
+      )}
+      {!canManage && loaded && (
+        <button
+          type="button"
+          ref={trigger}
+          aria-haspopup="dialog"
+          disabled={busy}
+          onClick={() => {
+            setShowForm(true);
+            setReceived(undefined);
+            setError(false);
+          }}
+          className="mb-4 flex w-full items-center gap-3 rounded-[20px] bg-white p-4 text-left active:bg-cuw-blue-soft sm:p-5"
+        >
+          <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-cuw-blue-soft text-cuw-blue max-[359px]:size-12">
+            <FilePenLine size={24} aria-hidden />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-[17px] font-semibold leading-6 text-cuw-navy">
+              {dirty ? labels.resume : copy.newRequest}
+            </span>
+            <span className="text-[15px] leading-6 text-cuw-secondary">
+              {labels.form}
+            </span>
+          </span>
+          <ChevronRight
+            size={20}
+            className="shrink-0 text-cuw-secondary"
+            aria-hidden
+          />
+        </button>
+      )}
       {received && (
         <div
           role="status"
@@ -255,134 +349,129 @@ export default function SupportPage() {
           </div>
         </div>
       )}
-      <div className="grid min-w-0 gap-4">
-        {!canManage && loaded && (
-          <section className="min-w-0 rounded-2xl bg-white px-4 py-2 sm:px-6">
-            <h2 className="m-0 text-lg font-semibold text-cuw-navy">
-              <button
-                type="button"
-                aria-expanded={showForm}
-                aria-controls="support-form"
-                className="flex w-full min-h-12 items-center justify-between gap-2 text-left"
-                disabled={saving}
-                onClick={() => {
-                  setExpanded(!showForm);
-                  setReceived(undefined);
-                }}
-              >
-                {copy.newRequest}
-                <ChevronDown
-                  className={showForm ? "rotate-180" : ""}
-                  aria-hidden
-                />
-              </button>
-            </h2>
-            <div id="support-form" hidden={!showForm}>
-              <form onSubmit={send} className="grid min-w-0 gap-4 pb-3">
-                <p className="text-[15px] text-cuw-secondary">{labels.form}</p>
-                <div className="grid min-w-0 gap-2 text-base font-medium">
-                  <label htmlFor="support-category">{copy.category}</label>
-                  <ChoiceSelect
-                    id="support-category"
-                    value={category}
-                    disabled={saving}
-                    onValueChange={setCategory}
-                    options={categories.map((value) => ({
-                      value,
-                      label:
-                        value === "account"
-                          ? labels.account
-                          : copy.categories[value],
-                    }))}
-                  />
-                </div>
-                <label
-                  htmlFor="support-subject"
-                  className="grid min-w-0 gap-2 text-base font-medium"
-                >
-                  {copy.subject}
-                  <Input
-                    id="support-subject"
-                    value={title}
-                    disabled={saving}
-                    required
-                    maxLength={120}
-                    onChange={(event) => setSubject(event.target.value)}
-                  />
-                </label>
-                <label
-                  htmlFor="support-description"
-                  className="grid min-w-0 gap-2 text-base font-medium"
-                >
-                  {copy.description}
-                  <Textarea
-                    id="support-description"
-                    value={description}
-                    disabled={saving}
-                    required
-                    maxLength={3000}
-                    onChange={(event) => setDescription(event.target.value)}
-                  />
-                </label>
-                {error && (
-                  <p role="alert" className="text-sm text-cuw-red-text">
-                    {copy.error}
-                  </p>
-                )}
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={saving || !title.trim() || !description.trim()}
-                >
-                  {saving ? copy.sending : copy.submit}
-                </Button>
-              </form>
-            </div>
-          </section>
-        )}
-        <section
-          aria-labelledby="support-history"
-          className="min-w-0 rounded-2xl bg-white p-4 sm:p-6"
+      {!canManage && loaded && (
+        <ResponsiveOverlay
+          open={showForm}
+          onOpenChange={(open) => {
+            if (!saving) setShowForm(open);
+          }}
+          title={copy.newRequest}
+          closeLabel={t.common.close}
+          returnFocusRef={received ? receipt : trigger}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2
-              id="support-history"
-              className="m-0 text-lg font-semibold text-cuw-navy"
-            >
-              {canManage ? copy.inbox : copy.history}
-            </h2>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="min-h-11 text-cuw-blue"
-              disabled={refreshing || busy}
-              onClick={() => {
-                setRefreshing(true);
-                setAttempt((value) => value + 1);
-              }}
-            >
-              <RefreshCw
-                className={refreshing ? "motion-safe:animate-spin" : ""}
-                aria-hidden
+          <form onSubmit={send} className="grid min-w-0 gap-4">
+            <div className="grid min-w-0 gap-2 text-base font-medium">
+              <label htmlFor="support-category">{copy.category}</label>
+              <ChoiceSelect
+                id="support-category"
+                value={category}
+                disabled={saving}
+                onValueChange={setCategory}
+                options={categories.map((value) => ({
+                  value,
+                  label:
+                    value === "account"
+                      ? labels.account
+                      : copy.categories[value],
+                }))}
               />
-              {labels.refresh}
+            </div>
+            <label
+              htmlFor="support-subject"
+              className="grid min-w-0 gap-2 text-base font-medium"
+            >
+              {copy.subject}
+              <Input
+                id="support-subject"
+                placeholder={labels.subjectHint}
+                value={title}
+                disabled={saving}
+                required
+                maxLength={120}
+                onChange={(event) => setSubject(event.target.value)}
+              />
+            </label>
+            <label
+              htmlFor="support-description"
+              className="grid min-w-0 gap-2 text-base font-medium"
+            >
+              {copy.description}
+              <Textarea
+                id="support-description"
+                placeholder={labels.detailHint}
+                value={description}
+                disabled={saving}
+                required
+                maxLength={3000}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </label>
+            {error && (
+              <p role="alert" className="text-sm text-cuw-red-text">
+                {copy.error}
+              </p>
+            )}
+            <Button
+              type="submit"
+              size="lg"
+              disabled={saving || !title.trim() || !description.trim()}
+            >
+              <Send className="size-[18px]" aria-hidden />
+              {saving ? copy.sending : copy.submit}
             </Button>
-          </div>
+          </form>
+        </ResponsiveOverlay>
+      )}
+      <section aria-labelledby="support-history" className="min-w-0">
+        <div className="mb-1.5 flex items-center justify-between gap-2 pl-1">
+          <h2
+            id="support-history"
+            className="m-0 text-lg font-semibold text-cuw-navy"
+          >
+            {canManage ? copy.inbox : copy.history}
+          </h2>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full text-cuw-secondary"
+            aria-label={labels.refresh}
+            title={labels.refresh}
+            disabled={refreshing || busy}
+            onClick={refresh}
+          >
+            <RefreshCw
+              className={
+                refreshing
+                  ? "size-[18px] motion-safe:animate-spin"
+                  : "size-[18px]"
+              }
+              aria-hidden
+            />
+          </Button>
+        </div>
+        <div className="min-w-0 rounded-[20px] bg-white px-4 sm:px-5">
           {canManage && error && (
-            <p role="alert" className="mt-3 text-sm text-cuw-red-text">
+            <p role="alert" className="py-3 text-sm text-cuw-red-text">
               {copy.error}
             </p>
           )}
           {stale ? (
-            <p role="alert" className="mt-3 text-sm text-cuw-red-text">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-x-2 py-3 text-[15px] text-cuw-red-text"
+            >
               {loaded ? labels.stale : copy.error}
-            </p>
+              <Button
+                variant="ghost"
+                className="text-cuw-blue"
+                disabled={refreshing || busy}
+                onClick={refresh}
+              >
+                {copy.retry}
+              </Button>
+            </div>
           ) : (
-            !loaded && (
-              <p role="status" className="mt-4 text-sm text-cuw-secondary">
-                {copy.loading}
-              </p>
-            )
+            !loaded && <Skeleton className="h-40 bg-white" />
           )}
           {canManage && !!items.length && (
             <Input
@@ -394,160 +483,84 @@ export default function SupportPage() {
               onChange={(event) => setQuery(event.target.value)}
             />
           )}
-          {loaded && !filtered.length && (
-            <p role="status" className="mt-4 text-base text-cuw-secondary">
-              {items.length ? labels.noMatches : copy.empty}
-            </p>
+          {loaded && !filtered.length && !stale && (
+            <div
+              role="status"
+              className="flex flex-col items-center gap-1 py-8 text-center text-cuw-secondary [@media(max-height:630px)]:py-4"
+            >
+              <span className="mb-2 grid size-14 place-items-center rounded-full bg-cuw-blue-soft text-cuw-blue [@media(max-height:630px)]:hidden">
+                <Inbox aria-hidden size={28} strokeWidth={1.6} />
+              </span>
+              <p className="text-base font-semibold text-cuw-navy">
+                {items.length ? labels.noMatches : copy.empty}
+              </p>
+              {!canManage && (
+                <p className="text-[15px] leading-6">{copy.intro}</p>
+              )}
+            </div>
           )}
           <ul className="m-0 list-none divide-y divide-cuw-line p-0">
-            {filtered.map((item) => (
-              <li key={item.id} className="py-4 last:pb-0">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[15px] font-medium tabular-nums text-cuw-blue">
-                    {item.reference}
-                  </span>
-                  {canManage && item.status !== "resolved" ? (
-                    <ChoiceSelect
-                      aria-label={`${copy.requestStatus} · ${item.reference}`}
-                      variant="filter"
-                      size="sm"
-                      value={item.status}
-                      disabled={busy || stale}
-                      onValueChange={(value) =>
-                        void changeStatus(item.id, value)
-                      }
-                      options={progressStates.map((value) => ({
-                        value,
-                        label: copy.statuses[value],
-                      }))}
-                    />
-                  ) : (
-                    <Badge
-                      variant="secondary"
-                      className="text-sm"
-                      aria-live="polite"
-                    >
-                      {copy.statuses[item.status]}
-                    </Badge>
-                  )}
-                </div>
-                <p className="my-1 break-words font-medium text-cuw-navy">
-                  {item.subject}
-                </p>
-                {item.senderName && (
-                  <p className="m-0 text-[15px] text-cuw-secondary">
-                    {item.senderName}
-                  </p>
-                )}
-                <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
-                  {item.description}
-                  {item.answer && !item.messages?.length && (
-                    <span className="mt-3 block whitespace-pre-wrap rounded-xl bg-slate-100 p-3">
-                      <strong className="block">
-                        {language === "th"
-                          ? "คำตอบจากทีมดูแล"
-                          : language === "zh"
-                            ? "服务团队回复"
-                            : "Reply from the care team"}
-                      </strong>
-                      {item.answer}
+            {filtered.map((item) =>
+              !canManage ? (
+                <RequestThread
+                  key={item.id}
+                  item={item}
+                  busy={busy || (!sqliteMode && dirty)}
+                  failed={failedReply === item.id}
+                  draft={followText[item.id] || ""}
+                  setDraft={(text) =>
+                    setFollowText((previous) => ({
+                      ...previous,
+                      [item.id]: text,
+                    }))
+                  }
+                  onReply={() => void reply(item)}
+                  onChat={() => follow(item.reference)}
+                />
+              ) : (
+                <li key={item.id} className="py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[15px] font-medium tabular-nums text-cuw-blue">
+                      {item.reference}
                     </span>
-                  )}
-                </p>
-                {item.messages?.map((m) => (
-                  <div
-                    key={m.id}
-                    className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-100 p-3"
-                  >
-                    <strong className="block">
-                      {m.author === "member"
-                        ? language === "th"
-                          ? "คุณ"
-                          : language === "zh"
-                            ? "您"
-                            : "You"
-                        : language === "th"
-                          ? "ทีมดูแล"
-                          : language === "zh"
-                            ? "服务团队"
-                            : "Care team"}
-                    </strong>
-                    {m.text}
+                    {item.status !== "resolved" ? (
+                      <ChoiceSelect
+                        aria-label={`${copy.requestStatus} · ${item.reference}`}
+                        variant="filter"
+                        size="sm"
+                        value={item.status}
+                        disabled={busy || stale}
+                        onValueChange={(value) =>
+                          void changeStatus(item.id, value)
+                        }
+                        options={progressStates.map((value) => ({
+                          value,
+                          label: copy.statuses[value],
+                        }))}
+                      />
+                    ) : (
+                      <span className="text-sm font-medium text-cuw-green">
+                        {copy.statuses[item.status]}
+                      </span>
+                    )}
                   </div>
-                ))}
-                {sqliteMode && !canManage && item.status !== "resolved" && (
-                  <form
-                    className="mt-3 grid gap-2"
-                    onSubmit={async (event) => {
-                      event.preventDefault();
-                      setChanging(item.id);
-                      setError(false);
-                      try {
-                        const updated = await supportApi.followUp(
-                          item.id,
-                          followText[item.id] || "",
-                        );
-                        setItems((previous) =>
-                          previous.map((entry) =>
-                            entry.id === item.id ? updated : entry,
-                          ),
-                        );
-                        setFollowText((previous) => ({
-                          ...previous,
-                          [item.id]: "",
-                        }));
-                      } catch {
-                        setError(true);
-                      } finally {
-                        setChanging(null);
-                      }
-                    }}
-                  >
-                    <Textarea
-                      aria-label={
-                        language === "th"
-                          ? "ข้อความติดตามเรื่อง"
-                          : language === "zh"
-                            ? "跟进消息"
-                            : "Follow-up message"
-                      }
-                      value={followText[item.id] ?? ""}
-                      maxLength={3000}
-                      onChange={(event) =>
-                        setFollowText((previous) => ({
-                          ...previous,
-                          [item.id]: event.target.value,
-                        }))
-                      }
-                    />
-                    {error && <p role="alert">{copy.error}</p>}
-                    <Button
-                      type="submit"
-                      disabled={busy || !followText[item.id]?.trim()}
-                    >
-                      {language === "th"
-                        ? "ส่งข้อความเพิ่มเติม"
-                        : language === "zh"
-                          ? "发送跟进消息"
-                          : "Send follow-up"}
-                    </Button>
-                  </form>
-                )}
-                {!sqliteMode && !canManage && item.status !== "resolved" && (
-                  <Button
-                    variant="secondary"
-                    className="mt-3 w-full sm:w-fit"
-                    disabled={dirty || busy}
-                    onClick={() => follow(item.reference)}
-                  >
-                    <MessageCircle aria-hidden /> {labels.follow}
-                  </Button>
-                )}
-              </li>
-            ))}
+                  <p className="my-1 break-words font-medium text-cuw-navy">
+                    {item.subject}
+                  </p>
+                  {item.senderName && (
+                    <p className="m-0 text-[15px] text-cuw-secondary">
+                      {item.senderName}
+                    </p>
+                  )}
+                  <p className="m-0 whitespace-pre-wrap break-words text-base leading-6 text-cuw-secondary">
+                    {item.description}
+                  </p>
+                </li>
+              ),
+            )}
           </ul>
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

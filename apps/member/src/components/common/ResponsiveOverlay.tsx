@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import {
   Dialog,
@@ -21,12 +22,14 @@ export function ResponsiveOverlay({
   title,
   description,
   returnFocusRef,
+  closeLabel,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  closeLabel?: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
@@ -38,17 +41,38 @@ export function ResponsiveOverlay({
     returnFocusRef.current.focus({ preventScroll: true });
   }
 
+  const closeButton = closeLabel && (
+    <button
+      type="button"
+      aria-label={closeLabel}
+      className="grid size-11 shrink-0 place-items-center self-start rounded-full bg-cuw-surface text-cuw-secondary active:bg-cuw-line"
+      onClick={() => onOpenChange(false)}
+    >
+      <X size={20} aria-hidden />
+    </button>
+  );
+
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           onCloseAutoFocus={restoreFocus}
-          className="sm:max-w-[460px] p-6 gap-4 rounded-2xl"
+          showCloseButton={!closeLabel}
+          className="sm:max-w-[460px] max-h-[90dvh] overflow-y-auto p-6 gap-4 rounded-2xl"
         >
           <DialogHeader>
-            <DialogTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
-              {title}
-            </DialogTitle>
+            <div
+              className={
+                closeLabel
+                  ? "flex items-center justify-between gap-3"
+                  : undefined
+              }
+            >
+              <DialogTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
+                {title}
+              </DialogTitle>
+              {closeButton}
+            </div>
             <DialogDescription
               className={
                 description
@@ -67,11 +91,25 @@ export function ResponsiveOverlay({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent onCloseAutoFocus={restoreFocus} className="max-h-[88dvh]">
+      <DrawerContent
+        onCloseAutoFocus={restoreFocus}
+        className={
+          closeLabel
+            ? "data-[vaul-drawer-direction=bottom]:max-h-[94dvh] data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:rounded-t-3xl"
+            : "max-h-[88dvh]"
+        }
+      >
         <DrawerHeader className="text-left pb-2">
-          <DrawerTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
-            {title}
-          </DrawerTitle>
+          <div
+            className={
+              closeLabel ? "flex items-center justify-between gap-3" : undefined
+            }
+          >
+            <DrawerTitle className="text-[20px] leading-[28px] font-semibold text-cuw-navy">
+              {title}
+            </DrawerTitle>
+            {closeButton}
+          </div>
           <DrawerDescription
             className={
               description

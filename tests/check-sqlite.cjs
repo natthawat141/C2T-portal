@@ -458,10 +458,21 @@ async function check() {
     await member.goto(base + "members");
     await member.locator('input[type="search"]').waitFor();
     await member.goto(base + "support");
+    await member.getByRole("button", { name: /ส่งคำขอใหม่/ }).waitFor();
+    assert.equal(
+      await member.locator('main a[href="/chats/rm-concierge"]').count(),
+      0,
+    );
+    await capture(member, "member-help");
+    await member.getByRole("button", { name: /ส่งคำขอใหม่/ }).click();
     await member.locator("#support-subject").fill("Schedule question");
     await member.locator("#support-description").fill("Where is the meeting?");
     await member.locator('button[type="submit"]').first().click();
     await expectText(member, "Schedule question");
+    await member.getByRole("button", { name: /Schedule question/ }).click();
+    await member.getByLabel("ข้อความติดตามเรื่อง").fill("Please confirm the city.");
+    await button(member, "ส่งข้อความเพิ่มเติม");
+    await expectText(member, "Please confirm the city.");
     assert.equal(
       await staff.getByRole("link", { name: /คำขอช่วยเหลือ/ }).count(),
       0,
@@ -478,6 +489,7 @@ async function check() {
     await button(care, "รับเรื่อง");
     await expectText(care, "กำลังดูแล");
     await expectText(care, "Where is the meeting?");
+    await expectText(care, "Please confirm the city.");
     await capture(care, "care-after");
     await button(care, "ตอบและปิดเรื่อง");
     await fill(care, "answer", "Meet in Bangkok");
@@ -489,7 +501,10 @@ async function check() {
     await care.close();
     await member.reload();
     await expectText(member, "Schedule question");
-    await member.getByText("Meet in Bangkok").first().waitFor();
+    await member.getByRole("button", { name: /Meet in Bangkok/ }).click();
+    await member.getByText("Meet in Bangkok", { exact: true }).waitFor();
+    assert.equal(await member.getByLabel("ข้อความติดตามเรื่อง").count(), 0);
+    await capture(member, "member-help-resolved");
     assert.equal(
       (
         await (

@@ -3,7 +3,7 @@ import type { Language } from "@/api/types";
 const en = {
   title: "Help Center",
   back: "Back to messages",
-  intro: "Send a request and keep its reference for follow-up.",
+  intro: "Track updates and read replies here.",
   newRequest: "New request",
   history: "Your requests",
   category: "Topic",
@@ -33,10 +33,10 @@ const en = {
 const th: typeof en = {
   title: "ศูนย์ช่วยเหลือ",
   back: "กลับไปยังข้อความ",
-  intro: "ส่งคำขอและใช้รหัสอ้างอิงเพื่อติดตามเรื่อง",
-  newRequest: "คำขอใหม่",
-  history: "คำขอของคุณ",
-  category: "หัวข้อ",
+  intro: "เมื่อส่งคำขอแล้ว ดูสถานะและคำตอบได้ที่นี่",
+  newRequest: "ส่งคำขอใหม่",
+  history: "คำขอของฉัน",
+  category: "ประเภทคำขอ",
   subject: "ชื่อเรื่อง",
   description: "ต้องการให้ช่วยเรื่องอะไร",
   submit: "ส่งคำขอ",
@@ -45,7 +45,7 @@ const th: typeof en = {
   error: "ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง",
   inbox: "คำขอจากสมาชิก",
   requestStatus: "สถานะคำขอ",
-  empty: "คุณยังไม่มีคำขอ",
+  empty: "ยังไม่มีคำขอ",
   loading: "กำลังโหลดคำขอ…",
   retry: "ลองอีกครั้ง",
   categories: {
@@ -63,7 +63,7 @@ const th: typeof en = {
 const zh: typeof en = {
   title: "帮助中心",
   back: "返回消息",
-  intro: "提交请求，并保留编号以便跟进。",
+  intro: "提交请求后，您可以在这里查看进度和回复。",
   newRequest: "新请求",
   history: "我的请求",
   category: "类别",

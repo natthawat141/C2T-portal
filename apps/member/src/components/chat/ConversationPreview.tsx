@@ -15,16 +15,35 @@ export function ConversationPreview({
   thread,
   children,
   inbox = false,
+  contact = false,
 }: {
   thread: ChatThread;
   children: ReactNode;
   inbox?: boolean;
+  contact?: boolean;
 }) {
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
-  const latest = thread.lastMessage;
+  const latest = !contact && thread.lastMessage;
   const reference = inbox && careRoomReference(thread, language);
   const unread = thread.unread > 0;
+  const count = unread && (
+    <span
+      className={cn(
+        "inline-flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums text-white",
+        contact && "absolute -right-1.5 -top-1.5 ring-2 ring-white",
+        thread.muted ? "bg-cuw-secondary" : "bg-[#2261ca]",
+      )}
+    >
+      <span className="sr-only">
+        {communityCopy[language].unreadMessages.replace(
+          "{count}",
+          String(thread.unread),
+        )}
+      </span>
+      <span aria-hidden>{thread.unread > 99 ? "99+" : thread.unread}</span>
+    </span>
+  );
   return (
     <>
       <span className="relative shrink-0">
@@ -32,6 +51,7 @@ export function ConversationPreview({
           thread={thread}
           className="size-[52px] max-[359px]:size-12"
         />
+        {contact && count}
         {inbox && thread.pinned && (
           <span className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full border-2 border-white bg-cuw-blue text-white">
             <Pin
@@ -47,7 +67,7 @@ export function ConversationPreview({
             dir="auto"
             className={cn(
               "min-w-0 text-[17px] leading-[24px] font-semibold text-cuw-navy",
-              inbox && thread.kind === "concierge"
+              contact || (inbox && thread.kind === "concierge")
                 ? "line-clamp-2 [overflow-wrap:anywhere]"
                 : "truncate",
             )}
@@ -80,30 +100,14 @@ export function ConversationPreview({
           <span
             dir="auto"
             className={cn(
-              "min-w-0 flex-1 truncate text-[15px] leading-6",
-              unread ? "text-cuw-ink" : "text-cuw-secondary",
+              "min-w-0 flex-1 text-[15px] leading-6",
+              !contact && "truncate",
+              !contact && unread ? "text-cuw-ink" : "text-cuw-secondary",
             )}
           >
             {children}
           </span>
-          {unread && (
-            <span
-              className={cn(
-                "inline-flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums text-white",
-                thread.muted ? "bg-cuw-secondary" : "bg-[#2261ca]",
-              )}
-            >
-              <span className="sr-only">
-                {communityCopy[language].unreadMessages.replace(
-                  "{count}",
-                  String(thread.unread),
-                )}
-              </span>
-              <span aria-hidden>
-                {thread.unread > 99 ? "99+" : thread.unread}
-              </span>
-            </span>
-          )}
+          {!contact && count}
         </span>
       </span>
     </>

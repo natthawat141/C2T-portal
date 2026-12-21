@@ -372,7 +372,11 @@ async function checkMemberTabs(page) {
     await b.waitForURL("**/account");
     await b.locator("main a[href='/account/edit']").waitFor();
     assert.equal(await b.locator("main a[href='/friends']").count(), 0);
-    const cover = await b.locator("main img").first().boundingBox();
+    const profileCover = b.locator(
+      'main[data-page="/account"] .member-cover > img',
+    );
+    await profileCover.evaluate((image) => image.decode());
+    const cover = await profileCover.boundingBox();
     assert.equal(cover.x, 0);
     assert.equal(cover.width, 390);
     await b
@@ -914,9 +918,20 @@ async function checkMemberTabs(page) {
     await rm.goto("/support");
     await rm.getByRole("heading", { name: "Member requests" }).waitFor();
     await a.goto("/support");
-    await a
-      .getByLabel("Subject", { exact: true })
-      .fill(`Programme question ${run}`);
+    const newRequest = a.getByRole("button", { name: /New request/ });
+    await newRequest.waitFor();
+    assert.equal(await a.locator("#support-subject").count(), 0);
+    await a.locator('main a[href="/chats/rm-concierge"]').waitFor();
+    await a.getByRole("heading", { name: "Your requests" }).waitFor();
+    await screenshot(a, "help-center");
+    await newRequest.click();
+    const subject = a.getByLabel("Subject", { exact: true });
+    await subject.fill(`Programme question ${run}`);
+    await a.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    const resume = a.getByRole("button", { name: /Continue your request/ });
+    await resume.waitFor();
+    await resume.click();
+    assert.equal(await subject.inputValue(), `Programme question ${run}`);
     await a
       .getByLabel("How can we help?", { exact: true })
       .fill("Where do I find the learning materials?");
@@ -942,6 +957,19 @@ async function checkMemberTabs(page) {
     await requestControl.waitFor();
     assert.equal(await requestControl.innerText(), "In progress");
     await a.getByText("In progress", { exact: true }).waitFor();
+    await a
+      .getByRole("button", { name: new RegExp(items[0].reference) })
+      .click();
+    await a
+      .getByText("Where do I find the learning materials?", { exact: true })
+      .waitFor();
+    await a.getByRole("button", { name: "Follow up in chat" }).click();
+    await a.waitForURL("**/chats/rm-concierge");
+    assert.ok(
+      (await a.locator("main form textarea").inputValue()).includes(
+        items[0].reference,
+      ),
+    );
     assert.deepEqual(errors, []);
     const journeys = await member(browser, "Journeys", { width: 360 });
     await require("./check-audit.cjs")(journeys, screenshot);

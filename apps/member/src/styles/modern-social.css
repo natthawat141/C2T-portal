@@ -131,17 +131,6 @@ html[data-appearance="modern"] {
     padding-bottom: 1rem;
     background: var(--surface-card);
   }
-  .member-support > header h1 {
-    font-size: 1.75rem;
-    line-height: 1.35;
-  }
-  .member-support > header a {
-    border-radius: 2rem;
-  }
-  .member-support section {
-    border-radius: 1.25rem;
-  }
-
   /* Team chat and roster remain visible before the rankings are published. */
   .team-hub {
     background: var(--surface-card);
