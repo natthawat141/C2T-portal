@@ -159,10 +159,12 @@ module.exports = async function checkQr({
       headers: { Origin: new URL(base).origin },
       data: {
         displayName: "Member 82",
-        organization: "",
-        position: "",
-        location: "",
-        profileBio: "",
+        organization: "QA Studio",
+        position: "CEO",
+        location: "Bangkok",
+        profileBio: "Member bio",
+        bioAudience: socialAudience,
+        locationAudience: socialAudience,
         birthDate: null,
         preferredLanguage: "th",
         visibility,
@@ -185,13 +187,36 @@ module.exports = async function checkQr({
   );
   assert.ok((await saveLinks(shared)).ok());
   assert.deepEqual((await detail(first)).socialLinks, shared);
-  assert.equal((await detail(privateMember)).socialLinks, undefined);
+  assert.equal((await detail(first)).position, "CEO");
+  const strangerView = await detail(privateMember);
+  for (const key of [
+    "socialLinks",
+    "profileBio",
+    "organization",
+    "position",
+    "location",
+  ]) {
+    assert.equal(strangerView[key], undefined, key);
+  }
   const directory = await (
     await first.request.get(community + "members")
   ).json();
   assert.ok(!directory.some((item) => "socialLinks" in item));
   assert.ok((await saveLinks(shared, "members_only", "hidden")).ok());
-  assert.equal((await detail(first)).socialLinks, undefined);
+  const friendView = await detail(first);
+  for (const key of [
+    "socialLinks",
+    "profileBio",
+    "organization",
+    "position",
+    "location",
+  ]) {
+    assert.equal(friendView[key], undefined, key);
+  }
+  const hiddenWork = await (
+    await first.request.get(community + "members")
+  ).json();
+  assert.ok(!JSON.stringify(hiddenWork).includes("QA Studio"));
   assert.ok((await saveLinks(shared, "hidden", "members_only")).ok());
   assert.equal(
     (await first.request.get(community + "members/m81")).status(),

@@ -91,7 +91,15 @@ class OnboardingController {
         },
       });
       const merged = profileSchema.parse({
-        ...(row.member.profile as object),
+        // Only a first registration gets new sharing defaults. Existing profiles
+        // (including those with missing legacy fields) retain their audiences.
+        ...(row.member.profile
+          ? (row.member.profile as object)
+          : {
+              bioAudience: "members_only",
+              socialAudience: "members_only",
+              locationAudience: "members_only",
+            }),
         ...profile,
       });
       await tx.member.update({
@@ -339,13 +347,15 @@ class MemberController {
       const blocked = relation === "blocked";
       const p = profileOf(row);
       if (p.visibility !== "members_only") return [];
+      const visible = (audience?: typeof p.bioAudience) =>
+        !blocked &&
+        (audience === "members_only" ||
+          (audience === "friends" && relation === "friends"));
       return [
         {
           id: row.memberId,
           displayName: p.displayName,
           avatarUrl: blocked ? "" : p.avatarUrl,
-          position: blocked ? "" : p.position,
-          organization: blocked ? "" : p.organization,
           cohortLabel: blocked ? "" : p.cohortLabel,
           relationship: relation,
           canMessage: false,
@@ -353,21 +363,17 @@ class MemberController {
             !blocked && {
               cover: p.cover,
               coverPosition: p.coverPosition,
-              ...((p.socialAudience === "members_only" ||
-                ((p.socialAudience ?? "friends") === "friends" &&
-                  relation === "friends")) &&
+              ...(visible(p.socialAudience ?? "friends") &&
                 p.socialLinks?.length && { socialLinks: p.socialLinks }),
             }),
-          ...(!blocked &&
-          (p.bioAudience === "members_only" ||
-            (p.bioAudience === "friends" && relation === "friends"))
-            ? { profileBio: p.profileBio }
-            : {}),
-          ...(!blocked &&
-          (p.locationAudience === "members_only" ||
-            (p.locationAudience === "friends" && relation === "friends"))
-            ? { location: p.location }
-            : {}),
+          ...(visible(p.bioAudience) && {
+            profileBio: p.profileBio,
+            position: p.position,
+            organization: p.organization,
+            career: p.career,
+            industry: p.industry,
+          }),
+          ...(visible(p.locationAudience) && { location: p.location }),
         },
       ];
     });
