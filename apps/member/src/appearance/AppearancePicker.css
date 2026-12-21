@@ -18,7 +18,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(0.625rem, 3vw, 1rem);
-  margin-block: 0.875rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+#appearance .appearance-choices {
+  margin-top: 0.875rem;
 }
 .appearance-option {
   padding: 5px;

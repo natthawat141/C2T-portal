@@ -1,4 +1,5 @@
 import { sqliteMode } from "@/api/portal";
+import { AppearanceShortcut } from "@/appearance/AppearancePicker";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { alertLabels } from "./notifications";
 import { Link } from "react-router";
@@ -120,6 +121,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
         </div>
         <div className="member-preferences divide-y divide-cuw-line border-b border-cuw-line">
           <LuxuryLanguageSwitcher rowLabel={copy.language} />
+          <AppearanceShortcut />
           {[
             {
               href: "/account/settings#alerts",

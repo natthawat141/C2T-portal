@@ -103,68 +103,6 @@ html[data-appearance="modern"] {
   .member-top-bar > div > button:has(.lucide-globe) {
     padding-inline: 0.75rem;
   }
-  /* One full-width, safe-area-aware bar instead of Konsta's floating backdrop. */
-  @media (width < 64rem) {
-    .member-dock.k-toolbar {
-      display: block;
-      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
-        env(safe-area-inset-left);
-      background: var(--surface-card);
-      box-shadow: 0 -1px 0 var(--border-hairline);
-      backdrop-filter: none;
-    }
-    .member-dock > div:not(.member-dock-items) {
-      display: none;
-    }
-    .member-dock-items {
-      container-type: inline-size;
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 0;
-      width: 100%;
-      height: auto;
-    }
-    .member-dock a {
-      min-width: 0;
-      min-height: 3.875rem;
-      padding: 0;
-      overflow: visible;
-      color: var(--ink-secondary);
-      border-radius: 0;
-      font-size: clamp(0.75rem, 3.35cqw, 0.8125rem);
-    }
-    .member-dock:lang(en) a {
-      font-size: clamp(0.6875rem, 3.15cqw, 0.8125rem);
-    }
-    .member-dock a > span {
-      color: inherit;
-      width: 100%;
-      gap: 2px;
-    }
-    .member-dock .k-tabbar-link-icon + span {
-      font: inherit;
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-    .member-dock a[aria-current] {
-      color: var(--brand-accent);
-      font-weight: 650;
-    }
-    .member-dock a[aria-current] svg {
-      fill: none;
-      stroke-width: 2.25;
-    }
-    .member-dock-icon {
-      width: 1.75rem;
-    }
-    .member-dock-icon svg {
-      width: 24px;
-      height: 24px;
-    }
-    .member-dock a:focus-visible {
-      outline-offset: -3px;
-    }
-  }
   .member-settings > header h1,
   .member-identity > header h1,
   .member-updates > header h1,

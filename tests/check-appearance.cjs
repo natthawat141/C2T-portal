@@ -1,21 +1,28 @@
 const assert = require("node:assert/strict");
 
 // Check the hit areas, not only the glyphs. A badge must never move a tab.
-async function checkDock(page) {
+async function checkDock({ page, id }, theme) {
   await page.goto("/home");
+  await page.evaluate(
+    ({ id, theme }) => localStorage.setItem("c2t.appearance." + id, theme),
+    { id, theme },
+  );
+
   for (const language of ["th", "en", "zh"]) {
     await page.evaluate((value) => {
       localStorage.setItem("cuw.lang", value);
       localStorage.setItem("c2t.languageConfirmed", value);
     }, language);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await page.locator(`html[data-appearance="${theme}"]`).waitFor();
     await page
       .locator(
         `html:lang(${language}) .member-dock a[aria-describedby="member-chat-unread"]`,
       )
       .waitFor();
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [320, 390, 768]) {
+    for (const width of [320, 390, 402, 768, 1023]) {
       await page.setViewportSize({ width, height: 844 });
       // Let Chrome finish reflowing the previous tablet width before measuring.
       await page.evaluate(
@@ -31,8 +38,19 @@ async function checkDock(page) {
           const label = link
             .querySelector(".k-tabbar-link-icon + span")
             .getBoundingClientRect();
+          const badge = link
+            .querySelector(".member-dock-badge")
+            ?.getBoundingClientRect();
           return {
             width: rect.width,
+            bottom: rect.bottom,
+            badgeFits:
+              badge &&
+              badge.top >= rect.top &&
+              badge.right <= rect.right &&
+              badge.bottom < label.top,
+            labelCenter: label.x + label.width / 2,
+            labelTop: label.top,
             height: rect.height,
             center: icon.x + icon.width / 2,
             top: icon.y,
@@ -41,8 +59,9 @@ async function checkDock(page) {
           };
         }),
       );
-      const name = language + " " + width;
+      const name = [theme, language, width].join(" ");
       assert.equal(boxes.length, 5, name);
+      assert.ok(boxes[3].badgeFits, name + " unread badge fits the chat tab");
       for (const [index, tab] of boxes.entries()) {
         assert.ok(Math.abs(tab.width - width / 5) < 1, name + " tab width");
         assert.ok(
@@ -54,6 +73,12 @@ async function checkDock(page) {
           name + " icon centre",
         );
         assert.equal(tab.top, boxes[0].top, name + " aligned icons");
+        assert.ok(Math.abs(tab.bottom - 844) < 1, name + " pinned to viewport");
+        assert.equal(tab.labelTop, boxes[0].labelTop, name + " aligned labels");
+        assert.ok(
+          Math.abs(tab.labelCenter - tab.center) < 1,
+          name + " caption centre",
+        );
         assert.ok(
           tab.labelWidth <= tab.width &&
             tab.labelHeight === boxes[0].labelHeight,
@@ -79,8 +104,26 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
   const cookiesA = await context.cookies();
   const cookiesB = await other.context.cookies();
   try {
-    await checkDock(other.page);
+    for (const theme of ["modern", "classic"]) await checkDock(other, theme);
     await page.goto("/account");
+    const shortcut = page.getByRole("button", { name: /App theme/ });
+    const sheet = page.getByRole("dialog", { name: "App theme" });
+    await shortcut.click();
+    assert.ok(await choice("Modern").isChecked());
+    await sheet.getByText("Classic", { exact: true }).click();
+    await active(page, "classic");
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await page.locator(".member-preferences button:focus").waitFor();
+    assert.ok(await shortcut.evaluate((el) => document.activeElement === el));
+    assert.match(await shortcut.textContent(), /Classic/);
+    await page.reload();
+    await shortcut.filter({ hasText: "Classic" }).click();
+    await sheet.getByText("Modern", { exact: true }).click();
+    await active(page, "modern");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    assert.match(await shortcut.textContent(), /Modern/);
+    assert.equal(new URL(page.url()).pathname, "/account");
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await choice("Modern").waitFor({ state: "attached" });
     assert.ok(await choice("Modern").isChecked());
