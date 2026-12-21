@@ -175,10 +175,12 @@ function RelationshipButtons({
                   <Ban />
                   {t.block}
                 </Button>
-                <Button variant="outline" onClick={() => setDialog("report")}>
-                  <Flag />
-                  {t.reportMember}
-                </Button>
+                {!sqliteMode && (
+                  <Button variant="outline" onClick={() => setDialog("report")}>
+                    <Flag />
+                    {t.reportMember}
+                  </Button>
+                )}
               </>
             ) : (
               <>
@@ -321,7 +323,7 @@ function Profile({
             )}
           </>
         )}
-        {!sqliteMode && <RelationshipButtons member={member} reload={reload} />}
+        <RelationshipButtons member={member} reload={reload} />
         {member.relationship === "friends" && member.studentCard && (
           <CardViewer card={member.studentCard} friend />
         )}

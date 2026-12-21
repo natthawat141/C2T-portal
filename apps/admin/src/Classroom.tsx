@@ -1,3 +1,4 @@
+import { ClassQr } from "./ClassQr";
 import { useSearchParams } from "react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -344,9 +345,28 @@ function Desk({
         {roll && meeting && (
           <Text size="sm">{dates.format(new Date(meeting.startsAt))}</Text>
         )}
+        {roll &&
+          meeting &&
+          canWrite &&
+          attendanceOpen &&
+          Date.parse(meeting.endsAt) > now && (
+            <ClassQr
+              key={meeting.id}
+              cohortId={data.id}
+              meeting={meeting}
+              canDisplay={data.roles.includes("P")}
+              count={learners.filter((m) => m.attendance).length}
+              total={learners.length}
+            />
+          )}
         {roll && !attendanceOpen && (
           <Text size="sm" c="dimmed">
             เปิดเช็กชื่อก่อนเริ่มเรียน 60 นาที
+          </Text>
+        )}
+        {roll && meeting && canWrite && Date.parse(meeting.endsAt) <= now && (
+          <Text size="sm" c="dimmed">
+            จบคาบแล้ว ปิดรับ QR
           </Text>
         )}
         {!canWrite ? (

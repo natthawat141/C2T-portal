@@ -1,0 +1,12 @@
+{
+  "name": "@c2t/qr",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "exports": "./src/index.tsx",
+  "peerDependencies": { "react": ">=18" },
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "qrcode.react": "4.2.0"
+  }
+}

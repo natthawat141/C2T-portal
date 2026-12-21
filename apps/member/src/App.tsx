@@ -23,6 +23,7 @@ import { RequireApproved } from "@/pages/onboarding/RequireApproved";
 import { OnboardingProvider } from "@/state/onboarding";
 import { SessionProvider } from "@/state/session";
 
+const QrPage = lazy(() => import("@/pages/member/QrPage"));
 const LoginPage = lazy(() => import("@/pages/access/LoginPage"));
 const VerifyPage = lazy(() => import("@/pages/access/VerifyPage"));
 const MemberPortalLayout = lazy(
@@ -321,6 +322,7 @@ function createMemberRoutes() {
         <Route path="/feed" element={<FeedPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/settings" element={<SettingsPage />} />
+        <Route path="/account/qr" element={<QrPage />} />
         <Route path="/account/card" element={<MemberCardPage />} />
         <Route path="/me" element={<Navigate to="/account" replace />} />
         <Route path="/group" element={<GroupPage />} />

@@ -1,0 +1,44 @@
+.member-qr {
+  max-width: 27rem;
+  display: grid;
+  gap: 1.125rem;
+  align-content: start;
+}
+.member-qr .member-segments {
+  width: calc(100% - 6px);
+  margin-inline: auto;
+  background: #e5eaf2;
+  box-shadow: 0 0 0 3px #e5eaf2;
+}
+.member-qr-pass {
+  --qr-width: clamp(196px, 32dvh, 276px);
+  padding: 24px 16px 20px;
+  border-radius: 24px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  box-shadow: 0 3px 16px rgba(20, 43, 82, 0.055);
+}
+.member-qr-pass .c2t-qr-code {
+  width: 100%;
+  gap: 8px;
+}
+.member-qr-pass .c2t-qr-code svg {
+  border-radius: 18px;
+  outline: 2px solid color-mix(in srgb, var(--brand-accent) 20%, white);
+  outline-offset: -1px;
+}
+.member-qr-pass .c2t-qr-message {
+  min-height: var(--qr-width);
+}
+@media (max-height: 740px) {
+  .member-qr {
+    gap: 14px;
+    margin-top: -10px;
+  }
+  .member-qr-pass {
+    padding: 16px 10px;
+    gap: 8px;
+    --qr-width: clamp(170px, 30dvh, 222px);
+  }
+}

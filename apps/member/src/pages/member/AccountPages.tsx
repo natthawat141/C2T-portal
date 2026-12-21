@@ -58,11 +58,13 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   const privacy = hash === "#profile-visibility";
   useUnsavedChanges(dirty || busy, labels.discard);
   const back =
-    privacy && state?.from === "card"
-      ? "/account/card"
-      : state?.from === "settings"
-        ? "/account/settings"
-        : "/account";
+    privacy && state?.from === "/account/qr?mode=friend"
+      ? "/account/qr?mode=friend"
+      : privacy && state?.from === "card"
+        ? "/account/card"
+        : state?.from === "settings"
+          ? "/account/settings"
+          : "/account";
   useEffect(() => {
     if (!hash.startsWith("#profile-")) return;
     const field = document.getElementById(hash.slice(1));

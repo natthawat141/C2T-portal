@@ -29,6 +29,14 @@ paths:
     $ref: "./support.openapi.yaml#/paths/~1support~1requests"
   /support/requests/{requestId}:
     $ref: "./support.openapi.yaml#/paths/~1support~1requests~1{requestId}"
+  /community/qr/issue:
+    $ref: "./community.openapi.yaml#/paths/~1community~1qr~1issue"
+  /community/qr/friend:
+    $ref: "./community.openapi.yaml#/paths/~1community~1qr~1friend"
+  /community/qr/class:
+    $ref: "./community.openapi.yaml#/paths/~1community~1qr~1class"
+  /community/qr/status:
+    $ref: "./community.openapi.yaml#/paths/~1community~1qr~1status"
   /community/events:
     $ref: "./community.openapi.yaml#/paths/~1community~1events"
   /community/events/{eventId}:

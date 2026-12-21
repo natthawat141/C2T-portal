@@ -63,6 +63,10 @@ export function ScheduleBack({
   const destinations = new Map([
     ["/home", member.home],
     ["/account", community.backToAccount],
+    [
+      "/account/qr?mode=friend",
+      { th: "QR ของฉัน", en: "My QR code", zh: "我的二维码" }[language],
+    ],
     ["/group", community.group],
     ["/members", community.members],
     ["/feed", community.feed],

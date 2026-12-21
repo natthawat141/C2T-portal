@@ -38,6 +38,8 @@ enum AccessStatus {
 }
 
 model Enrollment {
+  firstConnections MemberConnection[] @relation("FirstConnection")
+  secondConnections MemberConnection[] @relation("SecondConnection")
   id            String            @id @default(uuid())
   memberId      String
   cohortId      String
@@ -448,4 +450,27 @@ model TeamResult {
   approvedBy      String?
   reason          String
   returned        Boolean   @default(false)
+}
+
+model PortalQr {
+  digest    String   @id
+  purpose   String
+  cohortId  String
+  loginHash String
+  sessionId String?
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model MemberConnection {
+  firstId String
+  secondId String
+  first Enrollment @relation("FirstConnection",fields:[firstId],references:[id],onDelete:Cascade)
+  second Enrollment @relation("SecondConnection",fields:[secondId],references:[id],onDelete:Cascade)
+  actorId String
+  state String
+
+  @@id([firstId, secondId])
+  @@index([secondId])
 }

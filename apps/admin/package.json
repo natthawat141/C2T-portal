@@ -13,8 +13,9 @@
   "dependencies": {
     "@c2t/api-client": "*",
     "@c2t/brand": "*",
-    "@c2t/types": "*",
     "@c2t/permissions": "*",
+    "@c2t/qr": "^0.4.0",
+    "@c2t/types": "*",
     "@fontsource-variable/inter": "^5.2.6",
     "@fontsource-variable/noto-sans-thai": "^5.2.6",
     "@mantine/core": "^9.9.1",

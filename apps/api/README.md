@@ -2,6 +2,10 @@
 
 โครงเริ่มต้น NestJS + TypeScript + Prisma บน SQLite สำหรับพัฒนาในเครื่อง อยู่ในแพ็กเกจแยกจาก Vite และอิง [สัญญา Portal](../../contracts/openapi.yaml) หน้าเว็บที่เปิดด้วย `npm run dev:sqlite` จะใช้ฐานนี้ ส่วน `npm run dev` ในโฟลเดอร์ Portal ยังใช้ข้อมูลจำลองเดิม
 
+## การเช็กชื่อและเพิ่มเพื่อน
+
+ฐานพัฒนาเดิมใช้ `npm run db:migrate` ใน apps/api หลังสำรองข้อมูล แล้วเริ่ม API รุ่นนี้ใหม่ รหัสใช้ได้ไม่เกิน 120 วินาที เซิร์ฟเวอร์เก็บค่าแฮชและตรวจชนิด รุ่น เซสชันเจ้าของ และสิทธิ์อีกครั้งตอนยืนยัน การส่ง confirm เป็น false อ่านข้อมูลเพื่อยืนยันเท่านั้น ส่ง true จึงบันทึกเฉพาะผู้ที่ยังไม่มีผลในคาบ ระบบไม่จัดสายอัตโนมัติ ดู [ขั้นตอนหน้างาน](../../BACK-OFFICE.md) และ [การทดสอบ](../../tests/check-qr.cjs)
+
 ## ฐานซ้อมสำหรับเจ้าหน้าที่
 
 ใช้สำเนาโครงการที่ไม่มีข้อมูลจริงและฐาน SQLite ว่างใน `.local/c2t.db` เท่านั้น รันจากโฟลเดอร์ apps/api หลังติดตั้ง dependencies
@@ -56,6 +60,9 @@ npm run demo
 | POST | /onboarding/complete | ยืนยันข้อมูลและออกเลขผู้เรียนครั้งเดียวในรุ่น |
 | GET, PUT | /community/profile | ดูและแก้ไขโปรไฟล์ของตน โปรไฟล์ใช้ร่วมกันทุกรุ่น |
 | GET | /community/membership-card | เลขผู้เรียนของรุ่นปัจจุบันหลังตั้งค่าเสร็จ |
+| POST | /community/qr/issue, /friend, /class, /status ภายใต้ /community/qr | ออกรหัสส่วนตัว เปิดโปรไฟล์เพื่อน ตรวจคาบหรือยืนยัน และดูผลเมื่อเจ้าหน้าที่สแกน |
+| PUT | /community/members/:id/relationship | จัดการคำขอ มิตรภาพ และการบล็อกแยกตามรุ่น ผู้รับเท่านั้นที่ยอมรับคำขอได้ |
+| POST | /admin/cohorts/:id/classroom/qr/class, /close, /student ภายใต้ /admin/cohorts/:id/classroom/qr | ออกและปิดรหัสคาบด้วย ATT02 ตรวจสิทธิ์ ATT03 และรายชื่อก่อนบันทึก |
 | GET | /community/members และ /community/members/:id | เฉพาะผู้เรียนที่อนุมัติ ตั้งค่าเสร็จ และเปิดให้คนในรุ่นเห็น |
 | GET, POST | /cohorts และ /cohorts/:id/select | ดูรุ่นที่มีสิทธิ์และสลับรุ่นของเซสชัน |
 | POST | /admin/auth/otp/request และ /admin/auth/otp/verify | เฉพาะบัญชีเจ้าหน้าที่ที่เปิดใช้งานจึงได้รับเซสชัน |

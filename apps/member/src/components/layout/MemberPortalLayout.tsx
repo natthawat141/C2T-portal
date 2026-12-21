@@ -1,3 +1,4 @@
+import { ScheduleLink } from "@/pages/member/ScheduleLink";
 import { sqliteMode } from "@/api/portal";
 import { useSession } from "@/state/session";
 import { ChatDraftProvider } from "@/components/chat/ChatDraftProvider";
@@ -18,6 +19,7 @@ import { alertLabels } from "@/pages/member/notifications";
 import {
   CalendarDays,
   House,
+  QrCode,
   MessageCircle,
   UsersRound,
   UserRound,
@@ -38,7 +40,7 @@ export default function MemberPortalLayout() {
     // Old bookmarks must not open actions that require the preview-only services.
     if (/^\/chats(\/|$)/.test(pathname))
       return <Navigate to="/support" replace />;
-    if (/^\/(feed|friends)(\/|$)/.test(pathname))
+    if (/^\/feed(\/|$)/.test(pathname))
       return <Navigate to="/members" replace />;
     if (/^\/(events|programme\/(documents|attendance))(\/|$)/.test(pathname))
       return <Navigate to="/programme" replace />;
@@ -226,6 +228,15 @@ function MemberShell() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-1">
+          <ScheduleLink
+            to="/account/qr"
+            aria-label={
+              { th: "QR ของฉัน", en: "My QR code", zh: "我的二维码" }[language]
+            }
+            className="flex size-11 items-center justify-center rounded-full text-cuw-navy hover:bg-cuw-blue-soft active:bg-cuw-blue-soft"
+          >
+            <QrCode aria-hidden size={22} strokeWidth={1.9} />
+          </ScheduleLink>
           <NotificationBell key={key} alerts={messageAlerts} />
           <LuxuryLanguageSwitcher compact />
         </div>

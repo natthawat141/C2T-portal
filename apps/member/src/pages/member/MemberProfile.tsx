@@ -1,3 +1,4 @@
+import { ScheduleLink } from "./ScheduleLink";
 import { sqliteMode } from "@/api/portal";
 import { AppearanceShortcut } from "@/appearance/AppearancePicker";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
@@ -7,6 +8,7 @@ import {
   BadgeCheck,
   ChevronRight,
   IdCard,
+  QrCode,
   MapPin,
   Pencil,
   Settings,
@@ -120,6 +122,24 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           </Link>
         </div>
         <div className="member-preferences divide-y divide-cuw-line border-b border-cuw-line">
+          <ScheduleLink
+            to="/account/qr"
+            className="flex min-h-14 items-center gap-3 font-medium text-cuw-navy hover:text-cuw-blue active:bg-cuw-blue-soft"
+          >
+            <QrCode className="text-cuw-blue" size={21} aria-hidden />
+            {
+              {
+                th: "QR เข้าเรียนและเพิ่มเพื่อน",
+                en: "QR for check-in and friends",
+                zh: "签到与添加好友二维码",
+              }[language]
+            }
+            <ChevronRight
+              className="ms-auto text-cuw-secondary"
+              size={18}
+              aria-hidden
+            />
+          </ScheduleLink>
           <LuxuryLanguageSwitcher rowLabel={copy.language} />
           <AppearanceShortcut />
           {[

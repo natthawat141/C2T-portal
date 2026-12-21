@@ -1,4 +1,8 @@
 import {
+  MemberQrController,
+  StaffQrController,
+} from "./member/qr.controller.js";
+import {
   Controller,
   Get,
   Module,
@@ -40,7 +44,7 @@ class HealthController {
     ProgrammeModule,
     SupportModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, MemberQrController, StaffQrController],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class AppModule {}

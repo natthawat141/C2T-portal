@@ -93,6 +93,7 @@ Conversations use the HTTP API and refresh active data every few seconds. The se
 | 06 Weekly reflection | `/programme/reflection`, single-screen rating and optional comments, draft, submit, read-only answers | Sample deadline seven days after each session. |
 | 07 Community feed | `/feed`, post to club or friends, attach a photo, comment, react, edit, delete and report | Reports remain in local server memory. |
 | 08 Directory and profiles | `/members`, `/friends`, `/account/edit`, friend requests, remove friend, block, cover and visibility | Public profile visibility gates the bio and location settings. Birthday stays private. |
+| QR check-in & friends | Home → QR, Me → QR or Members → QR (`/account/qr`) | Check-in needs the [connected workspace](http://127.0.0.1:8788/account/qr). The local mock previews personal codes and friend requests only. Codes are specific to the running service. |
 | 09 Student card | Me → Open student card → Show full screen (`/account/card`) | The mock issues a sequential ID in each cohort on first successful onboarding. Numbers reset with the demo server. |
 | 10 Settings and updates | `/updates`, `/account/settings`, `/support` | Per-device alert preferences filter in-app updates. No push delivery. |
 

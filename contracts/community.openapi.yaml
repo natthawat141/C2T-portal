@@ -11,6 +11,123 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  "/community/qr/issue":
+    post:
+      operationId: issueMemberQr
+      summary: Create a short-lived personal QR or return the visibility restriction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose]
+              properties:
+                purpose: { type: string, enum: [student, friend] }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [code, validForMs]
+                    properties:
+                      code: { $ref: "#/components/schemas/PortalQr" }
+                      validForMs: { type: integer, minimum: 1, maximum: 120000 }
+                  - type: object
+                    required: [hidden]
+                    properties:
+                      hidden: { const: true }
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+  "/community/qr/friend":
+    post:
+      operationId: resolveFriendQr
+      summary: Resolve a visible classmate without sending a request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { $ref: "#/components/schemas/PortalQr" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+  "/community/qr/class":
+    post:
+      operationId: confirmClassQr
+      summary: Preview attendance or explicitly confirm without overwriting prior results.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, confirm]
+              properties:
+                code: { $ref: "#/components/schemas/PortalQr" }
+                confirm: { type: boolean }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, startsAt, venue, displayName, studentId, status, recorded]
+                properties:
+                  title: { type: string }
+                  startsAt: { type: string, format: date-time }
+                  venue: { type: string }
+                  displayName: { type: string }
+                  studentId: { type: [string, "null"] }
+                  status: { enum: [present, late, excused, absent, null] }
+                  recorded: { type: boolean }
+        default:
+          $ref: "#/components/responses/CommunityProblem"
+  "/community/qr/status":
+    post:
+      operationId: readStudentQrStatus
+      summary: Retrieve the class confirmed by staff for this session's code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { $ref: "#/components/schemas/PortalQr" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title]
+                properties:
+                  title: { type: [string, "null"] }
+        default:
+          $ref: "#/components/responses/CommunityProblem"
   "/community/events":
     get:
       operationId: listMemberEvents
@@ -463,6 +580,9 @@ components:
           schema:
             "$ref": "./openapi.yaml#/components/schemas/Problem"
   schemas:
+    PortalQr:
+      type: string
+      pattern: "^C2T:1:(student|friend|class):[A-Za-z0-9_-]{32}$"
     MemberEvent:
       type: object
       required:

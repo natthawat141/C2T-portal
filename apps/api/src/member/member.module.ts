@@ -1,3 +1,4 @@
+import { changeConnection, relationship, transition } from "./connections.js";
 import { z } from "zod";
 import { publishedStandings } from "../admin/standings.js";
 import type { Response } from "express";
@@ -291,6 +292,18 @@ class MemberController {
     });
     res.status(201).json({ ok: true });
   }
+  @Put("members/:id/relationship")
+  @HttpCode(204)
+  async connect(
+    @CurrentAccess() access: Access,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const { action } = parse(transition, body);
+    await this.db.$transaction((tx) =>
+      changeConnection(tx, access, id, action),
+    );
+  }
   private async directory(
     access: Access,
     id?: string,
@@ -310,23 +323,40 @@ class MemberController {
       include: { member: true, cohort: true },
       orderBy: { studentNumber: "asc" },
     });
+    const me = access.enrollmentId;
+    const links = await tx.memberConnection.findMany({
+      where: { OR: [{ firstId: me }, { secondId: me }] },
+    });
+    const byId = new Map(
+      links.map((link) => [
+        me === link.firstId ? link.secondId : link.firstId,
+        link,
+      ]),
+    );
     return rows.flatMap((row) => {
+      const relation = relationship(me, byId.get(row.id));
+      if (relation === "hidden") return [];
+      const blocked = relation === "blocked";
       const p = profileOf(row);
       if (p.visibility !== "members_only") return [];
       return [
         {
           id: row.memberId,
           displayName: p.displayName,
-          avatarUrl: p.avatarUrl,
-          position: p.position,
-          organization: p.organization,
-          cohortLabel: p.cohortLabel,
-          relationship: "none",
+          avatarUrl: blocked ? "" : p.avatarUrl,
+          position: blocked ? "" : p.position,
+          organization: blocked ? "" : p.organization,
+          cohortLabel: blocked ? "" : p.cohortLabel,
+          relationship: relation,
           canMessage: false,
-          ...(p.bioAudience === "members_only"
+          ...(!blocked &&
+          (p.bioAudience === "members_only" ||
+            (p.bioAudience === "friends" && relation === "friends"))
             ? { profileBio: p.profileBio }
             : {}),
-          ...(p.locationAudience === "members_only"
+          ...(!blocked &&
+          (p.locationAudience === "members_only" ||
+            (p.locationAudience === "friends" && relation === "friends"))
             ? { location: p.location }
             : {}),
         },

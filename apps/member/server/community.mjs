@@ -2,7 +2,7 @@ import { getSocialNetwork, socialDirectory as directory } from "./social.mjs";
 import { feedbackInput } from "./programme-feedback.mjs";
 import { validAvatar } from "./accessMock.mjs";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createProgrammeFixtures } from "./mock-fixtures.mjs";
 
 const root = "/api/v1/community";
@@ -380,6 +380,7 @@ export function createCommunityMockMiddleware({
   const groupEvents = new Map();
   const posts = initialPosts;
   const network = getSocialNetwork(resolveMembership);
+  const passes = new Map();
   const reports = new Map();
   function visiblePosts(viewer) {
     return posts.filter(
@@ -514,6 +515,31 @@ export function createCommunityMockMiddleware({
     const profile = getProfile(member, fallbackProfiles.get(memberId));
 
     switch (feature) {
+      case "qr": {
+        allowedMethod(request, response, ["POST"]);
+        const { purpose, code } = await readObject(request);
+        for (const [key, pass] of passes)
+          if (pass.expiresAt <= now()) passes.delete(key);
+        if (rest[0] === "issue" && ["student", "friend"].includes(purpose)) {
+          if (purpose === "friend" && profile.visibility !== "members_only")
+            return send(response, 200, { hidden: true });
+          const value = "C2T:1:" + purpose + ":" + randomBytes(24).toString("base64url");
+          const expiresAt = now() + 120000;
+          passes.set(value, { purpose, memberId, expiresAt });
+          return send(response, 200, { code: value, validForMs: 120000 });
+        }
+        if (rest[0] === "class") fail(409, "connected_class_required");
+        const pass = passes.get(code);
+        if (rest[0] !== "friend" || pass?.purpose !== "friend")
+          fail(404, "invalid_qr");
+        if (pass.memberId === memberId) fail(409, "own_qr");
+        const target = listMemberProfiles?.(request).find(
+          (item) => item.id === pass.memberId && item.cohortLabel === profile.cohortLabel,
+        );
+        if (!target || profile.visibility !== "members_only" || network.isBlocked(memberId, pass.memberId))
+          fail(404, "invalid_qr");
+        return send(response, 200, { id: target.id });
+      }
       case "events": {
         // Each preview member has a primary discussion group in their cohort.
         const groupId = (member.groupIds ?? ["group-a"])[0];

@@ -92,6 +92,7 @@ async function check() {
     });
     for (const [id, roles] of [
       ["lead", ["L", "D"]],
+      ["programme", ["P"]],
       ["judge", ["E"]],
       ["second", ["L"]],
       ["rm", ["R"]],
@@ -467,6 +468,15 @@ async function check() {
       where: { cohortId },
     });
     assert.equal(saved, 101);
+    await require("./check-qr.cjs")({
+      db,
+      server,
+      pageFor,
+      button,
+      capture,
+      post,
+      lead,
+    });
     assert.equal((await readGroup()).leaderboard[0].score, 99);
     for (const [src, dest] of [
       ["test.db", "snapshot.db"],
