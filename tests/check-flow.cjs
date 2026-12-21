@@ -217,7 +217,20 @@ async function next(page, target) {
           "../apps/member/src/assets/samples/member-avatar.png",
         ),
       );
-    await page.locator('img[src^="data:image/jpeg"]').first().waitFor();
+    const crop = page.getByRole("dialog", { name: "ปรับรูปโปรไฟล์" });
+    await crop.getByRole("button", { name: "ขยายรูป" }).click();
+    await crop.getByRole("slider").press("ArrowRight");
+    assert.ok(Number(await crop.getByRole("slider").inputValue()) > 1);
+    await verifyViewport(page, "crop-avatar-mobile");
+    await crop.getByRole("button", { name: "ใช้รูปนี้" }).click();
+    const avatar = page.locator('img[src^="data:image/jpeg"]').first();
+    await avatar.waitFor();
+    const confirmedPhoto = await avatar.getAttribute("src");
+    await page.getByRole("button", { name: "ครอปรูป" }).click();
+    await crop.getByRole("button", { name: "เริ่มใหม่" }).click();
+    await page.keyboard.press("Escape");
+    await crop.waitFor({ state: "hidden" });
+    assert.equal(await avatar.getAttribute("src"), confirmedPhoto);
     await page.locator("details:has(#basic-birth-date) summary").click();
     // Date-only validation and server pause/resume.
     const birthDate = page.getByLabel("วันเดือนปีเกิด (ไม่จำเป็น)");

@@ -1,3 +1,4 @@
+import type { PhotoSelection } from "@/components/common/photoCrop";
 import type {
   ChatAttachment,
   ChatMessage,
@@ -7,6 +8,7 @@ import type {
 export interface DraftAttachment {
   key: string;
   file: File;
+  photoSelection?: PhotoSelection;
   state:
     | "uploading"
     | "failed"

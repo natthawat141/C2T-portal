@@ -1,3 +1,4 @@
+import type { PhotoSelection } from "@/components/common/photoCrop";
 import { useAppearance } from "@/appearance/useAppearance";
 import { Link as MobileLink } from "konsta/react";
 import { useContext } from "react";
@@ -533,7 +534,7 @@ export function MemberChatWorkspace({
     }));
   }
 
-  function attachFile(id: string, file: File) {
+  function attachFile(id: string, file: File, photoSelection?: PhotoSelection) {
     const key = crypto.randomUUID();
     const state =
       file.size === 0
@@ -543,7 +544,7 @@ export function MemberChatWorkspace({
           : !/\.(?:png|jpe?g|gif|webp|pdf|txt)$/i.test(file.name)
             ? "unsupportedFile"
             : "uploading";
-    changeDraft(id, { attachment: { key, file, state } });
+    changeDraft(id, { attachment: { key, file, state, photoSelection } });
     if (state !== "uploading") return;
 
     function settle(uploaded?: ChatAttachment) {
@@ -557,6 +558,7 @@ export function MemberChatWorkspace({
             attachment: {
               key,
               file,
+              photoSelection,
               uploaded,
               state: uploaded ? "ready" : "failed",
             },
@@ -703,7 +705,9 @@ export function MemberChatWorkspace({
             draft={drafts[activeThread.id] ?? emptyDraft}
             outgoing={outbox[activeThread.id] ?? []}
             onDraft={(patch) => changeDraft(activeThread.id, patch)}
-            onAttachment={(file) => attachFile(activeThread.id, file)}
+            onAttachment={(file, selection) =>
+              attachFile(activeThread.id, file, selection)
+            }
             onRead={markThreadRead}
             onSend={() => sendMessage(activeThread.id)}
             onRetry={(message) => dispatchMessage(activeThread.id, message)}

@@ -116,6 +116,7 @@ export const en: Dictionary = {
     suspendedBody: "Please contact our team to check your membership status.", // TODO verify
   },
   photo: {
+    crop: "Crop photo",
     add: "Add photo",
     change: "Change photo",
     remove: "Remove photo",

@@ -1,6 +1,13 @@
 import { useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { Check, ChevronDown, ImagePlus, LockKeyhole, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Crop,
+  ImagePlus,
+  LockKeyhole,
+  X,
+} from "lucide-react";
 import { communityApi, type Audience, type FeedPost } from "@/api/community";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +23,12 @@ import { communityCopy } from "@/i18n/community";
 import { socialCopy } from "@/i18n/social";
 import { useSession } from "@/state/session";
 import { FeedAvatar } from "./FeedAvatar";
-import { prepareFeedPhoto } from "./prepareFeedPhoto";
+import { PhotoCropDialog } from "@/components/common/PhotoCropDialog";
+import {
+  cropTypes,
+  profileOrPostPhoto,
+  type PhotoSelection,
+} from "@/components/common/photoCrop";
 import { AppButton } from "@/shared/ui/AppButton";
 import { useFeedViewport } from "./useFeedViewport";
 
@@ -108,7 +120,7 @@ export function FeedComposer({
 }: {
   onPublished: (post: FeedPost) => void;
 }) {
-  const { language } = useI18n();
+  const { language, t: ui } = useI18n();
   const copy = communityCopy[language];
   const labels = composerCopy[language];
   const t = socialCopy[language];
@@ -119,16 +131,20 @@ export function FeedComposer({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [audience, setAudience] = useState<Audience>("club");
   const [draft, setDraft] = useState("");
-  const [photo, setPhoto] = useState<string>();
+  const [photo, setPhoto] = useState<{
+    data: string;
+    selection: PhotoSelection;
+  }>();
+  const [selection, setSelection] = useState<PhotoSelection>();
   const [status, setStatus] = useState<
-    "idle" | "preparing" | "posting" | "saveError" | "photoError"
+    "idle" | "posting" | "saveError" | "photoError"
   >("idle");
   const picker = useRef<HTMLInputElement>(null);
   const photoButton = useRef<HTMLButtonElement>(null);
   const openedWithPhoto = useRef(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const panel = useFeedViewport();
-  const busy = status === "posting" || status === "preparing";
+  const busy = status === "posting" || !!selection;
   const hasDraft = Boolean(draft.trim() || photo);
   const changed = hasDraft || audience !== "club";
   useUnsavedChanges(open && (changed || busy), t.discardHint);
@@ -152,19 +168,22 @@ export function FeedComposer({
     }
   }
 
-  async function pick(file: File) {
+  function pick(file: File) {
     if (busy) return;
     if (!open) {
       openedWithPhoto.current = true;
       setOpen(true);
     }
-    setStatus("preparing");
-    try {
-      setPhoto(await prepareFeedPhoto(file));
-      setStatus("idle");
-    } catch {
+    if (
+      !file.size ||
+      file.size > 10 * 1024 * 1024 ||
+      !cropTypes.includes(file.type)
+    ) {
       setStatus("photoError");
+      return;
     }
+    setStatus("idle");
+    setSelection({ source: file });
   }
 
   async function submit() {
@@ -172,7 +191,7 @@ export function FeedComposer({
     setStatus("posting");
     try {
       onPublished(
-        await communityApi.publishPost(draft.trim(), photo, audience),
+        await communityApi.publishPost(draft.trim(), photo?.data, audience),
       );
       clearDraft();
     } catch {
@@ -216,11 +235,11 @@ export function FeedComposer({
           ref={picker}
           type="file"
           hidden
-          accept="image/jpeg,image/png,image/webp"
+          accept={cropTypes.join(",")}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) void pick(file);
+            if (file) pick(file);
           }}
         />
       </section>
@@ -322,10 +341,20 @@ export function FeedComposer({
             {photo && (
               <div className="relative shrink-0 overflow-hidden rounded-xl bg-cuw-surface">
                 <img
-                  src={photo}
+                  src={photo.data}
                   alt={copy.photoPreview}
                   className="max-h-72 w-full object-contain"
                 />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="absolute top-2 left-2 min-h-11 gap-2 rounded-full bg-white px-3"
+                  disabled={busy}
+                  onClick={() => setSelection(photo.selection)}
+                >
+                  <Crop aria-hidden className="size-5" />
+                  {ui.photo.crop}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -355,11 +384,6 @@ export function FeedComposer({
               <ImagePlus aria-hidden className="size-6 text-cuw-green" />
               {photo ? labels.change : labels.add}
             </Button>
-            {status === "preparing" && (
-              <p role="status" className="text-[15px] text-cuw-secondary">
-                {copy.preparingPhoto}
-              </p>
-            )}
             {draft.length >= 900 && (
               <span className="tabular-nums text-cuw-secondary">
                 {draft.length} / 1000
@@ -367,6 +391,23 @@ export function FeedComposer({
             )}
           </div>
         </form>
+        {selection && (
+          <PhotoCropDialog
+            selection={selection}
+            onCancel={() => {
+              setSelection(undefined);
+              if (openedWithPhoto.current && !changed) setOpen(false);
+            }}
+            onApply={(crop) => {
+              setPhoto({
+                data: profileOrPostPhoto(crop, "post"),
+                selection: crop.selection,
+              });
+              setSelection(undefined);
+              setStatus("idle");
+            }}
+          />
+        )}
         <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
           <DialogContent
             showCloseButton={false}

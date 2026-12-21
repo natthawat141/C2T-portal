@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const path = require("node:path");
 
 // Keep the language choice isolated from the English account and staff tests.
 module.exports = async function checkMobile(page, screenshot) {
@@ -165,6 +166,43 @@ async function checkComposerSheets(page, screenshot) {
   await composer.getByText("agenda.txt").waitFor();
   await composer.getByRole("button", { name: "移除附件" }).click();
 
+  const file = composer.locator('input[type="file"]');
+  const sample = path.join(
+    __dirname,
+    "../apps/member/src/assets/samples/member-avatar.png",
+  );
+  const uploads = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/attachments"))
+      uploads.push(request.url());
+  });
+  await file.setInputFiles(sample);
+  await panel.getByRole("button", { name: "16:9" }).click();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(uploads.length, 0);
+  await file.setInputFiles(sample);
+  await panel.getByRole("button", { name: "16:9" }).click();
+  await screenshot(page, "chat-crop-zh");
+  await panel.getByRole("button", { name: "使用图片" }).click();
+  const preview = composer.getByRole("img", { name: "member-avatar.png" });
+  await preview.waitFor();
+  assert.equal(uploads.length, 1);
+  assert.ok(
+    Math.abs(
+      (await preview.evaluate((img) => img.naturalWidth / img.naturalHeight)) -
+        16 / 9,
+    ) < 0.01,
+  );
+  await composer.getByRole("button", { name: "裁剪图片" }).click();
+  await panel.getByRole("button", { name: "重置" }).click();
+  await panel.getByRole("button", { name: "使用图片" }).click();
+  await page.waitForFunction(() => {
+    const img = document.querySelector(".chat-composer img");
+    return !!img?.naturalWidth && img.naturalWidth === img.naturalHeight;
+  });
+  assert.equal(uploads.length, 2);
+  await composer.getByRole("button", { name: "移除附件" }).click();
   await openSheet(stickers, priorSize.width, priorSize.height);
   await panel.getByRole("button", { name: "Thanks", exact: true }).click();
   await panel.waitFor({ state: "hidden" });

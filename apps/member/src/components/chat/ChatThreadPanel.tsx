@@ -1,3 +1,4 @@
+import type { PhotoSelection } from "@/components/common/photoCrop";
 import { useAppearance } from "@/appearance/useAppearance";
 import { careRoomReference } from "./careRoom";
 import { previewText } from "./previewText";
@@ -62,7 +63,7 @@ interface ChatThreadPanelProps {
   draft: ChatDraft;
   outgoing: OutgoingMessage[];
   onDraft: (patch: Partial<ChatDraft>) => void;
-  onAttachment: (file: File) => void;
+  onAttachment: (file: File, selection?: PhotoSelection) => void;
   onRead: (id: string) => void;
   onSend: () => void;
   onRetry: (outgoing: OutgoingMessage) => void;
@@ -767,7 +768,11 @@ export function ChatThreadPanel({
             onPickAttachment={onAttachment}
             onRemoveAttachment={() => onDraft({ attachment: undefined })}
             onRetryAttachment={() => {
-              if (draft.attachment) onAttachment(draft.attachment.file);
+              if (draft.attachment)
+                onAttachment(
+                  draft.attachment.file,
+                  draft.attachment.photoSelection,
+                );
             }}
             onCancelReply={() => onDraft({ reply: undefined })}
             onChangeEdit={(text) =>

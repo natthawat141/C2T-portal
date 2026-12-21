@@ -1,52 +1,15 @@
 import { useId, useRef, useState } from "react";
-import { Camera, Trash2 } from "lucide-react";
+import { Camera, Crop, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { PhotoCropDialog } from "@/components/common/PhotoCropDialog";
+import {
+  cropTypes,
+  profileOrPostPhoto,
+  type PhotoSelection,
+} from "@/components/common/photoCrop";
 import { useI18n } from "@/i18n";
 import { initials } from "@/lib/initials";
-
-const accepted = ["image/jpeg", "image/png", "image/webp"];
-
-async function thumbnail(file: File) {
-  const source = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = source;
-    await image.decode();
-    const { naturalWidth: width, naturalHeight: height } = image;
-    const side = Math.min(width, height);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = Math.min(side, 320);
-    const ctx = canvas.getContext("2d");
-    if (!ctx || !side) throw new Error("Invalid image");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(
-      image,
-      (width - side) / 2,
-      (height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
-    for (const quality of [0.9, 0.78, 0.6, 0.4]) {
-      const result = canvas.toDataURL("image/jpeg", quality);
-      if (
-        result.length <= 96000 &&
-        result.startsWith("data:image/jpeg;base64,")
-      )
-        return result;
-    }
-    throw new Error("Could not compress image");
-  } finally {
-    URL.revokeObjectURL(source);
-  }
-}
 
 export function AvatarPicker({
   value,
@@ -66,27 +29,23 @@ export function AvatarPicker({
   } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const hint = useId();
-  const [busy, setBusy] = useState(false);
+  const [selection, setSelection] = useState<PhotoSelection>();
+  const [previous, setPrevious] = useState<PhotoSelection>();
+  const busy = !!selection;
   const [error, setError] = useState<"invalid" | "large" | null>(null);
 
-  async function choose(file?: File) {
-    if (!file) return;
-    if (!accepted.includes(file.type)) return setError("invalid");
-    if (file.size > 8 * 1024 * 1024) return setError("large");
+  function edit(next?: PhotoSelection) {
     setError(null);
-    setBusy(true);
-    onBusyChange?.(true);
-    try {
-      const photo = await thumbnail(file);
-      if (input.current) onChange(photo);
-    } catch {
-      setError("invalid");
-    } finally {
-      setBusy(false);
-      onBusyChange?.(false);
-    }
+    setSelection(next);
+    onBusyChange?.(!!next);
   }
-
+  function choose(file?: File) {
+    if (!file) return;
+    if (!cropTypes.includes(file.type) || !file.size)
+      return setError("invalid");
+    if (file.size > 8 * 1024 * 1024) return setError("large");
+    edit({ source: file });
+  }
   return (
     <div aria-busy={busy} className="flex items-center gap-3 sm:gap-4">
       <input
@@ -94,19 +53,48 @@ export function AvatarPicker({
         hidden
         type="file"
         aria-label={photo.add}
-        accept={accepted.join(",")}
+        accept={cropTypes.join(",")}
         disabled={disabled || busy}
         onChange={(event) => {
-          void choose(event.target.files?.[0]);
+          choose(event.target.files?.[0]);
           event.target.value = "";
         }}
       />
-      <Avatar className="size-[76px] border-[3px] border-white shadow-[0_0_0_1px_#cad8e6] sm:size-[88px]">
-        <AvatarImage src={value || undefined} alt={name} />
-        <AvatarFallback className="bg-cuw-blue-soft text-2xl font-medium text-cuw-blue">
-          {initials(name) || <Camera />}
-        </AvatarFallback>
-      </Avatar>
+      {selection && (
+        <PhotoCropDialog
+          avatar
+          selection={selection}
+          onCancel={() => edit()}
+          onApply={(crop) => {
+            const result = profileOrPostPhoto(crop, "avatar");
+            setPrevious(crop.selection);
+            onChange(result);
+            edit();
+          }}
+        />
+      )}
+      <div className="relative shrink-0">
+        <Avatar className="size-[76px] border-[3px] border-white shadow-[0_0_0_1px_#cad8e6] sm:size-[88px]">
+          <AvatarImage src={value || undefined} alt={name} />
+          <AvatarFallback className="bg-cuw-blue-soft text-2xl font-medium text-cuw-blue">
+            {initials(name) || <Camera />}
+          </AvatarFallback>
+        </Avatar>
+        {value && (
+          <button
+            type="button"
+            className="absolute -inset-1 flex items-end justify-end rounded-full"
+            title={photo.crop}
+            aria-label={photo.crop}
+            disabled={disabled || busy}
+            onClick={() => edit(previous ?? { source: value })}
+          >
+            <span className="grid size-8 place-items-center rounded-full border-2 border-white bg-cuw-blue text-white">
+              <Crop className="size-4" aria-hidden />
+            </span>
+          </button>
+        )}
+      </div>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1">
           <Button
@@ -117,7 +105,7 @@ export function AvatarPicker({
             aria-describedby={hint}
             className="max-w-full min-h-11 gap-2 px-3 py-2 text-base [overflow-wrap:anywhere]"
           >
-            {busy ? <Spinner /> : <Camera aria-hidden="true" />}
+            <Camera aria-hidden="true" />
             {value ? photo.change : photo.add}
           </Button>
           {value && (
@@ -130,6 +118,7 @@ export function AvatarPicker({
               disabled={disabled || busy}
               onClick={() => {
                 setError(null);
+                setPrevious(undefined);
                 onChange("");
               }}
             >

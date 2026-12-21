@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useState,
   useId,
   useRef,
   type FormEvent,
@@ -9,13 +10,20 @@ import {
   SendHorizontal,
   Check,
   ChevronRight,
+  Crop,
   FileText,
   Image as ImageIcon,
   Paperclip,
   Sticker,
   X,
 } from "lucide-react";
-import type { ChatMessage } from "@/api/portal";
+import { CHAT_ATTACHMENT_LIMIT_BYTES, type ChatMessage } from "@/api/portal";
+import { PhotoCropDialog } from "@/components/common/PhotoCropDialog";
+import {
+  chatPhoto,
+  cropTypes,
+  type PhotoSelection,
+} from "@/components/common/photoCrop";
 import { stickers } from "@/assets/stickers";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -37,7 +45,7 @@ interface ChatComposerProps {
   savingEdit: boolean;
   onDraftText: (text: string) => void;
   onSetSticker: (stickerId?: string) => void;
-  onPickAttachment: (file: File) => void;
+  onPickAttachment: (file: File, selection?: PhotoSelection) => void;
   onRemoveAttachment: () => void;
   onRetryAttachment: () => void;
   onCancelReply: () => void;
@@ -75,12 +83,16 @@ export function ChatComposer({
   const tooLong = Array.from(trimmed).length > messageLimit;
   const activeSticker = stickers.find((item) => item.id === draft.stickerId);
   const attachment = draft.attachment;
+  const [selection, setSelection] = useState<PhotoSelection>();
   const uploadPending = attachment && attachment.state !== "ready";
   const hasContent = editing
     ? Boolean(trimmed)
     : Boolean(trimmed || draft.stickerId || attachment?.uploaded);
   const disabled =
-    !hasContent || tooLong || (editing ? savingEdit : Boolean(uploadPending));
+    !!selection ||
+    !hasContent ||
+    tooLong ||
+    (editing ? savingEdit : Boolean(uploadPending));
 
   useEffect(() => {
     queued.current = false;
@@ -191,6 +203,20 @@ export function ChatComposer({
                       </p>
                     )}
                   </div>
+                  {attachment.photoSelection &&
+                    attachment.state === "ready" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-11 rounded-full text-cuw-blue"
+                        aria-label={t.photo.crop}
+                        title={t.photo.crop}
+                        onClick={() => setSelection(attachment.photoSelection)}
+                      >
+                        <Crop className="size-5" aria-hidden />
+                      </Button>
+                    )}
                   {attachment.state !== "ready" &&
                     attachment.state !== "uploading" && (
                       <Button
@@ -228,6 +254,18 @@ export function ChatComposer({
       <div className="mx-auto flex max-w-[70rem] items-end gap-2 max-[359px]:gap-1 sm:gap-3">
         {!editing && (
           <div className="shrink-0 pb-0.5">
+            {selection && (
+              <PhotoCropDialog
+                selection={selection}
+                onCancel={() => setSelection(undefined)}
+                onApply={async (crop) => {
+                  const file = await chatPhoto(crop);
+                  if (!fileInput.current) return;
+                  onPickAttachment(file, crop.selection);
+                  setSelection(undefined);
+                }}
+              />
+            )}
             <input
               ref={fileInput}
               hidden
@@ -236,7 +274,15 @@ export function ChatComposer({
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
-                if (file) onPickAttachment(file);
+                if (!file) return;
+                if (
+                  cropTypes.includes(file.type) &&
+                  file.size > 0 &&
+                  file.size <= CHAT_ATTACHMENT_LIMIT_BYTES &&
+                  /\.(png|jpe?g|webp)$/i.test(file.name)
+                ) {
+                  setSelection({ source: file });
+                } else onPickAttachment(file);
               }}
             />
             <ComposerPicker
@@ -459,7 +505,7 @@ function DraftPhoto({ file }: { file: File }) {
     <img
       ref={photo}
       alt={file.name}
-      className="my-1.5 size-16 shrink-0 rounded-lg object-cover"
+      className="my-1.5 size-16 shrink-0 rounded-lg object-contain"
     />
   );
 }

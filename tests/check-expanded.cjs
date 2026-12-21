@@ -710,6 +710,23 @@ async function checkMemberTabs(page) {
           "../apps/member/src/assets/samples/member-avatar.png",
         ),
       );
+    const picker = a.getByRole("dialog", { name: "Crop photo" });
+    await picker.getByRole("button", { name: "4:5" }).click();
+    await picker.getByRole("button", { name: "Use photo" }).click();
+    const draftPhoto = a.locator('.feed-editor img[src^="data:image/jpeg"]');
+    await draftPhoto.waitFor();
+    const ratio = await draftPhoto.evaluate(
+      (img) => img.naturalWidth / img.naturalHeight,
+    );
+    assert.ok(Math.abs(ratio - 0.8) < 0.01);
+    await a.getByRole("button", { name: "Crop photo" }).click();
+    await picker.getByRole("button", { name: "16:9" }).click();
+    await a.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(
+      await draftPhoto.evaluate((img) => img.naturalWidth / img.naturalHeight),
+      ratio,
+    );
     await a.getByRole("button", { name: "Remove photo" }).waitFor();
     await a.getByRole("button", { name: "Publish post" }).click();
     await a
@@ -737,6 +754,10 @@ async function checkMemberTabs(page) {
           "../apps/member/src/assets/samples/member-avatar.png",
         ),
       );
+    await a
+      .getByRole("dialog", { name: "Profile photo" })
+      .getByRole("button", { name: "Use photo" })
+      .click();
     await a.locator('img[src^="data:image/jpeg"]').first().waitFor();
     await screenshot(a, "me-before-save");
     await a

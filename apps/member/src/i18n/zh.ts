@@ -109,6 +109,7 @@ export const zh: Dictionary = {
     suspendedBody: "请联系团队核实您的会员状态。", // TODO verify
   },
   photo: {
+    crop: "裁剪图片",
     add: "上传头像",
     change: "更换头像",
     remove: "移除头像",
