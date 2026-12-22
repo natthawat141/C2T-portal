@@ -2,7 +2,7 @@ import { profileChoices, detailChoices } from "@/shared/profileAudiences";
 import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { ProfileLinks, SocialAudience } from "./ProfileLinks";
 import { ScheduleLink } from "@/components/layout/ScheduleLink";
-import { sqliteMode } from "@/api/portal";
+import { isLocalDemo, sqliteMode } from "@/api/portal";
 import { AppearanceShortcut } from "@/appearance/AppearancePicker";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { alertLabels } from "@/i18n/notifications";
@@ -362,12 +362,14 @@ export function VisibilityOptions({ form, patch }: EditProps) {
   const { language, t } = useI18n();
   const labels = profileLabels[language];
   const hidden = form.visibility === "hidden";
+  const account = accountCopy[language];
+  const cardHint = isLocalDemo ? account.cardFriends : account.cardHidden;
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-white p-1.5 sm:p-2">
         <AudiencePicker
           id="profile-visibility"
-          title={accountCopy[language].visibilityQuestion}
+          title={account.visibilityQuestion}
           label={form.displayName}
           subtitle={labels.profile}
           icon={
@@ -410,7 +412,9 @@ export function VisibilityOptions({ form, patch }: EditProps) {
         aria-live="polite"
         className="px-2 text-[15px] leading-6 text-cuw-secondary"
       >
-        {hidden ? t.review.visibilityHidden : labels.networkHint}
+        {hidden
+          ? t.review.visibilityHidden
+          : [labels.networkHint, cardHint].join(" ")}
       </p>
     </div>
   );

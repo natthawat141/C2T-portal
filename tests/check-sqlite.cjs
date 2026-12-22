@@ -433,6 +433,8 @@ async function check() {
     console.log("Unpublished class hidden and published class visible");
     await member.goto(base + "account/card");
     await expectText(member, "02-0001");
+    const cardPrivacy = "เฉพาะคุณเท่านั้นที่เห็นบัตรผู้เรียน";
+    await expectText(member, cardPrivacy);
     await capture(member, "member-card");
     await member.goto(base + "account/edit");
     await member.locator("#profile-displayName").fill("Test Updated");
@@ -473,6 +475,7 @@ async function check() {
     await capture(member, "member-classic");
     await member.goto(base + "account");
     await member.goto(base + "account#profile-visibility");
+    await member.getByText(cardPrivacy).waitFor();
     await member.locator("#locationAudience").click();
     await member
       .getByRole("dialog")

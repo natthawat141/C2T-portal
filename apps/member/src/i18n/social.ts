@@ -95,9 +95,9 @@ const labels = {
   requests: ["Friend requests", "คำขอเป็นเพื่อน", "好友申请"],
   unfriend: ["Remove friend", "ลบเพื่อน", "删除好友"],
   unfriendHint: [
-    "You will no longer see each other’s student cards or friends-only posts.",
-    "คุณทั้งสองจะไม่เห็นบัตรผู้เรียนและโพสต์เฉพาะเพื่อนของกันและกันอีก",
-    "删除后，双方将无法查看彼此的学员证和仅好友可见的动态。",
+    "You will both lose access to information shared only with friends.",
+    "คุณทั้งสองจะไม่เห็นข้อมูลที่อีกฝ่ายแชร์เฉพาะเพื่อนอีกต่อไป",
+    "删除后，双方将无法查看彼此仅向好友分享的信息。",
   ],
   myFriends: ["My friends", "เพื่อนของฉัน", "我的好友"],
   incoming: ["New requests", "คำขอใหม่", "新申请"],
