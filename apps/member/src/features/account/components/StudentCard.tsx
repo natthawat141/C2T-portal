@@ -51,23 +51,23 @@ export function StudentCard({ card }: { card: StudentIdentity }) {
       >
         <defs>
           <linearGradient
-            id={id + "-navy"}
+            id={id + "-burgundy"}
             gradientUnits="userSpaceOnUse"
             x1="-15"
             y1="73.8"
             x2="373"
             y2="152.2"
           >
-            <stop offset=".0377" stopColor="#194984" />
-            <stop offset=".5849" stopColor="#163966" />
-            <stop offset=".9811" stopColor="#14233a" />
+            <stop offset=".037736" stopColor="#4b1929" />
+            <stop offset=".58491" stopColor="#3e1422" />
+            <stop offset=".98113" stopColor="#321019" />
           </linearGradient>
           <clipPath id={id + "-edge"}>
             <rect width="358" height="226" rx="12" />
           </clipPath>
         </defs>
         <g clipPath={`url(#${id}-edge)`}>
-          <rect width="358" height="226" fill={`url(#${id}-navy)`} />
+          <rect width="358" height="226" fill={`url(#${id}-burgundy)`} />
           <use href={guilloche + "#guilloche"} />
           <text
             x="22"
@@ -195,7 +195,7 @@ export function CardViewer({
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="h-dvh w-screen max-w-none place-content-center overflow-auto rounded-none bg-[radial-gradient(ellipse_at_top,#1b3654,#040e1d_78%)] p-0 text-white sm:max-w-none"
+        className="h-dvh w-screen max-w-none place-content-center overflow-auto rounded-none bg-[#111c2e] p-0 text-white sm:max-w-none"
       >
         <div className="student-card-viewer">
           <DialogTitle className="text-lg">{copy.memberCard}</DialogTitle>

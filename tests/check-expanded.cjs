@@ -64,6 +64,19 @@ async function member(
   };
 }
 
+async function checkCardPalette(face) {
+  const stops = await face
+    .locator("stop")
+    .evaluateAll((nodes) =>
+      nodes.map((stop) => getComputedStyle(stop).stopColor),
+    );
+  assert.deepEqual(stops, [
+    "rgb(75, 25, 41)",
+    "rgb(62, 20, 34)",
+    "rgb(50, 16, 25)",
+  ]);
+}
+
 async function screenshot(page, label) {
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -399,6 +412,7 @@ async function checkMemberTabs(page) {
       await idCard.getAttribute("aria-label"),
       /Student ID 01-\d{4}$/,
     );
+    await checkCardPalette(idCard);
     assert.equal(await idCard.locator("image").count(), 0);
     assert.equal(await idCard.getAttribute("viewBox"), "0 0 358 226");
     const number = (await idCard.getAttribute("aria-label")).split(" ").at(-1);
@@ -442,6 +456,7 @@ async function checkMemberTabs(page) {
       ...foundingFace,
       "01-0001",
     ]);
+    await checkCardPalette(sharedCard);
     const face = await sharedCard.boundingBox();
     const close = await viewer
       .getByRole("button", { name: "Close" })
@@ -854,6 +869,7 @@ async function checkMemberTabs(page) {
       .getByRole("dialog")
       .getByRole("img", { name: /Student ID 01-/ });
     await expandedCard.waitFor();
+    await checkCardPalette(expandedCard);
     assert.equal(await expandedCard.locator("image").count(), 0);
     assert.equal(await a.getByRole("dialog").locator("img").count(), 0);
     await screenshot(a, "card-fullscreen");
