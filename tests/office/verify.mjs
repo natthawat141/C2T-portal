@@ -1,3 +1,4 @@
+import { gradeChecks } from "./gradebook.mjs";
 import { surveyChecks } from "./surveys.mjs";
 import { chatChecks } from "./chat.mjs";
 import { strict as assert } from "node:assert";
@@ -95,4 +96,5 @@ await sandbox(async (role) => {
   );
   await chatChecks(role);
   await surveyChecks(role);
+  await gradeChecks(role);
 });

@@ -42,7 +42,7 @@ const care =
 const manage =
   "task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
 const scores =
-  "score.policy score.save score.publish score.revise grade.certify review.decide team.save team.release";
+  "score.policy score.lesson score.prepare team.propose team.confirm score.save score.publish score.revise grade.certify review.decide team.save team.release";
 const auth =
   "staff.create staff.suspend staff.restore grant.apply grant.revoke";
 const director =

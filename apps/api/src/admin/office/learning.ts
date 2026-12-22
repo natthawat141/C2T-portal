@@ -1,3 +1,4 @@
+import { applyGrades } from "./gradebook.js";
 import type {
   CommandResponse,
   Invite,
@@ -207,6 +208,20 @@ async function attendance(
   if (key === "attendance.open" || key === "attendance.end") {
     const open = key === "attendance.open";
     fresh(open ? m.checkin !== "open" : m.checkin === "open");
+    if (open && m.checkin === "waiting") {
+      const membership = new Map(
+        (
+          await tx.publishedGroupMembership.findMany({
+            where: { cohortId: c.cohort },
+          })
+        ).map((x) => [x.enrollmentId, x.groupId]),
+      );
+      for (const inv of f.list<Invite>("invite").filter((i) => i.event === id))
+        f.set("invite", inv.id, {
+          ...inv,
+          cohortGroup: membership.get(inv.person) || "",
+        });
+    }
     if (open && m.checkin === "closed") p.text("reason", 400);
     f.set("event", id, {
       ...m,
@@ -254,6 +269,7 @@ async function attendance(
       m.checkin === "closed" ||
       (await tx.classMark.findUnique({ where }))?.published
     ) {
+      f.set("league", "attendanceRevision", f.version + 1);
       requestReview(
         c,
         "attendance",
@@ -395,39 +411,8 @@ async function surveys(
 }
 async function grades(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   const { tx, f, a } = c;
-  const settings = meta(f);
-  if (key === "score.policy") {
-    f.set("cohort", "main", {
-      ...settings,
-      threshold: p.num("threshold", 0, 100),
-      maxBonus: p.num("maxBonus", 0, 100),
-    });
-    return { message: "บันทึกเกณฑ์ของรุ่นนี้แล้ว" };
-  }
-  if (key === "grade.certify") {
-    const ids = p.ids();
-    for (const id of ids) {
-      const member = await getPerson(c, id);
-      assert(
-        !f
-          .list<Review>("review")
-          .some((r) => r.person === id && r.state === "pending"),
-        "ยังมีรายการทบทวนของ " + member.member.displayName,
-      );
-      const marks = await tx.classMark.findMany({
-        where: { enrollmentId: id, published: true },
-      });
-      assert(
-        marks.length &&
-          marks.reduce((sum, x) => sum + x.points, 0) / marks.length >=
-            settings.threshold,
-        "คะแนนเผยแพร่เฉลี่ยยังไม่ถึงเกณฑ์ของ " + member.member.displayName,
-      );
-      f.set("person", id, { ...extra(f, id), certified: true });
-      pushNotice(f, id, "score", "รับรองผลเรียนแล้ว", "รอทีมหลักสูตรออกใบรับรอง");
-    }
-    return { count: ids.length, message: "รับรองผล " + ids.length + " คนแล้ว" };
-  }
+  if (!["team.save", "team.release"].includes(key))
+    return applyGrades(c, key, p);
   const event = (await readEvent(c, p.id("event"))).id;
   check(a.role !== "E" || a.task === event);
   const m = eventMeta(f, event);
@@ -523,76 +508,8 @@ async function grades(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       message: release ? "ประกาศคะแนนกลุ่มแล้ว" : "ส่งคะแนนกลุ่มให้ตรวจแล้ว",
     };
   }
-  check(["score.save", "score.revise", "score.publish"].includes(key));
-  const publish = key === "score.publish";
-  const rows = p.rows("rows", 1000);
-  for (const row of rows) {
-    const person = row.id("person"),
-      keyId = keyFor(event, person);
-    await getPerson(c, person);
-    findInvite(c, event, person);
-    const where = {
-      enrollmentId_sessionId: { enrollmentId: person, sessionId: event },
-    };
-    const old = await tx.classMark.findUnique({ where });
-    const prev = f.get<PersonalMark>("personalScore", keyId);
-    if (!publish && old?.published)
-      check(key === "score.revise", "ต้องใช้การแก้ไขผลที่ประกาศแล้ว");
-    if (publish) {
-      fresh(old && !old.published, "กรุณาบันทึกร่างก่อนประกาศ");
-      await tx.classMark.update({
-        where,
-        data: { published: true, version: { increment: 1 } },
-      });
-      f.set("personalScore", keyId, {
-        base: prev?.base ?? old.points,
-        bonus: prev?.bonus ?? 0,
-        reason: prev?.reason ?? "",
-        by: prev?.by ?? a.id,
-        published: old.points,
-      });
-      pushNotice(
-        f,
-        person,
-        "score",
-        "ประกาศผลแล้ว",
-        "ตรวจผลหรือยื่นทบทวนได้ในประวัติการเรียน",
-        event,
-        event,
-      );
-    } else {
-      const base = row.num("points", 0, 100),
-        bonus = row.num("bonus", 0, settings.maxBonus, 0);
-      const reason = row.text(
-        "reason",
-        500,
-        !(bonus || old?.published || prev?.published !== undefined),
-      );
-      const points = Math.min(100, base + bonus);
-      await tx.classMark.upsert({
-        where,
-        create: { enrollmentId: person, sessionId: event, points },
-        update: { points, published: false, version: { increment: 1 } },
-      });
-      f.set("personalScore", keyId, {
-        base,
-        bonus,
-        reason,
-        by: a.id,
-        published: old?.published ? old.points : prev?.published,
-      });
-      if (old?.published)
-        f.set("person", person, { ...extra(f, person), certified: false });
-    }
-  }
-  return {
-    id: event,
-    count: rows.length,
-    message:
-      (publish ? "ประกาศผลแล้ว " : "เก็บร่างคะแนนแล้ว ") + rows.length + " คน",
-  };
+  return { message: "" };
 }
-
 export async function learning(
   c: Ctx,
   key: string,

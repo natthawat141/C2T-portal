@@ -1,4 +1,5 @@
-import { Settings2, Users, UsersRound } from "lucide-react";
+import { GradeHome, GradeTabs } from "./Gradebook";
+import { Settings2 } from "lucide-react";
 import type { Mark, Review } from "@c2t/types/office";
 import {
   useOffice,
@@ -20,7 +21,6 @@ import {
   EventPick,
   PeopleList,
   DetailLine,
-  Tabs,
 } from "../components/Controls";
 
 type Row = {
@@ -28,11 +28,22 @@ type Row = {
   name: string;
   score?: Mark;
   status: string;
-  participated?: boolean;
+  participated?: string;
   attendance?: string;
   certified?: boolean;
 };
 export function Scores() {
+  const { q, d } = useOffice();
+  if (
+    d.gradebook &&
+    !["team", "individual"].includes(
+      q.tab || (q.event ? "individual" : "matrix"),
+    )
+  )
+    return <GradeHome sheet={d.gradebook} />;
+  return <ByEvent />;
+}
+function ByEvent() {
   const { d, q, patch, can, edit, run } = useOffice();
   const { simple } = useActions();
   const judge = d.context.role === "E",
@@ -45,7 +56,18 @@ export function Scores() {
     firstEvent(d);
   const meeting = byId(d.meetings, id);
   const marks = d.marks.filter((m) => m.event === id);
-  const survey = byId(d.surveys, id);
+  const survey = d.surveys.filter(
+    (s) =>
+      (s.event === id && !s.confidential && s.publishedAt) ||
+      (s.event === id && s.legacy && s.status !== "draft"),
+  );
+  const detail = (person: string) =>
+    d.gradebook?.transcripts.find((t) => t.person === person);
+  const proof = (person: string) =>
+    detail(person)?.lessons.find((l) => l.event === id);
+  const enabled =
+    !!d.gradebook?.programme.find((r) => r.event === id)?.weight &&
+    meeting?.checkin === "closed";
   const teams: Row[] = d.teams
     .filter((g) => g.published > 0)
     .map((g) => {
@@ -62,7 +84,15 @@ export function Scores() {
         status: score?.state ?? "none",
         score,
         attendance: i.attendance,
-        participated: !!survey?.answers.some((ans) => ans.person === i.person),
+        participated: survey.length
+          ? survey.filter((s) =>
+              s.answers.some((ans) => ans.person === i.person),
+            ).length +
+            " / " +
+            survey.length +
+            " · +" +
+            (proof(i.person)?.evidence?.extra || 0)
+          : "—",
         certified: byId(d.people, i.person)?.certified,
       };
     });
@@ -71,28 +101,7 @@ export function Scores() {
     ? { submit: "team.save", publish: "team.release" }
     : { submit: "score.save", publish: "score.publish" };
   const policy = () =>
-    simple("score.policy", {
-      title: "เกณฑ์คะแนน · รุ่น " + d.cohort.number,
-      note: "เกณฑ์ทดลองใช้ค่าเฉลี่ยของผลที่ประกาศ คะแนนพิเศษให้แยกตามหลักฐานและรวมได้ไม่เกิน 100 ต่อครั้ง",
-      fields: [
-        {
-          key: "threshold",
-          label: "ค่าเฉลี่ยขั้นต่ำเพื่อรับรอง",
-          type: "number",
-          min: 0,
-          max: 100,
-        },
-        {
-          key: "maxBonus",
-          label: "คะแนนพิเศษสูงสุดต่อครั้ง",
-          type: "number",
-          min: 0,
-          max: 100,
-        },
-      ],
-      initial: { threshold: d.cohort.threshold, maxBonus: d.cohort.maxBonus },
-      submit: "บันทึกเกณฑ์",
-    });
+    patch({ tab: "policy", event: undefined, id: undefined });
   const numberField: Field = {
     key: "points",
     label: "คะแนนหลัก (0–100)",
@@ -110,7 +119,7 @@ export function Scores() {
     if (!group)
       fields.push({
         key: "bonus",
-        label: "คะแนนพิเศษ (0–" + d.cohort.maxBonus + ")",
+        label: "จิตพิสัย (0–" + d.cohort.maxBonus + ")",
         type: "number",
         half: true,
         min: 0,
@@ -118,7 +127,7 @@ export function Scores() {
       });
     fields.push({
       ...reason,
-      label: group ? "หลักฐานการให้คะแนน" : "เหตุผลเมื่อให้คะแนนพิเศษหรือแก้ผล",
+      label: group ? "หลักฐานการให้คะแนน" : "เหตุผลเมื่อให้จิตพิสัยหรือแก้ผล",
       optional: !required && !group,
     });
     edit({
@@ -131,13 +140,13 @@ export function Scores() {
           <p>{meeting?.title}</p>
           {single && !group && (
             <>
-              <DetailLine name="เข้าเรียน" value={label(first.attendance)} />
+              {proof(first.id)?.issue && <p>{proof(first.id)?.issue}</p>}
               <DetailLine
-                name="แบบสำรวจ"
-                value={
-                  survey ? (first.participated ? "ส่งแล้ว" : "ยังไม่ส่ง") : "ไม่มีรอบ"
-                }
+                name="คะแนนตามหลักฐาน"
+                value={proof(first.id)?.evidence?.recommended}
               />
+              <DetailLine name="เข้าเรียน" value={label(first.attendance)} />
+              <DetailLine name="แบบสำรวจ" value={first.participated} />
             </>
           )}
           {!single && <p>ใช้คะแนนเดียวกันกับทุกคนที่เลือก ตรวจรายชื่อก่อนยืนยัน</p>}
@@ -145,13 +154,20 @@ export function Scores() {
       ),
       fields,
       initial: {
-        points: single ? (old?.points ?? "") : "",
+        points: single
+          ? (old?.points ?? proof(first.id)?.evidence?.recommended ?? "")
+          : "",
         bonus: single ? (old?.bonus ?? 0) : 0,
         reason: single ? (old?.reason ?? "") : "",
       },
       validate: (v) =>
-        !group && Number(v.bonus) > 0 && !String(v.reason ?? "").trim()
-          ? "กรุณาระบุหลักฐานประกอบคะแนนพิเศษ"
+        !group &&
+        (Number(v.bonus) > 0 ||
+          batch.some(
+            (x) => Number(v.points) !== proof(x.id)?.evidence?.recommended,
+          )) &&
+        !String(v.reason ?? "").trim()
+          ? "ระบุเหตุผลเมื่อให้จิตพิสัยหรือปรับจากหลักฐาน"
           : undefined,
       review: single
         ? undefined
@@ -219,7 +235,10 @@ export function Scores() {
   const ready = (r: Row) =>
     group
       ? r.status === "submitted" && r.score?.by !== d.context.id
-      : r.status === "draft";
+      : enabled &&
+        r.status === "draft" &&
+        !!proof(r.id)?.proposal &&
+        !proof(r.id)?.issue;
   function certify(batch: Row[], clear?: () => void) {
     simple(
       "grade.certify",
@@ -228,7 +247,7 @@ export function Scores() {
         note: (
           <>
             <p>
-              ตรวจค่าเฉลี่ยของคะแนนที่ประกาศแล้วจากทุกกิจกรรม เกณฑ์ขั้นต่ำ{" "}
+              ตรวจผลสะสมจากคะแนนหลักถ่วงน้ำหนักและคะแนนเสริมหลังใช้เพดาน เกณฑ์ขั้นต่ำ{" "}
               {d.cohort.threshold} คะแนน ผู้ที่ยังมีคำร้องค้างต้องตรวจให้จบก่อน
             </p>
             <PeopleList names={batch.map((m) => m.name)} />
@@ -256,27 +275,20 @@ export function Scores() {
           </Button>
         )}
       </Header>
-      {!judge && (
-        <Tabs
-          active={group ? "team" : "individual"}
-          onChange={(tab) =>
-            patch({ tab, query: undefined, filter: undefined })
-          }
-          tabs={[
-            {
-              id: "individual",
-              label: "รายบุคคล",
-              icon: Users,
-              count: people.length,
-            },
-            {
-              id: "team",
-              label: "คะแนนกลุ่ม",
-              icon: UsersRound,
-              count: teams.length,
-            },
-          ]}
-        />
+      {!judge && <GradeTabs />}
+      {!group && meeting && (
+        <div className="grade-caption">
+          {meeting.checkin !== "closed"
+            ? "คาบนี้ยังไม่ปิดเช็กชื่อ"
+            : !d.gradebook?.programme.find((x) => x.event === id)?.weight
+              ? "คาบนี้ไม่นับคะแนน เลือกน้ำหนักในเกณฑ์ก่อน"
+              : "คะแนนหลักคิดตามการเข้าเรียน คะแนนแบบสำรวจคิดจากการส่งครบและใช้เพดานแยกจากจิตพิสัย"}
+        </div>
+      )}
+      {group && (
+        <div className="grade-caption">
+          ผลประเมินผลงานประจำกิจกรรมจากกรรมการ แยกจากอันดับกลุ่มสะสมของรุ่น
+        </div>
       )}
       {!meeting ? (
         <Empty title="ยังไม่มีกิจกรรมที่ให้คะแนนได้" />
@@ -318,9 +330,8 @@ export function Scores() {
                     id: "survey",
                     name: "แบบสำรวจ",
                     width: 105,
-                    value: (r: Row) => Number(r.participated),
-                    cell: (r: Row) =>
-                      survey ? (r.participated ? "ส่งแล้ว" : "ยังไม่ส่ง") : "—",
+                    value: (r: Row) => r.participated || "",
+                    cell: (r: Row) => r.participated,
                   },
                 ]
               : []),
@@ -335,7 +346,7 @@ export function Scores() {
               ? [
                   {
                     id: "bonus",
-                    name: "พิเศษ",
+                    name: "จิตพิสัย",
                     width: 68,
                     value: (r: Row) => r.score?.bonus ?? 0,
                     cell: (r: Row) =>
@@ -375,7 +386,10 @@ export function Scores() {
               width: 155,
               cell: (r) => (
                 <div className="row">
-                  <Button onClick={() => score([r])}>
+                  <Button
+                    disabled={!group && (!enabled || !proof(r.id)?.evidence)}
+                    onClick={() => score([r])}
+                  >
                     {r.score ? "แก้ไข" : "ให้คะแนน"}
                   </Button>
                   {can(actions.publish) && ready(r) && (
@@ -387,7 +401,7 @@ export function Scores() {
                     r.status === "released" &&
                     can("grade.certify") && (
                       <Button
-                        disabled={r.certified}
+                        disabled={r.certified || !!detail(r.id)?.hold.length}
                         kind="flat"
                         onClick={() => certify([r])}
                       >
@@ -398,12 +412,30 @@ export function Scores() {
               ),
             },
           ]}
-          onOpen={(r) => score([r])}
+          onOpen={(r) =>
+            group || (enabled && proof(r.id)?.evidence)
+              ? score([r])
+              : patch({ tab: "matrix", event: id, id: r.id })
+          }
           bulk={(rs, clear) => (
             <>
-              <Button onClick={() => score(rs, clear)}>ให้คะแนนชุดนี้</Button>
+              <Button
+                disabled={
+                  !group && (!enabled || rs.some((r) => !proof(r.id)?.evidence))
+                }
+                onClick={() => score(rs, clear)}
+              >
+                ให้คะแนนชุดนี้
+              </Button>
               {!group && can("grade.certify") && (
-                <Button onClick={() => certify(rs, clear)}>รับรองผล</Button>
+                <Button
+                  disabled={rs.some(
+                    (r) => r.certified || !!detail(r.id)?.hold.length,
+                  )}
+                  onClick={() => certify(rs, clear)}
+                >
+                  รับรองผล
+                </Button>
               )}
               {can(actions.publish) && (
                 <Button

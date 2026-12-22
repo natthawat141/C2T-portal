@@ -422,7 +422,9 @@ export type TeamLoad = {
   unreached: number;
   waiting: number;
 };
+export type * from "./gradebook.js";
 export type OfficeData = {
+  gradebook?: import("./gradebook.js").Gradebook;
   chat?: ChatData;
   tasks: TaskRow[];
   insights?: Insight;

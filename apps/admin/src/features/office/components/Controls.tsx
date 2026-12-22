@@ -1,6 +1,8 @@
 import { CaseFile } from "./CaseFile";
 import {
   useState,
+  useLayoutEffect,
+  useRef,
   type ReactNode,
   type FormEvent,
   type ComponentProps,
@@ -362,8 +364,19 @@ export function Tabs({
   active: string;
   onChange: (s: string) => void;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const area = strip.current,
+      item = area?.querySelector<HTMLButtonElement>(".selected");
+    if (!area || !item || area.scrollWidth <= area.clientWidth) return;
+    const box = area.getBoundingClientRect(),
+      target = item.getBoundingClientRect();
+    if (target.right > box.right - 8 || target.left < box.left + 8)
+      area.scrollLeft +=
+        target.left - box.left + (target.width - box.width) / 2;
+  }, [active]);
   return (
-    <div className="tabs">
+    <div className="tabs" ref={strip}>
       {tabs.map(
         (t) =>
           t && (
@@ -441,7 +454,7 @@ export function DetailLine({
   return (
     <div className="detail-line">
       <span>{name}</span>
-      <div>{value || "—"}</div>
+      <div>{value === 0 ? 0 : value || "—"}</div>
     </div>
   );
 }

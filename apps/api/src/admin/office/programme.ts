@@ -29,6 +29,7 @@ import type {
 import { Input } from "./input.js";
 import type { CaseMeta } from "./snapshot.js";
 import type { Tx } from "../policy.js";
+import { gradebook } from "./gradebook.js";
 export const features = [
   "groups",
   "surveys",
@@ -638,6 +639,14 @@ export async function programme(
       title = p.text("title", 160),
       venue = p.text("venue", 200),
       description = p.text("description", 1500, true);
+    const hostGroup = p.id("hostGroup", true);
+    if (hostGroup)
+      check(
+        !!(await tx.publishedGroup.findFirst({
+          where: { cohortId: c.cohort, groupId: hostGroup },
+        })),
+        "เจ้าภาพต้องเป็นกลุ่มที่เผยแพร่ในรุ่นนี้",
+      );
     const repeat = p.num("repeat", 1, 52, 1);
     const weeks = p.num("weeks", 1, 12, 1);
     const skip = new Set(p.has("skip") ? p.ids("skip", true, 52) : []);
@@ -711,6 +720,7 @@ export async function programme(
         contact: p.text("contact", 100, true),
         material: p.map("material"),
         organizer: p.text("organizer", 135, true) || a.name,
+        hostGroup: p.id("hostGroup", true) || undefined,
         respond,
         series,
         target,
@@ -734,13 +744,21 @@ export async function programme(
     key === "certificate.issue"
   ) {
     const ids = p.ids();
+    const approved =
+      key === "certificate.issue"
+        ? new Set(
+            (await gradebook(c)).transcripts
+              .filter((x) => x.certified)
+              .map((x) => x.person),
+          )
+        : undefined;
     for (const id of ids) {
       const person = await getPerson(c, id);
       const prior = extra(f, id);
       assert(person.studentNumber, "ยังไม่มีรหัสผู้เรียน");
       if (key === "certificate.issue") {
         assert(
-          prior.certified,
+          prior.certified && approved?.has(id),
           "Director ยังไม่รับรองผลของ " + person.member.displayName,
         );
         f.set("person", id, {

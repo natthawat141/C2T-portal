@@ -1,0 +1,100 @@
+export type GradingRule = {
+  version: number;
+  at: string;
+  by: string;
+  reason: string;
+  threshold: number;
+  minPresence: number;
+  late: number;
+  maxBonus: number;
+  perSession: number;
+  leave: "exclude" | "count";
+  attendanceWeight: number;
+  hostWeight: number;
+  visitorWeight: number;
+  hostGoal: number;
+  visitorGoal: number;
+};
+export type LessonRule = {
+  event: string;
+  weight: number;
+  hosts: { group: string; share: number }[];
+  by?: string;
+  reason?: string;
+  at?: string;
+};
+export type Evidence = {
+  event: string;
+  status: string;
+  checked: string;
+  weight: number;
+  recommended: number;
+  version: number;
+  credited: { round: string; title: string; value: number }[];
+  extra: number;
+};
+export type Decision = {
+  evidence?: Evidence;
+  base: number;
+  conduct: number;
+  by: string;
+  reason: string;
+  at: string;
+  releasedAt?: string;
+};
+export type LessonGrade = {
+  event: string;
+  evidence?: Evidence;
+  issue?: string;
+  proposal?: Decision;
+  release?: Decision;
+  history?: Decision[];
+};
+export type Transcript = {
+  person: string;
+  lessons: LessonGrade[];
+  base?: number;
+  conduct: number;
+  survey: number;
+  bonus: number;
+  total?: number;
+  attended: number;
+  sessions: number;
+  hold: string[];
+  certified: boolean;
+};
+export type LeagueEntry = {
+  group: string;
+  name: string;
+  rank?: number;
+  points?: number;
+  attended: number;
+  places: number;
+  hosts: number;
+  guests: number;
+  attendancePoints: number;
+  hostPoints: number;
+  guestPoints: number;
+  events: { event: string; title: string; visitors: number; share: number }[];
+};
+export type TeamBoard = {
+  attendanceRevision?: number;
+  rows: LeagueEntry[];
+  rule: GradingRule;
+  at: string;
+  by: string;
+  reason: string;
+  released?: string;
+  approvedBy?: string;
+};
+export type Gradebook = {
+  policy: GradingRule;
+  policies: GradingRule[];
+  programme: LessonRule[];
+  transcripts: Transcript[];
+  preview?: LeagueEntry[];
+  proposed?: TeamBoard;
+  stale?: boolean;
+  board?: TeamBoard;
+  boardChanged?: boolean;
+};

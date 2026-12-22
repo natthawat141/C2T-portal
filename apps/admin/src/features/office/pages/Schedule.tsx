@@ -126,6 +126,19 @@ function useEventActions() {
       },
       { key: "organizer", label: "ผู้จัดกิจกรรม", half: true, max: 135 },
       {
+        key: "hostGroup",
+        label: "กลุ่มเจ้าภาพ (ถ้ามี)",
+        type: "select",
+        half: true,
+        optional: true,
+        options: [
+          { value: "", label: "ทีมหลักสูตร" },
+          ...d.teams
+            .filter((t) => t.published > 0)
+            .map((t) => ({ value: t.id, label: t.name })),
+        ],
+      },
+      {
         key: "contact",
         label: "เบอร์ติดต่อหน้างาน",
         max: 100,

@@ -1,3 +1,4 @@
+import { gradebook } from "./gradebook.js";
 import { directThreads } from "./direct.js";
 import { directory, roomSnapshot, roomMetrics } from "./rooms.js";
 import { validGrant } from "../policy.js";
@@ -800,6 +801,17 @@ export async function project(
   }
   const surveys = await readPolls(c);
   data.surveys = visiblePolls(c, surveys, allowed);
+  if (is("D", "X") || (memberRole && course.features.includes("scores"))) {
+    data.gradebook = await gradebook(c, surveys);
+    const board = data.gradebook.board;
+    if (board)
+      for (const g of data.teams)
+        g.score = board.rows.find((x) => x.group === g.id)?.points;
+    for (const t of data.gradebook.transcripts) {
+      const person = data.people.find((x) => x.id === t.person);
+      if (person) person.certified = t.certified;
+    }
+  }
   taskViews(c, people, data);
   if (can("reviews") || memberRole) {
     data.reviews = f

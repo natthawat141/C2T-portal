@@ -1,0 +1,215 @@
+.grade-bar,
+.grade-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.grade-bar :is(select, input),
+.grade-rules input {
+  padding: 7px 10px;
+  min-height: 34px;
+  background: white;
+  max-width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  min-width: 0;
+}
+.grade-bar select {
+  max-width: min(100%, 270px);
+}
+.grade-caption {
+  color: var(--muted);
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+.grade-area {
+  flex: 1;
+  display: flex;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+.grade-table {
+  flex: 1;
+  overflow: auto;
+  min-width: 0;
+}
+.grade-table .op-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.grade-table .op-grid :is(td, th) {
+  padding: 0 10px;
+  min-width: 70px;
+  white-space: nowrap;
+  vertical-align: middle;
+  text-align: center;
+}
+.grade-table .op-grid th {
+  height: 50px;
+  background: var(--side);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.grade-table .op-grid td {
+  height: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.grade-table .op-grid :is(th, td):first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  min-width: 154px;
+  box-shadow: 1px 0 var(--line);
+  z-index: 2;
+  background: white;
+  padding-left: 18px;
+}
+.grade-table .op-grid th:first-child {
+  z-index: 3;
+  background: var(--side);
+}
+.grade-table button {
+  font-weight: 500;
+  min-height: 37px;
+  max-width: 230px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  text-align: inherit;
+}
+.grade-table button:hover {
+  color: #1457ac;
+  text-decoration: underline;
+}
+.grade-table .op-grid .current,
+.grade-table .op-grid .picked td,
+.grade-table .op-grid tbody tr:hover td,
+.op-grid tr.picked {
+  background: #edf4fd;
+}
+.grade-table .op-grid th.current {
+  color: #174d83;
+  background: #e0ebf8;
+}
+.grade-table .op-grid small,
+.grade-rules small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.grade-table .pending {
+  color: #1d5a9d;
+}
+.grade-area .warning,
+.grade-rules .warning {
+  color: #a64513;
+}
+.grade-panel {
+  width: min(100%, 335px);
+  overflow: auto;
+  max-height: 100%;
+  background: white;
+  z-index: 4;
+  padding: 10px 18px 30px;
+  border-left: 1px solid var(--line);
+}
+.grade-proof,
+.grade-rules {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.grade-proof p,
+.grade-rules p {
+  margin: 6px 0 12px;
+}
+.grade-proof .detail-line {
+  align-items: start;
+}
+.grade-proof summary,
+.grade-rules summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.grade-rules {
+  max-width: 945px;
+  margin: 18px auto 55px;
+  padding: 0 clamp(15px, 3vw, 35px);
+}
+.grade-rules h2 {
+  margin: 28px 0 12px;
+}
+.grade-rules .survey-line h2 {
+  margin: 0;
+}
+.grade-rules .grade-bar {
+  padding: 12px 0;
+}
+.grade-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: 12px;
+}
+.grade-fields label,
+.grade-lesson > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.grade-lesson {
+  padding: 14px;
+  background: var(--side);
+}
+.grade-lesson > label {
+  max-width: 145px;
+}
+.grade-rules details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 1140px) {
+  .grade-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    box-shadow: -8px 0 18px #1318200a;
+  }
+}
+@media (max-width: 660px) {
+  .grade-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .grade-bar :is(input, select) {
+    flex: 1 1 112px;
+    min-width: 0;
+  }
+  .grade-panel {
+    width: 100%;
+  }
+  .grade-table .op-grid td:first-child,
+  .grade-table .op-grid th:first-child {
+    min-width: 115px;
+    padding-left: 10px;
+  }
+  .grade-table button {
+    max-width: 130px;
+  }
+  .grade-caption {
+    font-size: 12px;
+  }
+  .grade-rules select {
+    width: 100%;
+  }
+}

@@ -1,3 +1,4 @@
+import { MyGrades } from "./Gradebook";
 import { MySurveys } from "./Questions";
 import { saveCalendar } from "../lib/calendar";
 import { AttendanceCode } from "../components/AttendanceCode";
@@ -431,6 +432,7 @@ export function Portal() {
 
           {active === "learning" && (
             <>
+              {d.gradebook && <MyGrades sheet={d.gradebook} />}
               <MySurveys />
               <h2>ประวัติการเรียน</h2>
               {d.invites
@@ -551,22 +553,44 @@ export function Portal() {
               {group && (
                 <>
                   <h3 className="spaced">กลุ่มของฉัน · {group.name}</h3>
-                  {[...d.teams]
-                    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-                    .map((g, index) => (
-                      <DetailLine
-                        key={g.id}
-                        name={
-                          (g.score === undefined ? "" : index + 1 + ". ") +
-                          g.name
-                        }
-                        value={
-                          g.score === undefined
-                            ? g.published + " คน"
-                            : g.score + " คะแนน"
-                        }
-                      />
-                    ))}
+                  {d.chat?.threads.some(
+                    (t) => t.id === "class." + group.id,
+                  ) && (
+                    <Button
+                      icon={MessageCircle}
+                      onClick={() =>
+                        go({
+                          view: "chats",
+                          tab: "groups",
+                          id: "class." + group.id,
+                        })
+                      }
+                    >
+                      เข้าห้องกลุ่ม
+                    </Button>
+                  )}
+                  {d.gradebook?.board ? (
+                    <Button onClick={() => select("learning")}>
+                      ดูอันดับและคะแนนกลุ่ม
+                    </Button>
+                  ) : (
+                    [...d.teams]
+                      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+                      .map((g, index) => (
+                        <DetailLine
+                          key={g.id}
+                          name={
+                            (g.score === undefined ? "" : index + 1 + ". ") +
+                            g.name
+                          }
+                          value={
+                            g.score === undefined
+                              ? g.published + " คน"
+                              : g.score + " คะแนน"
+                          }
+                        />
+                      ))
+                  )}
                 </>
               )}
             </>
