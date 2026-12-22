@@ -164,11 +164,6 @@ html[data-appearance="modern"] {
     border: none;
   }
 
-  .c2t-setup > header button[data-variant="secondary"] {
-    color: var(--brand-accent);
-    background: var(--brand-accent-soft);
-  }
-
   @media (width < 48rem) {
     .c2t-setup-form > main {
       border-bottom: 1px solid var(--border-hairline);

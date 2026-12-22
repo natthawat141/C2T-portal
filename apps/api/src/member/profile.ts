@@ -1,3 +1,7 @@
+import {
+  contactDraftSchema,
+  contactDetailsSchema,
+} from "@c2t/types/contact-details";
 import { parseSocialLinks } from "@c2t/types/social-links";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -39,6 +43,7 @@ const fields = {
 };
 export const draftSchema = z.strictObject({
   ...fields,
+  contactDetails: contactDraftSchema.optional(),
   step,
   pausedAtStep: step.optional(),
   birthDate: z.union([date, z.literal("")]).optional(),
@@ -46,6 +51,7 @@ export const draftSchema = z.strictObject({
 });
 export const profileSchema = z.strictObject({
   ...fields,
+  contactDetails: contactDetailsSchema.optional(),
   displayName: z.string().trim().min(1).max(100),
   birthDate: date.nullable(),
   career: fields.career.optional(),

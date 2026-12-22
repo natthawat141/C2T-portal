@@ -1,3 +1,5 @@
+import { ContactFields } from "@/components/onboarding/ContactFields";
+import { useContactValidation } from "@/hooks/useContactValidation";
 import { socialUrl, type SocialLink } from "@c2t/types/social-links";
 import { SocialLinkEditor } from "./ProfileLinks";
 import { socialCopy } from "@/i18n/social";
@@ -62,6 +64,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     socialLinks: editableLinks(profile.socialLinks),
   });
 
+  const contacts = useContactValidation(form.contactDetails);
   const [baseline, setBaseline] = useState(form);
   const dirty = Object.keys({ ...baseline, ...form }).some((field) =>
     field === "socialLinks"
@@ -118,6 +121,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || status === "saving") return;
+    if (fullEdit && !contacts.validate()) return;
     if (form.birthDate && form.birthDate > maxDate) {
       setStatus("invalid-date");
       return;
@@ -125,6 +129,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     setStatus("saving");
     try {
       const updated = await communityApi.saveProfile({
+        contactDetails: fullEdit ? form.contactDetails : undefined,
         cover: form.cover,
         coverPosition: form.coverPosition,
         career: form.career,
@@ -294,6 +299,11 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                     ),
                   )}
                 </FieldGroup>
+                <ContactFields
+                  value={form.contactDetails}
+                  onChange={(contactDetails) => patch({ contactDetails })}
+                  errors={contacts.errors}
+                />
                 <Field>
                   <FieldLabel htmlFor="profile-bio">{copy.bio}</FieldLabel>
                   <Textarea

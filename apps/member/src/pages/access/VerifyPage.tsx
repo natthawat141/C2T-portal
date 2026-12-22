@@ -88,7 +88,11 @@ export default function VerifyPage() {
         return;
       }
 
-      if (result.existingDraft?.pausedAtStep) {
+      if (
+        result.existingDraft &&
+        (result.existingDraft.pausedAtStep ||
+          result.existingDraft.step !== "basic")
+      ) {
         navigate("/onboarding/resume");
         return;
       }

@@ -26,6 +26,7 @@ export interface MemberProfile {
 }
 
 export interface OnboardingDraft {
+  contactDetails?: import("@c2t/types/contact-details").ContactDetails;
   avatarUrl?: string;
   step: OnboardingStep;
   displayName: string;

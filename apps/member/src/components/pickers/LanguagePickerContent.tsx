@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Check, ChevronRight, Globe, X } from "lucide-react";
 import type { Language } from "@/api/types";
+import { languageChoices as choices } from "@/i18n/languages";
 import { useAppearance } from "@/appearance/useAppearance";
 import bridge from "@/assets/art/c2t-bridge.webp";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
@@ -13,12 +14,6 @@ import {
 import { useI18n } from "@/i18n";
 import { useOnboarding } from "@/state/onboarding";
 import "./LanguagePickerContent.css";
-
-const choices = [
-  { code: "th", symbol: "TH", label: "ภาษาไทย" },
-  { code: "en", symbol: "EN", label: "English" },
-  { code: "zh", symbol: "中文", label: "简体中文" },
-] as const;
 
 export function LanguagePickerContent({
   onDone,
@@ -98,22 +93,7 @@ export function LanguagePickerContent({
   );
 }
 
-export function ChooseLanguageFirst({ children }: { children: ReactNode }) {
-  const { hasChosenLanguage } = useI18n();
-  return hasChosenLanguage ? (
-    children
-  ) : (
-    <main>
-      <LanguagePickerContent />
-    </main>
-  );
-}
-
-export function EntryLanguageSwitcher({
-  compact = false,
-}: {
-  compact?: boolean;
-}) {
+export function EntryLanguageSwitcher() {
   const { language, t } = useI18n();
   const current = choices.find((item) => item.code === language);
   const [open, setOpen] = useState(false);
@@ -126,20 +106,7 @@ export function EntryLanguageSwitcher({
           className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 font-medium text-cuw-blue hover:bg-cuw-blue-soft"
         >
           <Globe aria-hidden="true" size={19} strokeWidth={1.5} />
-          {compact ? (
-            <span lang={language} className="max-[359px]:hidden">
-              {language === "zh" ? "中文" : language.toUpperCase()}
-            </span>
-          ) : (
-            <>
-              <span lang={language} className="max-[365px]:hidden">
-                {current?.label}
-              </span>
-              <span lang={language} className="min-[365px]:hidden">
-                {current?.symbol}
-              </span>
-            </>
-          )}
+          <span lang={language}>{current?.label}</span>
         </button>
       </DialogTrigger>
       <DialogContent

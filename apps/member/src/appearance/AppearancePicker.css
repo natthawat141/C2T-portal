@@ -90,7 +90,7 @@
     padding-inline: 7%;
   }
 }
-@container (width < 19rem) {
+@container (width < 17.5rem) {
   .appearance-option {
     display: grid;
     grid-template-columns: 5.75rem 1fr;

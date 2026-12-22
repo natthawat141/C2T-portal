@@ -1,8 +1,10 @@
+import { ContactFields } from "@/components/onboarding/ContactFields";
+import { useContactValidation } from "@/hooks/useContactValidation";
 import { useEffect, useState, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MapPin, User, ChevronDown, ArrowRight } from "lucide-react";
 import { useForm, type FieldErrors } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 import type { GenderOption, OnboardingStep } from "@/api/types";
 import { DataPurposeButton } from "@/components/pickers/DataPurposeContent";
@@ -34,7 +36,10 @@ export default function OnboardingBasicPage() {
   const { session } = useSession();
   const { draft, setStep, updateFields, setGender } = useOnboarding();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const editingContact = !!state?.editContact;
 
+  const contacts = useContactValidation(draft.contactDetails);
   const optionalFields = useRef<HTMLDetailsElement>(null);
   const [busy, setBusy] = useState(false);
   const today = new Date();
@@ -46,7 +51,8 @@ export default function OnboardingBasicPage() {
 
   useEffect(() => {
     setStep("basic");
-  }, [setStep]);
+    if (editingContact) document.getElementById("contact-phone")?.focus();
+  }, [setStep, editingContact]);
 
   const schema = z.object({
     displayName: z.string().trim().min(1, t.basic.displayNameError),
@@ -86,15 +92,22 @@ export default function OnboardingBasicPage() {
     clearErrors();
   }, [t, clearErrors]);
 
-  function onSubmit(values: FormValues, target: OnboardingStep = "work") {
-    if (busy) return;
+  function onSubmit(
+    values: FormValues,
+    target: OnboardingStep = editingContact ? "review" : "work",
+  ) {
+    if (busy || !contacts.validate()) return;
     updateFields({
       displayName: values.displayName.trim(),
       location: values.location,
       birthDate: values.birthDate || undefined,
     });
     navigate(`/onboarding/${target}`, {
-      state: target === "review" ? { fromBasic: true } : null,
+      state:
+        target === "review"
+          ? { fromBasic: editingContact ? state.fromBasic : true }
+          : null,
+      replace: editingContact,
     });
   }
 
@@ -119,8 +132,9 @@ export default function OnboardingBasicPage() {
       navTitle={t.basic.navTitle}
       activeStepperKey="basic"
       onNavigateStep={handleStepNavigate}
-      onBack={() => navigate("/welcome")}
-      pauseDisabled={busy}
+      onBack={() =>
+        editingContact ? handleStepNavigate("review") : navigate("/welcome")
+      }
       footer={
         <div className="flex w-full flex-col items-center gap-0.5 md:w-auto">
           <Button
@@ -130,17 +144,20 @@ export default function OnboardingBasicPage() {
             size="lg"
             className="w-full md:min-w-[240px]"
           >
-            {t.common.next} <ArrowRight data-icon="inline-end" />
+            {editingContact ? t.stepNames.review : t.common.next}{" "}
+            <ArrowRight data-icon="inline-end" />
           </Button>
-          <Button
-            type="button"
-            disabled={busy}
-            variant="link"
-            className="c2t-skip-details"
-            onClick={() => handleStepNavigate("review")}
-          >
-            {t.basic.skipDetails}
-          </Button>
+          {!editingContact && (
+            <Button
+              type="button"
+              disabled={busy}
+              variant="link"
+              className="c2t-skip-details"
+              onClick={() => handleStepNavigate("review")}
+            >
+              {t.basic.skipDetails}
+            </Button>
+          )}
         </div>
       }
     >
@@ -196,6 +213,12 @@ export default function OnboardingBasicPage() {
             />
             <FieldError id="basic-name-error" errors={[errors.displayName]} />
           </Field>
+
+          <ContactFields
+            value={draft.contactDetails}
+            onChange={(contactDetails) => updateFields({ contactDetails })}
+            errors={contacts.errors}
+          />
 
           <details ref={optionalFields} className="group border-t pt-1">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-base font-medium text-cuw-blue focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden">

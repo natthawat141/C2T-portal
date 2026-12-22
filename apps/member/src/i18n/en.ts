@@ -219,7 +219,7 @@ export const en: Dictionary = {
       "We need your registered phone number or email to verify membership and send a sign-in code.",
     profileTitle: "Your profile",
     profileBody:
-      "Your display name identifies you. We save your draft as you type. Optional details such as your photo, birthday, gender, city, work and interests help us provide member services.",
+      "Your display name identifies you. We save your draft as you type. Optional details such as your photo, birthday, gender, city, work and interests help us provide member services. Optional contact details are stored in your profile, hidden from other members and separate from your sign-in.",
     sharingTitle: "What others can see",
     sharingBody:
       "The programme saves your details separately from directory sharing. Choose who can see your profile before confirming, or later in Me. Even with a hidden profile, people in your cohort can find your name in Chats and message you. Posts and chats may show your name and photo.",
@@ -266,7 +266,7 @@ export const en: Dictionary = {
   },
   pause: {
     navTitle: "Pause setup",
-    title: "Finish your profile later?",
+    title: "Save your draft and sign out?",
     note: "We’ll save your details and sign you out. When you sign back in, you can continue from “{step}”.",
     saveAndExit: "Save and sign out",
     continueSetup: "Keep editing",

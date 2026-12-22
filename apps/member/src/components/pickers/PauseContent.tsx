@@ -1,11 +1,11 @@
 import { useRef, useState, type RefObject } from "react";
-import { Clock3 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { OnboardingStep } from "@/api/types";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { memberCopy } from "@/i18n/member";
 import { useI18n } from "@/i18n";
 import { useOnboarding } from "@/state/onboarding";
 
@@ -18,7 +18,7 @@ export function PauseSetupButton({
   disabled?: boolean;
   inFooter?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -31,16 +31,15 @@ export function PauseSetupButton({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen(true)}
-        variant={inFooter ? "outline" : "secondary"}
+        variant={inFooter ? "outline" : "ghost"}
         size={inFooter ? "lg" : "default"}
         className={
           inFooter
             ? "h-12 w-full sm:w-auto sm:min-w-[120px] md:h-11"
-            : "min-h-11 rounded-full bg-cuw-blue-soft px-3 text-[15px] text-cuw-blue sm:px-4 sm:text-base"
+            : "min-h-11 text-base font-normal text-cuw-secondary"
         }
       >
-        {!inFooter && <Clock3 className="size-[18px]" aria-hidden="true" />}
-        {t.common.pause}
+        {inFooter ? t.common.pause : memberCopy[language].signOut}
       </Button>
       <PauseContent
         step={step}

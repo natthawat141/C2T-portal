@@ -9,22 +9,17 @@
   container-type: inline-size;
 }
 @container (width < 20rem) {
-  .c2t-entry-bar[data-setup-step] {
-    padding-inline: 10px;
-  }
-  .c2t-entry-bar[data-setup-step] button {
-    min-width: 44px;
-  }
-  .c2t-entry-bar[data-setup-step] button[data-variant="secondary"] {
-    padding-inline: 10px;
-  }
-  .c2t-entry-bar[data-setup-step] button[data-variant="secondary"] svg,
-  .c2t-entry-bar[data-setup-step] button span[lang] {
-    display: none;
-  }
   .c2t-setup main .c2t-setup-content {
     padding-inline: 16px;
   }
+}
+@container (width < 23rem) {
+  .c2t-entry-bar[data-setup-step] > :first-child button span {
+    display: none;
+  }
+}
+.c2t-entry-bar[data-setup-step][data-demo] > span {
+  display: none;
 }
 
 /* Keep the wordmark centred between independent controls, or omit it
@@ -55,14 +50,6 @@
 }
 @media (width < 25rem) {
   .c2t-entry-bar[data-back] > img {
-    display: none;
-  }
-  .c2t-entry-bar[data-demo][data-setup-step] button[data-variant="secondary"] {
-    padding-inline: 0.375rem;
-  }
-  .c2t-entry-bar[data-demo][data-setup-step]
-    button[data-variant="secondary"]
-    svg {
     display: none;
   }
 }

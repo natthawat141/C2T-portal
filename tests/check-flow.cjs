@@ -63,6 +63,7 @@ async function next(page, target) {
   });
   try {
     const context = await browser.newContext({
+      locale: "en-US",
       viewport: { width: 390, height: 844 },
       reducedMotion: "reduce",
       acceptDownloads: true,
@@ -99,14 +100,32 @@ async function next(page, target) {
       .getByRole("heading", { name: "Select language", exact: true })
       .waitFor();
     assert.equal(await page.locator("#login-contact").count(), 0);
+    assert.ok(await page.getByRole("radio", { name: "English" }).isChecked());
+    assert.ok(await page.getByRole("radio", { name: "Modern" }).isChecked());
     await verifyViewport(page, "language-mobile");
-    await page.getByRole("button", { name: "English", exact: true }).click();
+    await page.setViewportSize({ width: 320, height: 600 });
+    await verifyViewport(page, "language-small");
+    const nextButton = await page
+      .getByRole("button", { name: "Continue", exact: true })
+      .boundingBox();
+    assert.ok(nextButton && nextButton.y + nextButton.height <= 600);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const firstVisit = page.locator(".first-visit");
+    await firstVisit.getByText("简体中文").click();
+    await firstVisit.getByText("选择主题").waitFor();
+    await firstVisit.getByText("ภาษาไทย").click();
+    await firstVisit.getByText("แดงทอง").click();
+    assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
+    await verifyViewport(page, "setup-theme");
+    await firstVisit.getByText("English").click();
+    await firstVisit.getByRole("button", { name: "Continue" }).click();
+    await page.locator('html[data-member-theme="ruby"]').waitFor();
     await page
       .getByRole("heading", { name: "Sign in to C2T", exact: true })
       .waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "en");
-    const contact = page.locator("#login-contact");
-    await contact.fill("test@example.test");
+    const loginContact = page.locator("#login-contact");
+    await loginContact.fill("test@example.test");
     await page.getByRole("button", { name: "Language", exact: true }).click();
     const picker = page.getByRole("dialog");
     await picker.waitFor();
@@ -122,9 +141,9 @@ async function next(page, target) {
       .getByRole("button", { name: "Language", exact: true })
       .and(page.locator(":focus"))
       .waitFor();
-    assert.equal(await contact.inputValue(), "test@example.test");
+    assert.equal(await loginContact.inputValue(), "test@example.test");
     await page.getByRole("button", { name: "Clear field" }).click();
-    assert.equal(await contact.inputValue(), "");
+    assert.equal(await loginContact.inputValue(), "");
     await page.locator("#login-contact:focus").waitFor();
     await language(page, "Language", /中文/);
     await page
@@ -189,6 +208,12 @@ async function next(page, target) {
       0,
     );
     await verifyViewport(page, "welcome-mobile");
+    await page.locator('html[data-member-theme="ruby"]').waitFor();
+    await page.getByRole("button", { name: "เปลี่ยนภาษาและธีม" }).click();
+    assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
+    await firstVisit.getByText("Modern").click();
+    await firstVisit.getByRole("button", { name: "ดำเนินการต่อ" }).click();
+    await page.locator('html[data-member-theme="modern"]').waitFor();
     await welcome.click();
     await page.waitForURL("**/onboarding/basic");
     await page.getByText("1 / 4", { exact: true }).waitFor();
@@ -205,10 +230,40 @@ async function next(page, target) {
     await page.setViewportSize({ width: 390, height: 844 });
     const displayName = page.locator("#basic-display-name");
     await displayName.fill("Alex B");
-    await language(page, "เลือกภาษา", /中文/);
-    await page.locator("html[lang=zh]").waitFor();
-    await language(page, "选择语言", /ภาษาไทย/);
+    const contact = {
+      phone: "+86 138 0000 0000",
+      email: "alex@example.test",
+      lineId: "alex.example",
+      wechatId: "alex_c2t",
+    };
+    const phone = page.locator("#contact-phone");
+    await phone.fill("12");
+    await page.getByRole("button", { name: /ข้ามอาชีพและความสนใจ/ }).click();
+    await page.locator("#contact-phone-error").waitFor();
+    assert.ok(await phone.evaluate((el) => document.activeElement === el));
+    for (const [key, value] of Object.entries(contact)) {
+      await page.locator("#contact-" + key).fill(value);
+    }
+    assert.equal(
+      await page
+        .locator("header")
+        .getByRole("button", { name: /เลือกภาษา|ธีม|ทำต่อภายหลัง/ })
+        .count(),
+      0,
+    );
+    await page.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
+    await page.getByRole("button", { name: "เปลี่ยนภาษาและธีม" }).click();
+    await firstVisit.getByText("แดงทอง").click();
+    await firstVisit.getByText("简体中文").click();
+    await firstVisit.getByRole("button", { name: "继续" }).click();
+    await page.locator('html[lang=zh][data-member-theme="ruby"]').waitFor();
+    await page.getByRole("button", { name: "更改语言和主题" }).click();
+    await firstVisit.getByText("ภาษาไทย").click();
+    await firstVisit.getByRole("button", { name: "ดำเนินการต่อ" }).click();
+    await welcome.click();
     assert.equal(await displayName.inputValue(), "Alex B");
+    assert.equal(await phone.inputValue(), contact.phone);
     await page.locator("html[lang=th]").waitFor();
     await page
       .locator("input[type=file]")
@@ -257,7 +312,21 @@ async function next(page, target) {
     await page.setViewportSize({ width: 390, height: 844 });
     await bar.locator("img").waitFor({ state: "hidden" });
     await org.fill("C2T Studio");
-    const pause = page.getByRole("button", { name: "ทำต่อภายหลัง", exact: true });
+    await page.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
+    // Closing a page after autosave does not call the explicit pause endpoint.
+    await page.request.delete(new URL("/api/v1/session", base).href);
+    await open(page, "/login");
+    await requestOtp(page, sampleContact);
+    await verifyOtp(page);
+    await page.waitForURL("**/onboarding/resume");
+    await page.getByRole("button", { name: "ดำเนินการต่อ" }).click();
+    assert.equal(await org.inputValue(), "C2T Studio");
+    await page.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
+    await open(page, "/welcome");
+    const pause = page.getByRole("button", {
+      name: "ออกจากระบบ",
+      exact: true,
+    });
     await pause.click();
     const confirmation = page.getByRole("dialog");
     await confirmation.getByText(/เข้าสู่ระบบอีกครั้ง.*อาชีพ/).waitFor();
@@ -266,7 +335,10 @@ async function next(page, target) {
       .click();
     await confirmation.waitFor({ state: "hidden" });
     await pause.and(page.locator(":focus")).waitFor();
+    await page.getByRole("button", { name: "ดำเนินการต่อ" }).click();
     assert.equal(await org.inputValue(), "C2T Studio");
+    await page.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
+    await open(page, "/welcome");
     await pause.click();
     const saveAndSignOut = confirmation.getByRole("button", {
       name: "บันทึกและออกจากระบบ",
@@ -325,6 +397,7 @@ async function next(page, target) {
     );
     const draft = await readDraft.json();
     assert.equal(draft.organization, "C2T Studio");
+    assert.deepEqual(draft.contactDetails, contact);
     assert.equal(draft.pausedAtStep, "work");
     assert.equal(draft.birthDate, age);
     assert.match(draft.avatarUrl, /^data:image\/jpeg;base64,/);
@@ -332,6 +405,14 @@ async function next(page, target) {
     await page.getByRole("button", { name: "ดำเนินการต่อ" }).click();
     await page.waitForURL("**/onboarding/work");
     assert.equal(await org.inputValue(), "C2T Studio");
+    await page.locator('html[data-member-theme="ruby"]').waitFor();
+    assert.equal(
+      await page
+        .locator("header")
+        .getByRole("button", { name: /เลือกภาษา|ธีม|ทำต่อภายหลัง/ })
+        .count(),
+      0,
+    );
     await page.locator("#work-career").click();
     await page.getByRole("option", { name: "ธุรกิจ / เจ้าของกิจการ" }).click();
     await next(page, "interests");
@@ -343,6 +424,16 @@ async function next(page, target) {
     await page.waitForURL("**/onboarding/interests");
     await page.getByRole("button", { name: "ข้ามส่วนนี้" }).click();
     await page.waitForURL("**/onboarding/review");
+    await page.getByText(contact.email, { exact: true }).waitFor();
+    await page.getByRole("button", { name: "แก้ไขช่องทางติดต่อ" }).click();
+    await page.locator("#contact-email").fill("not-an-email");
+    await page.locator('button[form="onboarding-basic-form"]').click();
+    await page.locator("#contact-email-error").waitFor();
+    contact.email = "edited@example.test";
+    await page.locator("#contact-email").fill(contact.email);
+    await page.locator('button[form="onboarding-basic-form"]').click();
+    await page.waitForURL("**/onboarding/review");
+    await page.getByText(contact.email, { exact: true }).waitFor();
     const audience = page.locator("#profile-visibility");
     assert.match(await audience.innerText(), /ทุกคน/);
     await audience.click();
@@ -369,6 +460,7 @@ async function next(page, target) {
       new URL("/api/v1/community/profile", base).href,
     );
     const initial = await profile.json();
+    assert.deepEqual(initial.contactDetails, contact);
     for (const field of [
       "visibility",
       "bioAudience",

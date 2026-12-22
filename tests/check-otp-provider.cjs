@@ -55,6 +55,7 @@ const assert = require("node:assert/strict");
     );
     await mp.goto(base + "/login");
     await mp.getByText("ภาษาไทย").click();
+    await mp.getByRole("button", { name: "ดำเนินการต่อ" }).click();
     const input = mp.locator("input").first();
     await input.fill("member@c2t.test");
     await mp.locator("form button[type=submit]").first().click();

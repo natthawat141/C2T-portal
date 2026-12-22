@@ -12,13 +12,35 @@ import {
 } from "@/shared/ui/appearance";
 import { SelectThemeContext } from "./useAppearance";
 
+// A first-launch choice follows this tab through the sign-in flow only.
+const pendingKey = "c2t.firstTheme";
+let pendingInMemory: ThemeId | undefined;
+function pendingTheme() {
+  if (pendingInMemory) return pendingInMemory;
+  try {
+    const raw = sessionStorage.getItem(pendingKey);
+    if (raw && Object.hasOwn(themes, raw)) return raw as ThemeId;
+  } catch {
+    // The choice can still be applied in this tab without storage.
+  }
+}
+function rememberPending(theme?: ThemeId) {
+  pendingInMemory = theme;
+  try {
+    if (theme) sessionStorage.setItem(pendingKey, theme);
+    else sessionStorage.removeItem(pendingKey);
+  } catch {
+    // In-memory fallback until this page reloads.
+  }
+}
+
 // This is a presentation preference, never a source of membership rights.
 function preference(memberId?: string) {
   const key = memberId ? "c2t.appearance." + memberId : null;
   const listeners = new Set<() => void>();
   let inMemory: { temporary: ThemeId } | undefined;
   function read() {
-    if (!key) return defaultTheme;
+    if (!key) return pendingTheme() ?? defaultTheme;
     if (inMemory) return inMemory;
     try {
       const raw = localStorage.getItem(key);
@@ -32,7 +54,11 @@ function preference(memberId?: string) {
     listeners.forEach((listener) => listener());
   }
   function select(theme: ThemeId) {
-    if (!key) return;
+    if (!key) {
+      rememberPending(theme);
+      notify();
+      return;
+    }
     try {
       localStorage.setItem(key, theme);
       inMemory = undefined;
@@ -55,7 +81,20 @@ function preference(memberId?: string) {
       window.removeEventListener("storage", sync);
     };
   }
-  return { read, subscribe, select };
+  function applyPending() {
+    if (!key) return;
+    const theme = pendingTheme();
+    if (!theme) return;
+    rememberPending();
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved && Object.hasOwn(themes, saved)) return;
+    } catch {
+      // select() falls back to an in-memory preference.
+    }
+    select(theme);
+  }
+  return { read, subscribe, select, applyPending };
 }
 
 export function AppearanceProvider({
@@ -69,9 +108,10 @@ export function AppearanceProvider({
   const preferenceValue = useSyncExternalStore(store.subscribe, store.read);
   const temporary = typeof preferenceValue === "object";
   const selected = temporary ? preferenceValue.temporary : preferenceValue;
+  useLayoutEffect(() => store.applyPending(), [store]);
   const controls = useMemo(
-    () => (memberId ? { select: store.select, temporary } : null),
-    [memberId, store, temporary],
+    () => ({ select: store.select, temporary }),
+    [store, temporary],
   );
   useLayoutEffect(() => {
     // Include popovers, dialogs and sheets mounted outside the app root.

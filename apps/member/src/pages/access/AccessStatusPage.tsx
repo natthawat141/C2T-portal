@@ -44,7 +44,9 @@ export default function AccessStatusPage({
           resume ??
             (res.onboardingCompleted
               ? "/home"
-              : res.existingDraft?.pausedAtStep
+              : res.existingDraft &&
+                  (res.existingDraft.pausedAtStep ||
+                    res.existingDraft.step !== "basic")
                 ? "/onboarding/resume"
                 : "/welcome"),
           { replace: true },

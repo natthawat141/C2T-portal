@@ -5,9 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./contact-details": "./src/contact-details.ts",
     "./social-links": "./src/social-links.ts"
   },
   "dependencies": {
-    "@c2t/permissions": "*"
+    "@c2t/permissions": "*",
+    "zod": "4.6.7"
   }
 }

@@ -129,6 +129,46 @@ test("Only first successful registrations consume a cohort number, in completion
   assert.equal((await third.api(card)).studentId, "01-0004");
 });
 
+test("Contact details stay private, editable and separate from login", async (t) => {
+  const login = await fixture(t);
+  const owner = await login("owner@demo.test");
+  const viewer = await login("viewer@demo.test");
+  const contacts = {
+    phone: "+66 80 000 0000",
+    email: "extra@example.test",
+    lineId: "tester",
+    wechatId: "test_1",
+  };
+  const incomplete = { ...draft("Owner"), contactDetails: { email: "half@" } };
+  await owner.api("/onboarding/draft", incomplete, "PUT", 204);
+  assert.deepEqual(
+    (await owner.api("/onboarding/draft")).contactDetails,
+    incomplete.contactDetails,
+  );
+  await owner.api(completion, incomplete, "POST", 422);
+  await owner.api(completion, { ...draft("Owner"), contactDetails: contacts });
+  await viewer.api(completion, draft("Viewer"));
+  await viewer.change(owner.id, "request");
+  await owner.change(viewer.id, "accept");
+  const saved = await owner.api(profile);
+  assert.deepEqual(saved.contactDetails, contacts);
+  for (const path of [members, members + "/" + owner.id]) {
+    assert.doesNotMatch(
+      JSON.stringify(await viewer.api(path)),
+      /contactDetails|extra@example/,
+    );
+  }
+  await owner.api(
+    profile,
+    { ...saved, contactDetails: { phone: "123" } },
+    "PUT",
+    422,
+  );
+  await owner.api(profile, { ...saved, contactDetails: {} }, "PUT");
+  assert.deepEqual((await owner.api(profile)).contactDetails, {});
+  assert.equal((await login("owner@demo.test")).id, owner.id);
+});
+
 test("Only enrolled friends can read a shared student card on the individual profile", async (t) => {
   const login = await fixture(t);
   const a = await login("a@demo.test");

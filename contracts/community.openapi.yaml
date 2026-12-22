@@ -712,6 +712,8 @@ components:
     ProfilePreferences:
       type: object
       properties:
+        contactDetails:
+          "$ref": "./access.openapi.yaml#/components/schemas/ContactDetails"
         cover: { type: string, enum: [bridge, garden, roundtable, river] }
         coverPosition: { type: integer, minimum: 0, maximum: 100 }
         locationAudience:

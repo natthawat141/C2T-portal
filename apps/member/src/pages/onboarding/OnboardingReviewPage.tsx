@@ -1,3 +1,5 @@
+import { contactDetailsSchema, contactKeys } from "@c2t/types/contact-details";
+import { contactCopy } from "@/i18n/contactDetails";
 import { ProfileVisibility } from "@/components/onboarding/ProfileVisibility";
 import { ChevronDown } from "lucide-react";
 import { accountCopy } from "@/i18n/account";
@@ -30,6 +32,15 @@ export default function OnboardingReviewPage() {
     setStep("review");
   }, [setStep]);
 
+  const contact = contactCopy[language];
+  const details = draft.contactDetails ?? {};
+  const filled = contactKeys.filter((key) => details[key]?.trim());
+  const contactsValid = contactDetailsSchema.safeParse(details).success;
+  const editContact = () =>
+    navigate("/onboarding/basic", {
+      state: { editContact: true, fromBasic: state?.fromBasic },
+    });
+
   const workParts = [
     draft.career !== "other" && t.careerPicker.options[draft.career],
     draft.organization.trim(),
@@ -50,6 +61,7 @@ export default function OnboardingReviewPage() {
       : t.review.interestsEmpty;
 
   async function handleSave() {
+    if (!contactsValid) return editContact();
     setSaving(true);
     try {
       const res = await onboardingApi.saveOnboarding(draft);
@@ -87,7 +99,6 @@ export default function OnboardingReviewPage() {
       variant="onboarding"
       navTitle={t.review.navTitle}
       activeStepperKey="review"
-      pauseDisabled={saving}
       onNavigateStep={handleStepNavigate}
       onBack={() => navigate(previous)}
       footer={
@@ -146,6 +157,47 @@ export default function OnboardingReviewPage() {
           {t.common.edit}
         </Button>
       </div>
+      <section
+        className="min-w-0 border-b pb-4"
+        aria-labelledby="review-contact"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 id="review-contact" className="font-semibold text-cuw-navy">
+            {contact.title}
+          </h3>
+          <Button
+            variant="link"
+            className="min-h-11 px-2 text-base"
+            disabled={saving}
+            aria-label={contact.edit}
+            onClick={editContact}
+          >
+            {t.common.edit}
+          </Button>
+        </div>
+        {filled.length ? (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-base">
+            {filled.map((key) => (
+              <div key={key} className="contents">
+                <dt className="text-cuw-secondary">{contact[key]}</dt>
+                <dd className="text-cuw-navy [overflow-wrap:anywhere]">
+                  {details[key]}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="text-cuw-secondary">{contact.empty}</p>
+        )}
+        {filled.length > 0 && (
+          <p className="mt-2 text-sm text-cuw-secondary">{contact.hint}</p>
+        )}
+        {!contactsValid && (
+          <p role="alert" className="text-cuw-red-text">
+            {contact.invalid}
+          </p>
+        )}
+      </section>
       <dl className="divide-y">
         {rows.map((row) => (
           <div

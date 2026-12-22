@@ -7,7 +7,6 @@ import { useAppearance } from "@/appearance/useAppearance";
 import editorial from "@/assets/art/sino-thai-editorial-panel.png";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
 import { DemoNavigator } from "@/components/common/DemoNavigator";
-import { PauseSetupButton } from "@/components/pickers/PauseContent";
 import { EntryLanguageSwitcher } from "@/components/pickers/LanguagePickerContent";
 import { RouteTransition } from "@/components/common/RouteTransition";
 import { LiveMemberPreviewCard } from "@/components/onboarding/LiveMemberPreviewCard";
@@ -27,7 +26,7 @@ export function AdaptivePortalLayout({
   onBack,
   activeStepperKey,
   onNavigateStep,
-  pauseDisabled,
+  showLanguage = true,
   showLivePreview = true,
   panelImage = editorial,
   contentWidth = "default",
@@ -40,7 +39,7 @@ export function AdaptivePortalLayout({
   onBack?: () => void;
   activeStepperKey?: OnboardingStep;
   onNavigateStep?: (step: OnboardingStep) => void;
-  pauseDisabled?: boolean;
+  showLanguage?: boolean;
   showLivePreview?: boolean;
   panelImage?: string;
   contentWidth?: "default" | "wide";
@@ -64,7 +63,7 @@ export function AdaptivePortalLayout({
       className="min-h-11 min-w-11 gap-1 px-0 text-base text-cuw-blue sm:pr-2"
     >
       <ChevronLeft aria-hidden="true" className="size-[22px]" />
-      {t.common.back}
+      <span>{t.common.back}</span>
     </Button>
   );
 
@@ -89,11 +88,17 @@ export function AdaptivePortalLayout({
           access ? "h-7 md:hidden" : "h-6 sm:h-8",
         )}
       />
+      {activeStepperKey && (
+        <span className="text-center font-semibold text-cuw-navy sm:hidden">
+          {t.common.progressLabel}
+        </span>
+      )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
         {showDemo && <DemoNavigator variant="compact" />}
-        <EntryLanguageSwitcher compact={!!activeStepperKey} />
         {activeStepperKey && (
-          <PauseSetupButton step={activeStepperKey} disabled={pauseDisabled} />
+          <span className="pe-2 text-base font-medium tabular-nums text-cuw-blue">
+            {current} / {steps.length}
+          </span>
         )}
       </div>
     </div>
@@ -139,6 +144,11 @@ export function AdaptivePortalLayout({
             )}
           >
             <RouteTransition>{children}</RouteTransition>
+            {showLanguage && (
+              <div className="mt-3 flex justify-center">
+                <EntryLanguageSwitcher />
+              </div>
+            )}
           </main>
           {footer && (
             <footer className="mx-auto flex w-full max-w-[528px] flex-col gap-2 p-5 sm:px-9">
@@ -152,10 +162,19 @@ export function AdaptivePortalLayout({
   return (
     <div className="c2t-setup flex h-dvh flex-col overflow-hidden bg-white md:h-auto md:min-h-dvh md:overflow-visible md:bg-cuw-surface">
       <header className="relative z-10 shrink-0 border-b bg-white md:sticky md:top-0">
-        {headerBar}
-      </header>
-      <div className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col md:px-6 md:pb-12">
-        <div className="hidden min-h-[76px] items-center justify-between gap-4 md:flex">
+        <div className="md:hidden">
+          {headerBar}
+          {activeStepperKey && (
+            <div className="c2t-setup-progress">
+              <Progress
+                aria-label={t.common.progressLabel}
+                value={progress}
+                className="h-[3px] rounded-none"
+              />
+            </div>
+          )}
+        </div>
+        <div className="mx-auto hidden min-h-[72px] w-full max-w-6xl items-center justify-between gap-4 px-6 md:flex">
           {back}
           {activeStepperKey && (
             <nav
@@ -186,7 +205,10 @@ export function AdaptivePortalLayout({
               ))}
             </nav>
           )}
+          {showDemo && <DemoNavigator variant="compact" />}
         </div>
+      </header>
+      <div className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col md:px-6 md:py-6">
         <div
           className={cn(
             "flex min-h-0 flex-1 flex-col md:w-full md:self-center",
@@ -200,22 +222,6 @@ export function AdaptivePortalLayout({
               aria-label={navTitle}
               className="min-h-0 flex-1 overflow-y-auto md:overflow-visible"
             >
-              {current > 0 && (
-                <div className="c2t-setup-progress relative md:hidden">
-                  <div className="flex min-h-11 items-center justify-between px-5 text-[15px] font-medium text-cuw-secondary">
-                    {t.common.progressLabel}
-                    <span className="tabular-nums text-cuw-blue">
-                      {current} / {steps.length}
-                    </span>
-                  </div>
-                  <Progress
-                    aria-label={t.common.progressLabel}
-                    aria-valuenow={progress}
-                    value={progress}
-                    className="h-[3px] rounded-none"
-                  />
-                </div>
-              )}
               <div className="c2t-setup-content px-5 py-5 md:p-8">
                 <RouteTransition>{children}</RouteTransition>
               </div>

@@ -36,6 +36,7 @@ export type RelationshipAction =
 export type ReportReason = "spam" | "privacy" | "harassment" | "other";
 export type ProfileAudience = "members_only" | "friends" | "hidden";
 export interface EditableProfile {
+  contactDetails?: import("@c2t/types/contact-details").ContactDetails;
   cover?: "bridge" | "garden" | "roundtable" | "river";
   coverPosition?: number;
   locationAudience?: ProfileAudience;

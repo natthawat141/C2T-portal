@@ -159,6 +159,10 @@ module.exports = async function checkQr({
       headers: { Origin: new URL(base).origin },
       data: {
         displayName: "Member 82",
+        contactDetails: {
+          phone: "+12025550123",
+          email: "private@example.test",
+        },
         organization: "QA Studio",
         position: "CEO",
         location: "Bangkok",
@@ -188,6 +192,7 @@ module.exports = async function checkQr({
   assert.ok((await saveLinks(shared)).ok());
   assert.deepEqual((await detail(first)).socialLinks, shared);
   assert.equal((await detail(first)).position, "CEO");
+  assert.equal((await detail(first)).contactDetails, undefined);
   const strangerView = await detail(privateMember);
   for (const key of [
     "socialLinks",
@@ -201,7 +206,11 @@ module.exports = async function checkQr({
   const directory = await (
     await first.request.get(community + "members")
   ).json();
-  assert.ok(!directory.some((item) => "socialLinks" in item));
+  assert.ok(
+    !directory.some(
+      (item) => "socialLinks" in item || "contactDetails" in item,
+    ),
+  );
   assert.ok((await saveLinks(shared, "members_only", "hidden")).ok());
   const friendView = await detail(first);
   for (const key of [

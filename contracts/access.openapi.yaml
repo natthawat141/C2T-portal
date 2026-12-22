@@ -194,6 +194,20 @@ components:
         cohortLabel: { type: string }
         tierLabel: { type: string }
         avatarUrl: { type: string }
+    ContactDetails:
+      type: object
+      additionalProperties: false
+      description: >-
+        Private channels for the profile owner. These values are separate from
+        authentication and excluded from the member directory. Drafts may contain
+        unfinished input. Saving the profile trims whitespace and removes empty
+        values. The phone number must have 8 to 15 digits, the email must be
+        valid and the chat IDs must contain no spaces.
+      properties:
+        phone: { type: string, maxLength: 32 }
+        email: { type: string, maxLength: 254 }
+        lineId: { type: string, maxLength: 64 }
+        wechatId: { type: string, maxLength: 64 }
     OnboardingDraft:
       type: object
       description: Private profile inputs. Birth date is optional and must never be returned in member-facing directory, feed, or wallet data.
@@ -218,6 +232,7 @@ components:
           description: New drafts use basic, work, interests or review. Older privacy drafts resume at review.
           enum: [basic, work, interests, privacy, review]
         displayName: { type: string, maxLength: 2048 }
+        contactDetails: { $ref: "#/components/schemas/ContactDetails" }
         avatarUrl: { type: string, maxLength: 96000, description: "Resized JPEG data URL or empty to remove the photo" }
         birthDate: { type: string, format: date }
         gender: { enum: [unspecified, male, female, self] }

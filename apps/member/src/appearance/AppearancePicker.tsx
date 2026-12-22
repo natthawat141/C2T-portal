@@ -55,6 +55,48 @@ function ThemePreview({ theme }: { theme: ThemeId }) {
   );
 }
 
+export function ThemeOptions({
+  language,
+  current,
+  select,
+  hintId,
+}: {
+  language: keyof typeof labels;
+  current: ThemeId;
+  select: (theme: ThemeId) => void;
+  hintId?: string;
+}) {
+  const labelsForLanguage = labels[language];
+  return (
+    <div
+      className="appearance-choices"
+      role="radiogroup"
+      aria-label={labelsForLanguage.title}
+      aria-describedby={hintId}
+    >
+      {(Object.keys(themes) as ThemeId[]).map((theme) => (
+        <label key={theme} className="appearance-option">
+          <input
+            type="radio"
+            className="sr-only"
+            name="appearance"
+            value={theme}
+            checked={current === theme}
+            onChange={() => select(theme)}
+          />
+          <ThemePreview theme={theme} />
+          <span className="appearance-caption">
+            {theme === "ruby" ? labelsForLanguage.ruby : themes[theme].name}
+            <span aria-hidden>
+              {current === theme && <Check size={15} strokeWidth={3} />}
+            </span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function AppearanceChoices() {
   const { language } = useI18n();
   const labelsForLanguage = labels[language];
@@ -63,32 +105,12 @@ function AppearanceChoices() {
   if (!controls) return null;
   return (
     <div>
-      <div
-        className="appearance-choices"
-        role="radiogroup"
-        aria-label={labelsForLanguage.title}
-        aria-describedby="appearance-hint"
-      >
-        {(Object.keys(themes) as ThemeId[]).map((theme) => (
-          <label key={theme} className="appearance-option">
-            <input
-              type="radio"
-              className="sr-only"
-              name="appearance"
-              value={theme}
-              checked={current === theme}
-              onChange={() => controls.select(theme)}
-            />
-            <ThemePreview theme={theme} />
-            <span className="appearance-caption">
-              {theme === "ruby" ? labelsForLanguage.ruby : themes[theme].name}
-              <span aria-hidden>
-                {current === theme && <Check size={15} strokeWidth={3} />}
-              </span>
-            </span>
-          </label>
-        ))}
-      </div>
+      <ThemeOptions
+        language={language}
+        current={current}
+        select={controls.select}
+        hintId="appearance-hint"
+      />
       <p id="appearance-hint" role="status">
         {controls.temporary
           ? labelsForLanguage.temporary

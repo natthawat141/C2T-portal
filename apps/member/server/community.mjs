@@ -1,3 +1,4 @@
+import { contactDetailsSchema } from "@c2t/types/contact-details";
 import { parseSocialLinks } from "@c2t/types/social-links";
 import { getSocialNetwork, socialDirectory as directory } from "./social.mjs";
 import { feedbackInput } from "./programme-feedback.mjs";
@@ -120,6 +121,11 @@ function profileExtras(input, defaults = false) {
       patch[field] = defaults
         ? String(input[field] ?? "")
         : validatedText(input[field] ?? "", max);
+  }
+  if (input.contactDetails !== undefined) {
+    const result = contactDetailsSchema.safeParse(input.contactDetails);
+    if (!result.success) fail(422, "invalid_contact_details");
+    patch.contactDetails = result.data;
   }
   if (defaults || input.socialLinks !== undefined) {
     const links = parseSocialLinks(input.socialLinks === undefined ? [] : input.socialLinks);

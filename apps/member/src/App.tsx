@@ -14,7 +14,7 @@ import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { Toaster } from "@/components/ui/sonner";
 import { PortalLoading } from "@/components/common/SessionScreen";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ChooseLanguageFirst } from "@/components/pickers/LanguagePickerContent";
+import { FirstVisit } from "@/pages/access/FirstVisit";
 import { LanguageProvider } from "@/i18n";
 import AccessStatusPage from "@/pages/access/AccessStatusPage";
 import ApprovedWelcomePage from "@/pages/access/ApprovedWelcomePage";
@@ -145,9 +145,9 @@ function createMemberRoutes() {
       <Route
         path="/login"
         element={
-          <ChooseLanguageFirst>
+          <FirstVisit>
             <LoginPage />
-          </ChooseLanguageFirst>
+          </FirstVisit>
         }
       />
       <Route path="/login/language" element={<LoginLanguagePage />} />
@@ -165,15 +165,22 @@ function createMemberRoutes() {
         path="/status/suspended"
         element={<AccessStatusPage status="suspended" />}
       />
-      <Route path="/welcome" element={<ApprovedWelcomePage />} />
+      <Route
+        path="/welcome"
+        element={
+          <FirstVisit>
+            <ApprovedWelcomePage />
+          </FirstVisit>
+        }
+      />
 
       <Route
         path="/onboarding/basic"
         element={
           <RequireApproved>
-            <ChooseLanguageFirst>
+            <FirstVisit>
               <OnboardingBasicPage />
-            </ChooseLanguageFirst>
+            </FirstVisit>
           </RequireApproved>
         }
       />

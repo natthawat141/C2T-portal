@@ -161,7 +161,10 @@ async function check() {
     await capture(staff, "staff");
     console.log("Cohort created and member enrolled");
     await member.goto(base + "login");
-    await button(member, /ภาษาไทย/);
+    await member.getByText("ภาษาไทย", { exact: true }).click();
+    await member.getByText("แดงทอง", { exact: true }).click();
+    await button(member, "ดำเนินการต่อ");
+    await member.locator('html[data-member-theme="ruby"]').waitFor();
     await member.locator("#login-contact").fill("test.member@c2t.test");
     await button(member, "ขอรหัสยืนยัน");
     await member.getByRole("button", { name: "กรอกรหัสทดสอบ" }).waitFor();
@@ -173,6 +176,23 @@ async function check() {
     await expectText(staff, "อนุมัติแล้ว");
     await button(member, "ตรวจสอบสถานะอีกครั้ง");
     await button(member, "ตั้งค่าโปรไฟล์");
+    const contacts = {
+      phone: "+66 81 000 0000",
+      email: "contact@member.example",
+      lineId: "c2t.test",
+      wechatId: "c2t_example",
+    };
+    for (const [key, value] of Object.entries(contacts))
+      await member.locator("#contact-" + key).fill(value);
+    await member.locator('html[data-member-theme="ruby"]').waitFor();
+    await member.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
+    await member.reload();
+    await member.locator("#contact-email").waitFor();
+    assert.equal(
+      await member.locator("#contact-email").inputValue(),
+      contacts.email,
+    );
+    await member.locator('html[data-member-theme="ruby"]').waitFor();
     await button(member, /ข้ามอาชีพและความสนใจ/);
     await button(member, /บันทึกและเข้าสู่/);
     await button(member, "เข้าสู่หน้าหลัก");
@@ -180,6 +200,15 @@ async function check() {
     const readProfile = async () =>
       (await member.request.get(base + "api/v1/community/profile")).json();
     const initialProfile = await readProfile();
+    assert.deepEqual(initialProfile.contactDetails, contacts);
+    assert.equal(
+      (
+        await db.member.findFirstOrThrow({
+          where: { contact: "test.member@c2t.test" },
+        })
+      ).contact,
+      "test.member@c2t.test",
+    );
     for (const key of [
       "visibility",
       "socialAudience",
@@ -398,6 +427,12 @@ async function check() {
     await capture(member, "member-card");
     await member.goto(base + "account/edit");
     await member.locator("#profile-displayName").fill("Test Updated");
+    assert.equal(
+      await member.locator("#contact-lineId").inputValue(),
+      contacts.lineId,
+    );
+    await member.locator("#contact-phone").fill("0810000001");
+    await member.locator("#contact-wechatId").clear();
     const saved = member.waitForResponse(
       (r) =>
         r.url().endsWith("/community/profile") &&
@@ -463,6 +498,11 @@ async function check() {
     await member.waitForURL("**/home");
     assert.equal((await sessions()).length, 0);
     assert.equal((await readProfile()).locationAudience, "hidden");
+    assert.deepEqual((await readProfile()).contactDetails, {
+      phone: "0810000001",
+      email: contacts.email,
+      lineId: contacts.lineId,
+    });
     await member.goto(base + "account");
     await selector.selectOption({ label: "C2T รุ่นทดสอบ" });
     await member.waitForURL("**/home");

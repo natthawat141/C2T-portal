@@ -1,3 +1,4 @@
+import { contactDraftSchema, contactDetailsSchema } from "@c2t/types/contact-details";
 import { randomUUID } from "node:crypto";
 import { socialDirectory } from "./social.mjs";
 
@@ -132,6 +133,7 @@ function validDraft(draft) {
       draft.birthDate <= new Date().toISOString().slice(0, 10));
   return (
     (draft.avatarUrl === undefined || validAvatar(draft.avatarUrl)) &&
+    (draft.contactDetails === undefined || contactDraftSchema.safeParse(draft.contactDetails).success) &&
     privateTextFields.every(
       (key) => typeof draft[key] === "string" && draft[key].length <= 2048,
     ) &&
@@ -226,6 +228,7 @@ export function createAccessMockMiddleware() {
     const fields = [
       "cover",
       "coverPosition",
+      "contactDetails",
       "career",
       "gender",
       "genderSelfText",
@@ -365,6 +368,11 @@ export function createAccessMockMiddleware() {
         return response.writeHead(204).end();
       }
 
+      if (draft.contactDetails !== undefined) {
+        const result = contactDetailsSchema.safeParse(draft.contactDetails);
+        if (!result.success) return problem(response, 422, "invalid_contact_details");
+        draft.contactDetails = result.data;
+      }
       if (!draft.displayName.trim())
         return problem(response, 422, "display_name_required");
       if (

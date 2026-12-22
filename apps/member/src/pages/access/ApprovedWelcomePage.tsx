@@ -5,13 +5,14 @@ import arrival from "@/assets/art/sino-thai-welcome-arrival.png";
 import { AdaptivePortalLayout } from "@/components/layout/AdaptivePortalLayout";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { PauseSetupButton } from "@/components/pickers/PauseContent";
 import { useI18n } from "@/i18n";
 import { initials } from "@/lib/initials";
 import { useOnboarding } from "@/state/onboarding";
 import { useSession } from "@/state/session";
 
 export default function ApprovedWelcomePage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { session } = useSession();
   const { draft } = useOnboarding();
   const navigate = useNavigate();
@@ -32,6 +33,7 @@ export default function ApprovedWelcomePage() {
     <AdaptivePortalLayout
       variant="access"
       navTitle={t.brand}
+      showLanguage={false}
       panelImage={arrival}
       mobileArtwork={bridge}
       contentWidth="wide"
@@ -68,20 +70,29 @@ export default function ApprovedWelcomePage() {
         <Button
           type="button"
           size="lg"
-          onClick={() => navigate("/onboarding/basic")}
+          onClick={() => navigate("/onboarding/" + draft.step)}
           className="mt-7 w-full max-w-sm gap-3"
         >
-          {copy.approvedPrimary}
+          {draft.step === "basic"
+            ? copy.approvedPrimary
+            : t.resume.continueAction}
           <ArrowRight aria-hidden="true" className="size-4" />
         </Button>
         <Button
           type="button"
           variant="link"
-          onClick={() => navigate("/login")}
+          onClick={() => navigate("/onboarding/language")}
           className="mt-3 h-11 text-base font-normal text-cuw-secondary"
         >
-          {copy.approvedSecondary}
+          {
+            {
+              th: "เปลี่ยนภาษาและธีม",
+              en: "Change language and theme",
+              zh: "更改语言和主题",
+            }[language]
+          }
         </Button>
+        <PauseSetupButton step={draft.step} />
       </div>
     </AdaptivePortalLayout>
   );

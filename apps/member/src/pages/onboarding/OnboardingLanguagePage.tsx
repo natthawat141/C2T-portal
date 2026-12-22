@@ -1,12 +1,9 @@
 import { useNavigate } from "react-router";
-import { LanguagePickerContent } from "@/components/pickers/LanguagePickerContent";
+import { PreferencesPage } from "../access/FirstVisit";
 
 export default function OnboardingLanguagePage() {
   const navigate = useNavigate();
-  const goBack = () => navigate("/onboarding/basic", { replace: true });
   return (
-    <main>
-      <LanguagePickerContent onDone={goBack} />
-    </main>
+    <PreferencesPage onDone={() => navigate("/welcome", { replace: true })} />
   );
 }
