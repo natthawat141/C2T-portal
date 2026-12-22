@@ -19,7 +19,11 @@ class OfficeReviewModule {}
 async function run() {
   const qa = process.env.C2T_OFFICE_TEST === "disposable";
   const port = qa ? 3918 : 3917;
-  const allowed = ["127.0.0.1:" + port, "127.0.0.1:" + (qa ? 8918 : 8917)];
+  const allowed = [
+    "127.0.0.1:" + port,
+    "127.0.0.1:" + (qa ? 8918 : 8917),
+    "127.0.0.1:" + (qa ? 8920 : 8919),
+  ];
   const path = resolve(".local/office-review.db");
   if (
     process.env.C2T_OFFICE_REVIEW !== "local-only" ||

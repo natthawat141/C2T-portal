@@ -135,7 +135,20 @@ export function Portal() {
         <Button
           kind="primary"
           icon={MessageCircle}
-          onClick={() => go({ view: "chats", id: "rm." + me.id })}
+          onClick={() => {
+            if (
+              import.meta.env.MODE !== "office" ||
+              !["8917", "8918"].includes(location.port)
+            )
+              return go({ view: "chats", id: "rm." + me.id });
+            const url = new URL("/office-member.html", location.origin);
+            url.port = location.port === "8918" ? "8920" : "8919";
+            url.search = new URLSearchParams({
+              as: me.id,
+              room: "rm." + me.id,
+            }).toString();
+            location.assign(url.href);
+          }}
         >
           แชตกับ RM
         </Button>

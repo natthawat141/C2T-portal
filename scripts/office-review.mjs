@@ -41,6 +41,7 @@ function prepare(cmd, args) {
 }
 await available(3917);
 await available(8917);
+await available(8919);
 mkdirSync(local, { recursive: true, mode: 0o700 });
 if (realpathSync(local) !== local)
   throw new Error("Office review requires a local directory");
@@ -105,6 +106,14 @@ server.stdout.on("data", (buf) => {
       ["--config", "vite.office.config.js", "--mode", "office"],
       admin,
     );
+    start(
+      bin("vite"),
+      ["--config", "vite.office.config.js", "--mode", "office"],
+      join(root, "apps/member"),
+    );
     console.log("Open " + url);
+    console.log(
+      "Member chat http://127.0.0.1:8919/office-member.html?as=c1-e1",
+    );
   }
 });

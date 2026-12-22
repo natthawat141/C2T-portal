@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
-import { sandbox, address } from "./sandbox.mjs";
+import { sandbox, address, memberAddress } from "./sandbox.mjs";
 const output = ".local/qa/verified";
 mkdirSync(output, { recursive: true });
 const button = (p, name) =>
@@ -160,9 +160,7 @@ await sandbox(async (role) => {
       contents.includes("รุ่น 2 · Executive Edition") &&
         contents.includes("Founding Cohort Briefing"),
     );
-    assert(
-      !/Founding Edition|Chen Wei|M-0001|\\+1202|@c2t.test/.test(contents),
-    );
+    assert(!/Founding Edition|Chen Wei|M-0001|\+1202|@c2t.test/.test(contents));
     console.log(
       "OK · exact cohort export without member fields and scoped pipeline drill-through",
     );
@@ -191,6 +189,58 @@ await sandbox(async (role) => {
     await snap(member, "group-member");
     console.log(
       "OK · live in-app RM exchange and staff reply in an official room on mobile",
+    );
+    const client = await open("c1-e1", "portal", 390, 844);
+    client.setDefaultTimeout(20000);
+    await click(client, "แชตกับ RM");
+    await client.waitForURL(memberAddress + "**");
+    const field = client.locator(".chat-composer textarea").first();
+    await field.waitFor();
+    await visible(client.getByRole("log"), answer);
+    const realMessage = "ขอข้อมูลที่จอดรถด้วยครับ";
+    await field.fill(realMessage);
+    await client.reload();
+    await field.waitFor();
+    assert.equal(await field.inputValue(), realMessage);
+    await client.locator(".chat-composer button[type=submit]").click();
+    await visible(rm, realMessage);
+    const direction = "จอดรถได้ที่ชั้น B1 ค่ะ";
+    await send(rm, direction);
+    await visible(client.getByRole("log"), direction);
+    await snap(client, "member-app-rm");
+    await click(client, "กลับรายการแชต");
+    await snap(client, "member-app-inbox");
+    await client.locator(".club-row").filter({ hasText: group.name }).click();
+    await visible(client.getByRole("log"), meet);
+    const groupText = "ผมถึงจุดลงทะเบียนแล้วครับ";
+    await field.fill(groupText);
+    await client.locator(".chat-composer button[type=submit]").click();
+    await visible(officer, groupText);
+    await snap(client, "member-app-group");
+    await click(client, "กลับรายการแชต");
+    await click(client, "สร้างกลุ่มย่อย");
+    const name = "เพื่อนกลุ่มเดินทาง";
+    await client.locator("dialog[open] input[placeholder*='นัดพบ']").fill(name);
+    await client
+      .locator("dialog[open] .club-contacts label")
+      .filter({ hasText: "Zhang Lin" })
+      .first()
+      .click();
+    await click(client, "ส่งคำเชิญ 1 คน");
+    await client.getByRole("heading", { name, exact: true }).waitFor();
+    const invitee = await open("c1-e5", "portal", 360, 780);
+    await invitee.goto(memberAddress + "?as=c1-e5");
+    await invitee.locator(".club-row").filter({ hasText: name }).click();
+    await click(invitee, "เข้าร่วมกลุ่ม");
+    await invitee.locator(".chat-composer textarea").first().waitFor();
+    await snap(invitee, "member-app-circle");
+    const admin = await role("root");
+    assert(!(await admin.get()).chat.threads.some((x) => x.name === name));
+    await invitee.close();
+    await client.close();
+    await rm.close();
+    console.log(
+      "OK · separate member app ↔ RM and group, draft persistence, private group invitation and consent",
     );
     current = officer;
     await officer.goto(location("", "surveys&kind=new"));
@@ -257,7 +307,7 @@ await sandbox(async (role) => {
       await officer.locator(".office-paper-roster tbody tr").count(),
       100,
     );
-    assert(!/\\+1202|@c2t.test|คิวติดตาม|สลับบทบาท|รหัสผ่าน/.test(roster));
+    assert(!/\+1202|@c2t.test|คิวติดตาม|สลับบทบาท|รหัสผ่าน/.test(roster));
     await officer.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await officer
       .locator(".office-paper-roster")

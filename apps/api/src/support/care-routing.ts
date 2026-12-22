@@ -46,17 +46,15 @@ export async function agentsInCohort(tx: Tx, cohortId: string, ids?: string[]) {
     include: { administrator: { select: { displayName: true } } },
   });
   return new Map(
-    grants
-      .filter(validGrant)
-      .map((g) => [
-        g.id,
-        {
-          id: g.id,
-          role: g.role,
-          team: g.team,
-          name: publicName(g, g.administrator.displayName),
-        },
-      ]),
+    grants.filter(validGrant).map((g) => [
+      g.id,
+      {
+        id: g.id,
+        role: g.role,
+        team: g.team,
+        name: publicName(g, g.administrator.displayName),
+      },
+    ]),
   );
 }
 type Agents = Awaited<ReturnType<typeof agentsInCohort>>;

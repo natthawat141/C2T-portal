@@ -14,6 +14,7 @@ const root = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
 const api = join(root, "apps/api");
 const bin = (name) => join(root, "node_modules/.bin", name);
 const host = "http://127.0.0.1:3918";
+export const memberAddress = "http://127.0.0.1:8920/office-member.html";
 export const address = "http://127.0.0.1:8918/admin/office.html";
 async function checkPort(port) {
   const server = createServer();
@@ -24,7 +25,10 @@ async function checkPort(port) {
 }
 export async function sandbox(fn, ui = false) {
   await checkPort(3918);
-  if (ui) await checkPort(8918);
+  if (ui) {
+    await checkPort(8918);
+    await checkPort(8920);
+  }
   const dir = mkdtempSync(join(realpathSync(tmpdir()), "c2t-workspace-"));
   const env = {
     ...process.env,
@@ -69,6 +73,13 @@ export async function sandbox(fn, ui = false) {
         ["--config", "vite.office.config.js", "--mode", "office"],
         join(root, "apps/admin"),
         address,
+      );
+    if (ui)
+      await start(
+        bin("vite"),
+        ["--config", "vite.office.config.js", "--mode", "office"],
+        join(root, "apps/member"),
+        memberAddress,
       );
     async function role(id, cohort = "c1", r) {
       const client = await request.newContext({

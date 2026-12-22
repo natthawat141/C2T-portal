@@ -33,13 +33,13 @@ import { memberChatCopy } from "@/i18n/memberChat";
 import { ComposerPicker } from "./ComposerPicker";
 import { fileDetail, getQuoteText, type ChatDraft } from "../state/chatDraft";
 
-const messageLimit = 4000;
 export interface ChatEdit {
   message: ChatMessage;
   text: string;
 }
 
 interface ChatComposerProps {
+  limits?: { characters: number; attachment: string; note: string };
   draft: ChatDraft;
   editing: ChatEdit | null;
   savingEdit: boolean;
@@ -55,6 +55,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
+  limits,
   draft,
   editing,
   savingEdit,
@@ -80,6 +81,7 @@ export function ChatComposer({
   const replyId = draft.reply?.id;
   const text = editing ? editing.text : draft.text;
   const trimmed = text.trim();
+  const messageLimit = limits?.characters ?? 4000;
   const tooLong = Array.from(trimmed).length > messageLimit;
   const activeSticker = stickers.find((item) => item.id === draft.stickerId);
   const attachment = draft.attachment;
@@ -270,7 +272,9 @@ export function ChatComposer({
               ref={fileInput}
               hidden
               type="file"
-              accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt"
+              accept={
+                limits?.attachment ?? ".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt"
+              }
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
@@ -287,7 +291,7 @@ export function ChatComposer({
             />
             <ComposerPicker
               title={copy.attachment}
-              description={copy.limit}
+              description={limits?.note ?? copy.limit}
               trigger={
                 <Button
                   type="button"
@@ -454,7 +458,7 @@ export function ChatComposer({
           role="alert"
           className="mt-1.5 text-xs text-cuw-red-text"
         >
-          {copy.messageTooLong}
+          {limits ? trimmed.length + " / " + messageLimit : copy.messageTooLong}
         </p>
       )}
     </form>
