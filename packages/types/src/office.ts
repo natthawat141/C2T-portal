@@ -331,6 +331,7 @@ export type Review = {
   newValue?: string;
 };
 export type Post = {
+  member?: string;
   id: string;
   title: string;
   text: string;

@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { sandbox, address } from "./sandbox.mjs";
 const output = ".local/qa/verified";
 mkdirSync(output, { recursive: true });
@@ -98,6 +98,76 @@ await sandbox(async (role) => {
     console.log(
       "OK · cohort switch clears selection after drilling into missed RSVPs",
     );
+    await lead.goto(location("", "report&cohort=c2"));
+    await click(lead, /Founding Cohort Briefing · ยืนยันแล้วไม่มา/);
+    await lead.locator("main input[type=checkbox]").last().check();
+    await click(lead, /^มอบหมาย 1 คน/);
+    const jobName = "ทวนเวลานัดสำหรับผู้ที่ยืนยันแล้วไม่ได้มา";
+    const modal = lead.getByRole("dialog");
+    await modal.getByRole("textbox", { name: /ชื่องาน/ }).fill(jobName);
+    await modal
+      .locator("textarea")
+      .first()
+      .fill("ทบทวนนัดกับสมาชิกและยืนยันก่อนส่งแผนที่");
+    await modal.locator("button[type=submit]").click();
+    await visible(lead, jobName);
+    await submitDialog(lead);
+    const book = await role("lead", "c2");
+    const assigned = await book.get();
+    const job = assigned.tasks.find((t) => t.subject === jobName);
+    assert(job && job.state === "pending");
+    const person = assigned.staff.find((x) => x.id === job.owner);
+    const user = await open(person.account, "tasks&cohort=c2");
+    await user.getByText(jobName, { exact: true }).click();
+    await click(user, "รับงาน");
+    await button(user, "แชตกับสมาชิก").waitFor();
+    await snap(user, "accepted");
+    await click(user, "แชตกับสมาชิก");
+    await user.waitForURL(/view=chats/);
+    assert.equal(
+      new URL(user.url()).searchParams.get("id"),
+      "rm." + job.person,
+    );
+    await user.goBack();
+    await click(user, "บันทึกผลและปิดงาน");
+    await user
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill("สมาชิกยืนยันแล้วและได้รับแผนที่");
+    await submitDialog(user);
+    assert.equal(
+      (await book.get()).tasks.find((t) => t.id === job.id).state,
+      "done",
+    );
+    console.log(
+      "OK · lead drills in, previews assignment, RM accepts, opens correct conversation, returns and closes with evidence",
+    );
+    current = lead;
+    await lead.goto(location("", "report&cohort=c2&tab=business"));
+    await button(lead, "รอ RM ติดต่อ").waitFor();
+    await snap(lead, "business");
+    await click(lead, "รอ RM ติดต่อ");
+    await lead.waitForURL(/view=needs/);
+    await lead.locator("main tbody tr").first().waitFor();
+    assert.equal(await lead.locator("main tbody tr").count(), 1);
+    await lead.goto(location("", "report&cohort=c2&tab=events"));
+    await click(lead, "ส่งออกยอดรวม");
+    const download = lead.waitForEvent("download");
+    await submitDialog(lead);
+    const exported = await download;
+    const contents = readFileSync(await exported.path(), "utf8");
+    assert(
+      contents.includes("รุ่น 2 · Executive Edition") &&
+        contents.includes("Founding Cohort Briefing"),
+    );
+    assert(
+      !/Founding Edition|Chen Wei|M-0001|\\+1202|@c2t.test/.test(contents),
+    );
+    console.log(
+      "OK · exact cohort export without member fields and scoped pipeline drill-through",
+    );
+    await user.close();
+    await lead.close();
     const rm = await open("rm", "chats&id=rm.c1-e1", 1280, 790);
     const member = await open("c1-e1", "chats&id=rm.c1-e1", 390, 844);
     const message = "ขอบคุณที่แจ้งครับ ขอแผนที่ด้วยครับ";
@@ -171,6 +241,30 @@ await sandbox(async (role) => {
     await snap(officer, "survey-results");
     console.log(
       "OK · multi-question editor, publishing, draft recovery, member receipt, feedback without CRM callback",
+    );
+    await officer.goto(location("", "attendance&event=c1-s1"));
+    await button(officer, "ใบสำรอง").waitFor();
+    await officer.evaluate(() => {
+      window.print = () => {};
+    });
+    await click(officer, "ใบสำรอง");
+    await submitDialog(officer);
+    await officer.emulateMedia({ media: "print" });
+    await officer.locator(".office-paper-roster tbody tr").first().waitFor();
+    const roster = await officer.locator("body").innerText();
+    assert(roster.includes("C2T-01-0001") && roster.includes("Chen Wei"));
+    assert.equal(
+      await officer.locator(".office-paper-roster tbody tr").count(),
+      100,
+    );
+    assert(!/\\+1202|@c2t.test|คิวติดตาม|สลับบทบาท|รหัสผ่าน/.test(roster));
+    await officer.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await officer
+      .locator(".office-paper-roster")
+      .waitFor({ state: "detached" });
+    await officer.emulateMedia({ media: "screen" });
+    console.log(
+      "OK · standby print uses all 100 invitations without contacts and cleans up after printing",
     );
     const director = await open("director", "scores");
     await director.locator("main table").first().waitFor();

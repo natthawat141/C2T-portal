@@ -82,7 +82,14 @@ export type Pulse = {
   sent: number;
   completed: number;
   callback: number;
-  ratings: { name: string; sum: number; count: number; max: number }[];
+  ratings: {
+    name: string;
+    sum: number;
+    count: number;
+    max: number;
+    shown: number;
+    distribution: number[];
+  }[];
 };
 export type ServiceHours = {
   start: string;
@@ -91,7 +98,36 @@ export type ServiceHours = {
   dates: string[];
   since: string;
 };
+export type OutcomeRow = {
+  name: string;
+  people: number;
+  requests: number;
+  callback: number;
+  confirmed: number;
+  consent: number;
+  referred: number;
+  pickedUp: number;
+  won: number;
+  lost: number;
+  withdrawn: number;
+};
+export type Journey = {
+  months: OutcomeRow[];
+  channels: OutcomeRow[];
+  waiting: {
+    key: string;
+    records?: string[];
+    name: string;
+    count: number;
+    timed: number;
+    oldest?: number;
+    median?: number;
+  }[];
+  speed: Dimension[];
+  limited: boolean;
+};
 export type Insight = {
+  journey?: Journey;
   service?: { hours?: ServiceHours; rows: Dimension[] };
   lessons: LessonResult[];
   learnerCount: number;
@@ -112,6 +148,7 @@ export type Insight = {
     presence: Scale;
     visitors: number;
     hosts: number;
+    external: number;
   }[];
   losses: { label: string; count: number }[];
   stages: { label: string; count: number }[];

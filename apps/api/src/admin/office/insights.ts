@@ -1,3 +1,4 @@
+import { journeys } from "./business-journey.js";
 import { responseStats } from "./service-times.js";
 import type {
   Dimension,
@@ -5,6 +6,8 @@ import type {
   Insight,
   Invite,
   LessonResult,
+  LessonRule,
+  Post,
   Meeting,
   Need,
   OfficeData,
@@ -185,6 +188,7 @@ export function pipeline(
   rows: DealFact[],
   time: number,
   showRequests: boolean,
+  scope: string = "X",
 ) {
   const needs = f.list<Need>("need");
   const deals = rows.map((row) => {
@@ -288,6 +292,7 @@ export function pipeline(
     ["income", "รายรับ C2T ที่ยืนยัน", won],
   ] as const) {
     const known = items.filter((x) => typeof x.meta?.[field] === "number");
+    if (scope === "L") continue;
     if (known.length)
       business.push({
         id: name,
@@ -313,6 +318,9 @@ export function pipeline(
       .sort((a, b) => b.count - a.count);
   return {
     business,
+    journey: showRequests
+      ? journeys(f, needs, deals, time, scope === "V")
+      : undefined,
     stages: counts(deals.map((d) => d.stage)),
     losses: counts(
       deals
@@ -322,7 +330,7 @@ export function pipeline(
   };
 }
 
-function waves(polls: Poll[]): Pulse[] {
+export function waves(polls: Poll[]): Pulse[] {
   return polls
     .filter((p) => !["draft", "scheduled"].includes(p.status))
     .map((p) => ({
@@ -337,7 +345,12 @@ function waves(polls: Poll[]): Pulse[] {
       ratings: (p.questions || [])
         .filter((q) => q.type === "rating")
         .flatMap((q) => {
-          const values = p.answers
+          if (p.confidential && p.status !== "closed") return [];
+          const depends = q.condition;
+          const shown = p.answers.filter(
+            (a) => !depends || a.values?.[depends.id]?.includes(depends.value),
+          );
+          const values = shown
             .flatMap((a) => a.values?.[q.id] || [])
             .map(Number)
             .filter((x) => x >= 1 && x <= 5);
@@ -345,6 +358,10 @@ function waves(polls: Poll[]): Pulse[] {
           return [
             {
               name: q.title,
+              shown: shown.length,
+              distribution: [1, 2, 3, 4, 5].map(
+                (v) => values.filter((x) => x === v).length,
+              ),
               count: values.length,
               sum: values.reduce((a, b) => a + b, 0),
               max: 5,
@@ -366,12 +383,38 @@ function afterCourse(
   if (!Number.isFinite(end) || d.cohort.state !== "alumni") return [];
   const evidence: { person: string; at: string }[] = [
     ...c.f.list<Need>("need").filter((n) => n.callback),
-    ...c.f.list<{ at: string; person: string }>("participation"),
+    ...c.f
+      .list<Post>("post")
+      .flatMap((x) =>
+        x.member && x.status === "published"
+          ? [{ person: x.member, at: x.at }]
+          : [],
+      ),
+    ...c.f
+      .list<{
+        at: string;
+        room: string;
+        staff: boolean;
+        hidden?: boolean;
+        by: string;
+      }>("chatPost")
+      .flatMap((x) =>
+        !x.staff &&
+        !x.hidden &&
+        (x.room.startsWith("class.") || x.room.startsWith("main."))
+          ? [{ person: x.by, at: x.at }]
+          : [],
+      ),
   ];
   for (const i of rows)
     if (["late", "present"].includes(i.attendance)) {
       const e = meetings.find((x) => x.id === i.event);
-      if (e && e.checkin === "closed")
+      if (
+        e &&
+        ["published", "done"].includes(e.state) &&
+        e.checkin === "closed" &&
+        !c.f.get("paper", e.id)
+      )
         evidence.push({ person: i.person, at: e.starts });
     }
   function plusMonths(m: number) {
@@ -608,7 +651,7 @@ export async function insights(
     ).size,
     tasks,
     ...(all || a.role === "B"
-      ? pipeline(f, allowedDeals, time, all)
+      ? pipeline(f, allowedDeals, time, all, a.role)
       : { stages: [], losses: [], business: [] }),
     engagement,
     community: [],
@@ -628,6 +671,28 @@ export async function insights(
           const visits = list.filter((i) =>
             ["late", "present"].includes(i.attendance),
           );
+          const hosted = meetings.flatMap((m) => {
+            if (!events.has(m.id)) return [];
+            const hosts =
+              f
+                .get<LessonRule>("lessonRule", m.id)
+                ?.hosts.map((h) => h.group) ??
+              (m.hostGroup ? [m.hostGroup] : []);
+            if (!hosts.includes(id)) return [];
+            return [
+              new Set(
+                rows
+                  .filter(
+                    (i) =>
+                      i.event === m.id &&
+                      i.cohortGroup &&
+                      !hosts.includes(i.cohortGroup) &&
+                      ["present", "late"].includes(i.attendance),
+                  )
+                  .map((i) => i.person),
+              ).size,
+            ];
+          });
           if (a.role === "V" && new Set(list.map((x) => x.person)).size < 5)
             return [];
           return [
@@ -637,9 +702,8 @@ export async function insights(
               size,
               presence: { count: visits.length, base: list.length },
               visitors: new Set(visits.map((x) => x.person)).size,
-              hosts: meetings.filter(
-                (m) => m.hostGroup === id && events.has(m.id),
-              ).length,
+              hosts: hosted.length,
+              external: hosted.reduce((v, t) => v + t, 0),
             },
           ];
         }),

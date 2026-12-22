@@ -1,3 +1,5 @@
+import { Outcomes, Ratings } from "./OutcomeTables";
+import { ratingsCsv, journeyCsv } from "../lib/outcomes";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -989,25 +991,7 @@ function Surveys({ b }: { b: Breakdown }) {
         </section>
       )}
       {b.responses.some((p) => p.ratings.length > 0) && (
-        <>
-          <div className="op-reportline">
-            <h2>ความเห็นรายข้อ</h2>
-          </div>
-          <Numbers
-            rows={b.responses.flatMap((p) =>
-              p.ratings.map((q, n) => ({
-                id: p.id + n,
-                name: q.name,
-                value: +(q.sum / q.count).toFixed(2),
-                unit: "จาก " + q.max,
-                note: p.title + " · ตอบข้อนี้ " + q.count + " คน",
-              })),
-            )}
-          />
-          <p className="op-note">
-            แสดงคะแนนเฉลี่ยเมื่อมีผู้ตอบข้อนั้นอย่างน้อย 5 คน แยกคำถามและรอบชัดเจน
-          </p>
-        </>
+        <Ratings polls={b.responses} />
       )}
     </>
   );
@@ -1152,6 +1136,9 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         x.sent,
         x.sent - x.completed,
       ]),
+      ...(b.responses.some((v) => v.ratings.length)
+        ? ratingsCsv(b.responses)
+        : []),
     ];
   if (tab === "other")
     return [
@@ -1183,11 +1170,18 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         g.presence.count,
         g.presence.base,
         "ครั้ง",
-        "เข้าร่วม " + g.visitors + " คน · เจ้าภาพ " + g.hosts + " งาน",
+        "เข้าร่วม " +
+          g.visitors +
+          " คน · เจ้าภาพ " +
+          g.hosts +
+          " งาน · คนนอกกลุ่ม " +
+          g.external +
+          " ครั้ง",
       ]);
   if (tab === "retention")
     for (const t of a.alumni)
       rows.push(["กลับมาเดือนที่ " + t.month, t.returned, t.people, "คน", ""]);
+  if (tab === "business" && a.journey) rows.push(...journeyCsv(a.journey));
   if (tab === "business")
     for (const t of [...a.stages, ...a.losses])
       rows.push([label(t.label), t.count, "", "ดีล", ""]);
@@ -1253,7 +1247,20 @@ export function Report() {
         if (
           !(await run("report.export", {
             category: tab,
-            reason: context + " · " + title,
+            reason: [
+              context,
+              title,
+              ...(range
+                ? [q.start || "เริ่มรุ่น", q.end || "ล่าสุด", q.kind || "ทุกประเภท"]
+                : []),
+              data[0].join(", "),
+              ...(tab === "business" && a.journey
+                ? ["ผลตามเดือนและที่มา, เวลารอ"]
+                : []),
+              ...(tab === "surveys" && b.responses.some((v) => v.ratings.length)
+                ? ["คะแนนรายข้อรวม"]
+                : []),
+            ].join(" · "),
           }))
         )
           return false;
@@ -1345,6 +1352,7 @@ export function Report() {
                         <th>มาจริง / สิทธิ์</th>
                         <th>สัดส่วน</th>
                         <th>เป็นเจ้าภาพ</th>
+                        <th>ผู้ร่วมจากกลุ่มอื่น</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1377,6 +1385,7 @@ export function Report() {
                           </td>
                           <td>{percent(g.presence.count, g.presence.base)}</td>
                           <td>{g.hosts} งาน</td>
+                          <td>{g.hosts ? g.external + " ครั้ง" : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1386,7 +1395,8 @@ export function Report() {
                 <p className="op-empty">ยังไม่มีกลุ่มที่เผยแพร่และเข้าเกณฑ์แสดงผล</p>
               )}
               <p className="op-note">
-                ใช้กลุ่มที่บันทึกตอนเชิญ คาบก่อนจัดกลุ่มจะไม่ถูกนับย้อนหลัง
+                ใช้กลุ่มตอนเชิญ คาบก่อนจัดกลุ่มไม่นับย้อนหลัง
+                ผู้ร่วมจากกลุ่มอื่นนับคนละครั้งต่องานโดยตัดทุกกลุ่มที่ร่วมจัดออก
               </p>
               {can("room.manage") && (
                 <div className="op-actions">
@@ -1491,9 +1501,12 @@ export function Report() {
                   </Button>
                 )}
               </div>
+              {a.journey && <Outcomes data={a.journey} />}
               <div className="op-compare">
                 <div>
-                  <Numbers rows={a.business} />
+                  <Numbers
+                    rows={[...a.business, ...(a.journey?.speed || [])]}
+                  />
                 </div>
                 <div>
                   <h3>ดีลตามสถานะปัจจุบัน</h3>

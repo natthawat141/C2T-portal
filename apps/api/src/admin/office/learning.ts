@@ -649,6 +649,7 @@ export async function learning(
     id,
     audience,
     author: a.name,
+    member: a.role === "M" ? a.id : undefined,
     at: now(),
     title: p.text("title", 120),
     text: p.text("text", 2000),

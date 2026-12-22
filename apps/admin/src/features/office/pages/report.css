@@ -230,10 +230,9 @@
   padding: 11px 0;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
-  grid-template-columns: minmax(0, 1fr) minmax(60px, auto) minmax(
-      100px,
-      auto
-    ) auto;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(60px, auto) minmax(100px, auto)
+    auto;
 }
 .op-stage {
   grid-template-columns: minmax(110px, 1.2fr) minmax(50px, 1fr) 32px;
@@ -378,4 +377,24 @@
   .op-scope-tools label {
     width: 100%;
   }
+}
+
+.op-dist {
+  display: inline-block;
+  text-align: right;
+  padding: 2px 6px;
+  background: linear-gradient(to right, #e3f1ed, #e3f1ed) no-repeat;
+  min-width: 40px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.op-grid .op-question-title {
+  white-space: normal;
+  min-width: 170px;
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
+
+.op-report h3.op-wait-title {
+  margin-top: 24px;
 }

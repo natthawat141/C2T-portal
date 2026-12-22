@@ -41,14 +41,36 @@ import {
 } from "../components/Controls";
 import { List } from "../components/List";
 
+function useJourneyFilter() {
+  const { d, q } = useOffice();
+  const entry = d.insights?.journey?.waiting.find(
+    (x) => "journey-" + x.key === q.filter,
+  );
+  if (!q.filter?.startsWith("journey-")) return [];
+  return [
+    {
+      id: q.filter,
+      name: entry?.name || "ไม่มีงานค้างในขั้นนี้",
+      match: (item: { id: string }) =>
+        Boolean(entry?.records?.includes(item.id)),
+    },
+  ];
+}
 export function Needs() {
+  const focus = useJourneyFilter();
   const { d, q, can, go, patch } = useOffice();
   const { need, simple } = useActions();
   const record = byId(d.needs, q.id);
   if (!record)
     return (
       <>
-        <Header>
+        <Header
+          back={
+            q.from === "report"
+              ? { view: "report", tab: "business" }
+              : undefined
+          }
+        >
           {can("need.create") && (
             <Button kind="primary" icon={Plus} onClick={() => need()}>
               เพิ่มเรื่อง
@@ -116,6 +138,7 @@ export function Needs() {
             },
           ]}
           filters={[
+            ...focus,
             {
               id: "unassigned",
               name: "รอมอบหมาย",
@@ -328,6 +351,7 @@ const stages = [
   "withdrawn",
 ];
 export function Deals() {
+  const focus = useJourneyFilter();
   const { d, q, go, patch } = useOffice();
   const [query, setQuery] = useState("");
   const record = byId(d.deals, q.id);
@@ -342,7 +366,11 @@ export function Deals() {
   );
   return (
     <>
-      <Header />
+      <Header
+        back={
+          q.from === "report" ? { view: "report", tab: "business" } : undefined
+        }
+      />
       {!partner && (
         <Tabs
           active={board ? "board" : "list"}
@@ -465,6 +493,7 @@ export function Deals() {
             },
           ]}
           filters={[
+            ...focus,
             {
               id: "overdue",
               name: "เกินนัดติดตาม",

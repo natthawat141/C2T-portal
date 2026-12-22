@@ -1193,6 +1193,12 @@ export async function project(
       liveGroups,
       loaded,
     );
+    for (const step of data.insights.journey?.waiting || []) {
+      const visible = new Set(
+        (step.key === "pickup" ? data.deals : data.needs).map((x) => x.id),
+      );
+      step.records = step.records?.filter((id) => visible.has(id));
+    }
     data.metrics = metrics;
   }
   if (can("chats") || (data.insights && is("X", "D", "P", "L", "V"))) {

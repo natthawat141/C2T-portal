@@ -1,3 +1,4 @@
+import { markRequest } from "./business-journey.js";
 import { linkFromChat } from "./direct.js";
 import type { CommandResponse, Invite, Need, Notice } from "@c2t/types/office";
 import type { Input } from "./input.js";
@@ -773,6 +774,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
           n.status === "consent" && !!n.shared,
           "โปรดตรวจขอบเขตที่ทีมแจ้งก่อนอนุญาต",
         );
+      markRequest(f, n.id, consent ? "approved" : "declined");
       f.set("need", n.id, {
         ...n,
         consent,
@@ -812,6 +814,15 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       const next = p.one("status", ["contacted", "consent", "closed"]);
       fresh(!n.deal, "เรื่องนี้ส่งต่อแล้ว");
       const text = p.text("text", 1200);
+      markRequest(
+        f,
+        n.id,
+        next === "consent"
+          ? "confirmed"
+          : next === "contacted"
+            ? "reached"
+            : "closed",
+      );
       f.set("need", n.id, {
         ...n,
         status: next,
@@ -868,6 +879,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       description: n.shared,
       contactAllowed: true,
     });
+    markRequest(f, n.id, "referred");
     f.set("need", n.id, { ...n, status: "referred", deal: deal.id });
     addHistory(c, e.id, "deal", "ส่งให้ทีม BD · " + n.subject, {
       deal: deal.id,
@@ -975,6 +987,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         ).account;
       else update.ownerId = a.id;
     }
+    if (stage === "new") markRequest(f, need.id, "accepted");
     const closed = ["lost", "won"].includes(next);
     if (!closed)
       check(

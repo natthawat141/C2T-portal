@@ -1,3 +1,4 @@
+import { strategyChecks } from "./strategy.mjs";
 import { timeChecks } from "./times.mjs";
 import { handoffChecks } from "./handoff.mjs";
 import { lessonChecks } from "./lesson.mjs";
@@ -101,6 +102,7 @@ await sandbox(async (role, dir) => {
   await timeChecks(role);
   await surveyChecks(role);
   await gradeChecks(role);
+  await strategyChecks(role);
   await lessonChecks(role);
   await handoffChecks(role, dir);
 });

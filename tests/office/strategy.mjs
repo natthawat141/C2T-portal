@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+
+export async function strategyChecks(role) {
+  const { waves } =
+    await import("../../apps/api/.local/office-build/src/admin/office/insights.js");
+  const p = {
+    id: "pulse",
+    status: "open",
+    confidential: true,
+    questions: [
+      {
+        id: "score",
+        title: "Rate",
+        type: "rating",
+        condition: { id: "seen", value: "yes" },
+      },
+    ],
+    answers: ["1", "3", "2", "3", "4", null, "5"].map((score, i) => ({
+      values: { seen: [i === 6 ? "no" : "yes"], score: score ? [score] : [] },
+    })),
+  };
+  assert.equal(waves([p])[0].ratings.length, 0);
+  const q = waves([{ ...p, status: "closed" }])[0].ratings[0];
+  assert.deepEqual(
+    [q.count, q.shown, q.sum, q.distribution],
+    [5, 6, 13, [1, 1, 2, 1, 0]],
+  );
+  assert.equal(
+    waves([{ ...p, status: "closed", answers: p.answers.slice(0, 4) }])[0]
+      .ratings.length,
+    0,
+  );
+
+  const member = await role("c1-e1"),
+    rm = await role("rm"),
+    bd = await role("bd"),
+    root = await role("root"),
+    lead = await role("lead"),
+    exec = await role("exec");
+  const need = await member.cmd("member.feedback", {
+    subject: "ต้องการคู่ค้า - ข้อมูลจำลอง",
+    description: "ไม่แชร์เนื้อหานี้ให้ BD",
+  });
+  const due = new Date(Date.now() + 24 * 3600000).toISOString();
+  const id = need.id;
+  await rm.cmd("need.update", {
+    id,
+    status: "contacted",
+    text: "ติดต่อและยืนยันขอบเขต",
+  });
+  const pending = (await root.get()).insights.journey.waiting;
+  assert(pending.some((r) => r.name.includes("คุยแล้ว") && r.timed > 0));
+  await rm.cmd("need.update", {
+    id,
+    status: "consent",
+    text: "คุยเรื่องค้าชายแดน",
+  });
+  await member.cmd("member.consent", { id, consent: true });
+  const result = await rm.cmd("need.refer", { id, due });
+  const referral = async () =>
+    (await bd.get()).deals.find((x) => x.id === result.id);
+  const inbound = await referral();
+  assert(inbound && inbound.description === "คุยเรื่องค้าชายแดน");
+  assert.equal(inbound.stage, "new");
+  const snapshot = await root.get();
+  const before = snapshot.insights.journey.channels.find(
+    (x) => x.name === "สมาชิกแจ้งเอง",
+  );
+  assert(before.callback >= 1 && before.referred >= 1);
+  await bd.cmd("deal.work", {
+    id: result.id,
+    version: inbound.version,
+    text: "รับแล้ว",
+    stage: "contacted",
+    due,
+  });
+  const contact = await referral();
+  await bd.cmd("deal.work", {
+    id: result.id,
+    version: contact.version,
+    text: "ตกลงเงื่อนไขแล้ว",
+    stage: "won",
+    value: 850000,
+    income: 32100,
+  });
+  const stats = (await root.get()).insights;
+  const after = stats.journey.channels.find((x) => x.name === before.name);
+  assert.equal(after.pickedUp, before.pickedUp + 1);
+  assert.equal(after.won, before.won + 1);
+  assert.equal(after.requests, before.requests);
+  const income = (s) =>
+    s.business.find((x) => x.name.startsWith("รายรับ C2T"))?.value || 0;
+  assert.equal(income(stats) - income(snapshot.insights), 32100);
+  assert.equal(stats.journey.speed.length, 3);
+  assert.equal(income((await lead.get()).insights), 0);
+  assert.equal((await bd.get()).insights.journey, undefined);
+  const execData = await exec.get();
+  assert(execData.insights.journey.channels.every((x) => x.people >= 5));
+  assert(!JSON.stringify(execData).includes("คุยเรื่องค้าชายแดน"));
+  assert(!(await exec.get()).deals.length);
+  const next = await member.cmd("member.feedback", {
+    subject: "เปลี่ยนใจภายหลัง",
+    description: "นัดเดียว",
+  });
+  await rm.cmd("need.update", {
+    id: next.id,
+    status: "consent",
+    text: "ส่งเพื่อนัดหมาย",
+  });
+  await member.cmd("member.consent", { id: next.id, consent: true });
+  const d = await rm.cmd("need.refer", { id: next.id, due });
+  const copy = (await bd.get()).deals.find((x) => x.id === d.id);
+  assert(copy);
+  await member.cmd("member.consent", { id: next.id, consent: false });
+  assert(!(await bd.get()).deals.find((x) => x.id === d.id));
+  await bd.cmd(
+    "deal.work",
+    { id: d.id, version: copy.version, text: "รับแล้ว", stage: "contacted", due },
+    403,
+  );
+  const final = (await root.get()).insights;
+  assert.equal(
+    final.journey.channels.find((x) => x.name === before.name).withdrawn,
+    after.withdrawn + 1,
+  );
+  assert.equal(income(stats), income(final));
+  console.log(
+    "OK · eligibility by branch, confidential threshold, callback → consent → BD → actual income, withdrawal, restricted reports",
+  );
+}

@@ -1,0 +1,169 @@
+import { useOffice } from "../lib/context";
+import { useState } from "react";
+import type { Journey, Pulse } from "@c2t/types/office";
+import { Tabs } from "../components/Controls";
+
+import {
+  names,
+  measures,
+  waitHeading,
+  waitCells,
+  ratingHead,
+} from "../lib/outcomes";
+export function Outcomes({ data }: { data: Journey }) {
+  const { go } = useOffice();
+  const [view, select] = useState("months");
+  const months = view === "months";
+  const rows = months ? data.months : data.channels;
+  return (
+    <>
+      <div className="op-reportline">
+        <h3>จากคำขอถึงผลดีล</h3>
+        <Tabs
+          tabs={[
+            { id: "months", label: "เดือนเริ่มคำขอ" },
+            { id: "sources", label: "ช่องทางที่มา" },
+          ]}
+          active={view}
+          onChange={select}
+        />
+      </div>
+      {rows.length > 0 && (
+        <div className="op-tablewrap">
+          <table className="op-grid" aria-label="ผลคำขอ">
+            <thead>
+              <tr>
+                <th>{months ? "เปิดเรื่อง" : "ที่มา"}</th>
+                {names.map((n) => (
+                  <th key={n}>{n}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.name}>
+                  <td>{r.name}</td>
+                  {measures(r).map((v, i) => (
+                    <td key={names[i]}>{v}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data.limited && <p className="op-note">ซ่อนแถวที่มีสมาชิกน้อยกว่า 5 คน</p>}
+      {!rows.length && !data.limited && (
+        <p className="op-note">ยังไม่มีคำขอในรุ่นนี้</p>
+      )}
+      {rows.length > 0 && (
+        <p className="op-note">
+          นับคนไม่ซ้ำในแต่ละแถว เรื่องหนึ่งผ่านได้หลายขั้น รวมเรื่องที่ RM เปิดเองด้วย โดย
+          “สรุปโจทย์” เริ่มเมื่อส่งขออนุญาตจากสมาชิก
+        </p>
+      )}
+      {data.waiting.length > 0 && (
+        <>
+          <h3 className="op-wait-title">เรื่องที่ยังรอคนรับช่วง</h3>
+          <div className="op-tablewrap">
+            <table className="op-grid" aria-label="เวลารอในแต่ละขั้น">
+              <thead>
+                <tr>
+                  {waitHeading.map((t) => (
+                    <th key={t}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.waiting.map((entry) => (
+                  <tr key={entry.name}>
+                    {waitCells(entry).map((v, i) => (
+                      <td key={waitHeading[i]}>
+                        {!i && entry.records?.length === entry.count ? (
+                          <button
+                            type="button"
+                            className="op-link"
+                            onClick={() =>
+                              go({
+                                view:
+                                  entry.key === "pickup" ? "deals" : "needs",
+                                filter: "journey-" + entry.key,
+                                from: "report",
+                              })
+                            }
+                          >
+                            {v}
+                          </button>
+                        ) : (
+                          v
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="op-note">
+            นับเวลาจริงรวมวันหยุด ตัดรายการที่ขาดเวลาเริ่มขั้นออกจากการคำนวณเวลา
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+export function Ratings({ polls }: { polls: Pulse[] }) {
+  return (
+    <>
+      <div className="op-reportline">
+        <h2>ความเห็นรายข้อ</h2>
+      </div>
+      <div className="op-tablewrap">
+        <table className="op-grid" aria-label="คะแนนแบบสำรวจรายข้อ">
+          <thead>
+            <tr>
+              {ratingHead.map((n) => (
+                <th key={n}>{n}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {polls.flatMap((p) =>
+              p.ratings.map((q, n) => (
+                <tr key={p.id + n}>
+                  <td className="op-question-title">
+                    {q.name}
+                    <small>{p.title}</small>
+                  </td>
+                  <td>{q.shown}</td>
+                  <td>{q.count}</td>
+                  <td>{q.shown - q.count}</td>
+                  {q.distribution.map((count, i) => (
+                    <td key={i}>
+                      <span
+                        className="op-dist"
+                        style={{
+                          backgroundSize: (100 * count) / q.count + "% 100%",
+                        }}
+                      >
+                        {count}
+                      </span>
+                    </td>
+                  ))}
+                  <td>
+                    <strong>{(q.sum / q.count).toFixed(2)}</strong>
+                  </td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="op-note">
+        นับจากแบบที่ส่งแล้วและเข้าเงื่อนไขของข้อนั้น แสดงเมื่อมีอย่างน้อย 5 คำตอบ
+        แบบไม่ระบุชื่อจะแสดงเมื่อปิดรอบ
+      </p>
+    </>
+  );
+}
