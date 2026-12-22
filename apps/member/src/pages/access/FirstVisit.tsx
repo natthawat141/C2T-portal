@@ -36,16 +36,6 @@ const labels = {
   },
 };
 
-function deviceLanguage() {
-  for (const locale of navigator.languages) {
-    const match = languageChoices.find(
-      ({ code }) => code === locale.split("-")[0],
-    );
-    if (match) return match.code;
-  }
-  return "en";
-}
-
 export function FirstVisit({ children }: { children: ReactNode }) {
   const { hasChosenLanguage } = useI18n();
   return hasChosenLanguage ? children : <PreferencesPage />;
@@ -62,8 +52,8 @@ export function PreferencesPage({ onDone }: { onDone?: () => void }) {
   const themeFor = languageChoices.find(
     ({ code }) => code === params.get("themeFor"),
   )?.code;
-  const [lastLanguage, chooseLanguage] = useState(
-    () => themeFor ?? (hasChosenLanguage ? language : deviceLanguage()),
+  const [lastLanguage, chooseLanguage] = useState<Language>(
+    () => themeFor ?? (hasChosenLanguage ? language : "en"),
   );
   const [selected, chooseTheme] = useState(theme);
   const locale = themeFor ?? lastLanguage;

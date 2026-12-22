@@ -162,7 +162,7 @@ async function check() {
     console.log("Cohort created and member enrolled");
     await member.goto(base + "login");
     await member.getByText("ภาษาไทย", { exact: true }).click();
-    await member.getByText("แดงทอง", { exact: true }).click();
+    await member.getByText("Ruby", { exact: true }).click();
     await button(member, "ดำเนินการต่อ");
     await member.locator('html[data-member-theme="ruby"]').waitFor();
     await member.locator("#login-contact").fill("test.member@c2t.test");

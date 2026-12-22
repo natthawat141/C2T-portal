@@ -20,7 +20,6 @@ import {
   Search,
   Ellipsis,
   UsersRound,
-  X,
 } from "lucide-react";
 import { Link } from "react-router";
 import {
@@ -40,7 +39,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { useChatSearch } from "./useChatSearch";
+import { ChatSearchBar, ChatSearchResults } from "./ChatSearch";
+import "./ChatRoom.css";
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { memberChatCopy, roomTitle } from "@/i18n/memberChat";
@@ -148,8 +149,6 @@ export function ChatThreadPanel({
   const [request, setRequest] = useState(0);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [earlierError, setEarlierError] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [search, setSearch] = useState("");
   const [settingsOpen, setSettingsOpen] = useState<SettingsView>();
   const [editing, setEditing] = useState<ChatEdit | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
@@ -159,8 +158,6 @@ export function ChatThreadPanel({
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
   const workingRef = useRef(new Set<string>());
   const title = useRef<HTMLHeadingElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchButton = useRef<HTMLButtonElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const olderRequest = useRef<AbortController | null>(null);
   const originalScroll = useRef<{ height: number; top: number } | null>(null);
@@ -206,21 +203,8 @@ export function ChatThreadPanel({
     if (staleReply) onDraft({ reply: undefined });
   }, [staleReply, onDraft]);
   const head = messages[messages.length - 1]?.message;
-  const term = search.trim().toLowerCase();
-  const visibleMessages = term
-    ? messages.filter(
-        ({ message }) =>
-          !message.deletedAt &&
-          [
-            getQuoteText(message, copy),
-            message.senderName,
-            message.sender === "participant" ? thread.nickname : undefined,
-            message.attachment?.name,
-            message.stickerId,
-          ].some((value) => value?.toLowerCase().includes(term)),
-      )
-    : messages;
-  const searchVisible = searchOpen && history.status === "ready";
+  const search = useChatSearch(messages, thread, scrollArea);
+  const { active: searchVisible, term } = search;
 
   const loadLatest = useCallback(
     async (signal: AbortSignal) => {
@@ -256,10 +240,6 @@ export function ChatThreadPanel({
   }, [thread.id]);
 
   useEffect(() => {
-    if (searchVisible) searchInput.current?.focus();
-  }, [searchVisible]);
-
-  useEffect(() => {
     if (
       history.status === "ready" &&
       thread.unread > 0 &&
@@ -286,14 +266,14 @@ export function ChatThreadPanel({
       scroller.scrollTop =
         original.top + (scroller.scrollHeight - original.height);
       originalScroll.current = null;
-    } else if (!term && stickToBottom.current) {
+    } else if (!searchVisible && stickToBottom.current) {
       scroller.scrollTop = scroller.scrollHeight;
     }
-  }, [history, outgoing, term]);
+  }, [history, outgoing, searchVisible]);
 
   useLayoutEffect(() => {
     const scroller = scrollArea.current;
-    if (!scroller || term) return;
+    if (!scroller || searchVisible) return;
     const resize = new ResizeObserver(() => {
       if (stickToBottom.current) scroller.scrollTop = scroller.scrollHeight;
     });
@@ -301,7 +281,7 @@ export function ChatThreadPanel({
     const log = scroller.querySelector("ol");
     if (log) resize.observe(log);
     return () => resize.disconnect();
-  }, [term]);
+  }, [searchVisible]);
 
   function loadEarlier() {
     if (
@@ -355,12 +335,6 @@ export function ChatThreadPanel({
       fetchEarlier();
   }, [needHistory, olderCursor, loadingEarlier, earlierError]);
 
-  function closeSearch() {
-    setSearchOpen(false);
-    setSearch("");
-    searchButton.current?.focus();
-  }
-
   async function applyUpdate(
     messageId: string,
     operation: () => Promise<ChatMessage>,
@@ -400,7 +374,6 @@ export function ChatThreadPanel({
   async function submit() {
     if (!editing) {
       stickToBottom.current = true;
-      if (term) closeSearch();
       onSend();
       return;
     }
@@ -465,9 +438,25 @@ export function ChatThreadPanel({
   return (
     <section
       aria-labelledby="chat-thread-title"
+      onKeyDown={(event) => {
+        if (
+          searchVisible &&
+          event.key === "Escape" &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229 &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.preventDefault();
+          search.close();
+        }
+      }}
       className="chat-room flex min-h-0 min-w-0 flex-1 flex-col bg-[#eff4fa]"
     >
-      <header className="flex min-h-16 shrink-0 items-center gap-1 border-b border-cuw-line bg-white px-1.5 py-2 sm:min-h-[72px] sm:gap-3 sm:px-6">
+      <header
+        hidden={searchVisible}
+        className="flex min-h-16 shrink-0 items-center gap-1 border-b border-cuw-line bg-white px-1.5 py-2 sm:min-h-[72px] sm:gap-3 sm:px-6"
+      >
         <div className="lg:hidden">
           <ScheduleBack iconOnly fallback="/chats" label={t.chat.backToInbox} />
         </div>
@@ -528,21 +517,16 @@ export function ChatThreadPanel({
         )}
         {history.status === "ready" && (
           <Button
-            ref={searchButton}
+            ref={search.trigger}
             type="button"
             variant="ghost"
             size="icon"
             className="size-11 rounded-full text-cuw-blue"
             title={t.chat.searchInThreadButton}
             aria-label={t.chat.searchInThreadButton}
-            aria-expanded={searchOpen}
-            onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            onClick={search.open}
           >
-            {searchOpen ? (
-              <X aria-hidden="true" className="size-[22px]" />
-            ) : (
-              <Search aria-hidden="true" className="size-[22px]" />
-            )}
+            <Search aria-hidden="true" className="size-[22px]" />
           </Button>
         )}
         <Button
@@ -554,32 +538,11 @@ export function ChatThreadPanel({
           title={copy.settings}
           onClick={() => setSettingsOpen("settings")}
         >
-          <Ellipsis aria-hidden="true" className="size-6" />
+          <Ellipsis aria-hidden="true" fill="currentColor" className="size-6" />
         </Button>
       </header>
 
-      {searchVisible && (
-        <div className="shrink-0 border-b border-cuw-line bg-white px-4 py-2.5 sm:px-5">
-          <Input
-            ref={searchInput}
-            type="search"
-            dir="auto"
-            aria-label={copy.searchLoaded}
-            placeholder={copy.searchLoaded}
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") closeSearch();
-            }}
-            className="h-11 rounded-full bg-cuw-surface text-base"
-          />
-          {term && (
-            <p role="status" className="mt-1.5 text-xs text-cuw-secondary">
-              {visibleMessages.length} {t.chat.searchResultCount}
-            </p>
-          )}
-        </div>
-      )}
+      {searchVisible && <ChatSearchBar search={search} />}
 
       <div className="chat-history relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
         {art && (
@@ -593,7 +556,7 @@ export function ChatThreadPanel({
           ref={scrollArea}
           onScroll={(event) => {
             const scroller = event.currentTarget;
-            if (!term) {
+            if (!searchVisible) {
               stickToBottom.current =
                 scroller.scrollHeight -
                   scroller.scrollTop -
@@ -629,7 +592,7 @@ export function ChatThreadPanel({
               </Button>
             </div>
           )}
-          {history.status === "ready" && history.nextCursor && (
+          {history.status === "ready" && history.nextCursor && !term && (
             <div className="mb-3 flex flex-col items-center gap-2">
               <Button
                 variant="outline"
@@ -652,11 +615,10 @@ export function ChatThreadPanel({
           )}
           {history.status === "ready" &&
             !loadingEarlier &&
-            !visibleMessages.length && (
+            !term &&
+            !messages.length && (
               <div className="mx-auto max-w-sm space-y-3 py-9 text-center text-base text-cuw-secondary">
-                {term ? (
-                  copy.noResults
-                ) : thread.kind === "concierge" && !thread.participant ? (
+                {thread.kind === "concierge" && !thread.participant ? (
                   <>
                     <p>{copy.greeting}</p>
                     <Button
@@ -674,9 +636,9 @@ export function ChatThreadPanel({
               </div>
             )}
           <ol className="mx-auto max-w-[70rem]">
-            {visibleMessages.map((entry, index) => {
+            {messages.map((entry, index) => {
               const marker = new Date(entry.message.createdAt).toDateString();
-              const prior = visibleMessages[index - 1]?.message.createdAt;
+              const prior = messages[index - 1]?.message.createdAt;
               return (
                 <Fragment key={entry.key}>
                   {(!prior || new Date(prior).toDateString() !== marker) && (
@@ -688,25 +650,23 @@ export function ChatThreadPanel({
                   )}
                   <ChatMessageRow
                     thread={thread}
-                    startGroup={
-                      Boolean(term) ||
-                      !sameGroup(visibleMessages[index - 1], entry)
-                    }
-                    endGroup={
-                      Boolean(term) ||
-                      !sameGroup(entry, visibleMessages[index + 1])
-                    }
+                    startGroup={!sameGroup(messages[index - 1], entry)}
+                    endGroup={!sameGroup(entry, messages[index + 1])}
+                    currentMatch={search.current === entry.key}
+                    match={search.matches.has(entry.key) ? term : undefined}
                     entry={entry}
                     readOnly={thread.readOnly}
                     working={working.has(entry.message.id)}
                     onReply={(message) => {
+                      if (searchVisible) search.close();
                       setEditing(null);
                       onDraft({ reply: message });
                     }}
                     onReact={(message, emoji) => void reactTo(message, emoji)}
-                    onEdit={(message) =>
-                      setEditing({ message, text: message.text })
-                    }
+                    onEdit={(message) => {
+                      if (searchVisible) search.close();
+                      setEditing({ message, text: message.text });
+                    }}
                     onDelete={(message, local) => {
                       setLocalDelete(local);
                       setDeleteError(undefined);
@@ -719,7 +679,7 @@ export function ChatThreadPanel({
             })}
           </ol>
         </div>
-        {showLatest && !term && (
+        {showLatest && !searchVisible && (
           <Button
             variant="outline"
             size="icon"
@@ -744,7 +704,16 @@ export function ChatThreadPanel({
           {copy.actionError}
         </p>
       )}
-      {thread.readOnly ? (
+      {searchVisible ? (
+        term && (
+          <ChatSearchResults
+            search={search}
+            hasEarlier={Boolean(olderCursor)}
+            earlierError={earlierError}
+            retry={loadEarlier}
+          />
+        )
+      ) : thread.readOnly ? (
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-cuw-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <p className="flex items-center gap-2 text-sm text-cuw-secondary">
             <LockKeyhole aria-hidden="true" className="size-4" />{" "}
@@ -788,7 +757,7 @@ export function ChatThreadPanel({
         conciergeId={conciergeId}
         onSearch={() => {
           setSettingsOpen(undefined);
-          setSearchOpen(true);
+          search.open();
         }}
         earlier={history.status === "ready" && Boolean(history.nextCursor)}
         loading={loadingEarlier}

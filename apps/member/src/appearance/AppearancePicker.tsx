@@ -10,21 +10,18 @@ import "./AppearancePicker.css";
 const labels = {
   th: {
     title: "ธีมแอป",
-    ruby: "แดงทอง",
     done: "เสร็จสิ้น",
     hint: "เลือกธีมได้ทันที ใช้เฉพาะบัญชีนี้ในเบราว์เซอร์นี้",
     temporary: "ใช้ธีมนี้ได้ชั่วคราว เบราว์เซอร์ไม่อนุญาตให้บันทึก",
   },
   en: {
     title: "App theme",
-    ruby: themes.ruby.name,
     done: "Done",
     hint: "Tap a theme to apply it. Your choice is saved for this account in this browser.",
     temporary: "This theme is temporary. Your browser blocked saving it.",
   },
   zh: {
     title: "应用主题",
-    ruby: "红金",
     done: "完成",
     hint: "点按即可切换主题。仅在此浏览器中为当前账号保存。",
     temporary: "浏览器不允许保存，当前主题仅临时生效。",
@@ -66,12 +63,11 @@ export function ThemeOptions({
   select: (theme: ThemeId) => void;
   hintId?: string;
 }) {
-  const labelsForLanguage = labels[language];
   return (
     <div
       className="appearance-choices"
       role="radiogroup"
-      aria-label={labelsForLanguage.title}
+      aria-label={labels[language].title}
       aria-describedby={hintId}
     >
       {(Object.keys(themes) as ThemeId[]).map((theme) => (
@@ -86,7 +82,7 @@ export function ThemeOptions({
           />
           <ThemePreview theme={theme} />
           <span className="appearance-caption">
-            {theme === "ruby" ? labelsForLanguage.ruby : themes[theme].name}
+            {themes[theme].name}
             <span aria-hidden>
               {current === theme && <Check size={15} strokeWidth={3} />}
             </span>
@@ -156,7 +152,7 @@ export function AppearanceShortcut() {
         <Palette size={21} className="shrink-0 text-cuw-blue" aria-hidden />
         {title}
         <span className="ms-auto text-[15px] font-normal text-cuw-secondary">
-          {current === "ruby" ? labels[language].ruby : themes[current].name}
+          {themes[current].name}
         </span>
         <ChevronRight
           size={18}

@@ -398,7 +398,6 @@ export const en: Dictionary = {
     searchInThreadButton: "Search in chat",
     searchInThreadPlaceholder: "Search messages in this conversation...",
     searchClear: "Clear search",
-    searchResultCount: "matching messages",
     emptyThreadsTitle: "No matching conversations",
     emptyThreadsBody: "Try another keyword or clear your search filter.",
     backToInbox: "Back to conversations",

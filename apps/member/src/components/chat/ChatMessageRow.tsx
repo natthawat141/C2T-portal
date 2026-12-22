@@ -68,6 +68,8 @@ interface ChatMessageRowProps {
   startGroup: boolean;
   endGroup: boolean;
   entry: ChatEntry;
+  match?: string;
+  currentMatch?: boolean;
   readOnly: boolean;
   working: boolean;
   onReply: (message: ChatMessage) => void;
@@ -77,11 +79,21 @@ interface ChatMessageRowProps {
   onRetry: (entry: OutgoingMessage) => void;
 }
 
+function highlight(text: string, term?: string) {
+  if (!term) return text;
+  const literal = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text
+    .split(new RegExp("(" + literal + ")", "giu"))
+    .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
+}
+
 export function ChatMessageRow({
   thread,
   startGroup,
   endGroup,
   entry,
+  match,
+  currentMatch,
   readOnly,
   working,
   onReply,
@@ -130,18 +142,20 @@ export function ChatMessageRow({
   if (message.sender === "system" && thread.kind !== "announcement") {
     return (
       <li
+        data-current-match={currentMatch || undefined}
         dir="auto"
         className="mt-4 text-center text-sm leading-5 text-cuw-secondary"
       >
-        {message.text}
+        {highlight(message.text, match)}
       </li>
     );
   }
 
   return (
     <li
+      data-current-match={currentMatch || undefined}
       className={cn(
-        "flex items-start gap-1 sm:gap-2",
+        "chat-message flex items-start gap-1 sm:gap-2",
         mine && "flex-row-reverse",
         startGroup ? "mt-4" : "mt-1",
       )}
@@ -167,7 +181,7 @@ export function ChatMessageRow({
       <div
         className={cn(
           "min-w-0 max-w-[min(81%,62ch)]",
-          isGroup && !mine && "max-w-[min(74%,62ch)]",
+          isGroup && !mine && "max-w-[min(74%,calc(100%_-_88px),62ch)]",
           mine && "text-right",
         )}
       >
@@ -176,86 +190,231 @@ export function ChatMessageRow({
             dir="auto"
             className="mb-1 ml-1 text-sm font-semibold text-cuw-blue [overflow-wrap:anywhere]"
           >
-            {message.senderName}
+            {highlight(message.senderName, match)}
           </div>
         )}
         <div
-          dir="auto"
-          {...menu.handlers}
           className={cn(
-            "message-bubble w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
-            mine ? "ml-auto bg-cuw-blue text-white" : "bg-white",
-            canAct &&
-              "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
-            menu.open && "ring-2 ring-cuw-blue/35",
-            startGroup && (mine ? "rounded-tr-[9px]" : "rounded-tl-[9px]"),
-            message.deletedAt && "italic",
-            sticker &&
-              !message.text &&
-              !message.replyTo &&
-              !message.attachment &&
-              "bg-transparent px-0 py-0 shadow-none",
+            "chat-bubble-wrap relative w-fit max-w-full",
+            mine && "ml-auto",
           )}
         >
-          {message.deletedAt ? (
-            mine ? (
-              copy.recalledSelf
+          <div
+            dir="auto"
+            {...menu.handlers}
+            className={cn(
+              "message-bubble w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
+              mine ? "bg-cuw-blue text-white" : "bg-white",
+              canAct &&
+                "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
+              menu.open && "ring-2 ring-cuw-blue/35",
+              startGroup && (mine ? "rounded-tr-[9px]" : "rounded-tl-[9px]"),
+              message.deletedAt && "italic",
+              sticker &&
+                !message.text &&
+                !message.replyTo &&
+                !message.attachment &&
+                "bg-transparent px-0 py-0 shadow-none",
+            )}
+          >
+            {message.deletedAt ? (
+              mine ? (
+                copy.recalledSelf
+              ) : (
+                copy.deleted
+              )
             ) : (
-              copy.deleted
-            )
-          ) : (
-            <>
-              {message.replyTo && (
-                <blockquote className="mb-2 truncate rounded-md border-l-2 border-cuw-blue bg-cuw-surface px-2.5 py-1.5 text-sm text-cuw-secondary">
+              <>
+                {message.replyTo && (
+                  <blockquote className="mb-2 truncate rounded-md border-l-2 border-cuw-blue bg-cuw-surface px-2.5 py-1.5 text-sm text-cuw-secondary">
+                    <p
+                      dir="auto"
+                      className="truncate font-semibold text-cuw-blue"
+                    >
+                      {message.replyTo.senderName}
+                    </p>
+                    <p dir="auto" className="truncate">
+                      {getQuoteText(message.replyTo, copy)}
+                    </p>
+                  </blockquote>
+                )}
+                {message.stickerId &&
+                  (sticker ? (
+                    <img
+                      src={sticker.src}
+                      alt={sticker.label}
+                      draggable={false}
+                      className={cn(
+                        "size-28 max-w-full object-contain sm:size-32",
+                        !message.text && !message.replyTo && !message.attachment
+                          ? "mix-blend-multiply"
+                          : "rounded-xl",
+                      )}
+                    />
+                  ) : (
+                    <p>{copy.stickerUnavailable}</p>
+                  ))}
+                {message.attachment && (
+                  <ChatMessageAttachment
+                    threadId={thread.id}
+                    attachment={message.attachment}
+                    match={match}
+                    available={state === "sent"}
+                  />
+                )}
+                {message.text && (
                   <p
                     dir="auto"
-                    className="truncate font-semibold text-cuw-blue"
-                  >
-                    {message.replyTo.senderName}
-                  </p>
-                  <p dir="auto" className="truncate">
-                    {getQuoteText(message.replyTo, copy)}
-                  </p>
-                </blockquote>
-              )}
-              {message.stickerId &&
-                (sticker ? (
-                  <img
-                    src={sticker.src}
-                    alt={sticker.label}
-                    draggable={false}
                     className={cn(
-                      "size-28 max-w-full object-contain sm:size-32",
-                      !message.text && !message.replyTo && !message.attachment
-                        ? "mix-blend-multiply"
-                        : "rounded-xl",
+                      "whitespace-pre-wrap [overflow-wrap:anywhere]",
+                      (message.stickerId || message.attachment) && "mt-2",
                     )}
-                  />
-                ) : (
-                  <p>{copy.stickerUnavailable}</p>
-                ))}
-              {message.attachment && (
-                <ChatMessageAttachment
-                  threadId={thread.id}
-                  attachment={message.attachment}
-                  available={state === "sent"}
-                />
-              )}
-              {message.text && (
-                <p
-                  dir="auto"
+                  >
+                    {highlight(body, match)}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          {canAct && (
+            <DropdownMenu
+              modal={false}
+              open={menu.open}
+              onOpenChange={menu.setOpen}
+            >
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={working}
+                  {...menu.trigger}
+                  aria-label={copy.actions}
+                  title={copy.actions}
                   className={cn(
-                    "whitespace-pre-wrap [overflow-wrap:anywhere]",
-                    (message.stickerId || message.attachment) && "mt-2",
+                    "message-actions absolute top-0 h-full max-h-[40dvh] min-h-11 w-11 rounded-xl text-cuw-secondary hover:bg-transparent aria-expanded:bg-transparent",
+                    mine ? "right-full" : "left-full",
                   )}
                 >
-                  {body}
+                  <Ellipsis
+                    aria-hidden="true"
+                    fill="currentColor"
+                    className="size-5"
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align={mine ? "start" : "end"}
+                sideOffset={8}
+                collisionPadding={10}
+                onCloseAutoFocus={(e) => {
+                  if (focusComposer.current || !menu.keyboard.current)
+                    e.preventDefault();
+                  focusComposer.current = false;
+                }}
+                className="w-[min(19rem,calc(100vw-1.5rem))] min-w-[17rem] rounded-2xl p-1.5 shadow-lg [&>[role=menuitem]]:min-h-11 [&>[role=menuitem]]:text-base"
+              >
+                <p className="sr-only">{copy.selected}</p>
+                <p dir="auto" className="sr-only">
+                  {getQuoteText(message, copy)}
                 </p>
-              )}
-            </>
+                <div
+                  className="flex items-center gap-0.5 px-1 py-1"
+                  aria-label={copy.react}
+                >
+                  {reactions.map((emoji) => (
+                    <DropdownMenuItem
+                      key={emoji}
+                      aria-label={`${copy.react} ${emoji}`}
+                      className={cn(
+                        "min-h-11 flex-1 justify-center px-1 text-xl motion-safe:transition-transform motion-safe:active:scale-95",
+                        groupedReactions.some(
+                          (item) => item.emoji === emoji && item.reacted,
+                        ) && "bg-cuw-blue-soft",
+                      )}
+                      onSelect={() => {
+                        menu.setOpen(false);
+                        onReact(message, emoji);
+                      }}
+                    >
+                      {emoji}
+                    </DropdownMenuItem>
+                  ))}
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    focusComposer.current = true;
+                    onReply(message);
+                  }}
+                >
+                  <CornerUpLeft aria-hidden="true" />
+                  {copy.reply}
+                </DropdownMenuItem>
+                {body && navigator.clipboard && (
+                  <DropdownMenuItem onSelect={() => void copyText()}>
+                    <Copy aria-hidden="true" />
+                    {clipboard[language].label}
+                  </DropdownMenuItem>
+                )}
+                {!mine && canTranslate && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      setTranslatedText(translated ? undefined : message.text)
+                    }
+                  >
+                    <Languages aria-hidden="true" />
+                    {translated
+                      ? translation
+                        ? copy.original
+                        : copy.close
+                      : copy.translate}
+                  </DropdownMenuItem>
+                )}
+                {mine && (
+                  <>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        focusComposer.current = true;
+                        onEdit(message);
+                      }}
+                    >
+                      <Pencil aria-hidden="true" />
+                      {copy.edit}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      aria-label={copy.delete}
+                      onSelect={() => onDelete(message, false)}
+                    >
+                      <Undo2 aria-hidden="true" />
+                      <span>
+                        {copy.delete}
+                        <span className="block text-xs text-cuw-secondary">
+                          {copy.recallHint}
+                        </span>
+                      </span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem
+                  variant="destructive"
+                  aria-label={copy.hide}
+                  onSelect={() => onDelete(message, true)}
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span>
+                    {copy.hide}
+                    <span className="block text-xs text-cuw-secondary">
+                      {copy.hideHint}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
-
         {groupedReactions.length > 0 && !message.deletedAt && (
           <div
             className={cn("mt-1.5 flex flex-wrap gap-1", mine && "justify-end")}
@@ -344,139 +503,6 @@ export function ChatMessageRow({
           </Button>
         )}
       </div>
-
-      {canAct && (
-        <DropdownMenu
-          modal={false}
-          open={menu.open}
-          onOpenChange={menu.setOpen}
-        >
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={working}
-              aria-label={copy.actions}
-              title={copy.actions}
-              className={cn(
-                "size-11 rounded-full text-cuw-secondary hover:bg-white",
-                startGroup && !mine && isGroup && "mt-6",
-              )}
-            >
-              <Ellipsis aria-hidden="true" className="size-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align={mine ? "start" : "end"}
-            collisionPadding={10}
-            onCloseAutoFocus={(e) => {
-              if (focusComposer.current) e.preventDefault();
-              focusComposer.current = false;
-            }}
-            className="w-[min(19rem,calc(100vw-1.5rem))] min-w-[17rem] rounded-xl [&>[role=menuitem]]:min-h-11 [&>[role=menuitem]]:text-base"
-          >
-            <p className="px-2 pt-1 text-xs text-cuw-secondary">
-              {copy.selected}
-            </p>
-            <p
-              dir="auto"
-              className="truncate px-2 py-1 text-sm font-medium text-cuw-navy"
-            >
-              {getQuoteText(message, copy)}
-            </p>
-            <div
-              className="flex items-center gap-0.5 px-1 py-1"
-              aria-label={copy.react}
-            >
-              {reactions.map((emoji) => (
-                <DropdownMenuItem
-                  key={emoji}
-                  aria-label={`${copy.react} ${emoji}`}
-                  className={cn(
-                    "min-h-11 flex-1 justify-center px-1 text-xl motion-safe:transition-transform motion-safe:active:scale-95",
-                    groupedReactions.some(
-                      (item) => item.emoji === emoji && item.reacted,
-                    ) && "bg-cuw-blue-soft",
-                  )}
-                  onSelect={() => onReact(message, emoji)}
-                >
-                  {emoji}
-                </DropdownMenuItem>
-              ))}
-            </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                focusComposer.current = true;
-                onReply(message);
-              }}
-            >
-              <CornerUpLeft aria-hidden="true" />
-              {copy.reply}
-            </DropdownMenuItem>
-            {body && navigator.clipboard && (
-              <DropdownMenuItem onSelect={() => void copyText()}>
-                <Copy aria-hidden="true" />
-                {clipboard[language].label}
-              </DropdownMenuItem>
-            )}
-            {!mine && canTranslate && (
-              <DropdownMenuItem
-                onSelect={() =>
-                  setTranslatedText(translated ? undefined : message.text)
-                }
-              >
-                <Languages aria-hidden="true" />
-                {translated
-                  ? translation
-                    ? copy.original
-                    : copy.close
-                  : copy.translate}
-              </DropdownMenuItem>
-            )}
-            {mine && (
-              <>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    focusComposer.current = true;
-                    onEdit(message);
-                  }}
-                >
-                  <Pencil aria-hidden="true" />
-                  {copy.edit}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  aria-label={copy.delete}
-                  onSelect={() => onDelete(message, false)}
-                >
-                  <Undo2 aria-hidden="true" />
-                  <span>
-                    {copy.delete}
-                    <span className="block text-xs text-cuw-secondary">
-                      {copy.recallHint}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuItem
-              variant="destructive"
-              aria-label={copy.hide}
-              onSelect={() => onDelete(message, true)}
-            >
-              <Trash2 aria-hidden="true" />
-              <span>
-                {copy.hide}
-                <span className="block text-xs text-cuw-secondary">
-                  {copy.hideHint}
-                </span>
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
     </li>
   );
 }
@@ -486,11 +512,13 @@ export function ChatMessageAttachment({
   attachment,
   available,
   showPreview = true,
+  match,
 }: {
   threadId: string;
   attachment: ChatAttachment;
   available: boolean;
   showPreview?: boolean;
+  match?: string;
 }) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
@@ -595,7 +623,9 @@ export function ChatMessageAttachment({
       >
         <FileText aria-hidden="true" className="shrink-0" />
         <span className="min-w-0">
-          <span className="block truncate">{attachment.name}</span>
+          <span className="block truncate">
+            {highlight(attachment.name, match)}
+          </span>
           <span className="block text-xs font-normal text-cuw-secondary">
             {fileDetail(attachment, language)}
           </span>

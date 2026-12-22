@@ -1,0 +1,47 @@
+.chat-room > header[hidden] {
+  display: none;
+}
+
+.chat-message .message-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+.chat-message .message-actions:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-bubble-wrap:hover .message-actions,
+  .chat-message .message-actions[data-state="open"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.chat-search-field:focus-within {
+  box-shadow: 0 0 0 1.5px var(--brand-accent);
+}
+.chat-room .chat-search-field input[type="search"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.chat-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.chat-history [data-current-match] .message-bubble:not(:has(mark)),
+.chat-history [data-current-match]:not(.chat-message):not(:has(mark)) {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 2px;
+}
+
+.chat-history mark {
+  background: #fff0cb;
+  color: #35230a;
+  border-radius: 3px;
+}
+.chat-history [data-current-match] mark {
+  background: #ffd36a;
+  box-shadow: 0 0 0 1px #ffd36a;
+}

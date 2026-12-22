@@ -383,7 +383,6 @@ export const zh: Dictionary = {
     searchInThreadButton: "搜聊天记录",
     searchInThreadPlaceholder: "在此会话中搜索消息...",
     searchClear: "清除搜索",
-    searchResultCount: "条匹配消息",
     emptyThreadsTitle: "未找到匹配的会话",
     emptyThreadsBody: "请尝试其他关键词或清除筛选条件。",
     backToInbox: "返回会话列表",

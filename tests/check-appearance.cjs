@@ -169,11 +169,11 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
     const sheet = page.getByRole("dialog", { name: "App theme" });
     await shortcut.click();
     assert.ok(await choice("Modern").isChecked());
-    const redGold = "Red & Gold";
+    const rubyName = "Ruby";
     assert.equal(await sheet.getByRole("radio").count(), 3);
-    await sheet.getByText(redGold, { exact: true }).click();
+    await sheet.getByText(rubyName, { exact: true }).click();
     await active(page, "ruby");
-    assert.ok(await choice(redGold).isChecked());
+    assert.ok(await choice(rubyName).isChecked());
     await screenshot(page, "appearance-ruby-sheet");
     await sheet.getByText("Classic", { exact: true }).click();
     await active(page, "classic");
@@ -202,15 +202,15 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
     assert.equal(await backdrop.count(), 0);
     await page
       .locator("label")
-      .filter({ has: choice(redGold) })
+      .filter({ has: choice(rubyName) })
       .click();
     await active(chat, "ruby");
     await checkRubyArt(backdrop, "bridge");
     assert.equal(await draft.inputValue(), "Unsent message");
     await page.reload();
     await active(page, "ruby");
-    await choice(redGold).waitFor({ state: "attached" });
-    assert.ok(await choice(redGold).isChecked());
+    await choice(rubyName).waitFor({ state: "attached" });
+    assert.ok(await choice(rubyName).isChecked());
     await screenshot(page, "appearance-ruby");
     await page.goto("/home");
     const hero = page.locator(".home-hero[data-featured]");

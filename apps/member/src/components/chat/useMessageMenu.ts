@@ -5,6 +5,7 @@ const moveTolerance = 10;
 
 export function useMessageMenu(enabled: boolean) {
   const [open, setOpen] = useState(false);
+  const keyboard = useRef(false);
   const hold = useRef<{
     x: number;
     y: number;
@@ -23,9 +24,13 @@ export function useMessageMenu(enabled: boolean) {
     if (
       event.pointerType === "mouse" ||
       !event.isPrimary ||
-      (event.target as HTMLElement).closest("button,a")
+      !event.currentTarget.contains(event.target as Node) ||
+      (event.target as Element).closest("a")
     )
       return;
+    // Avoid a compatibility mousedown moving focus out of the open menu on release.
+    event.preventDefault();
+    keyboard.current = false;
     hold.current = {
       x: event.clientX,
       y: event.clientY,
@@ -34,6 +39,18 @@ export function useMessageMenu(enabled: boolean) {
         setOpen(true);
       }, holdTime),
     };
+  }
+
+  function release(event: PointerEvent<HTMLElement>) {
+    if (!hold.current) return;
+    cancel();
+    if ((event.target as Element).closest("button,a")) return;
+    // A first tap while typing dismisses the keyboard.
+    if (document.activeElement?.matches("textarea,input")) {
+      (document.activeElement as HTMLElement).blur();
+      return;
+    }
+    setOpen(true);
   }
 
   function move(event: PointerEvent<HTMLElement>) {
@@ -50,20 +67,38 @@ export function useMessageMenu(enabled: boolean) {
   return {
     open: enabled && open,
     setOpen,
+    keyboard,
+    trigger: {
+      onPointerDown: () => {
+        keyboard.current = false;
+      },
+      onKeyDown: () => {
+        keyboard.current = true;
+      },
+    },
     handlers: enabled
       ? {
           onPointerDown: begin,
           onPointerMove: move,
-          onPointerUp: cancel,
+          onPointerUp: release,
+          // A held attachment opens actions. Only a short tap opens the file.
+          onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
+            if (open && event.currentTarget.contains(event.target as Node)) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          },
           onPointerLeave: cancel,
           onPointerCancel: cancel,
           onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
             if (
-              (event.target as HTMLElement).closest("button,a") ||
+              !event.currentTarget.contains(event.target as Node) ||
+              (event.target as Element).closest("a") ||
               window.getSelection()?.toString()
             )
               return;
             event.preventDefault();
+            keyboard.current = false;
             cancel();
             setOpen(true);
           },

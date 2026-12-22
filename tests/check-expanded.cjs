@@ -8,12 +8,17 @@ const baseURL = process.env.PREVIEW_URL || "http://127.0.0.1:8775/";
 const run = randomUUID().slice(0, 7);
 const careContact = "care@demo.test";
 
-async function member(browser, label, { width = 1440, staff = false } = {}) {
+async function member(
+  browser,
+  label,
+  { width = 1440, staff = false, hasTouch = false } = {},
+) {
   const contact = staff
     ? careContact
     : `${label.toLowerCase()}-${run}@demo.test`;
   const context = await browser.newContext({
     baseURL,
+    hasTouch,
     viewport: { width, height: width < 500 ? 844 : 920 },
     reducedMotion: "reduce",
     acceptDownloads: true,
@@ -1058,6 +1063,7 @@ async function checkMemberTabs(page) {
     const stages = await member(browser, "Stages", { width: 390 });
     await require("./check-member-stages.cjs")(stages, screenshot);
     await stages.context.close();
+    await require("./check-chat-ux.cjs")(browser, member, screenshot);
     await require("./check-appearance.cjs")(browser, member, screenshot);
     await require("./check-session.cjs")(browser, member, screenshot);
     const chinese = await member(browser, "Mobile", { width: 360 });

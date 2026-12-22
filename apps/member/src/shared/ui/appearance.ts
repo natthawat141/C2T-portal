@@ -52,7 +52,7 @@ const ruby = {
 export const themes = {
   modern: { layout: "modern", palette: modern, name: "Modern" },
   classic: { layout: "classic", palette: colors, name: "Classic" },
-  ruby: { layout: "modern", palette: ruby, name: "Red & Gold" },
+  ruby: { layout: "modern", palette: ruby, name: "Ruby" },
 } as const;
 export type ThemeId = keyof typeof themes;
 export const defaultTheme: ThemeId = "modern";

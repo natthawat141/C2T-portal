@@ -63,7 +63,7 @@ async function next(page, target) {
   });
   try {
     const context = await browser.newContext({
-      locale: "en-US",
+      locale: "th-TH",
       viewport: { width: 390, height: 844 },
       reducedMotion: "reduce",
       acceptDownloads: true,
@@ -157,7 +157,7 @@ async function next(page, target) {
     await firstVisit.getByRole("button", { name: "返回" }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await firstVisit.getByText("ภาษาไทย").click();
-    await firstVisit.getByText("แดงทอง").click();
+    await firstVisit.getByText("Ruby").click();
     assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
     await checkPreferenceScreen(
       "setup-theme",
@@ -313,7 +313,7 @@ async function next(page, target) {
     await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
     await page.getByRole("button", { name: "เปลี่ยนภาษาและธีม" }).click();
     await firstVisit.getByText("简体中文").click();
-    await firstVisit.getByText("红金").click();
+    await firstVisit.getByText("Ruby").click();
     await firstVisit.getByRole("button", { name: "继续" }).click();
     await page.locator('html[lang=zh][data-member-theme="ruby"]').waitFor();
     await page.getByRole("button", { name: "更改语言和主题" }).click();

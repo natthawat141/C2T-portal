@@ -378,7 +378,6 @@ export const th = {
     searchInThreadButton: "ค้นหาในแชต",
     searchInThreadPlaceholder: "ค้นหาข้อความในห้องสนทนานี้...",
     searchClear: "ล้างคำค้น",
-    searchResultCount: "พบข้อความที่ตรงกัน",
     emptyThreadsTitle: "ไม่พบห้องสนทนาที่ค้นหา",
     emptyThreadsBody: "ลองเปลี่ยนคำค้นหาหรือดูจากรายการแชตทั้งหมด",
     backToInbox: "กลับไปรายการแชต",
