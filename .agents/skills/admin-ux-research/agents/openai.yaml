@@ -1,0 +1,6 @@
+interface:
+  display_name: "C2T Admin UX Research"
+  short_description: "เทียบการใช้งานหลังบ้านกับผลิตภัณฑ์จริง"
+
+policy:
+  allow_implicit_invocation: true

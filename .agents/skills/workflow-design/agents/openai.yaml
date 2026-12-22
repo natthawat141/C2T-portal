@@ -1,0 +1,6 @@
+interface:
+  display_name: "C2T Workflow Design"
+  short_description: "ออกแบบคิวงาน เจ้าของงาน การส่งต่อ และการแก้พลาด"
+
+policy:
+  allow_implicit_invocation: true

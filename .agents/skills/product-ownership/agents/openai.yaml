@@ -1,0 +1,6 @@
+interface:
+  display_name: "C2T Product Ownership"
+  short_description: "ค้นหางานที่ขาดและตัดสินใจตามผลต่อผู้ใช้"
+
+policy:
+  allow_implicit_invocation: true

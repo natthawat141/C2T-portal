@@ -1,0 +1,6 @@
+interface:
+  display_name: "C2T Product Acceptance"
+  short_description: "ตรวจการใช้งานจริงข้ามบทบาทและหลักฐานก่อนส่ง"
+
+policy:
+  allow_implicit_invocation: true

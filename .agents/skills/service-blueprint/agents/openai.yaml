@@ -1,0 +1,6 @@
+interface:
+  display_name: "C2T Service Blueprint"
+  short_description: "เชื่อมประสบการณ์สมาชิกกับทีมปฏิบัติการและข้อมูล"
+
+policy:
+  allow_implicit_invocation: true
