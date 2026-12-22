@@ -21,7 +21,7 @@ import {
 } from "../access/session.guard.js";
 import { current, record, requireRight } from "../admin/policy.js";
 import { Database } from "../database/database.module.js";
-import { roster } from "../admin/roster.js";
+import { roster } from "../admin/classroom/roster.js";
 import { parse } from "../validation.js";
 
 const change = z.discriminatedUnion("action", [

@@ -20,7 +20,7 @@ import {
   type Access,
 } from "../access/session.guard.js";
 import { current, record, requireRight, type Tx } from "../admin/policy.js";
-import { roster } from "../admin/roster.js";
+import { roster } from "../admin/classroom/roster.js";
 import { Database } from "../database/database.module.js";
 import { parse } from "../validation.js";
 import { pair } from "./connections.js";

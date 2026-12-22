@@ -3,9 +3,14 @@ import tseslint from "typescript-eslint";
 import hooks from "eslint-plugin-react-hooks";
 import refresh from "eslint-plugin-react-refresh";
 import globals from "globals";
+import { boundaries } from "./scripts/import-boundaries.mjs";
 
 export default [
   { ignores: ["dist/**", "node_modules/**"] },
+  {
+    files: ["apps/{member,admin}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
+    ...boundaries,
+  },
   {
     files: ["apps/{member,admin}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
     languageOptions: {

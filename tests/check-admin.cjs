@@ -57,7 +57,12 @@ async function check() {
       );
     });
     await checkWidth();
-    if (out) await page.screenshot({ path: path.join(out, file + ".png") });
+    if (out)
+      await page.screenshot({
+        path: path.join(out, file + ".png"),
+        animations: "disabled",
+        caret: "hide",
+      });
   }
   const open = async () => {
     await page.goto(new URL("admin", base).href);

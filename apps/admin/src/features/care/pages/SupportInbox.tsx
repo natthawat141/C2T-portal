@@ -1,0 +1,383 @@
+import { useState } from "react";
+import { Button, Group, NativeSelect, TextInput } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
+import {
+  ArrowRightLeft,
+  CheckCheck,
+  ChevronRight,
+  Clock3,
+  Inbox,
+  LockKeyhole,
+  Reply,
+  Search,
+  UserRoundCheck,
+} from "lucide-react";
+import { useSearchParams } from "react-router";
+import type { Detail } from "@/api/cohortTypes";
+import type { Dialog } from "@/shared/editing";
+import { dates } from "@/shared/dates";
+import "./inbox.css";
+
+type Ticket = Detail["requests"][number];
+type InboxProps = {
+  data: Detail;
+  busy: boolean;
+  patch: (to: string, body: unknown) => void;
+  show: (editor?: undefined, dialog?: Dialog) => void;
+};
+const categories: Record<string, string> = {
+  programme: "หลักสูตร",
+  membership: "สมาชิก",
+  account: "บัญชี",
+  other: "ทั่วไป",
+};
+const languages: Record<string, string> = { th: "ไทย", zh: "จีน", en: "อังกฤษ" };
+const labels = {
+  received: "เรื่องใหม่",
+  in_progress: "กำลังดูแล",
+  resolved: "ปิดแล้ว",
+};
+const tabs = {
+  open: "เปิดอยู่",
+  received: "รอรับ",
+  in_progress: "กำลังดูแล",
+  resolved: "ปิดแล้ว",
+};
+type Tab = keyof typeof tabs;
+const keys = Object.keys(tabs) as Tab[];
+const options = (items: Record<string, string>) =>
+  Object.entries(items).map(([value, label]) => ({ value, label }));
+const categoryOf = (t: Ticket) => categories[t.category] ?? t.category;
+const languageOf = (t: Ticket) =>
+  languages[t.language] ?? t.language.toUpperCase();
+
+function age(t: Ticket) {
+  const minutes = Math.floor((Date.now() - Date.parse(t.createdAt)) / 60000);
+  if (minutes < 1) return "ส่งเมื่อสักครู่";
+  const prefix = t.status === "received" ? "รอ " : "ส่งมา ";
+  if (minutes < 60) return prefix + minutes + " นาที";
+  if (minutes < 1440)
+    return (
+      prefix + Math.floor(minutes / 60) + " ชม. " + (minutes % 60) + " นาที"
+    );
+  return (
+    prefix +
+    Math.floor(minutes / 1440) +
+    " วัน " +
+    Math.floor((minutes % 1440) / 60) +
+    " ชม."
+  );
+}
+
+function TicketDetails({
+  ticket: t,
+  busy,
+  patch,
+  show,
+  onClaim,
+}: Omit<InboxProps, "data"> & { ticket: Ticket; onClaim: () => void }) {
+  const path = "/requests/" + t.id;
+  const newCase = t.status === "received";
+  const closed = t.status === "resolved";
+  const owned = !newCase && !!t.subject;
+  const transfer = (target: "rm" | "self") =>
+    show(undefined, {
+      title: target === "rm" ? "ส่งให้ผู้ดูแลหลัก" : "รับช่วง",
+      target: t.reference,
+      path,
+      body: {
+        status: "transfer",
+        target,
+        expectedOwner: t.expectedOwner ?? "",
+      },
+    });
+  return (
+    <section className="inbox-reading" aria-label={"รายละเอียด " + t.reference}>
+      <header>
+        <h2>{owned ? t.subject : "คำขอเรื่อง" + categoryOf(t)}</h2>
+        <p>
+          {t.reference} · {categoryOf(t)} · {languageOf(t)}
+        </p>
+        <p>
+          ส่งเมื่อ{" "}
+          <time dateTime={t.createdAt}>
+            {dates.format(new Date(t.createdAt))}
+          </time>
+        </p>
+      </header>
+      {owned ? (
+        <div className="inbox-content">
+          <div>
+            <b>{t.name || "ผู้เรียน"}</b>
+            <p>{t.description}</p>
+          </div>
+          {t.messages?.map((m) => (
+            <div className="inbox-answer" key={m.id}>
+              <b>
+                {m.author === "member" ? "ผู้เรียน" : "ทีมดูแล"} ·{" "}
+                {dates.format(new Date(m.createdAt))}
+              </b>
+              <p>{m.text}</p>
+            </div>
+          ))}
+          {closed && t.answer && !t.messages?.length && (
+            <div className="inbox-answer">
+              <b>
+                <CheckCheck size={16} aria-hidden /> คำตอบที่ส่งแล้ว
+              </b>
+              <p>{t.answer}</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="inbox-lock">
+          <LockKeyhole size={18} aria-hidden />
+          <p>
+            {newCase
+              ? "รับเรื่องเพื่อดูชื่อผู้เรียนและข้อความ แล้วตอบกลับในหน้านี้"
+              : t.canTake
+                ? "เรื่องนี้มีผู้รับผิดชอบแล้ว ระบุเหตุผลเพื่อรับช่วงและอ่านรายละเอียด"
+                : "เฉพาะผู้รับผิดชอบจึงจะอ่านรายละเอียดได้"}
+          </p>
+        </div>
+      )}
+      {!closed && (
+        <Group className="inbox-actions" gap={8}>
+          {newCase && (
+            <Button
+              disabled={busy}
+              leftSection={<UserRoundCheck size={16} aria-hidden />}
+              onClick={() => {
+                onClaim();
+                patch(path, { status: "in_progress" });
+              }}
+            >
+              รับเรื่อง
+            </Button>
+          )}
+          {owned && (
+            <Button
+              disabled={busy}
+              variant="light"
+              onClick={() =>
+                show(undefined, {
+                  title: "ตอบและรอติดตาม",
+                  target: t.subject!,
+                  path,
+                  body: { status: "reply" },
+                  answer: true,
+                })
+              }
+            >
+              ตอบและรอติดตาม
+            </Button>
+          )}
+          {owned && (
+            <Button
+              disabled={busy}
+              leftSection={<Reply size={16} aria-hidden />}
+              onClick={() =>
+                show(undefined, {
+                  title: "ตอบและปิดเรื่อง",
+                  target: t.subject!,
+                  path,
+                  body: { status: "resolved" },
+                  answer: true,
+                })
+              }
+            >
+              ตอบและปิดเรื่อง
+            </Button>
+          )}
+          {t.canTake && (
+            <Button disabled={busy} onClick={() => transfer("self")}>
+              รับช่วง
+            </Button>
+          )}
+          {t.canAssign && (
+            <Button
+              disabled={busy}
+              variant="default"
+              leftSection={<ArrowRightLeft size={15} aria-hidden />}
+              onClick={() => transfer("rm")}
+            >
+              ส่งให้ผู้ดูแลหลัก
+            </Button>
+          )}
+        </Group>
+      )}
+    </section>
+  );
+}
+
+export function SupportInbox({ data, busy, patch, show }: InboxProps) {
+  const compact = useMediaQuery("(max-width: 760px)");
+  const [params] = useSearchParams();
+  const [tab, switchTab] = useState<Tab>(
+    keys.find((k) => k === params.get("filter")) ?? "open",
+  );
+  const [query, search] = useState(params.get("reference") ?? "");
+  const [category, chooseCategory] = useState("");
+  const [language, chooseLanguage] = useState("");
+  const [selected, select] = useState<string>();
+  const keyword = query.trim().toLowerCase();
+  const filter = (t: Ticket) =>
+    (!category || t.category === category) &&
+    (!language || t.language === language) &&
+    [
+      t.reference,
+      categoryOf(t),
+      languageOf(t),
+      ...(t.status === "received"
+        ? []
+        : [t.name, t.subject, t.description, t.answer]),
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(keyword);
+  const open = data.requests.filter(filter);
+  const queue = {
+    open,
+    received: open.filter((t) => t.status === "received"),
+    in_progress: open.filter((t) => t.status === "in_progress"),
+    resolved: (data.resolved ?? []).filter(filter),
+  };
+  const rows = queue[tab];
+  const active = rows.find((t) => t.id === selected) ?? rows[0];
+  const filtered = !!(category || language || keyword);
+  const details = active && (
+    <TicketDetails
+      ticket={active}
+      busy={busy}
+      patch={patch}
+      show={show}
+      onClaim={() => {
+        select(active.id);
+        if (tab === "received") switchTab("open");
+      }}
+    />
+  );
+  return (
+    <div className="support-inbox">
+      <div className="inbox-tabs" role="group" aria-label="สถานะคำขอ">
+        {keys.map((key) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={tab === key}
+            onClick={() => {
+              switchTab(key);
+              select(undefined);
+            }}
+          >
+            {tabs[key]} <span>{queue[key].length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="inbox-tools">
+        <TextInput
+          aria-label="ค้นหาคำขอ"
+          type="search"
+          leftSection={<Search size={16} aria-hidden />}
+          placeholder="ค้นหาเลขเรื่อง ชื่อ หรือข้อความ"
+          value={query}
+          onChange={(e) => search(e.currentTarget.value)}
+        />
+        <NativeSelect
+          aria-label="หมวดคำขอ"
+          value={category}
+          data={options({ "": "ทุกหมวด", ...categories })}
+          onChange={(e) => chooseCategory(e.currentTarget.value)}
+        />
+        <NativeSelect
+          aria-label="ภาษาคำขอ"
+          value={language}
+          data={options({ "": "ทุกภาษา", ...languages })}
+          onChange={(e) => chooseLanguage(e.currentTarget.value)}
+        />
+      </div>
+      <div className="inbox-count" role="status">
+        <b>{rows.length} เรื่อง</b>
+        {tab === "resolved"
+          ? "เฉพาะเรื่องที่คุณตอบ สูงสุด 100 เรื่อง เรียงตามวันส่งล่าสุด"
+          : "เรียงตามวันส่ง เก่าที่สุดก่อน"}
+      </div>
+      {active ? (
+        <div className="inbox-desk">
+          <div className="inbox-list" role="group" aria-label="รายการคำขอ">
+            {rows.map((t) => {
+              const current = t.id === active.id;
+              return (
+                <div className="inbox-item" key={t.id}>
+                  <button
+                    type="button"
+                    aria-current={current ? "true" : undefined}
+                    className="inbox-row"
+                    onClick={() => select(t.id)}
+                  >
+                    <span className="inbox-meta">
+                      <b>{t.reference}</b>
+                      <span className="inbox-state" data-state={t.status}>
+                        {labels[t.status]}
+                      </span>
+                    </span>
+                    <span className="inbox-topic">
+                      {(t.status !== "received" && t.subject) || categoryOf(t)}
+                    </span>
+                    <span className="inbox-meta">
+                      <span>
+                        {languageOf(t)}
+                        {t.status === "in_progress" && t.subject && " · ฉันรับไว้"}
+                      </span>
+                      <span className="inbox-age">
+                        <Clock3 size={13} aria-hidden />
+                        {t.status === "resolved"
+                          ? dates.format(new Date(t.createdAt))
+                          : age(t)}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="inbox-arrow"
+                      size={15}
+                      aria-hidden
+                    />
+                  </button>
+                  {compact && current && details}
+                </div>
+              );
+            })}
+          </div>
+          {!compact && details}
+        </div>
+      ) : (
+        <div className="inbox-empty">
+          <Inbox size={26} aria-hidden />
+          <p>
+            {filtered
+              ? "ไม่พบคำขอที่ตรงกับตัวกรอง"
+              : tab === "resolved"
+                ? "ยังไม่มีเรื่องที่คุณปิด"
+                : !data.requests.length
+                  ? "ไม่มีคำขอที่ต้องดูแล"
+                  : tab === "received"
+                    ? "ไม่มีเรื่องใหม่รอรับ"
+                    : "ไม่มีเรื่องที่กำลังดูแล"}
+          </p>
+          {filtered && (
+            <Button
+              variant="default"
+              size="xs"
+              onClick={() => {
+                search("");
+                chooseCategory("");
+                chooseLanguage("");
+              }}
+            >
+              ล้างตัวกรอง
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

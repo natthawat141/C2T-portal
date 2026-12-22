@@ -1,5 +1,5 @@
-import { ClassroomController } from "../src/admin/classroom.controller.js";
-import { TeamResultController } from "../src/admin/team-result.controller.js";
+import { ClassroomController } from "../src/admin/classroom/classroom.controller.js";
+import { TeamResultController } from "../src/admin/scores/team-result.controller.js";
 import { seedOperations } from "./seed-operations.js";
 import { Database } from "../src/database/database.module.js";
 import { resolve } from "node:path";

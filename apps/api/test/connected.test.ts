@@ -298,17 +298,42 @@ test("Separate cohort cards, private fields and idempotent completion", async ()
   const directory = "/community/members";
   const records = await (await call(peer, directory)).json();
   assert.equal(records.length, 1);
-  for (const key of [
+  // New profiles share work and location with members of the same cohort.
+  assert.equal(records[0].location, form.location);
+  assert.equal(records[0].profileBio, form.profileBio);
+  assert.equal(records[0].organization, form.organization);
+  const privateFields = [
     "contact",
-    "location",
+    "contactDetails",
     "birthDate",
-    "profileBio",
     "studentId",
     "registeredName",
-  ])
-    assert.equal(key in records[0], false);
+    "socialLinks",
+  ];
+  for (const key of privateFields) assert.equal(key in records[0], false, key);
+
   const { step, updatedAt, ...profile } = form;
   assert.ok(step && updatedAt);
+  await call(owner, "/community/profile", "PUT", {
+    ...profile,
+    locationAudience: "hidden",
+    bioAudience: "friends",
+  });
+  const restricted = await (await call(peer, directory)).json();
+  assert.equal(restricted.length, 1);
+  assert.equal(restricted[0].id, records[0].id);
+  const detail = await (
+    await call(peer, directory + "/" + records[0].id)
+  ).json();
+  for (const record of [restricted[0], detail]) {
+    for (const key of [
+      ...privateFields,
+      "location",
+      "profileBio",
+      "organization",
+    ])
+      assert.equal(key in record, false, key);
+  }
   await call(owner, "/community/profile", "PUT", {
     ...profile,
     visibility: "hidden",
@@ -322,6 +347,9 @@ test("Separate cohort cards, private fields and idempotent completion", async ()
   assert.equal(switched.existingDraft.visibility, "hidden");
   await call(owner, complete, "POST", switched.existingDraft);
   assert.equal((await (await call(owner, card)).json()).studentId, "04-0001");
+  const saved = await (await call(owner, "/community/profile")).json();
+  assert.equal(saved.bioAudience, "friends");
+  assert.equal(saved.locationAudience, "hidden");
   await call(owner, "/session", "DELETE", undefined, 204);
   await call(owner, "/community/profile", "GET", undefined, 401);
 });

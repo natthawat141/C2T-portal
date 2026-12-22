@@ -22,7 +22,12 @@ async function capture(page, tag) {
     true,
     tag + " overflow",
   );
-  if (out) await page.screenshot({ path: join(out, tag + ".png") });
+  if (out)
+    await page.screenshot({
+      path: join(out, tag + ".png"),
+      animations: "disabled",
+      caret: "hide",
+    });
 }
 const button = (page, name) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).click();
@@ -417,7 +422,11 @@ async function check() {
     await button(pipeline, "รับดีล");
     await fill(pipeline, "nextStep", "Follow up next week");
     await button(pipeline, "บันทึกดีล");
-    await expectText(pipeline, "Follow up next week");
+    // The text is already visible in the editor before the mutation finishes.
+    await pipeline.getByRole("dialog").waitFor({ state: "hidden" });
+    await expectText(pipeline.getByRole("table"), "Follow up next week");
+    await pipeline.reload();
+    await expectText(pipeline.getByRole("table"), "Follow up next week");
     await capture(pipeline, "bd-work");
     await pipeline.close();
     console.log("Assignment, calls, BD handoff and director scoring verified");
