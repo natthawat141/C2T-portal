@@ -487,3 +487,71 @@
     max-width: calc(100% - 82px);
   }
 }
+.club-list > header > div {
+  min-width: 0;
+  flex: 1;
+}
+.club-list > header > div small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.club-language {
+  min-height: 42px;
+  padding: 0 6px;
+  border-radius: 10px;
+  color: var(--club-action);
+  background: transparent;
+  font-size: 15px;
+  cursor: pointer;
+}
+.club-preview {
+  display: grid;
+  place-items: center;
+  width: min(190px, 45vw);
+  height: min(174px, 41vw);
+  overflow: hidden;
+  border-radius: 12px;
+}
+.club-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.club-picture {
+  padding: 0;
+  border: 0;
+  inset: 0;
+  margin: auto;
+  max-width: 94vw;
+  max-height: 90dvh;
+  background: #0f1928;
+  border-radius: 16px;
+  color: white;
+}
+.club-picture::backdrop {
+  background: rgb(8 18 32 / 85%);
+}
+.club-picture img {
+  object-fit: contain;
+  max-width: 92vw;
+  max-height: calc(90dvh - 54px);
+  min-width: min(260px, 90vw);
+}
+.club-picture > div {
+  padding: 3px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.club-picture button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+}

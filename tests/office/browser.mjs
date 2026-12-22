@@ -210,6 +210,26 @@ await sandbox(async (role) => {
     await snap(client, "member-app-rm");
     await click(client, "กลับรายการแชต");
     await snap(client, "member-app-inbox");
+    const language = client.locator(".club-language");
+    await language.selectOption("en");
+    await client.getByRole("heading", { name: "Chats", exact: true }).waitFor();
+    await language.selectOption("zh");
+    await client.reload();
+    await client.getByRole("heading", { name: "聊天", exact: true }).waitFor();
+    await client.locator(".club-row").filter({ hasText: direction }).click();
+    await visible(client.getByRole("log"), direction);
+    const zhDraft = "我会准时到，谢谢。";
+    await field.fill(zhDraft);
+    await click(client, "返回聊天列表");
+    await snap(client, "member-app-zh");
+    await language.selectOption("th");
+    await client.locator(".club-row").filter({ hasText: direction }).click();
+    assert.equal(await field.inputValue(), zhDraft);
+    await field.fill("");
+    await click(client, "กลับรายการแชต");
+    console.log(
+      "OK · localized inbox retains the draft in the right room across language changes",
+    );
     await client.locator(".club-row").filter({ hasText: group.name }).click();
     await visible(client.getByRole("log"), meet);
     const groupText = "ผมถึงจุดลงทะเบียนแล้วครับ";
@@ -217,6 +237,26 @@ await sandbox(async (role) => {
     await client.locator(".chat-composer button[type=submit]").click();
     await visible(officer, groupText);
     await snap(client, "member-app-group");
+    await p.cmd("room.send", {
+      room: group.id,
+      text: "จุดรับบัตร",
+      file: {
+        name: "map.png",
+        mime: "image/png",
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      },
+    });
+    await click(client, "แตะเพื่อเปิดรูป · map.png");
+    const lightbox = client.locator("dialog.club-picture[open]");
+    await lightbox.waitFor();
+    assert(
+      await lightbox
+        .locator("img")
+        .evaluate((n) => n.complete && n.naturalWidth === 1),
+    );
+    await lightbox.getByRole("button", { name: "ปิด", exact: true }).click();
+    await lightbox.waitFor({ state: "hidden" });
+    console.log("OK · authenticated attachment preview in a member group");
     await click(client, "กลับรายการแชต");
     await click(client, "สร้างกลุ่มย่อย");
     const name = "เพื่อนกลุ่มเดินทาง";

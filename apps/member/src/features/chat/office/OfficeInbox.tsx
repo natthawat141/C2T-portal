@@ -1,3 +1,4 @@
+import { useChatLabels } from "./labels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ function NewCircle({
   run: MemberOperation;
   done: (id?: string) => void;
 }) {
+  const { l } = useChatLabels();
   const [title, name] = useState(""),
     [term, search] = useState(""),
     [invite, choose] = useState<string[]>([]),
@@ -71,28 +73,28 @@ function NewCircle({
         }}
       >
         <header>
-          <h2 id="new-circle">สร้างกลุ่มย่อย</h2>
-          <button type="button" aria-label="ปิด" onClick={() => done()}>
+          <h2 id="new-circle">{l.newCircle}</h2>
+          <button type="button" aria-label={l.close} onClick={() => done()}>
             <X size={21} />
           </button>
         </header>
         <label>
-          ชื่อกลุ่ม
+          {l.name}
           <input
             required
             value={title}
             onChange={(e) => name(e.target.value)}
             maxLength={72}
-            placeholder="เช่น นัดพบหลังเลิกเรียน"
+            placeholder={l.example}
           />
         </label>
         <label>
-          เชิญเพื่อนร่วมรุ่น
+          {l.invite}
           <input
             type="search"
             value={term}
             onChange={(e) => search(e.target.value)}
-            placeholder="ค้นหาชื่อ"
+            placeholder={l.findPeople}
           />
         </label>
         <div className="club-contacts">
@@ -112,16 +114,16 @@ function NewCircle({
               {person.name}
             </label>
           ))}
-          {!people.length && <p>ไม่พบเพื่อนร่วมรุ่นที่เชิญได้</p>}
+          {!people.length && <p>{l.noResults}</p>}
         </div>
-        <small>ผู้รับต้องตอบรับก่อนจึงจะเห็นข้อความใหม่ในกลุ่ม</small>
+        <small>{l.consent}</small>
         {error && <p role="alert">{error}</p>}
         <button
           className="club-primary"
           type="submit"
           disabled={busy || !invite.length || !title.trim()}
         >
-          ส่งคำเชิญ {invite.length} คน
+          {l.sendInvites.replace("{n}", String(invite.length))}
         </button>
       </form>
     </dialog>
@@ -136,12 +138,20 @@ function InboxItem({
   selected: boolean;
   open: () => void;
 }) {
+  const { l, region } = useChatLabels();
   const recent = t.posts.at(-1);
   const content = t.invited
-    ? "คำเชิญเข้าร่วมกลุ่ม"
+    ? l.invitation
     : recent?.hidden
-      ? "ข้อความถูกซ่อน"
-      : recent?.text || t.subtitle;
+      ? l.hidden
+      : recent?.text ||
+        (t.kind === "direct"
+          ? l.myRm
+          : t.kind === "main"
+            ? l.mainRoom
+            : t.kind === "class"
+              ? l.classRoom
+              : l.circle);
   return (
     <button
       className="club-row"
@@ -152,15 +162,15 @@ function InboxItem({
       <span className="club-row-body">
         <span>
           <b>{t.name}</b>
-          <time>{stamp(t.last, true)}</time>
+          <time>{stamp(t.last, region, true)}</time>
         </span>
         <span>
           <span>
-            {recent?.self ? "คุณ · " : ""}
+            {recent?.self ? l.you : ""}
             {content}
           </span>
           {!!t.unread && !t.muted && (
-            <strong aria-label={"ยังไม่อ่าน " + t.unread}>{t.unread}</strong>
+            <strong aria-label={l.unread + " " + t.unread}>{t.unread}</strong>
           )}
         </span>
       </span>
@@ -171,6 +181,7 @@ function currentRoom() {
   return new URL(location.href).searchParams.get("room") || "";
 }
 export function OfficeInbox() {
+  const { l, language, setLanguage } = useChatLabels();
   const [state, update] = useState<OfficeData>(),
     [err, warn] = useState(""),
     [room, focus] = useState(currentRoom),
@@ -232,10 +243,10 @@ export function OfficeInbox() {
         {err ? (
           <>
             <p role="alert">{err}</p>
-            <a href="?as=c1-e1">เปิดแชตสมาชิกสาธิต</a>
+            <a href="?as=c1-e1">{l.openSample}</a>
           </>
         ) : (
-          <span>กำลังเปิดแชต…</span>
+          <span>{l.loading}</span>
         )}
       </main>
     );
@@ -275,16 +286,37 @@ export function OfficeInbox() {
       <div className="club-list">
         <header>
           <div>
-            <h1>แชต</h1>
+            <h1>{l.inbox}</h1>
             <small>
-              รุ่น {data.cohort.number} · {data.cohort.label}
+              {l.cohort.replace("{n}", String(data.cohort.number))} ·{" "}
+              {data.cohort.label}
             </small>
           </div>
+          <select
+            value={language}
+            aria-label={l.lang}
+            className="club-language"
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === "th" || next === "zh" || next === "en")
+                setLanguage(next);
+            }}
+          >
+            <option value="th" lang="th">
+              ไทย
+            </option>
+            <option value="zh" lang="zh">
+              中文
+            </option>
+            <option value="en" lang="en">
+              EN
+            </option>
+          </select>
           {data.chat?.allowCircles && (
             <button
               className="club-icon"
               onClick={() => create(true)}
-              aria-label="สร้างกลุ่มย่อย"
+              aria-label={l.newCircle}
             >
               <SquarePen size={22} />
             </button>
@@ -295,22 +327,22 @@ export function OfficeInbox() {
           <input
             type="search"
             value={term}
-            aria-label="ค้นหาห้องแชต"
-            placeholder="ค้นหาชื่อผู้ดูแลหรือชื่อกลุ่ม"
+            aria-label={l.searchChats}
+            placeholder={l.searchBy}
             onChange={(e) => search(e.target.value)}
           />
         </div>
         <div className="club-switch">
           <button aria-pressed={!unread} onClick={() => setUnread(false)}>
-            ทั้งหมด
+            {l.all}
           </button>
           <button aria-pressed={unread} onClick={() => setUnread(true)}>
-            ยังไม่อ่าน {rows.filter((r) => r.unread || r.invited).length}
+            {l.unread} {rows.filter((r) => r.unread || r.invited).length}
           </button>
         </div>
         {err && <p role="alert">{err}</p>}
         <div className="club-threads">
-          {["ผู้ดูแลของฉัน", "กลุ่มของฉัน"].map((name, k) => {
+          {[l.myRm, l.myGroups].map((name, k) => {
             const items = list.filter((t) =>
               k ? t.kind !== "direct" : t.kind === "direct",
             );
@@ -334,18 +366,18 @@ export function OfficeInbox() {
               {unread ? (
                 <>
                   <Check size={30} />
-                  อ่านครบแล้ว
+                  {l.caughtUp}
                 </>
               ) : term ? (
-                "ไม่พบห้องที่ค้นหา"
+                l.noMatch
               ) : (
-                "ยังไม่มีห้องที่เปิดให้คุย"
+                l.empty
               )}
             </p>
           )}
         </div>
         <a className="club-shortcut" href={portalPath(data, "calendar")}>
-          <span>กำหนดการและบริการสมาชิก</span>
+          <span>{l.calendar}</span>
           <ArrowRight size={18} />
         </a>
       </div>
@@ -363,15 +395,15 @@ export function OfficeInbox() {
           <MessageCircle size={42} strokeWidth={1.4} />
           {room ? (
             <>
-              <h2>ห้องนี้ไม่เปิดให้คุณเข้าถึงแล้ว</h2>
+              <h2>{l.noAccess}</h2>
               <button className="club-primary" onClick={() => select("")}>
-                กลับไปที่แชต
+                {l.back}
               </button>
             </>
           ) : (
             <>
-              <h2>เลือกห้องเพื่อเริ่มคุย</h2>
-              <p>ส่งข้อความถึงผู้ดูแลหรือเพื่อนในกลุ่มของคุณ</p>
+              <h2>{l.choose}</h2>
+              <p>{l.start}</p>
             </>
           )}
         </section>

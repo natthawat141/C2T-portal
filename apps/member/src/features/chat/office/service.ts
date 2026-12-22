@@ -1,7 +1,7 @@
-import { api, reviewHeaders } from "@c2t/api-client/office";
+import { serviceMessage } from "./labels";
+import { api } from "@c2t/api-client/office";
 import type {
   OfficeData,
-  OfficeAttachment,
   ChatThread,
   ChatPost,
   OfficeContext,
@@ -11,12 +11,13 @@ import type { ChatThread as MemberThread, ChatMessage } from "@/api/portal";
 export async function memberSession() {
   const url = new URL(location.href);
   const id = url.searchParams.get("as");
-  if (id && !/^c\d+-e\d+$/.test(id)) throw new Error("เปิดได้เฉพาะบัญชีสมาชิกสาธิต");
+  if (id && !/^c\d+-e\d+$/.test(id))
+    throw new Error(serviceMessage("memberOnly"));
   const session = id ? await api.login(id) : await api.me();
   const member = session.contexts.find(
     (c) => c.role === "M" && (!id || id === c.id),
   );
-  if (!session.review || !member) throw new Error("เลือกบัญชีสมาชิกสาธิตเพื่อเปิดแชต");
+  if (!session.review || !member) throw new Error(serviceMessage("pickDemo"));
   url.searchParams.delete("as");
   history.replaceState(null, "", url.href);
   return member;
@@ -28,7 +29,7 @@ export function loadMember(context: OfficeContext) {
       data.context.id !== context.id ||
       data.context.cohort !== context.cohort
     )
-      throw new Error("สลับบัญชีแล้ว กรุณาเปิดหน้านี้ใหม่");
+      throw new Error(serviceMessage("changed"));
     return data;
   });
 }
@@ -73,7 +74,7 @@ export async function readFile(file: File) {
     file.size > 1572864 ||
     !file.size
   )
-    throw new Error("แนบ PDF, JPG หรือ PNG ขนาดไม่เกิน 1.5 MB");
+    throw new Error(serviceMessage("fileTooLarge"));
   return await new Promise<{ name: string; mime: string; data: string }>(
     (resolve, reject) => {
       const reader = new FileReader();
@@ -83,25 +84,10 @@ export async function readFile(file: File) {
           mime,
           data: String(reader.result).split(",")[1],
         });
-      reader.onerror = () => reject(new Error("กรุณาเลือกไฟล์อีกครั้ง"));
+      reader.onerror = () => reject(new Error(serviceMessage("pickAgain")));
       reader.readAsDataURL(file);
     },
   );
-}
-export async function download(c: OfficeContext, file: OfficeAttachment) {
-  const blob = await fetch(
-    "/api/v1/office/cohorts/" + c.cohort + "/files/" + file.id,
-    {
-      cache: "no-store",
-      headers: { ...reviewHeaders, "x-office-grant": c.grant },
-    },
-  );
-  if (!blob.ok) throw new Error("เปิดไฟล์ไม่ได้ กรุณาตรวจสิทธิ์ในห้องนี้");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(await blob.blob());
-  a.download = file.name;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 export function roomUrl(id: string) {
   const url = new URL(location.href);
@@ -120,17 +106,17 @@ export function portalPath(data: OfficeData, tab: string) {
   return url.href;
 }
 export const readableError = (e: unknown) =>
-  e instanceof Error ? e.message : "บันทึกไม่สำเร็จ โปรดลองอีกครั้ง";
-export function stamp(s: string, short = false) {
+  e instanceof Error ? e.message : serviceMessage("saveError");
+export function stamp(s: string, locale: string, short = false) {
   if (!s) return "";
-  const day = new Intl.DateTimeFormat("th-TH", {
+  const day = new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone: "Asia/Bangkok",
   });
   if (short && day.format(new Date()) !== day.format(new Date(s)))
     return day.format(new Date(s));
-  return new Intl.DateTimeFormat("th-TH", {
+  return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",

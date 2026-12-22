@@ -1,3 +1,5 @@
+import { ChatFile } from "./ChatFile";
+import { useChatLabels } from "./labels";
 import {
   useState,
   useRef,
@@ -12,7 +14,6 @@ import {
   ChevronDown,
   Flag,
   MoreHorizontal,
-  Paperclip,
   Reply,
   Users,
   X,
@@ -30,25 +31,12 @@ import { type ChatDraft, emptyDraft } from "../state/chatDraft";
 import {
   asMemberThread,
   asReply,
-  download,
   readFile,
   stamp,
   readableError,
   type MemberOperation,
 } from "./service";
 
-const dateStamp = new Intl.DateTimeFormat("th-TH", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "Asia/Bangkok",
-});
-const limits = {
-  characters: 3000,
-  attachment: ".jpg,.jpeg,.png,.pdf",
-  note: "แนบ PDF, JPG หรือ PNG ไม่เกิน 1.5 MB",
-};
-const roomDay = (s: string) => dateStamp.format(new Date(s));
 const noop = () => {};
 type Panel = "info" | "actions" | "report" | "leave";
 export function MemberConversation({
@@ -64,6 +52,19 @@ export function MemberConversation({
   back: () => void;
   problem: string;
 }) {
+  const { l, region } = useChatLabels();
+  const dateStamp = new Intl.DateTimeFormat(region, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Bangkok",
+  });
+  const limits = {
+    characters: 3000,
+    attachment: ".jpg,.jpeg,.png,.pdf",
+    note: l.formats,
+  };
+  const roomDay = (s: string) => dateStamp.format(new Date(s));
   const direct = t.kind === "direct",
     latest = t.posts.at(-1)?.id || "",
     slot = ["review", "draft", data.context.cohort, data.context.id, t.id].join(
@@ -242,7 +243,7 @@ export function MemberConversation({
           type="button"
           className="club-icon club-back"
           onClick={back}
-          aria-label="กลับรายการแชต"
+          aria-label={l.backList}
         >
           <ArrowLeft size={22} />
         </button>
@@ -251,18 +252,19 @@ export function MemberConversation({
           <h2>{t.name}</h2>
           <small>
             {direct
-              ? "ผู้ดูแลประจำตัว · RM"
+              ? l.direct
               : t.invited
-                ? "กำลังเชิญคุณเข้ากลุ่ม"
-                : (t.size || t.members?.length || 0) +
-                  " คน" +
-                  (t.managerName ? " · ดูแลโดย " + t.managerName : "")}
+                ? l.invited
+                : l.count.replace(
+                    "{n}",
+                    String(t.size || t.members?.length || 0),
+                  ) + (t.managerName ? l.managed + t.managerName : "")}
           </small>
         </div>
         {!direct && !t.invited && (
           <button
             className="club-icon"
-            aria-label="ข้อมูลกลุ่ม"
+            aria-label={l.info}
             onClick={() => menu("info")}
           >
             <Users size={21} />
@@ -271,21 +273,21 @@ export function MemberConversation({
       </header>
       {t.invited ? (
         <div className="club-welcome">
-          <h2>เข้าร่วม {t.name} หรือไม่</h2>
-          <p>เมื่อเข้าร่วม คุณจะเห็นข้อความนับจากเวลาที่ตอบรับ</p>
+          <h2>{l.joinPrompt.replace("{group}", t.name)}</h2>
+          <p>{l.joinTerms}</p>
           <button
             className="club-primary"
             disabled={busy}
             onClick={() => doRoom("reply", { accept: true })}
           >
-            เข้าร่วมกลุ่ม
+            {l.join}
           </button>
           <button
             className="club-secondary"
             disabled={busy}
             onClick={() => doRoom("reply", { accept: false }, back)}
           >
-            ปฏิเสธ
+            {l.decline}
           </button>
         </div>
       ) : (
@@ -300,7 +302,7 @@ export function MemberConversation({
                   ?.scrollIntoView({ block: "center" })
               }
             >
-              ปักหมุด · {t.pinned.text}
+              {l.pinned} · {t.pinned.text}
             </button>
           )}
           <div
@@ -308,7 +310,7 @@ export function MemberConversation({
             className="club-log"
             role="log"
             aria-live="polite"
-            aria-label="ประวัติแชต"
+            aria-label={l.history}
             onScroll={(e) => {
               const box = e.currentTarget;
               end.current =
@@ -318,7 +320,7 @@ export function MemberConversation({
           >
             {!t.posts.length && (
               <p className="club-empty">
-                {direct ? "พิมพ์ข้อความถึงผู้ดูแลได้เลย" : "เริ่มบทสนทนาในกลุ่ม"}
+                {direct ? l.startDirect : l.startGroup}
               </p>
             )}
             {t.posts.map((p, i) => {
@@ -340,7 +342,7 @@ export function MemberConversation({
                       {start && !p.self && (
                         <b>
                           {p.name}
-                          {p.staff && <small>ทีมงาน</small>}
+                          {p.staff && <small>{l.staff}</small>}
                         </b>
                       )}
                       <div className="club-bubble-line">
@@ -356,30 +358,25 @@ export function MemberConversation({
                             </blockquote>
                           )}
                           {p.hidden
-                            ? "ข้อความนี้ถูกซ่อน"
+                            ? l.hiddenPost
                             : p.file?.name === p.text
                               ? ""
                               : p.text}
                           {p.file && !p.hidden && (
-                            <button
-                              className="club-file"
-                              onClick={() =>
-                                void download(data.context, p.file!).catch(
-                                  (e) => warn(readableError(e)),
-                                )
-                              }
-                            >
-                              <Paperclip size={15} />
-                              {p.file.name}
-                            </button>
+                            <ChatFile
+                              key={p.file.id}
+                              context={data.context}
+                              file={p.file}
+                              onError={() => warn(l.unavailable)}
+                            />
                           )}
                         </div>
-                        <time>{stamp(p.at)}</time>
+                        <time>{stamp(p.at, region)}</time>
                         {!p.hidden && (
                           <button
                             className="club-more"
                             type="button"
-                            aria-label={"ตัวเลือกข้อความจาก " + p.name}
+                            aria-label={l.options + p.name}
                             onClick={() => more(p)}
                           >
                             <MoreHorizontal size={17} />
@@ -395,7 +392,7 @@ export function MemberConversation({
           {behind && (
             <button
               className="club-jump"
-              aria-label="ไปข้อความล่าสุด"
+              aria-label={l.latest}
               onClick={() => {
                 jump();
                 unseen(false);
@@ -406,7 +403,11 @@ export function MemberConversation({
           )}
           {notice && <p role="status">{notice}</p>}
           {t.readOnly ? (
-            <p className="club-readonly">{t.readOnly}</p>
+            <p className="club-readonly">
+              {t.readOnly.startsWith("พักการโพสต์ถึง ")
+                ? l.mutedUntil + t.readOnly.slice("พักการโพสต์ถึง ".length)
+                : l.readOnly}
+            </p>
           ) : (
             <fieldset className="club-write" disabled={busy}>
               <ChatComposer
@@ -446,12 +447,16 @@ export function MemberConversation({
             {panel === "info"
               ? t.name
               : panel === "leave"
-                ? "ออกจากกลุ่ม"
+                ? l.leave
                 : panel === "report"
-                  ? "รายงานข้อความ"
-                  : "จัดการข้อความ"}
+                  ? l.report
+                  : l.actions}
           </h2>
-          <button type="button" aria-label="ปิด" onClick={() => menu(undefined)}>
+          <button
+            type="button"
+            aria-label={l.close}
+            onClick={() => menu(undefined)}
+          >
             <X size={20} />
           </button>
         </header>
@@ -462,7 +467,7 @@ export function MemberConversation({
               onClick={() => doRoom("mute", { muted: !t.muted })}
             >
               {t.muted ? <Bell size={19} /> : <BellOff size={19} />}
-              {t.muted ? "เปิดการแจ้งเตือน" : "ปิดการแจ้งเตือน"}
+              {t.muted ? l.unmute : l.mute}
             </button>
             {!!t.members?.length && (
               <div className="club-contacts">
@@ -470,7 +475,7 @@ export function MemberConversation({
                   <p key={s.id}>
                     {s.name}
                     {(s.staff || s.owner) && (
-                      <small>{s.staff ? "ทีมงาน" : "เจ้าของกลุ่ม"}</small>
+                      <small>{s.staff ? l.staff : l.owner}</small>
                     )}
                   </p>
                 ))}
@@ -478,19 +483,19 @@ export function MemberConversation({
             )}
             {t.kind === "circle" && !t.owner && (
               <button className="club-option" onClick={() => menu("leave")}>
-                ออกจากกลุ่ม
+                {l.leave}
               </button>
             )}
           </>
         )}
         {panel === "leave" && (
           <>
-            <p>คุณจะไม่สามารถเปิดข้อความและไฟล์ในกลุ่มนี้ได้อีก</p>
+            <p>{l.leaveWarning}</p>
             <button
               className="club-primary"
               onClick={() => doRoom("leave", {}, back)}
             >
-              ยืนยันออกจากกลุ่ม
+              {l.confirmLeave}
             </button>
           </>
         )}
@@ -506,13 +511,13 @@ export function MemberConversation({
                 }}
               >
                 <Reply size={18} />
-                ตอบกลับ
+                {l.reply}
               </button>
             )}
             {!direct && !selected.self && (
               <button className="club-option" onClick={() => menu("report")}>
                 <Flag size={18} />
-                รายงานข้อความ
+                {l.report}
               </button>
             )}
           </>
@@ -521,7 +526,7 @@ export function MemberConversation({
           <>
             <p className="club-sample">{selected.text}</p>
             <label>
-              เหตุผลที่ให้ทีมตรวจสอบ
+              {l.why}
               <textarea
                 maxLength={500}
                 value={reason}
@@ -533,12 +538,12 @@ export function MemberConversation({
               disabled={!reason.trim() || busy}
               onClick={() => doRoom("report", { message: selected.id, reason })}
             >
-              ส่งรายงาน
+              {l.submitReport}
             </button>
           </>
         )}
         {["report", "actions"].includes(panel || "") && !selected && (
-          <p>ข้อความนี้ไม่พร้อมใช้งานแล้ว</p>
+          <p>{l.gone}</p>
         )}
         {failure && <p role="alert">{failure}</p>}
       </dialog>

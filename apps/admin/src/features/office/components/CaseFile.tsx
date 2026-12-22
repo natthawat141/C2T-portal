@@ -1,4 +1,4 @@
-import { reviewHeaders } from "../services/http";
+import { saveOfficeFile } from "@c2t/api-client/office";
 import { useRef, useState } from "react";
 import { Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
@@ -65,20 +65,7 @@ export function CaseFile({ file }: { file: OfficeAttachment }) {
   const save = async () => {
     setBusy(true);
     try {
-      const r = await fetch(
-        "/api/v1/office/cohorts/" + d.context.cohort + "/files/" + file.id,
-        {
-          headers: { ...reviewHeaders, "x-office-grant": d.context.grant },
-          cache: "no-store",
-        },
-      );
-      if (!r.ok) throw Error();
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = file.name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      await saveOfficeFile(d.context, file);
     } catch {
       toast.error("เปิดไฟล์ไม่สำเร็จ โปรดตรวจสิทธิ์ในเคสนี้อีกครั้ง");
     } finally {

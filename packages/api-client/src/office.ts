@@ -101,3 +101,36 @@ export const api = {
       { version, request: id, data },
     ),
 };
+
+export async function officeFileBlob(
+  cohort: string,
+  grant: string,
+  fileId: string,
+  signal?: AbortSignal,
+) {
+  const response = await fetch(
+    "/api/v1/office/cohorts/" +
+      encodeURIComponent(cohort) +
+      "/files/" +
+      encodeURIComponent(fileId),
+    {
+      headers: { ...reviewHeaders, "x-office-grant": grant },
+      cache: "no-store",
+      signal,
+    },
+  );
+  if (!response.ok) throw new Error("File unavailable");
+  return response.blob();
+}
+export async function saveOfficeFile(
+  c: OfficeContext,
+  file: { id: string; name: string },
+) {
+  const data = await officeFileBlob(c.cohort, c.grant, file.id);
+  const url = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
