@@ -1,37 +1,37 @@
-import {
-  useContext,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
-import { Check } from "lucide-react";
-import wordmark from "@c2t/brand/c2t-wordmark.svg";
-import { ThemeContext, themes } from "@/shared/ui/appearance";
+import { useContext, useState, type ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
+import type { Language } from "@/api/types";
+import { LanguageButtons } from "@/components/pickers/LanguagePickerContent";
+import { PreferenceScreen } from "@/components/pickers/PreferenceScreen";
+import { ThemeContext } from "@/shared/ui/appearance";
 import { ThemeOptions } from "@/appearance/AppearancePicker";
 import { SelectThemeContext } from "@/appearance/useAppearance";
 import { useI18n } from "@/i18n";
 import { languageChoices } from "@/i18n/languages";
 import { useOnboarding } from "@/state/onboarding";
 import { Button } from "@/components/ui/button";
-import "./FirstVisit.css";
 
 const labels = {
   th: {
     language: "เลือกภาษา",
     theme: "เลือกธีม",
-    hint: "เปลี่ยนทั้งสองอย่างได้ภายหลังที่เมนู “ฉัน”",
+    back: "ย้อนกลับ",
+    hint: "เปลี่ยนธีมได้ภายหลังที่เมนู “ฉัน”",
     next: "ดำเนินการต่อ",
   },
   en: {
     language: "Select language",
     theme: "Choose a theme",
-    hint: "You can change both later in Me.",
+    back: "Back",
+    hint: "You can change your theme later in Me.",
     next: "Continue",
   },
   zh: {
     language: "选择语言",
     theme: "选择主题",
-    hint: "稍后可在“我”中更改语言和主题。",
+    back: "返回",
+    hint: "稍后可在“我”中更改主题。",
     next: "继续",
   },
 };
@@ -56,53 +56,67 @@ export function PreferencesPage({ onDone }: { onDone?: () => void }) {
   const { updateFields } = useOnboarding();
   const theme = useContext(ThemeContext);
   const controls = useContext(SelectThemeContext);
-  const [locale, chooseLanguage] = useState(() =>
-    hasChosenLanguage ? language : deviceLanguage(),
+  const navigate = useNavigate();
+  const { search, state, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const themeFor = languageChoices.find(
+    ({ code }) => code === params.get("themeFor"),
+  )?.code;
+  const [lastLanguage, chooseLanguage] = useState(
+    () => themeFor ?? (hasChosenLanguage ? language : deviceLanguage()),
   );
   const [selected, chooseTheme] = useState(theme);
+  const locale = themeFor ?? lastLanguage;
   const copy = labels[locale];
-  const palette = themes[selected].palette;
-  const preview = Object.fromEntries(
-    Object.entries(palette).map(([key, value]) => ["--" + key, value]),
-  ) as CSSProperties;
+  const appearance = themeFor ? selected : theme;
+
+  function openThemes(code: Language) {
+    chooseLanguage(code);
+    params.set("themeFor", code);
+    navigate(
+      { search: params.toString(), hash },
+      { state: { ...state, fromLanguage: true } },
+    );
+  }
+
+  function backToLanguages() {
+    if (state?.fromLanguage) {
+      navigate(-1);
+      return;
+    }
+    params.delete("themeFor");
+    navigate({ search: params.toString(), hash }, { replace: true, state });
+  }
 
   function confirm() {
+    // Committing the language earlier would skip the theme step on first launch.
     controls?.select(selected);
     setLanguage(locale);
     updateFields({ preferredLanguage: locale });
-    onDone?.();
+    if (onDone) onDone();
+    else backToLanguages();
   }
 
   return (
-    <main className="first-visit" lang={locale} style={preview}>
-      <div className="first-visit-body">
-        <img src={wordmark} alt="C2T" className="first-visit-brand" />
-        <section aria-labelledby="first-language">
-          <h1 id="first-language">{copy.language}</h1>
-          <div
-            className="first-languages"
-            role="radiogroup"
-            aria-labelledby="first-language"
+    <PreferenceScreen
+      language={locale}
+      theme={appearance}
+      title={themeFor ? copy.theme : copy.language}
+      action={
+        themeFor && (
+          <button
+            type="button"
+            className="first-visit-back"
+            onClick={backToLanguages}
           >
-            {languageChoices.map(({ code, label }) => (
-              <label key={code} lang={code}>
-                <input
-                  type="radio"
-                  className="sr-only"
-                  name="locale"
-                  checked={locale === code}
-                  onChange={() => chooseLanguage(code)}
-                />
-                {label}
-                <span aria-hidden>
-                  {locale === code && <Check size={15} strokeWidth={3} />}
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-        <section aria-labelledby="first-theme">
-          <h2 id="first-theme">{copy.theme}</h2>
+            <ChevronLeft aria-hidden size={22} />
+            {copy.back}
+          </button>
+        )
+      }
+    >
+      {themeFor ? (
+        <div className="first-themes">
           <ThemeOptions
             language={locale}
             current={selected}
@@ -110,15 +124,17 @@ export function PreferencesPage({ onDone }: { onDone?: () => void }) {
             hintId="first-visit-hint"
           />
           <p id="first-visit-hint">{copy.hint}</p>
-        </section>
-        <Button
-          size="lg"
-          className="min-h-13 w-full text-[17px]"
-          onClick={confirm}
-        >
-          {copy.next}
-        </Button>
-      </div>
-    </main>
+          <Button
+            size="lg"
+            className="min-h-13 w-full text-[17px]"
+            onClick={confirm}
+          >
+            {copy.next}
+          </Button>
+        </div>
+      ) : (
+        <LanguageButtons label={copy.language} onSelect={openThemes} />
+      )}
+    </PreferenceScreen>
   );
 }

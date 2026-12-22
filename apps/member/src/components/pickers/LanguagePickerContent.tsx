@@ -1,102 +1,62 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Check, ChevronRight, Globe, X } from "lucide-react";
 import type { Language } from "@/api/types";
 import { languageChoices as choices } from "@/i18n/languages";
-import { useAppearance } from "@/appearance/useAppearance";
-import bridge from "@/assets/art/c2t-bridge.webp";
-import wordmark from "@c2t/brand/c2t-wordmark.svg";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { ThemeContext } from "@/shared/ui/appearance";
+import { PreferenceScreen } from "./PreferenceScreen";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { useOnboarding } from "@/state/onboarding";
-import "./LanguagePickerContent.css";
 
-export function LanguagePickerContent({
-  onDone,
-  inDialog = false,
+export function LanguageButtons({
+  label,
+  current,
+  onSelect,
 }: {
-  onDone?: () => void;
-  inDialog?: boolean;
+  label: string;
+  current?: Language;
+  onSelect: (code: Language) => void;
 }) {
-  const { language, hasChosenLanguage, setLanguage, t } = useI18n();
-  const showArtwork = useAppearance() === "classic";
-  const { updateFields } = useOnboarding();
-  function select(code: Language) {
-    setLanguage(code);
-    updateFields({ preferredLanguage: code });
-    onDone?.();
-  }
-  const heading = (
-    <h1 className="font-serif-editorial">{t.loginLanguage.navTitle}</h1>
-  );
   return (
-    <div className="c2t-language">
-      {showArtwork && (
-        <img
-          className="c2t-language-art"
-          src={bridge}
-          alt=""
-          fetchPriority="high"
-        />
-      )}
-      {hasChosenLanguage && onDone && (
-        <button
-          type="button"
-          className="c2t-language-close"
-          onClick={onDone}
-          aria-label={t.common.close}
-        >
-          <X size={24} strokeWidth={1.6} />
-        </button>
-      )}
-      <div className="c2t-language-body">
-        <img src={wordmark} className="c2t-language-brand" alt={t.brand} />
-        {inDialog ? <DialogTitle asChild>{heading}</DialogTitle> : heading}
-        <div
-          role="group"
-          aria-label={t.login.changeLanguage}
-          className="c2t-language-options"
-        >
-          {choices.map(({ code, symbol, label }) => {
-            const selected = hasChosenLanguage && code === language;
-            return (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                onClick={() => select(code)}
-                aria-current={selected ? "true" : undefined}
-              >
-                <span className="c2t-language-symbol" aria-hidden="true">
-                  {symbol}
-                </span>
-                <span>{label}</span>
-                {selected ? (
-                  <Check aria-hidden="true" size={22} />
-                ) : (
-                  <ChevronRight
-                    aria-hidden="true"
-                    size={21}
-                    strokeWidth={1.6}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    <div className="first-languages" role="group" aria-label={label}>
+      {choices.map(({ code, symbol, label }) => {
+        const selected = code === current;
+        return (
+          <button
+            key={code}
+            type="button"
+            lang={code}
+            onClick={() => onSelect(code)}
+            aria-current={selected ? "true" : undefined}
+          >
+            <span className="c2t-language-symbol" aria-hidden="true">
+              {symbol}
+            </span>
+            <span>{label}</span>
+            {selected ? (
+              <Check aria-hidden="true" size={22} />
+            ) : (
+              <ChevronRight aria-hidden="true" size={21} strokeWidth={1.6} />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 export function EntryLanguageSwitcher() {
-  const { language, t } = useI18n();
+  const { language, t, setLanguage } = useI18n();
+  const theme = useContext(ThemeContext);
+  const { updateFields } = useOnboarding();
   const current = choices.find((item) => item.code === language);
   const [open, setOpen] = useState(false);
+
+  function select(code: Language) {
+    setLanguage(code);
+    updateFields({ preferredLanguage: code });
+    setOpen(false);
+  }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -114,7 +74,28 @@ export function EntryLanguageSwitcher() {
         showCloseButton={false}
         aria-describedby={undefined}
       >
-        <LanguagePickerContent inDialog onDone={() => setOpen(false)} />
+        <PreferenceScreen
+          inDialog
+          language={language}
+          title={t.loginLanguage.navTitle}
+          theme={theme}
+          action={
+            <button
+              type="button"
+              className="c2t-language-close"
+              onClick={() => setOpen(false)}
+              aria-label={t.common.close}
+            >
+              <X size={24} strokeWidth={1.6} />
+            </button>
+          }
+        >
+          <LanguageButtons
+            label={t.login.changeLanguage}
+            current={language}
+            onSelect={select}
+          />
+        </PreferenceScreen>
       </DialogContent>
     </Dialog>
   );

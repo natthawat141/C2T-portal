@@ -100,24 +100,79 @@ async function next(page, target) {
       .getByRole("heading", { name: "Select language", exact: true })
       .waitFor();
     assert.equal(await page.locator("#login-contact").count(), 0);
-    assert.ok(await page.getByRole("radio", { name: "English" }).isChecked());
-    assert.ok(await page.getByRole("radio", { name: "Modern" }).isChecked());
-    await verifyViewport(page, "language-mobile");
+    const firstVisit = page.locator(".first-visit");
+    const languageOptions = firstVisit.locator(".first-languages");
+    const themeOptions = firstVisit.getByRole("radiogroup");
+    async function checkPreferenceScreen(label, choices) {
+      await choices.waitFor();
+      await verifyViewport(page, label);
+      const art = await firstVisit.locator(".first-visit-art").boundingBox();
+      const content = await choices.boundingBox();
+      const { height, width } = page.viewportSize();
+      assert.ok(
+        art && art.height >= 100 && art.y + art.height <= height + 1,
+        label,
+      );
+      assert.ok(
+        content &&
+          (art.y >= content.y + content.height - 1 ||
+            art.x + art.width <= content.x + 1),
+        label,
+      );
+      assert.ok(
+        content.x + content.width <= width &&
+          content.y + content.height <= height,
+        label,
+      );
+    }
+    assert.equal(await languageOptions.getByRole("button").count(), 3);
+    assert.equal(await themeOptions.count(), 0);
+    await checkPreferenceScreen("language-mobile", languageOptions);
     await page.setViewportSize({ width: 320, height: 600 });
-    await verifyViewport(page, "language-small");
+    await checkPreferenceScreen("language-small", languageOptions);
+    await firstVisit.getByRole("button", { name: "English" }).press("Enter");
+    await firstVisit.getByRole("heading", { name: "Choose a theme" }).waitFor();
+    assert.equal(await languageOptions.count(), 0);
+    assert.ok(
+      await themeOptions.getByRole("radio", { name: "Modern" }).isChecked(),
+    );
+    await checkPreferenceScreen(
+      "theme-small",
+      firstVisit.locator(".first-themes"),
+    );
     const nextButton = await page
       .getByRole("button", { name: "Continue", exact: true })
       .boundingBox();
     assert.ok(nextButton && nextButton.y + nextButton.height <= 600);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const firstVisit = page.locator(".first-visit");
+    await page.goBack();
+    await page.waitForURL("**/login");
+    await page.setViewportSize({ width: 928, height: 805 });
+    await checkPreferenceScreen("language-wide", languageOptions);
     await firstVisit.getByText("简体中文").click();
     await firstVisit.getByText("选择主题").waitFor();
+    await checkPreferenceScreen(
+      "theme-wide",
+      firstVisit.locator(".first-themes"),
+    );
+    await firstVisit.getByRole("button", { name: "返回" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await firstVisit.getByText("ภาษาไทย").click();
     await firstVisit.getByText("แดงทอง").click();
     assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
-    await verifyViewport(page, "setup-theme");
+    await checkPreferenceScreen(
+      "setup-theme",
+      firstVisit.locator(".first-themes"),
+    );
+    await page.setViewportSize({ width: 852, height: 393 });
+    await checkPreferenceScreen(
+      "theme-landscape",
+      firstVisit.locator(".first-themes"),
+    );
+    await firstVisit.getByRole("button", { name: "ย้อนกลับ" }).click();
+    await checkPreferenceScreen("language-landscape", languageOptions);
+    await page.setViewportSize({ width: 390, height: 844 });
     await firstVisit.getByText("English").click();
+    assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
     await firstVisit.getByRole("button", { name: "Continue" }).click();
     await page.locator('html[data-member-theme="ruby"]').waitFor();
     await page
@@ -129,6 +184,8 @@ async function next(page, target) {
     await page.getByRole("button", { name: "Language", exact: true }).click();
     const picker = page.getByRole("dialog");
     await picker.waitFor();
+    await picker.locator(".first-visit-art").waitFor();
+    assert.equal(await picker.getByRole("radiogroup").count(), 0);
     assert.deepEqual(await picker.boundingBox(), {
       x: 0,
       y: 0,
@@ -210,6 +267,7 @@ async function next(page, target) {
     await verifyViewport(page, "welcome-mobile");
     await page.locator('html[data-member-theme="ruby"]').waitFor();
     await page.getByRole("button", { name: "เปลี่ยนภาษาและธีม" }).click();
+    await firstVisit.getByText("ภาษาไทย").click();
     assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
     await firstVisit.getByText("Modern").click();
     await firstVisit.getByRole("button", { name: "ดำเนินการต่อ" }).click();
@@ -254,8 +312,8 @@ async function next(page, target) {
     await page.getByText("บันทึกร่างแล้ว", { exact: true }).waitFor();
     await page.getByRole("button", { name: "ย้อนกลับ", exact: true }).click();
     await page.getByRole("button", { name: "เปลี่ยนภาษาและธีม" }).click();
-    await firstVisit.getByText("แดงทอง").click();
     await firstVisit.getByText("简体中文").click();
+    await firstVisit.getByText("红金").click();
     await firstVisit.getByRole("button", { name: "继续" }).click();
     await page.locator('html[lang=zh][data-member-theme="ruby"]').waitFor();
     await page.getByRole("button", { name: "更改语言和主题" }).click();

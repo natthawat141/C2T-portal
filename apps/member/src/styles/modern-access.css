@@ -1,92 +1,11 @@
-/* Keep the first language choice, sign-in steps and setup forms consistent
-   with the selected member layout, including dialogs rendered in a portal. */
+/* Keep sign-in steps and setup forms consistent with the selected member layout. */
 html[data-appearance="modern"] {
-  .c2t-language {
-    padding: max(4.5rem, env(safe-area-inset-top)) 1.25rem
-      max(2rem, env(safe-area-inset-bottom));
-    color: var(--ink-primary);
-    background: var(--surface-canvas);
-  }
-
-  .c2t-language-body {
-    width: min(100%, 25rem);
-    padding-bottom: clamp(1.5rem, 10svh, 6rem);
-  }
-
-  .c2t-language-brand {
-    width: 6.25rem;
-  }
-
-  .c2t-language h1,
   .c2t-session h1,
   .c2t-access main :is(h1, h2),
   .c2t-setup-content h2 {
     font: 680 clamp(1.625rem, 3.1vw, 1.875rem) / 1.36 var(--cuw-font-sans);
     color: var(--ink-primary);
     text-wrap: balance;
-  }
-
-  .c2t-language h1 {
-    margin-block: 2rem 1.5rem;
-  }
-
-  .c2t-language-options {
-    gap: 0;
-    border-radius: 1.25rem;
-    overflow: hidden;
-    background: var(--surface-card);
-    box-shadow: 0 3px 18px #192c4808;
-  }
-
-  .c2t-language-options button {
-    grid-template-columns: 2.75rem 1fr auto;
-    min-height: 4.75rem;
-    padding-inline: 1rem;
-    border-radius: 0;
-    cursor: pointer;
-    background: transparent;
-    font-weight: 560;
-    transition: background-color 120ms;
-  }
-
-  .c2t-language-options button + button {
-    border-top: 1px solid var(--border-hairline);
-  }
-
-  .c2t-language-options button svg {
-    color: var(--ink-secondary);
-  }
-
-  .c2t-language-symbol {
-    width: 2.75rem;
-    background: var(--brand-accent-soft);
-  }
-
-  .c2t-language-options button:is([aria-current], :focus-visible, :active) {
-    color: var(--brand-accent);
-    background: var(--brand-accent-soft);
-    transform: none;
-  }
-
-  .c2t-language-options button[aria-current] svg {
-    color: inherit;
-  }
-
-  .c2t-language-options button:focus-visible {
-    outline-offset: -3px;
-  }
-
-  .c2t-language-close {
-    background: var(--surface-card);
-    color: var(--ink-secondary);
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .c2t-language-options button:hover,
-    .c2t-language-close:hover {
-      background: var(--brand-accent-soft);
-    }
   }
 
   .c2t-access {
@@ -264,18 +183,6 @@ html[data-appearance="modern"] {
   @media (height < 42rem) {
     .c2t-access main {
       padding-block: 1rem;
-    }
-
-    .c2t-language-body {
-      padding-bottom: 0;
-    }
-
-    .c2t-language h1 {
-      margin-block: 1rem;
-    }
-
-    .c2t-language-options button {
-      min-height: 3.75rem;
     }
 
     .c2t-setup-content {
