@@ -2,7 +2,7 @@
 
 The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.
 
-[Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
+[Architecture and feature guide](ARCHITECTURE.md) · [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
 
 ## Independent applications
 
@@ -16,7 +16,7 @@ Install once at the repository root with `npm ci`. The npm workspaces share a lo
 
 Use either the two separate frontend commands or `npm run dev:sqlite` to run both on those ports. The paired launcher also forwards existing links under `http://127.0.0.1:8788/admin` to Admin and preserves query parameters. Both apps proxy `/api/v1` to the local NestJS service. Staff and member sessions have different cookies. Ports alone do not isolate cookies on the same host.
 
-Shared packages contain the [HTTP client](packages/api-client/), [data types](packages/types/), [staff role codes and labels](packages/permissions/) and [brand assets](packages/brand/). Keep component libraries and global styles local to each app. Permission checks remain in the [API policy](apps/api/src/admin/policy.ts).
+Shared packages contain the [HTTP client](packages/api-client/), [data types](packages/types/), [staff role codes and labels](packages/permissions/), [QR controls](packages/qr/) and [brand assets](packages/brand/). Keep component libraries and global styles local to each app. Permission checks remain in the [API policy](apps/api/src/admin/policy.ts).
 
 Run `npm run build` to build all three. Static hosts must serve Member from its own output at `/` and Admin from its own output at `/admin/`. Preserve query strings on redirects from `/admin`. Give each app its own index fallback after routing API requests. The two static builds require a configured API. Keep local OTP and fixtures on loopback. Production Admin contains neither the role picker nor the mock workspace. Run `npm run test:apps` after building to check both outputs in separate preview servers.
 
@@ -106,7 +106,7 @@ The [community contract](contracts/community.openapi.yaml) covers group events, 
 
 - In the preview, Wang Li is the first fixture in cohort 01 and holds `01-0001`. A new enrolment receives the next number. Sign-in, retries and card views never consume a new number. Production needs a persistent registrar-issued sequence with unique constraints per enrolment and per cohort number. Treat the ID as a display value, never as an authentication factor.
 - Open **Community → Members → My friends → Wang Li → Open student card**. Only enrolled, confirmed friends can see a shared card. The individual profile returns the display name and student ID. Lists omit the card. Choosing **Me → Profile visibility → Only me**, blocking, or removing the friend prevents subsequent reads. A card that has already been viewed or saved cannot be recalled.
-- The [student card](apps/member/src/pages/member/StudentCard.tsx) uses a navy adaptation of the [Founding Edition design](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=219-33112) and local [Figma linework](apps/member/src/assets/art/founding-guilloche.svg). The face shows the issued student ID. Only cohort 01 carries the Founding Edition label. The name appears separately, including in the full-screen view. The SVG has a nominal 85.6 × 54 mm trim size with editable text. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
+- The [student card](apps/member/src/features/account/components/StudentCard.tsx) uses a navy adaptation of the [Founding Edition design](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=219-33112) and local [Figma linework](apps/member/src/assets/art/founding-guilloche.svg). The face shows the issued student ID. Only cohort 01 carries the Founding Edition label. The name appears separately, including in the full-screen view. The SVG has a nominal 85.6 × 54 mm trim size with editable text. Before making physical cards, confirm the printer's bleed, corner radius, colour separations, minimum line width and variable text proof.
 
 ## Mobile web pilot
 
@@ -128,11 +128,11 @@ A separate Metro 0.88.2 smoke check bundled the shared controls and logic for Re
 
 | Area                                          | Location                                                          |
 | --------------------------------------------- | ----------------------------------------------------------------- |
-| Route definitions and access boundaries       | `apps/member/src/App.tsx`, `apps/member/src/state/session.tsx`                            |
-| Shared member shell and responsive navigation | `apps/member/src/components/layout/MemberPortalLayout.tsx`                    |
-| Access, onboarding and core member routes     | `apps/member/src/pages/access/`, `apps/member/src/pages/onboarding/`, `apps/member/src/pages/member/` |
-| Inbox, conversation and composer              | `apps/member/src/components/chat/`                                            |
-| Member-care requests                          | `apps/member/src/pages/support/`, `apps/member/server/supportMock.mjs`                    |
+| Route definitions and access boundaries       | `apps/member/src/app/App.tsx`, `apps/member/src/state/session.tsx`                            |
+| Shared member shell and responsive navigation | `apps/member/src/app/layout/MemberPortalLayout.tsx`                    |
+| Access, onboarding and member features        | [Access](apps/member/src/features/access/), [setup](apps/member/src/features/onboarding/), [all features](apps/member/src/features/) |
+| Inbox, conversation and composer              | `apps/member/src/features/chat/`                                            |
+| Member-care requests                          | `apps/member/src/features/support/`, `apps/member/server/supportMock.mjs`                    |
 | HTTP clients and shared response types        | `apps/member/src/api/access.ts`, `apps/member/src/api/portal.ts`, `apps/member/src/api/types.ts`      |
 | Shared controls, theme and translations       | `apps/member/src/components/ui/`, `apps/member/src/styles/`, `apps/member/src/i18n/`                  |
 | API contracts and Vite preview fixtures       | `contracts/`, `apps/member/server/`                                           |
@@ -162,6 +162,7 @@ Configure public help channels with `VITE_LOGIN_HELP_URL` (HTTPS), `VITE_LOGIN_H
 ```sh
 npm run format:check
 npm run lint
+npm run typecheck
 npm run build
 npm run test:contract
 npm run test:apps
@@ -170,6 +171,8 @@ npm run test:sqlite
 npm run test:operations
 npm run review:mobile
 ```
+
+The lint command runs the [import boundary cases](tests/check-architecture.mjs) before checking the applications. Run `npm run test:architecture` for those cases alone. See [the architecture guide](ARCHITECTURE.md) for the feature map and cross-app verification.
 
 The [mobile review script](scripts/review-mobile.mjs) starts an independent loopback Vite server with the in-memory mock API, runs both Playwright suites, writes screenshots to a temporary directory and closes the server. It refuses a configured remote API. Set `CHROME_PATH` for an installed Chrome or use the Chromium version installed for Playwright. Set `SHOT_DIR` to keep images in a specific review directory outside the repo.
 
