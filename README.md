@@ -4,6 +4,10 @@ The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendan
 
 [Architecture and feature guide](ARCHITECTURE.md) · [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
 
+## Local C2T Workspace review
+
+After installing the workspace dependencies, run `npm run dev:office` from this directory. Open the [cohort report](http://127.0.0.1:8917/admin/office.html?as=lead&view=report&cohort=c2&tab=events) or [member inbox](http://127.0.0.1:8919/office-member.html?as=c1-e1). These loopback-only review entries use synthetic accounts and a separate SQLite database. See the [Thai walkthrough and checks](OFFICE-HANDOFF.md). Never expose the review sign-in or review database publicly.
+
 ## Independent applications
 
 Install once at the repository root with `npm ci`. The npm workspaces share a lockfile. Each app owns its entry point, dependencies, build and output directory.
