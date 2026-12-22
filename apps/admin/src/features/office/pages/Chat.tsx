@@ -195,6 +195,9 @@ export function Chats() {
     )
     .sort(
       (a, b) =>
+        (filter === "waiting"
+          ? (a.waitingSince || "").localeCompare(b.waitingSince || "")
+          : 0) ||
         Number(!!b.invited) - Number(!!a.invited) ||
         Number(!!b.unread) - Number(!!a.unread) ||
         b.last.localeCompare(a.last) ||
@@ -325,7 +328,22 @@ export function Chats() {
                         </small>
                       </span>
                       <span>
-                        {t.last && <time>{day(t.last)}</time>}
+                        {filter === "waiting" && t.waitingSince ? (
+                          <time title={dateTime(t.waitingSince)}>
+                            รอ{" "}
+                            {Math.max(
+                              0,
+                              Math.floor(
+                                (Date.parse(d.now) -
+                                  Date.parse(t.waitingSince)) /
+                                  60000,
+                              ),
+                            )}{" "}
+                            นาที
+                          </time>
+                        ) : (
+                          t.last && <time>{day(t.last)}</time>
+                        )}
                         {t.unread > 0 ? (
                           <b>{t.unread}</b>
                         ) : t.invited ? (
@@ -381,14 +399,34 @@ function Directory({
   rooms: Room[];
   open: (r: Room) => void;
 }) {
-  const { d } = useOffice();
+  const { d, q, patch } = useOffice();
+  const all = rooms.filter((t) => t.kind !== "circle");
+  const empty = all.filter((t) => !t.managerName && !t.backupName);
+  const backup = all.filter((t) => !t.backupName);
+  const current =
+    q.filter === "noLeader" ? empty : q.filter === "noBackup" ? backup : all;
   const { manage } = useControls();
   return (
     <div className="scroll-page op-pad">
       <div className="op-heading">
         ห้องทางการของรุ่น {d.cohort.number} · รายชื่ออิงทะเบียนที่อนุมัติและกลุ่มที่เผยแพร่แล้ว
       </div>
-      {rooms.length ? (
+      <div className="op-actions" style={{ marginBottom: 14 }}>
+        {[
+          { key: "", label: "ทุกห้อง", rows: all },
+          { key: "noLeader", label: "ยังไม่มีผู้ดูแล", rows: empty },
+          { key: "noBackup", label: "ยังไม่มีคนสำรอง", rows: backup },
+        ].map((x) => (
+          <Button
+            key={x.key}
+            kind={(q.filter || "") === x.key ? "primary" : "quiet"}
+            onClick={() => patch({ filter: x.key || undefined })}
+          >
+            {x.label} {x.rows.length}
+          </Button>
+        ))}
+      </div>
+      {current.length ? (
         <div className="op-tablewrap">
           <table className="op-grid">
             <thead>
@@ -402,7 +440,7 @@ function Directory({
               </tr>
             </thead>
             <tbody>
-              {rooms.map((t) => (
+              {current.map((t) => (
                 <tr key={t.id}>
                   <td>
                     <button className="op-link" onClick={() => open(t)}>
@@ -448,6 +486,8 @@ function Directory({
             </tbody>
           </table>
         </div>
+      ) : all.length ? (
+        <Empty title="ไม่มีห้องที่ต้องจัดการตามตัวกรองนี้" />
       ) : (
         <Empty title="ยังไม่มีห้องทางการ" hint="เปิดชุมชนในรุ่น หรือเผยแพร่กลุ่มเรียนก่อน" />
       )}
@@ -1036,6 +1076,11 @@ export function Discussion({
                         </button>
                       }
                       items={[
+                        !t.readOnly && {
+                          label: "ตอบกลับข้อความนี้",
+                          icon: Reply,
+                          run: () => incoming(m),
+                        },
                         t.control && {
                           label: t.pinned?.id === m.id ? "เอาหมุดออก" : "ปักหมุด",
                           icon: Pin,

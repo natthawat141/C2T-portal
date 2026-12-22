@@ -84,7 +84,15 @@ export type Pulse = {
   callback: number;
   ratings: { name: string; sum: number; count: number; max: number }[];
 };
+export type ServiceHours = {
+  start: string;
+  end: string;
+  days: string[];
+  dates: string[];
+  since: string;
+};
 export type Insight = {
+  service?: { hours?: ServiceHours; rows: Dimension[] };
   lessons: LessonResult[];
   learnerCount: number;
   attended: number;

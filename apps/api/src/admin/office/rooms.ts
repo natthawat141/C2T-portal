@@ -85,6 +85,24 @@ const baseRoom = (c: Ctx, id: string, name: string, group?: string): Room => {
     group,
   };
 };
+// Never keep a revoked manager in the editable room configuration. A
+// previously authorised backup can continue without a new grant.
+export function releaseRoomDuties(f: Facts, grant: string) {
+  for (const room of f.list<Room>("room")) {
+    if (
+      room.kind === "circle" ||
+      (room.manager !== grant && room.backup !== grant)
+    )
+      continue;
+    const next = room.manager === grant ? room.backup : room.manager;
+    f.set("room", room.id, {
+      ...room,
+      manager: next === grant ? undefined : next,
+      backup: undefined,
+      revision: (room.revision || 0) + 1,
+    });
+  }
+}
 export type Directory = {
   people: Map<string, { name: string; from: string }>;
   groups: Map<string, string>;

@@ -1,3 +1,4 @@
+import { responseStats } from "./service-times.js";
 import type {
   Dimension,
   FollowUp,
@@ -597,6 +598,7 @@ export async function insights(
   if (a.role === "D") publicPolls.forEach((p) => (p.callback = 0));
   return {
     lessons,
+    service: all ? await responseStats(c, time, percentiles) : undefined,
     ...stats,
     responses: publicPolls,
     answered: new Set(

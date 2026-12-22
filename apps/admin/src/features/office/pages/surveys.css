@@ -297,3 +297,26 @@ button.survey-row:not(:disabled):hover {
     margin: 0 auto;
   }
 }
+
+.op-entry.survey-line {
+  margin: 0;
+  border-top: 0;
+  padding: 14px 22px;
+}
+.survey-overview h3 {
+  margin: 14px 0 8px;
+}
+.survey-overview p {
+  margin: 6px 0;
+}
+@media (max-width: 640px) {
+  .op-entry.survey-line {
+    padding: 10px 14px;
+  }
+}
+
+.survey-line.survey-received {
+  justify-content: flex-start;
+  gap: 7px;
+  color: var(--accent);
+}

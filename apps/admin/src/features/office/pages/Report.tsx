@@ -313,7 +313,7 @@ function LessonTable({
   );
 }
 function Overview({ b, a }: { b: Breakdown; a: Insight }) {
-  const { d, go, q } = useOffice();
+  const { d, go, q, can } = useOffice();
   const due = a.tasks.find((x) => x.id === "onTime");
   const selected = q.kind && q.kind !== "required" ? "รอบที่เลือก" : "คาบบังคับ";
   const drill = d.context.pages.includes("members");
@@ -332,6 +332,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
   const missed = totals(b.closed, (x) => x.confirmed - x.kept);
   const review = b.lessons.filter((e) => e.state === "review");
   const narrow = !!(q.kind || q.start || q.end);
+  const chats = a.service?.rows.find((r) => r.id === "pendingChats");
   const callbacks = a.business.find((v) => v.id === "noRm");
   const overdue = a.tasks.find((v) => v.id === "overdue");
   const open = b.responses.filter((r) => r.state === "open");
@@ -373,6 +374,14 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
     ...(!narrow
       ? [
           {
+            name: "แชตที่รอเจ้าหน้าที่ตอบ",
+            n: chats?.value || 0,
+            unit: "ห้อง",
+            do: can("chat.send")
+              ? () => go({ view: "chats", tab: "waiting" })
+              : () => goTab("service"),
+          },
+          {
             name: "เกินนัดติดตาม",
             n: overdue?.value || 0,
             unit: "งาน",
@@ -390,7 +399,10 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
             name: "ห้องที่ยังไม่มีผู้ดูแล",
             n: noLeader?.value || 0,
             unit: "ห้อง",
-            do: undefined,
+            do: can("room.manage")
+              ? () =>
+                  go({ view: "chats", tab: "directory", filter: "noLeader" })
+              : undefined,
           },
         ]
       : []),
@@ -1148,7 +1160,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
     ];
   const m =
     tab === "service"
-      ? a.tasks
+      ? [...a.tasks, ...(a.service?.rows || [])]
       : tab === "business"
         ? a.business
         : tab === "groups"
@@ -1201,7 +1213,7 @@ export function Report() {
             : []),
         ]
       : []),
-    ...(a.tasks.length ? [["service", "งานติดตาม"]] : []),
+    ...(a.tasks.length ? [["service", "งานและเวลาตอบ"]] : []),
     ...(d.workloads.length ? [["staff", "ภาระทีม"]] : []),
     ...(a.business.length ? [["business", "ธุรกิจ"]] : []),
     ...(a.engagement.length ? [["retention", "สมาชิกภาพ"]] : []),
@@ -1376,6 +1388,29 @@ export function Report() {
               <p className="op-note">
                 ใช้กลุ่มที่บันทึกตอนเชิญ คาบก่อนจัดกลุ่มจะไม่ถูกนับย้อนหลัง
               </p>
+              {can("room.manage") && (
+                <div className="op-actions">
+                  <Button
+                    onClick={() => go({ view: "chats", tab: "directory" })}
+                  >
+                    จัดผู้ดูแลห้อง
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      go({
+                        view: "chats",
+                        tab: "directory",
+                        filter: "noBackup",
+                      })
+                    }
+                  >
+                    ตรวจห้องที่ไม่มีคนสำรอง
+                  </Button>
+                  <Button onClick={() => go({ view: "chats", tab: "reports" })}>
+                    ตรวจเรื่องร้องเรียน
+                  </Button>
+                </div>
+              )}
               <Numbers rows={a.community} />
             </>
           )}
@@ -1390,6 +1425,7 @@ export function Report() {
                 )}
               </div>
               <Numbers rows={a.tasks} />
+              {a.service && <ChatTimes data={a.service} />}
             </>
           )}
           {tab === "retention" && (
@@ -1523,5 +1559,99 @@ export function Report() {
         </div>
       )}
     </>
+  );
+}
+
+function ChatTimes({ data }: { data: NonNullable<Insight["service"]> }) {
+  const { d, can, run, edit, go } = useOffice(),
+    h = data.hours;
+  const days = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+  const configure = () =>
+    edit({
+      title: "เวลาบริการแชต · รุ่น " + d.cohort.number,
+      note: "ระบุวันและเวลาไทยสำหรับรายงานเท่านั้น มีผลกับคำถามที่เริ่มหลังบันทึก ข้อความนอกเวลายังส่งถึงทีมได้ตามปกติ",
+      initial: {
+        days: h?.days || [],
+        start: h?.start || "",
+        end: h?.end || "",
+        dates: (h?.dates || []).join("\n"),
+      },
+      fields: [
+        {
+          key: "days",
+          label: "วันทำการ",
+          type: "multi",
+          options: days.map((label, i) => ({ value: String(i), label })),
+        },
+        {
+          key: "start",
+          label: "เปิดรับ (เวลาไทย)",
+          placeholder: "09:00",
+          max: 5,
+          half: true,
+        },
+        {
+          key: "end",
+          label: "สิ้นสุด (เวลาไทย)",
+          placeholder: "17:00",
+          max: 5,
+          half: true,
+        },
+        {
+          key: "dates",
+          label: "วันหยุดเพิ่มเติม",
+          type: "textarea",
+          placeholder: "2027-01-01",
+          hint: "ใส่วันละบรรทัด ตามปี ค.ศ. YYYY-MM-DD",
+          optional: true,
+          max: 3500,
+        },
+        { key: "reason", label: "เหตุผลการกำหนดเวลาบริการ", max: 400 },
+      ],
+      validate: (v) =>
+        [v.start, v.end].every((x) =>
+          /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x)),
+        ) && String(v.end) > String(v.start)
+          ? undefined
+          : "ใส่เวลาเปิดก่อนเวลาปิดในรูปแบบ HH:mm",
+      submit: "บันทึกเวลาบริการ",
+      save: (v) => run("task.hours", v),
+    });
+  return (
+    <section>
+      <div className="op-reportline">
+        <h2>การตอบแชตของ RM</h2>
+        <div className="op-actions">
+          {can("task.hours") && (
+            <Button onClick={configure}>ตั้งเวลาบริการ</Button>
+          )}
+          {can("chat.send") && (
+            <Button onClick={() => go({ view: "chats", tab: "waiting" })}>
+              ดูแชตรอทีมตอบ
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="op-note">
+        {h
+          ? h.days
+              .slice()
+              .sort()
+              .map((x) => days[Number(x)])
+              .join(" ") +
+            " " +
+            h.start +
+            "–" +
+            h.end +
+            " น. (ไทย) · ยกเว้นวันหยุด " +
+            h.dates.length +
+            " วัน · เริ่มนับ " +
+            dateTime(h.since) +
+            " น."
+          : "ยังไม่ได้กำหนดเวลาบริการ จึงแสดงเวลาจริงรวมวันหยุด"}{" "}
+        · ไม่นับการเปิดอ่านหรือข้อความระบบเป็นการตอบ
+      </p>
+      <Numbers rows={data.rows} />
+    </section>
   );
 }

@@ -1,5 +1,5 @@
 import { visible, formatAnswers } from "../lib/survey";
-import { useState, type FormEvent } from "react";
+import { useState, useLayoutEffect, useRef, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight } from "lucide-react";
 import type { Answer, Question, Poll } from "@c2t/types/office";
 import { useOffice, byId, dateTime, label } from "../lib/context";
@@ -280,6 +280,12 @@ export function Questionnaire({
 export function MySurveys() {
   const { d, q, patch } = useOffice();
   const selected = byId(d.surveys, q.id);
+  const anchor = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (!selected?.id) return;
+    anchor.current?.scrollIntoView({ block: "start" });
+    if (selected.submitted) anchor.current?.focus({ preventScroll: true });
+  }, [selected?.id, selected?.submitted]);
   const rows = d.surveys
     .slice()
     .sort(
@@ -291,7 +297,9 @@ export function MySurveys() {
   if (!rows.length) return null;
   return (
     <>
-      <h2>แบบสำรวจ</h2>
+      <h2 ref={anchor} tabIndex={-1} style={{ scrollMarginTop: 16 }}>
+        แบบสำรวจ
+      </h2>
       {selected ? (
         <section>
           <Button
@@ -308,7 +316,7 @@ export function MySurveys() {
           {selected.submitted ? (
             <>
               <h3>{selected.title}</h3>
-              <p className="survey-line">
+              <p className="survey-line survey-received" role="status">
                 <CheckCircle2 size={16} /> ส่งคำตอบเรียบร้อย{" "}
                 {selected.answers[0]?.at
                   ? dateTime(selected.answers[0].at)

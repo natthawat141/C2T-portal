@@ -1,10 +1,12 @@
+import { timeChecks } from "./times.mjs";
+import { handoffChecks } from "./handoff.mjs";
 import { lessonChecks } from "./lesson.mjs";
 import { gradeChecks } from "./gradebook.mjs";
 import { surveyChecks } from "./surveys.mjs";
 import { chatChecks } from "./chat.mjs";
 import { strict as assert } from "node:assert";
 import { sandbox } from "./sandbox.mjs";
-await sandbox(async (role) => {
+await sandbox(async (role, dir) => {
   const boss = await role("root", "c2"),
     executive = await role("exec", "c2");
   const d = await boss.get();
@@ -96,7 +98,9 @@ await sandbox(async (role) => {
     "OK · restricted totals, drill-through, assignment, stale work, scope and completion",
   );
   await chatChecks(role);
+  await timeChecks(role);
   await surveyChecks(role);
   await gradeChecks(role);
   await lessonChecks(role);
+  await handoffChecks(role, dir);
 });

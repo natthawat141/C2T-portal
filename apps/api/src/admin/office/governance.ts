@@ -25,6 +25,9 @@ async function transferOpenWork(c: Handoff, grant: string, cohort: string) {
   const { tx } = c;
   const f = c.cohort === cohort ? c.f : await Facts.load(tx, cohort);
   releaseFollowUps(f, grant);
+  const { releaseRoomDuties } = await import("./rooms.js");
+  releaseRoomDuties(f, grant);
+  f.remove("shift", grant);
   const users = await tx.enrollment.findMany({
     where: { cohortId: cohort, rmGrantId: grant },
   });

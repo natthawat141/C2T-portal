@@ -500,8 +500,12 @@ export async function project(
         ...(is("X", "L", "H", "R")
           ? {
               paused: p.paused,
-              coverage: p.coverage,
-              coverageTo: p.coverageTo,
+              ...(p.coverage &&
+              p.coverageTo &&
+              p.coverageTo > now() &&
+              c.staff.some((s) => s.id === p.coverage)
+                ? { coverage: p.coverage, coverageTo: p.coverageTo }
+                : {}),
               interests: p.interests,
               lastSeen: p.lastSeen,
               extraTo: p.extraTo,

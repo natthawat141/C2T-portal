@@ -32,6 +32,7 @@ export type ChatThread = {
   posts: ChatPost[];
   unread: number;
   awaiting: boolean;
+  waitingSince?: string;
   last: string;
   subtitle: string;
   person?: string;

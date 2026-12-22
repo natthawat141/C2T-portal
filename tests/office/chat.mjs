@@ -45,6 +45,40 @@ export async function chatChecks(role) {
   assert(!(await direct(root)).posts.length);
   await root.cmd("chat.send", send, 403);
   await other.cmd("chat.send", send, 403);
+  const opened = ["ขอแผนที่", "สอบถามเรื่องเข้าห้อง"];
+  const refs = [];
+  for (const subject of opened) {
+    const ticket = await rm.cmd("case.create", {
+      type: "private",
+      person: id,
+      origin: result.id,
+      subject,
+      text: subject,
+    });
+    refs.push(ticket.id);
+  }
+  assert.equal(
+    (await direct(rm)).posts.find((p) => p.id === result.id).links.length,
+    2,
+  );
+  assert(!(await direct(guest)).posts.find((p) => p.id === result.id).links);
+  await rm.cmd("case.reply", {
+    id: refs[0],
+    text: "บันทึกภายในเฉพาะ RM ทดสอบ",
+    internal: true,
+  });
+  assert(
+    !JSON.stringify(await guest.get()).includes("บันทึกภายในเฉพาะ RM ทดสอบ"),
+  );
+  await rm.cmd("case.close", { id: refs[0], reason: "ทดสอบห้ามปิดก่อนตอบ" }, 400);
+  await rm.cmd("case.reply", { id: refs[0], text: "ส่งแผนที่ให้แล้วค่ะ" });
+  await rm.cmd("case.close", { id: refs[0], reason: "เรียบร้อย" });
+  const cases = (await guest.get()).cases;
+  assert.equal(cases.find((x) => x.id === refs[0]).state, "resolved");
+  assert.equal(cases.find((x) => x.id === refs[1]).state, "in_progress");
+  console.log(
+    "OK · T19 · two independent requests in one conversation and private notes withheld",
+  );
   const first = (await threads(guest)).find((r) => r.kind === "class");
   assert(first);
   const room = first.id;

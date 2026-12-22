@@ -1,3 +1,4 @@
+import { setServiceHours } from "./service-times.js";
 import type {
   FollowUp,
   OfficeData,
@@ -355,6 +356,7 @@ export async function followUps(
   action: string,
   p: Input,
 ): Promise<CommandResponse> {
+  if (action === "task.hours") return setServiceHours(c, p);
   if (action === "task.roster") {
     check(managers.includes(c.a.role));
     const g = found(

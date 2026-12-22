@@ -316,12 +316,28 @@
   .talk-compose {
     margin: 6px 10px max(10px, env(safe-area-inset-bottom));
   }
+  .talk-tools > .iconbtn[aria-label="ตอบกลับข้อความนี้"] {
+    display: none;
+  }
+  .talk-tools {
+    opacity: 1;
+  }
+  .talk-tools .iconbtn,
+  .talk-heading .iconbtn {
+    width: 36px;
+    height: 36px;
+    background: transparent;
+  }
+  .talk-send .btn {
+    min-height: 38px;
+  }
   .talk-send {
     gap: 3px;
   }
   .talk-compose textarea {
     font-size: 16px;
     min-height: 50px;
+    resize: none;
   }
   .talk-stream {
     padding-inline: 12px;

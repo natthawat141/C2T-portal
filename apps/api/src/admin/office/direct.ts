@@ -1,3 +1,4 @@
+import { turns } from "./service-times.js";
 import type {
   ChatThread,
   ChatPost,
@@ -72,7 +73,9 @@ function rights(c: Ctx, e: RecordRow) {
     canOpen,
     agent: agent?.name || "ทีมดูแล",
     until:
-      current?.until || e.careCoverUntil?.toISOString() || person.coverageTo,
+      current?.until ||
+      (shared ? e.careCoverUntil?.toISOString() : undefined) ||
+      (substitute ? person.coverageTo : undefined),
   };
 }
 export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
@@ -99,6 +102,22 @@ export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
         },
       })
     : [];
+  const privateIds = selection
+    .filter((x) => x.supervisor && !x.canOpen)
+    .map((x) => x.e.id);
+  // Only the age of an unanswered message is visible before a supervisor
+  // takes over. Message bodies, IDs, sender names and attachments stay out.
+  const times = privateIds.length
+    ? await c.tx.careMessage.findMany({
+        where: {
+          enrollmentId: { in: privateIds },
+          author: { in: ["member", "staff"] },
+        },
+        select: { enrollmentId: true, createdAt: true, author: true },
+        orderBy: { seq: "asc" },
+      })
+    : [];
+  const open = turns([...data, ...times]).open;
   const byPerson = new Map<string, typeof data>();
   for (const post of data) {
     if (!byPerson.has(post.enrollmentId)) byPerson.set(post.enrollmentId, []);
@@ -133,8 +152,7 @@ export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
         ? u.author !== "member" && e.careReadThrough < u.seq
         : u.author === "member" && !u.staffReadAt,
     ).length;
-    const waiting =
-      rows.filter((u) => u.author !== "system").at(-1)?.author === "member";
+    const waiting = open.has(e.id);
     return {
       id: "rm." + e.id,
       person: e.id,
@@ -148,6 +166,8 @@ export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
       restricted: !canOpen,
       unread,
       awaiting: waiting,
+      waitingSince:
+        !self && waiting ? new Date(open.get(e.id)!).toISOString() : undefined,
       readOnly: !canOpen
         ? "ต้องรับช่วงก่อนอ่านบทสนทนา"
         : !self && extra(c.f, e.id).paused && !waiting
