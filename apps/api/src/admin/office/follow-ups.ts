@@ -188,6 +188,27 @@ export function stopFollowUps(
   }
 }
 
+async function requiresCall(
+  c: Ctx,
+  event: string,
+  id: string,
+  source: "attendance" | "missed",
+) {
+  const invite = c.f.get<Invite>("invite", keyFor(event, id));
+  const meeting = eventMeta(c.f, event);
+  if (
+    !invite ||
+    meeting.checkin !== "closed" ||
+    meeting.paperDue ||
+    meeting.state === "cancelled" ||
+    (source === "missed" && invite.rsvp !== "yes")
+  )
+    return false;
+  const mark = await c.tx.classAttendance.findUnique({
+    where: { enrollmentId_sessionId: { enrollmentId: id, sessionId: event } },
+  });
+  return (mark?.status || invite.attendance) === "absent";
+}
 async function assign(c: Ctx, p: Input): Promise<CommandResponse> {
   const source = p.one("source", [
     "attendance",
@@ -268,34 +289,12 @@ async function assign(c: Ctx, p: Input): Promise<CommandResponse> {
       skip("ตอบแล้วหรือไม่มีสิทธิ์ในรอบ");
       continue;
     }
-    if (
-      need &&
-      (need.person !== id ||
-        ["closed", "withdrawn", "referred"].includes(need.status))
-    ) {
-      skip("คำขอสิ้นสุดหรือส่งต่อแล้ว");
+    if (need && (need.person !== id || need.status !== "pending")) {
+      skip("คำขอนี้อยู่ระหว่างดูแลหรือสิ้นสุดแล้ว");
       continue;
     }
     if (source === "attendance" || source === "missed") {
-      const i = c.f.get<Invite>("invite", keyFor(event, id));
-      const met = eventMeta(c.f, event);
-      const mark =
-        i &&
-        (await c.tx.classAttendance.findUnique({
-          where: {
-            enrollmentId_sessionId: { enrollmentId: id, sessionId: event },
-          },
-        }));
-      const status = mark?.status || i?.attendance;
-      if (
-        !i ||
-        met.checkin !== "closed" ||
-        met.state === "cancelled" ||
-        !status ||
-        (source === "attendance"
-          ? status !== "absent"
-          : i.rsvp !== "yes" || ["present", "late"].includes(status))
-      ) {
+      if (!(await requiresCall(c, event, id, source))) {
         skip("สถานะเข้าเรียนเปลี่ยนแล้ว");
         continue;
       }
@@ -351,6 +350,70 @@ async function assign(c: Ctx, p: Input): Promise<CommandResponse> {
   };
 }
 
+export async function reconcileRequests(c: Pick<Ctx, "f" | "tx" | "cohort">) {
+  const pending = c.f
+    .list<FollowUp>("follow")
+    .filter(
+      (t) => !finished(t) && (t.source === "callback" || t.source === "survey"),
+    );
+  if (!pending.length) return false;
+  const polls = pending.some((t) => t.source === "survey")
+    ? await readPolls(c)
+    : [];
+  let changed = false;
+  for (const job of pending) {
+    if (job.source === "callback") {
+      const need = c.f.get<Need>("need", job.ref);
+      if (
+        need?.person === job.person &&
+        need.callback &&
+        need.status === "pending"
+      )
+        continue;
+      const reached =
+        need?.person === job.person &&
+        ["contacted", "consent", "ready", "referred"].includes(need.status);
+      revised(
+        c.f,
+        job,
+        "ระบบ",
+        reached ? "ลงผลติดต่อ" : "ยุติการติดตาม",
+        reached ? "ทีมลงผลในคำขอแล้ว" : "คำขอสิ้นสุดหรือถูกถอนแล้ว",
+        {
+          state: reached ? "done" : "cancelled",
+          ended: now(),
+          offered: undefined,
+          offeredDue: undefined,
+        },
+      );
+    } else {
+      const poll = polls.find((p) => p.id === job.ref);
+      if (
+        poll &&
+        !poll.confidential &&
+        poll.status === "open" &&
+        poll.eligible?.includes(job.person) &&
+        !poll.answers.some((a) => a.person === job.person)
+      )
+        continue;
+      revised(
+        c.f,
+        job,
+        "ระบบ",
+        "ยุติการติดตาม",
+        "รอบสำรวจพักรับ ปิดแล้ว หรือไม่ต้องตามคำตอบแล้ว",
+        {
+          state: "cancelled",
+          ended: now(),
+          offered: undefined,
+          offeredDue: undefined,
+        },
+      );
+    }
+    changed = true;
+  }
+  return changed;
+}
 export async function followUps(
   c: Ctx,
   action: string,
@@ -408,6 +471,36 @@ export async function followUps(
   if (action === "task.reopen") {
     check(lead);
     fresh(finished(job) && m.status === "approved" && !extra(c.f, m.id).paused);
+    if (job.source === "attendance" || job.source === "missed") {
+      fresh(
+        await requiresCall(c, job.ref, m.id, job.source),
+        "สถานะการเข้าเรียนไม่ต้องติดตามแล้ว",
+      );
+    }
+    if (job.source === "survey") {
+      check(["X", "L"].includes(c.a.role));
+      const poll = (await readPolls(c)).find((r) => r.id === job.ref);
+      fresh(
+        !!poll &&
+          !poll.confidential &&
+          poll.status === "open" &&
+          Date.parse(poll.deadline) > Date.now() &&
+          !!poll.eligible?.includes(m.id) &&
+          !poll.answers.some((a) => a.person === m.id),
+        "รอบตอบแบบสำรวจสิ้นสุดหรือสมาชิกตอบแล้ว",
+      );
+    }
+    if (job.source === "callback") {
+      check(["X", "L"].includes(c.a.role));
+      const need = c.f.get<Need>("need", job.ref);
+      fresh(
+        !!need &&
+          need.person === m.id &&
+          !!need.callback &&
+          need.status === "pending",
+        "คำขอนี้อยู่ระหว่างดูแลหรือสิ้นสุดแล้ว",
+      );
+    }
     fresh(
       !c.f
         .list<FollowUp>("follow")

@@ -44,11 +44,37 @@ export async function strategyChecks(role, dir) {
   });
   const due = new Date(Date.now() + 24 * 3600000).toISOString();
   const id = need.id;
+  const callback = {
+    ids: [member.id],
+    source: "callback",
+    ref: id,
+    subject: "ช่วยติดต่อกลับ",
+    owners: [],
+    due,
+    reason: "สมาชิกแจ้งให้ติดต่อกลับ",
+  };
+  assert.equal((await lead.cmd("task.assign", callback)).count, 1);
+  const assigned = (await lead.get()).tasks.find(
+    (t) => t.ref === id && t.source === "callback",
+  );
+  assert(assigned && assigned.state === "pending");
   await rm.cmd("need.update", {
     id,
     status: "contacted",
     text: "ติดต่อและยืนยันขอบเขต",
   });
+  const progress = (await lead.get()).tasks.find((t) => t.id === assigned.id);
+  assert.equal(progress.state, "done");
+  await lead.cmd(
+    "task.reopen",
+    {
+      id: progress.id,
+      revision: progress.version,
+      reason: callback.reason,
+      due,
+    },
+    409,
+  );
   const pending = (await root.get()).insights.journey.waiting;
   assert(pending.some((r) => r.name.includes("คุยแล้ว") && r.timed > 0));
   await rm.cmd("need.update", {

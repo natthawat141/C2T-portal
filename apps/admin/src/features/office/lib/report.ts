@@ -54,6 +54,9 @@ export function breakdown(d: OfficeData, q: Query) {
         absent: invited.filter((i) => i.attendance === "absent").length,
         unknown: invited.filter((i) => !i.attendance).length,
         confirmed: invited.filter((i) => i.rsvp === "yes").length,
+        missed: invited.filter(
+          (i) => i.rsvp === "yes" && i.attendance === "absent",
+        ).length,
         kept: taken.filter((i) => i.rsvp === "yes").length,
       };
     })

@@ -20,11 +20,9 @@ await sandbox(async (role, dir) => {
   const lesson = d.insights.lessons.filter((x) => x.state === "closed").at(-1);
   const missed = d.invites.filter(
     (x) =>
-      x.event === lesson.id &&
-      x.rsvp === "yes" &&
-      ["absent", "excused"].includes(x.attendance),
+      x.event === lesson.id && x.rsvp === "yes" && x.attendance === "absent",
   );
-  assert.equal(missed.length, lesson.confirmed - lesson.kept);
+  assert.equal(missed.length, lesson.missed);
   const student = d.people.find(
     (x) => missed.some((m) => m.person === x.id) && x.owner && !x.paused,
   );
@@ -97,6 +95,71 @@ await sandbox(async (role, dir) => {
   await boss.cmd("task.assign", { ...data, ids: ["c1-e1"] }, 403);
   console.log(
     "OK · restricted totals, drill-through, assignment, stale work, scope and completion",
+  );
+  const otherAbsence = missed.find(
+    (x) =>
+      x.person !== student.id &&
+      d.people.some((z) => z.id === x.person && z.owner && !z.paused),
+  );
+  assert(otherAbsence);
+  const follow = { ...data, ids: [otherAbsence.person] };
+  assert.equal((await lead.cmd("task.assign", follow)).count, 1);
+  assert.equal(
+    (
+      await lead.cmd("task.assign", {
+        ...follow,
+        source: "care",
+        ref: "",
+        subject: "สอบถามสิ่งที่ต้องการให้ช่วย",
+      })
+    ).count,
+    1,
+  );
+  const pending = (await lead.get()).tasks.find(
+    (x) => x.person === otherAbsence.person && x.source === "missed",
+  );
+  const pendingOwner = d.staff.find((t) => t.id === pending.owner);
+  const desk = await role(pendingOwner.account, "c2", "R");
+  const admin = await role("programme", "c2");
+  await admin.cmd("attendance.mark", {
+    event: lesson.id,
+    ids: follow.ids,
+    status: "excused",
+    reason: "มีข้อมูลลาเพิ่มเติมจากผู้ประสานงาน",
+  });
+  await desk.cmd(
+    "task.accept",
+    { id: pending.id, revision: pending.version },
+    409,
+  );
+  const corrected = await lead.get();
+  const ended = corrected.tasks.find((t) => t.id === pending.id);
+  assert.equal(ended.state, "cancelled");
+  assert(
+    corrected.tasks.some(
+      (t) =>
+        t.person === otherAbsence.person &&
+        t.source === "care" &&
+        t.state === "pending",
+    ),
+  );
+  assert.equal(
+    corrected.insights.lessons.find((x) => x.id === lesson.id).missed,
+    lesson.missed - 1,
+  );
+  assert.equal((await lead.cmd("task.assign", follow)).count, 0);
+  await lead.cmd(
+    "task.reopen",
+    {
+      id: pending.id,
+      revision: ended.version,
+      due: follow.due,
+      reason: follow.reason,
+    },
+    409,
+  );
+  console.log(
+    "OK · approved leave excludes missed RSVP calls, stops the affected task and rejects stale acceptance or reopening",
   );
   await chatChecks(role);
   await timeChecks(role);

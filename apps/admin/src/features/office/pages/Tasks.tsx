@@ -224,6 +224,34 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
   const manage = can("task.move");
   const back = { ...q, id: undefined };
   const base = { id: r.id, revision: r.version };
+  const request =
+    r.source === "callback" && d.context.pages.includes("needs")
+      ? byId(d.needs, r.ref)
+      : undefined;
+  const enterResult =
+    request?.status === "pending" &&
+    can("need.update") &&
+    !closed(r) &&
+    r.mine &&
+    r.state !== "pending";
+  const record = d.invites.find(
+    (x) => x.event === r.event && x.person === r.person,
+  );
+  const survey = r.source === "survey" ? byId(d.surveys, r.ref) : undefined;
+  const canReopen =
+    r.source === "care" ||
+    (r.source === "callback" &&
+      request?.status === "pending" &&
+      ["L", "X"].includes(d.context.role)) ||
+    (r.source === "survey" &&
+      survey?.status === "open" &&
+      !survey.confidential &&
+      !!survey.eligible?.includes(r.person) &&
+      !survey.answers.some((x) => x.person === r.person) &&
+      ["L", "X"].includes(d.context.role)) ||
+    ((r.source === "missed" || r.source === "attendance") &&
+      record?.attendance === "absent" &&
+      (r.source === "attendance" || record.rsvp === "yes"));
   const owner: Field = {
     key: "owner",
     label: "ผู้รับช่วง",
@@ -273,6 +301,17 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
         <div className="readable op-detail">
           <h2>{r.subject}</h2>
           <p>{r.instructions}</p>
+          {request && !enterResult && (manage || closed(r)) && (
+            <Button onClick={() => go({ view: "needs", id: r.ref })}>
+              ดูคำขอ
+            </Button>
+          )}
+          {enterResult && (
+            <p className="op-note">เมื่อลงผลในคำขอ งานติดต่อกลับนี้จะปิดให้เอง</p>
+          )}
+          {manage && closed(r) && !canReopen && (
+            <p className="op-note">เหตุที่ต้องติดตามสิ้นสุดแล้ว ดูผลล่าสุดในประวัติงาน</p>
+          )}
           <DetailLine
             name="นัด/กิจกรรม"
             value={byId(d.meetings, r.event)?.title || "ติดตามส่วนตัว"}
@@ -376,13 +415,25 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
                   >
                     นัดครั้งถัดไป
                   </Button>
-                  <Button
-                    icon={ClipboardCheck}
-                    kind="primary"
-                    onClick={() => update("close", "บันทึกผลและปิดงาน", [result])}
-                  >
-                    บันทึกผลและปิดงาน
-                  </Button>
+                  {enterResult ? (
+                    <Button
+                      icon={ClipboardCheck}
+                      kind="primary"
+                      onClick={() => go({ view: "needs", id: r.ref })}
+                    >
+                      ดูคำขอและลงผลการติดต่อ
+                    </Button>
+                  ) : (
+                    <Button
+                      icon={ClipboardCheck}
+                      kind="primary"
+                      onClick={() =>
+                        update("close", "บันทึกผลและปิดงาน", [result])
+                      }
+                    >
+                      บันทึกผลและปิดงาน
+                    </Button>
+                  )}
                 </>
               ))}
             {r.mine && !closed(r) && (
@@ -394,6 +445,7 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
               </Button>
             )}
             {manage &&
+              (!closed(r) || canReopen) &&
               (closed(r) ? (
                 <Button
                   onClick={() =>

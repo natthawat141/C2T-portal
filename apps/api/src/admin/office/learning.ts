@@ -1,3 +1,4 @@
+import { stopFollowUps } from "./follow-ups.js";
 import { applyGrades } from "./gradebook.js";
 import type {
   CommandResponse,
@@ -272,6 +273,14 @@ async function attendance(
     fresh(!self || !prior, "ลงชื่อแล้ว หากข้อมูลผิดกรุณาแจ้งเจ้าหน้าที่");
     if (prior && prior.status !== status)
       assert(reason, "ระบุเหตุผลการแก้ไขการเข้าเรียน");
+    if (status !== "absent")
+      stopFollowUps(
+        f,
+        enrollmentId,
+        status === "excused" ? "อนุมัติการลาแล้ว" : "ตรวจพบการเข้าเรียนแล้ว",
+        (t) =>
+          t.ref === id && (t.source === "missed" || t.source === "attendance"),
+      );
     if (prior?.status === status) continue;
     await tx.classAttendance.upsert({
       where,

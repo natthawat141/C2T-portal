@@ -74,6 +74,9 @@ export function rollups(
         absent,
         unknown,
         confirmed: roster.filter((i) => i.rsvp === "yes").length,
+        missed: roster.filter(
+          (i) => i.rsvp === "yes" && i.attendance === "absent",
+        ).length,
         kept: here.filter((i) => i.rsvp === "yes").length,
         survey: sum(
           closed,

@@ -65,7 +65,7 @@ async function check() {
       });
   }
   const open = async () => {
-    await page.goto(new URL("admin", base).href);
+    await page.goto(new URL("/admin/", base).href);
     await row("Roundtable").waitFor();
   };
   const publish = async () => {

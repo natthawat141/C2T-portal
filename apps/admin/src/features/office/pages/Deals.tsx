@@ -1,3 +1,4 @@
+import { useAssignment } from "../lib/assign";
 import { useState } from "react";
 import {
   ArrowLeftRight,
@@ -57,6 +58,7 @@ function useJourneyFilter() {
   ];
 }
 export function Needs() {
+  const assignCallback = useAssignment();
   const focus = useJourneyFilter();
   const { d, q, can, go, patch } = useOffice();
   const { need, simple } = useActions();
@@ -166,6 +168,10 @@ export function Needs() {
         />
       </>
     );
+  const callbackJob = d.tasks.find(
+    (t) =>
+      t.source === "callback" && t.ref === record.id && t.state !== "cancelled",
+  );
   const n = record,
     m = byId(d.people, n.person),
     linked = byId(d.deals, n.deal);
@@ -304,6 +310,26 @@ export function Needs() {
             </div>
             {!n.deal && n.status !== "closed" && (
               <div className="inline-actions spaced">
+                {n.status === "pending" &&
+                  n.callback &&
+                  m &&
+                  can("task.assign") &&
+                  ["X", "L"].includes(d.context.role) &&
+                  (callbackJob ? (
+                    <Button
+                      onClick={() => go({ view: "tasks", id: callbackJob.id })}
+                    >
+                      ดูงานติดต่อกลับ
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() =>
+                        assignCallback([m], "callback", n.id, "ติดต่อกลับตามคำขอ")
+                      }
+                    >
+                      มอบหมายให้ติดต่อกลับ
+                    </Button>
+                  ))}
                 {n.status === "pending" && (
                   <Button onClick={() => update("contacted")}>
                     ลงผลการติดต่อ

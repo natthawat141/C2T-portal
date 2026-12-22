@@ -55,6 +55,9 @@ await sandbox(async (role) => {
   }
   async function snap(page, name) {
     current = page;
+    await page
+      .getByText("กำลังเปิดงาน", { exact: true })
+      .waitFor({ state: "hidden" });
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: output + "/" + name + ".png",
@@ -278,7 +281,6 @@ await sandbox(async (role) => {
     assert(!(await admin.get()).chat.threads.some((x) => x.name === name));
     await invitee.close();
     await client.close();
-    await rm.close();
     console.log(
       "OK · separate member app ↔ RM and group, draft persistence, private group invitation and consent",
     );
@@ -331,6 +333,54 @@ await sandbox(async (role) => {
     await snap(officer, "survey-results");
     console.log(
       "OK · multi-question editor, publishing, draft recovery, member receipt, feedback without CRM callback",
+    );
+    const callRequest = await g.cmd("member.feedback", {
+      subject: "ช่วยนัดวันคุยเรื่องจัดงาน",
+      description: "ข้อมูลส่วนตัวสำหรับ RM เท่านั้น",
+    });
+    const leadDesk = await open("lead", "needs&id=" + callRequest.id);
+    await click(leadDesk, "มอบหมายให้ติดต่อกลับ");
+    const offer = leadDesk.getByRole("dialog").last();
+    await offer.locator("textarea").first().fill("เช็กช่วงเวลาที่สะดวกก่อนนัด");
+    await offer.locator("button[type=submit]").click();
+    await submitDialog(leadDesk);
+    await click(leadDesk, "ดูงานติดต่อกลับ");
+    await visible(leadDesk, "ติดต่อกลับตามคำขอ");
+    await button(leadDesk, "ดูคำขอ").waitFor();
+    await snap(leadDesk, "callback-owner");
+    const assignedCallback = (await admin.get()).tasks.find(
+      (t) => t.ref === callRequest.id,
+    );
+    assert(assignedCallback && assignedCallback.state === "pending");
+    await rm.goto(location("", "tasks&id=" + assignedCallback.id));
+    await click(rm, "รับงาน");
+    await button(rm, "ดูคำขอและลงผลการติดต่อ").waitFor();
+    await snap(rm, "callback-agent");
+    await click(rm, "ดูคำขอและลงผลการติดต่อ");
+    await visible(rm, "ข้อมูลส่วนตัวสำหรับ RM เท่านั้น");
+    await click(rm, "ลงผลการติดต่อ");
+    await rm
+      .getByRole("dialog")
+      .last()
+      .locator("textarea")
+      .first()
+      .fill("นัดคุยสัปดาห์หน้าแล้ว");
+    await submitDialog(rm);
+    assert.equal(
+      (await g.get()).needs.find((n) => n.id === callRequest.id).status,
+      "contacted",
+    );
+    assert.equal(
+      (await admin.get()).tasks.find((t) => t.id === assignedCallback.id).state,
+      "done",
+    );
+    await leadDesk.reload();
+    await visible(leadDesk, "เหตุที่ต้องติดตามสิ้นสุดแล้ว ดูผลล่าสุดในประวัติงาน");
+    assert.equal(await button(leadDesk, "เปิดงานใหม่").count(), 0);
+    await leadDesk.close();
+    await rm.close();
+    console.log(
+      "OK · member request, lead assignment, RM callback, recorded result and completed task in both views",
     );
     await officer.goto(location("", "attendance&event=c1-s1"));
     await button(officer, "ใบสำรอง").waitFor();

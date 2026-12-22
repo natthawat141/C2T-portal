@@ -77,6 +77,16 @@ export async function surveyChecks(role) {
     { id, values: { sat: ["6"], choose: ["B"] } },
     400,
   );
+  const reminder = {
+    ids: [guest.id],
+    source: "survey",
+    ref: id,
+    subject: "แจ้งเตือนผู้ยังไม่ตอบ",
+    owners: [],
+    due: new Date(Date.now() + 3600000).toISOString(),
+    reason: "ติดตามก่อนปิดรับ",
+  };
+  assert.equal((await lead.cmd("task.assign", reminder)).count, 1);
   const request = crypto.randomUUID();
   const given = {
     id,
@@ -86,6 +96,23 @@ export async function surveyChecks(role) {
   await guest.cmd("poll.respond", given, 201, 1, request);
   await guest.cmd("poll.respond", given, 201, 1, request);
   await guest.cmd("poll.respond", given, 409);
+  const expired = (await lead.get()).tasks.find(
+    (t) => t.ref === id && t.person === guest.id,
+  );
+  assert.equal(expired.state, "cancelled");
+  await lead.cmd(
+    "task.reopen",
+    {
+      id: expired.id,
+      revision: expired.version,
+      reason: reminder.reason,
+      due: reminder.due,
+    },
+    409,
+  );
+  console.log(
+    "OK · survey response ends the reminder job and prevents a duplicate call",
+  );
   assert.equal((await guest.get()).needs.length, needs);
   assert.equal((await forms(p, id)).completed, 1);
   assert.equal(

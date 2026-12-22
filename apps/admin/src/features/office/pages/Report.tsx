@@ -285,7 +285,7 @@ function LessonTable({
                 <td>
                   {done && r.confirmed ? r.kept + " / " + r.confirmed : "—"}
                 </td>
-                <td>{amt(r.confirmed - r.kept, "missed", "ยืนยันแล้วไม่มา")}</td>
+                <td>{amt(r.missed, "missed", "ยืนยันแล้วไม่มา")}</td>
                 <td>{amt(r.present - r.kept, "walkin", "มาโดยไม่ได้ยืนยัน")}</td>
                 <td>
                   {r.closedRounds
@@ -331,7 +331,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
   const absent = drill
     ? b.members.filter((m) => m.streak >= 2).length
     : a.absentTwice;
-  const missed = totals(b.closed, (x) => x.confirmed - x.kept);
+  const missed = totals(b.closed, (x) => x.missed);
   const review = b.lessons.filter((e) => e.state === "review");
   const narrow = !!(q.kind || q.start || q.end);
   const chats = a.service?.rows.find((r) => r.id === "pendingChats");
@@ -534,7 +534,7 @@ function Roster({ b, e }: { b: Breakdown; e: LessonResult }) {
   const assign = useAssignment();
   const people = new Map(d.people.map((p) => [p.id, p]));
   const rows = b.rows.filter((r) => r.event === e.id && people.has(r.person));
-  const absent = (r: (typeof rows)[number]) => !!r.attendance && !here(r);
+  const absent = (r: (typeof rows)[number]) => r.attendance === "absent";
   const done = e.state === "closed";
   const filter = q.filter || "all";
   const options = [
@@ -1099,7 +1099,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         "มาจริง",
         "ยืนยัน",
         "มาตามนัด",
-        "ไม่มาตามนัด",
+        "ยืนยันแล้วขาด (ไม่รวมลา)",
         "มาเพิ่ม",
         "ลา",
         "ขาด",
@@ -1116,7 +1116,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         x.present,
         x.confirmed,
         x.state === "closed" ? x.kept : "",
-        x.state === "closed" ? x.confirmed - x.kept : "",
+        x.state === "closed" ? x.missed : "",
         x.state === "closed" ? x.present - x.kept : "",
         x.leave,
         x.absent,
@@ -1327,7 +1327,8 @@ export function Report() {
             <>
               <LessonTable b={b} />
               <p className="op-note">
-                ผิดนัดนับคนที่ยืนยันแล้วไม่ได้มา รวมผู้ลา ส่วนคนที่มาโดยไม่ได้ยืนยันอยู่คอลัมน์มาเพิ่ม
+                ผิดนัดนับเฉพาะผู้ยืนยันแล้วขาด ผู้ที่แจ้งลาอยู่ในช่องลาและไม่นำไปโทรตาม
+                คนที่มาโดยไม่ได้ยืนยันอยู่ในช่องมาเพิ่ม
               </p>
             </>
           )}

@@ -1,6 +1,6 @@
 import { directCommand } from "./direct.js";
 import { roomCommand } from "./rooms.js";
-import { followUps, stopFollowUps } from "./follow-ups.js";
+import { followUps, stopFollowUps, reconcileRequests } from "./follow-ups.js";
 import { polls, launchPolls } from "./polls.js";
 import {
   Body,
@@ -120,6 +120,7 @@ async function context(
   const a = chooseScope(me, cohort, grant);
   const f = await Facts.load(tx, cohort);
   const staff = await staffFor(tx, sys, cohort);
+  if (await reconcileRequests({ f, tx, cohort })) await f.save(tx);
   return {
     c: {
       tx,
@@ -148,7 +149,13 @@ export async function scheduled(tx: Tx, cohort: string) {
   });
   const expired = await clearExpiredAssignments(tx, f, cohort);
   const launches = await launchPolls(tx, f);
-  if (deliverDue(f, new Set(members.map((x) => x.id))) || expired || launches)
+  const changes = await reconcileRequests({ tx, f, cohort });
+  if (
+    deliverDue(f, new Set(members.map((x) => x.id))) ||
+    expired ||
+    launches ||
+    changes
+  )
     await f.save(tx);
 }
 async function auditDenied(db: Database, actor: OfficeContext | undefined) {
@@ -444,6 +451,7 @@ export class OfficeController {
         if (action === "member.status" && data.raw.status === "suspended")
           stopFollowUps(c.f, data.id(), "พักทะเบียน");
 
+        await reconcileRequests(c);
         if (c.a.role !== "M")
           await tx.staffAction.create({
             data: {

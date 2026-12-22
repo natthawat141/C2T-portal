@@ -69,6 +69,7 @@ export type LessonResult = {
   unknown: number;
   confirmed: number;
   kept: number;
+  missed: number;
   survey: Scale;
   rounds: number;
   closedRounds: number;

@@ -5,7 +5,6 @@ import type {
   Invite,
   Need,
   CommandResponse,
-  FollowUp,
 } from "@c2t/types/office";
 import {
   type Ctx,
@@ -697,19 +696,6 @@ export async function polls(
       deadline,
       version: row.version + 1,
     });
-    if (status === "closed")
-      for (const t of f.list<FollowUp>("follow"))
-        if (
-          t.source === "survey" &&
-          t.ref === id &&
-          !["done", "cancelled"].includes(t.state)
-        )
-          f.set("follow", t.id, {
-            ...t,
-            state: "cancelled",
-            ended: now(),
-            version: t.version + 1,
-          });
   }
   return { id, message: "เปลี่ยนสถานะแบบสำรวจแล้ว" };
 }
