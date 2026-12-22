@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./office": "./src/office.ts",
     "./contact-details": "./src/contact-details.ts",
     "./social-links": "./src/social-links.ts"
   },

@@ -1,0 +1,471 @@
+/** Contract for the C2T workbench. All rows are projected by the server for ONE active grant. */
+export type OfficeRole =
+  "X" | "P" | "D" | "S" | "L" | "R" | "H" | "C" | "E" | "B" | "V" | "Y" | "M";
+export type PageKey =
+  | "work"
+  | "queue"
+  | "members"
+  | "cases"
+  | "history"
+  | "deals"
+  | "needs"
+  | "schedule"
+  | "invitations"
+  | "attendance"
+  | "groups"
+  | "scores"
+  | "surveys"
+  | "cohorts"
+  | "notices"
+  | "community"
+  | "cards"
+  | "alumni"
+  | "report"
+  | "staff"
+  | "permissions"
+  | "audit"
+  | "reviews"
+  | "portal";
+export type AccessProfile = {
+  id: string;
+  role: OfficeRole;
+  title: string;
+  name: string;
+  description: string;
+};
+export type OfficeContext = AccessProfile & {
+  grant: string;
+  cohort: string;
+  team?: string;
+  language?: string;
+  task?: string;
+  pages: PageKey[];
+  actions: string[];
+};
+export type WorkSession = {
+  review: boolean;
+  user: string;
+  name: string;
+  contexts: OfficeContext[];
+};
+export type Course = {
+  id: string;
+  label: string;
+  number: number;
+  course: string;
+  capacity: number;
+  state: "planning" | "open" | "alumni";
+  features: string[];
+  starts: string;
+  ends: string;
+  count: number;
+  events: number;
+  published: boolean;
+  version: number;
+  threshold: number;
+  maxBonus: number;
+  coordinator: string;
+};
+export type StaffChoice = {
+  id: string;
+  name: string;
+  role: OfficeRole;
+  account: string;
+  team: string;
+  language: string;
+};
+export type Person = {
+  id: string;
+  memberId: string;
+  code: string;
+  student: string;
+  name: string;
+  contact: string;
+  company: string;
+  language: string;
+  hours: string;
+  status: "pending" | "approved" | "suspended";
+  owner: string;
+  assigned: string;
+  group: string;
+  liveGroup: string;
+  team: string;
+  created: string;
+  activated: boolean;
+  reason: string;
+  card: string;
+  certificate: string;
+  certified: boolean;
+  paused?: boolean;
+  coverage?: string;
+  coverageTo?: string;
+  preferred?: string;
+  interests?: string;
+  lastSeen?: string;
+  extraTo?: string;
+  accessState?: "failed" | "sent" | "help" | "expired" | "new";
+  accessUntil?: string;
+  accessAt?: string;
+};
+export type AudienceRow = {
+  id: string;
+  scope: string;
+  cohort: number;
+  group: string;
+  name: string;
+  code: string;
+  student: string;
+  member: string;
+  reachable: boolean;
+  assigned: boolean;
+  ownerName: string;
+};
+export type PublicationPreview = { rows: AudienceRow[]; fingerprint: string };
+export type Meeting = {
+  series?: string;
+  contact?: string;
+  material?: string;
+  organizer?: string;
+  changed?: boolean;
+  respond?: boolean;
+  shared?: boolean;
+  mirror?: boolean;
+  id: string;
+  title: string;
+  venue: string;
+  map: string;
+  description: string;
+  starts: string;
+  ends: string;
+  target: string;
+  capacity: number;
+  type: string;
+  state: "draft" | "published" | "cancelled" | "done";
+  checkin: "open" | "closed" | "waiting";
+  version: number;
+  required: boolean;
+  replyBy: string;
+  remindAt: string;
+};
+export type Invite = {
+  shadow?: boolean;
+  checkedAt?: string;
+  checkedVia?: string;
+  working?: { by: string; mine: boolean; until: string };
+  id: string;
+  event: string;
+  person: string;
+  rsvp: "yes" | "no" | "pending" | "waitlist" | "info";
+  status: "due" | "later" | "done" | "review" | "hold";
+  delivery: "sent" | "failed" | "pending" | "read";
+  owner: string;
+  assigned: string;
+  due: string;
+  attempts: number;
+  last: string;
+  outcome: string;
+  updated: string;
+  version: number;
+  answerAt?: string;
+  attendance: string;
+  note?: string;
+};
+export type Team = {
+  id: string;
+  name: string;
+  count: number;
+  limit: number;
+  published: number;
+  score?: number;
+};
+export type OfficeAttachment = {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+};
+export type Timeline = {
+  attachment?: OfficeAttachment;
+  id: string;
+  person: string;
+  type: string;
+  text: string;
+  at: string;
+  by: string;
+  event?: string;
+  next?: string;
+  visible?: boolean;
+  topic?: string;
+  caseId?: string;
+  deal?: string;
+  status?: string;
+  request?: string;
+  owner?: string;
+};
+export type CaseItem = {
+  emergencyUntil?: string;
+  initiator?: string;
+  waiting?: "member" | "team" | "staff";
+  offered?: string;
+  offeredName?: string;
+  toMe?: boolean;
+  due?: string;
+  event?: string;
+  answered?: boolean;
+  id: string;
+  ref: string;
+  subject: string;
+  person: string;
+  personName: string;
+  language: string;
+  state: string;
+  priority: string;
+  category: string;
+  owner: string;
+  ownerName: string;
+  at: string;
+  updated: string;
+  description: string;
+  messages: Timeline[];
+  canOpen: boolean;
+  canTake: boolean;
+  canAnswer: boolean;
+  parent?: string;
+  type: string;
+};
+export type Need = {
+  id: string;
+  person: string;
+  subject: string;
+  description: string;
+  callback: boolean;
+  consent: boolean;
+  at: string;
+  source: string;
+  owner: string;
+  status: string;
+  deal?: string;
+  shared?: string;
+  until?: string;
+  consentBy?: string;
+};
+export type Deal = {
+  id: string;
+  person: string;
+  name: string;
+  contact: string;
+  topic: string;
+  description: string;
+  owner: string;
+  assigned: string;
+  stage: string;
+  next: string;
+  due: string;
+  updated: string;
+  version: number;
+  need: string;
+  partner?: string;
+  partnerUntil?: string;
+  partnerNote?: string;
+  contactAllowed?: boolean;
+  history: Timeline[];
+};
+export type Notice = {
+  id: string;
+  person: string;
+  event: string;
+  title: string;
+  body: string;
+  status: string;
+  at: string;
+  ref: string;
+  type: string;
+  scheduled?: string;
+  attempts: number;
+  reason?: string;
+};
+export type Survey = {
+  id: string;
+  event: string;
+  title: string;
+  question: string;
+  deadline: string;
+  status: string;
+  recipients: number;
+  completed: number;
+  callback: number;
+  answers: { person: string; text: string; callback: boolean; at: string }[];
+};
+export type Mark = {
+  id: string;
+  event: string;
+  person: string;
+  group: string;
+  points: number;
+  bonus: number;
+  reason: string;
+  state: string;
+  version: number;
+  by: string;
+  published?: number;
+};
+export type Review = {
+  id: string;
+  event: string;
+  person: string;
+  kind: string;
+  text: string;
+  state: string;
+  at: string;
+  by: string;
+  decision?: string;
+  details?: string;
+  target?: string;
+  newValue?: string;
+};
+export type Post = {
+  id: string;
+  title: string;
+  text: string;
+  at: string;
+  author: string;
+  audience: string;
+  status: string;
+  reason?: string;
+};
+export type Account = {
+  protected?: boolean;
+  id: string;
+  name: string;
+  contact: string;
+  enabled: boolean;
+  roles: string[];
+};
+export type GrantRow = {
+  id: string;
+  user: string;
+  name: string;
+  role: OfficeRole;
+  team: string;
+  language: string;
+  task: string;
+  until: string;
+  reason: string;
+  state: string;
+  requester: string;
+  reviewer: string;
+  requesterId?: string;
+  reviewerId?: string;
+  appliedBy?: string;
+  from: string;
+  evidence?: string;
+};
+export type AuditRow = {
+  id: string;
+  who: string;
+  at: string;
+  action: string;
+  item: string;
+  reason: string;
+  role: string;
+};
+export type Metric = {
+  category: string;
+  label: string;
+  value: number;
+  total?: number;
+  page?: PageKey;
+  filter?: string;
+  description?: string;
+};
+export type MeetingRollup = {
+  id: string;
+  title: string;
+  target: string;
+  starts: string;
+  invited: number;
+  responded: number;
+  confirmed: number;
+  present: number;
+  attendedConfirmed: number;
+  absent: number;
+  missing: number;
+  failed: number;
+  due: number;
+  later: number;
+  review: number;
+  unassigned: number;
+};
+export type TeamLoad = {
+  id: string;
+  name: string;
+  assigned: number;
+  due: number;
+  late: number;
+  unreached: number;
+  waiting: number;
+};
+export type OfficeData = {
+  overall?: {
+    people: number;
+    enrollments: number;
+    events: number;
+    groups: number;
+  };
+  eventStats: MeetingRollup[];
+  workloads: TeamLoad[];
+  context: OfficeContext;
+  version: number;
+  now: string;
+  cohort: Course;
+  courses: Course[];
+  people: Person[];
+  staff: StaffChoice[];
+  meetings: Meeting[];
+  invites: Invite[];
+  teams: Team[];
+  history: Timeline[];
+  cases: CaseItem[];
+  needs: Need[];
+  deals: Deal[];
+  notices: Notice[];
+  surveys: Survey[];
+  marks: Mark[];
+  reviews: Review[];
+  posts: Post[];
+  accounts: Account[];
+  grants: GrantRow[];
+  audit: AuditRow[];
+  metrics: Metric[];
+  matrix: {
+    role: OfficeRole;
+    title: string;
+    description: string;
+    pages: PageKey[];
+    actions: string[];
+  }[];
+  catalogue: {
+    key: string;
+    title: string;
+    roles: string;
+    description: string;
+  }[];
+};
+export type CommandResponse = {
+  id?: string;
+  count?: number;
+  message: string;
+  duplicate?: boolean;
+  version?: number;
+};
+
+export type AttendancePreview = {
+  person: string;
+  title: string;
+  starts: string;
+  venue: string;
+  student: string;
+  name: string;
+  status: string;
+  until: string;
+};

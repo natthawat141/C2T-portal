@@ -1,0 +1,1072 @@
+import {
+  type Ctx,
+  meta,
+  courseDefaults,
+  extra,
+  eventMeta,
+  eventDefaults,
+  now,
+  uid,
+  pushNotice,
+  found,
+  assert,
+  check,
+  fresh,
+  getPerson,
+  createInvite,
+  keyFor,
+  reassign,
+  addHistory,
+  Facts,
+} from "./facts.js";
+import type {
+  CommandResponse,
+  Invite,
+  Notice,
+  Review,
+  Post,
+} from "@c2t/types/office";
+import { Input } from "./input.js";
+import type { CaseMeta } from "./snapshot.js";
+import type { Tx } from "../policy.js";
+export const features = ["groups", "surveys", "scores", "community", "cards"];
+export async function eligibleRoster(tx: Tx, cohort: string, target: string) {
+  const people = await tx.enrollment.findMany({
+    where: { cohortId: cohort, status: "approved" },
+    select: { id: true, rmGrantId: true },
+  });
+  if (target === "all") return people;
+  const published = await tx.cohort.findUniqueOrThrow({
+    where: { id: cohort },
+  });
+  assert(published.groupsPublished, "กรุณาเผยแพร่กลุ่มก่อน");
+  const list = await tx.publishedGroupMembership.findMany({
+    where: { cohortId: cohort, groupId: target },
+  });
+  const ids = new Set(list.map((a) => a.enrollmentId));
+  return people.filter((p) => ids.has(p.id));
+}
+export async function readEvent(c: Ctx, id: string) {
+  return found(
+    await c.tx.programmeSession.findFirst({
+      where: { id, cohortId: c.cohort },
+    }),
+    "ไม่พบนัดในรุ่นนี้",
+  );
+}
+export async function saveRoster(c: Ctx, event: string) {
+  const ids = c.f
+    .list<Invite>("invite")
+    .filter((i) => i.event === event)
+    .map((i) => i.person);
+  const enrollmentIds = JSON.stringify(ids);
+  await c.tx.sessionRoster.upsert({
+    where: { sessionId: event },
+    create: { sessionId: event, enrollmentIds },
+    update: { enrollmentIds },
+  });
+}
+function config(p: Input) {
+  const starts = p.date("starts"),
+    ends = p.date("ends");
+  assert(Date.parse(ends) > Date.parse(starts), "วันสิ้นสุดต้องอยู่หลังวันเริ่มเรียน");
+  return {
+    course: p.text("course", 120),
+    capacity: p.num("capacity", 1, 1000),
+    starts,
+    ends,
+  };
+}
+function cleanContact(raw: string) {
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s()-]/g, "");
+  assert(
+    /^(\+?\d{8,15}|[^@]+@[^@]+\.[^@]+)$/.test(clean),
+    "ตรวจอีเมลหรือหมายเลขโทรศัพท์",
+  );
+  return clean;
+}
+export function requestReview(
+  c: Ctx,
+  kind: string,
+  person: string,
+  event: string,
+  text: string,
+  details = "",
+  newValue = "",
+  target = "",
+) {
+  const id = uid();
+  c.f.set<Review>("review", id, {
+    id,
+    kind,
+    person,
+    event,
+    text,
+    details,
+    newValue,
+    target,
+    state: "pending",
+    at: now(),
+    by: c.a.id,
+  });
+  return id;
+}
+async function addPeople(c: Ctx, p: Input) {
+  const rows = p.rows("people");
+  const { tx, cohort, f } = c;
+  const existing = await tx.enrollment.count({
+    where: { cohortId: cohort, status: { not: "suspended" } },
+  });
+  assert(rows.length + existing <= meta(f).capacity, "จำนวนรายชื่อเกินความจุของรุ่น");
+  let last = "";
+  for (const row of rows) {
+    const name = row.text("name", 120),
+      contact = cleanContact(row.text("contact", 150));
+    let member = await tx.member.findUnique({ where: { contact } });
+    if (member) {
+      assert(
+        member.displayName.toLowerCase() === name.toLowerCase(),
+        "ชื่อและช่องทางติดต่อไม่ตรงกับข้อมูลสมาชิกเดิม โปรดตรวจยืนยัน",
+      );
+      assert(
+        !(await tx.enrollment.findUnique({
+          where: {
+            memberId_cohortId: { memberId: member.id, cohortId: cohort },
+          },
+        })),
+        "มีสมาชิก " + name + " ในรุ่นนี้แล้ว กรุณาตรวจรายการซ้ำ",
+      );
+    } else
+      member = await tx.member.create({ data: { contact, displayName: name } });
+    const old = await tx.enrollment.findFirst({
+      where: { memberId: member.id, rmGrantId: { not: null } },
+      include: { rmGrant: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const owner = c.staff.find(
+      (s) => s.role === "R" && s.account === old?.rmGrant?.administratorId,
+    );
+    const e = await tx.enrollment.create({
+      data: {
+        memberId: member.id,
+        cohortId: cohort,
+        createdAt: new Date(),
+        rmGrantId: owner?.id,
+        team: owner?.team ?? "main",
+      },
+    });
+    f.set("person", e.id, {
+      code: member.id.startsWith("member-")
+        ? member.id.replace("member-", "M-")
+        : "M-" + member.id.slice(0, 8).toUpperCase(),
+      language: row.one("language", ["th", "zh", "en"]),
+      company: row.text("company", 140, true),
+      hours: "09:00–17:00",
+    });
+    last = e.id;
+  }
+  return {
+    id: last,
+    count: rows.length,
+    message: "เพิ่ม " + rows.length + " คนเข้าคิวตรวจทะเบียนแล้ว",
+  };
+}
+export async function programme(
+  c: Ctx,
+  key: string,
+  p: Input,
+): Promise<CommandResponse> {
+  const { a, tx, cohort, f } = c;
+  const info = meta(f);
+  if (key === "course.create") {
+    const number = p.num("number", 1, 9999),
+      label = p.text("label", 120);
+    assert(
+      !(await tx.cohort.findFirst({ where: { number } })),
+      "มีรุ่นหมายเลขนี้อยู่แล้ว",
+    );
+    const row = await tx.cohort.create({ data: { number, label } });
+    const dest = await Facts.load(tx, row.id);
+    dest.set("cohort", "main", {
+      ...courseDefaults,
+      ...config(p),
+      features: p.bool("copy") ? info.features : [],
+    });
+    if (a.role === "P")
+      await tx.staffGrant.create({
+        data: {
+          administratorId: a.id,
+          cohortId: row.id,
+          role: "P",
+          state: "active",
+          reason: "ผู้สร้างรุ่นและผู้ประสานงานตั้งต้น",
+        },
+      });
+    if (p.bool("copy")) {
+      const base = Date.parse(config(p).starts) - Date.parse(info.starts);
+      if (Number.isFinite(base))
+        for (const e of await tx.programmeSession.findMany({
+          where: { cohortId: cohort },
+        })) {
+          const n = await tx.programmeSession.create({
+            data: {
+              cohortId: row.id,
+              title: e.title,
+              description: e.description,
+              venue: e.venue,
+              startsAt: new Date(+e.startsAt + base),
+              endsAt: new Date(+e.endsAt + base),
+            },
+          });
+          const m = eventMeta(f, e.id);
+          dest.set("event", n.id, {
+            ...eventDefaults,
+            type: m.type,
+            map: m.map,
+            required: m.required,
+          });
+        }
+    }
+    await dest.save(tx);
+    return { id: row.id, message: "สร้างรุ่นแล้ว รายชื่อและประวัติของรุ่นเดิมยังอยู่แยกกัน" };
+  }
+  if (key === "course.update") {
+    const body = config(p);
+    assert(
+      body.capacity >=
+        (await tx.enrollment.count({
+          where: { cohortId: cohort, status: { not: "suspended" } },
+        })),
+      "ความจุต่ำกว่าจำนวนผู้เรียนและคนที่รออนุมัติ",
+    );
+    const state = p.one("state", ["planning", "open", "alumni"]);
+    const coordinator = p.id("coordinator", true);
+    assert(
+      !coordinator ||
+        c.staff.some((s) => s.id === coordinator && s.role === "P"),
+      "ผู้ประสานงานไม่ได้รับสิทธิ์ในรุ่นนี้",
+    );
+    await tx.cohort.update({
+      where: { id: cohort },
+      data: { label: p.text("label", 120) },
+    });
+    f.set("cohort", "main", { ...info, ...body, state, coordinator });
+    if (state === "alumni" && info.state !== "alumni") {
+      for (const e of await tx.enrollment.findMany({
+        where: { cohortId: cohort, status: "approved" },
+      }))
+        pushNotice(
+          f,
+          e.id,
+          "alumni",
+          "จบหลักสูตรแล้ว",
+          "ยังเข้าถึงประวัติและส่งคำขอถึงทีมดูแลได้",
+        );
+    }
+    return { id: cohort, message: "บันทึกข้อมูลรุ่นแล้ว" };
+  }
+  if (key === "course.features") {
+    const enabled = p.ids("features", true);
+    assert(
+      enabled.every((x) => features.includes(x)),
+      "ไม่พบฟีเจอร์นี้",
+    );
+    f.set("cohort", "main", { ...info, features: enabled });
+    return { id: cohort, message: "ปรับเมนูของสมาชิกรุ่นนี้แล้ว" };
+  }
+  if (key === "member.add") {
+    assert(info.state !== "alumni", "ปิดรับรายชื่อของรุ่นนี้แล้ว");
+    return addPeople(c, p);
+  }
+  if (
+    ["member.review", "member.status", "member.edit", "member.move"].includes(
+      key,
+    )
+  ) {
+    const row = await getPerson(c, p.id(), true);
+    const old = extra(f, row.id);
+    if (key === "member.edit") {
+      const contact = cleanContact(p.text("contact", 150));
+      const dup = await tx.member.findUnique({ where: { contact } });
+      assert(!dup || dup.id === row.memberId, "ช่องทางนี้มีเจ้าของแล้ว");
+      const name = p.text("name", 120);
+      await tx.member.update({
+        where: { id: row.memberId },
+        data: { displayName: name, contact },
+      });
+      f.set("person", row.id, {
+        ...old,
+        language: p.one("language", ["th", "zh", "en"]),
+        company: p.text("company", 140, true),
+        hours: p.text("hours", 90, true),
+      });
+      const reason = p.text("reason", 400);
+      addHistory(c, row.id, "change", "แก้ไขทะเบียน · " + reason);
+      return { id: row.id, message: "บันทึกข้อมูลสมาชิกแล้ว" };
+    }
+    if (key === "member.move") {
+      const other = p.id("target");
+      assert(cohort !== other, "กรุณาเลือกรุ่นใหม่");
+      check(
+        a.role === "X" ||
+          (await tx.staffGrant.count({
+            where: {
+              administratorId: a.id,
+              role: "P",
+              cohortId: other,
+              state: "active",
+              startsAt: { lte: new Date() },
+              OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+            },
+          })) > 0,
+      );
+      const dest = await Facts.load(tx, other);
+      assert(meta(dest).state !== "alumni", "รุ่นปลายทางปิดแล้ว");
+      assert(
+        !(await tx.enrollment.findFirst({
+          where: { cohortId: other, memberId: row.memberId },
+        })),
+        "มีทะเบียนปลายทางแล้ว",
+      );
+      assert(
+        (await tx.enrollment.count({
+          where: { cohortId: other, status: { not: "suspended" } },
+        })) < meta(dest).capacity,
+        "รุ่นปลายทางเต็มแล้ว",
+      );
+      const next = await tx.enrollment.create({
+        data: {
+          cohortId: other,
+          memberId: row.memberId,
+          createdAt: new Date(),
+        },
+      });
+      dest.set("person", next.id, {
+        code: old.code,
+        company: old.company,
+        language: old.language,
+        hours: old.hours,
+      });
+      await dest.save(tx);
+    }
+    const target =
+      key === "member.move"
+        ? "suspended"
+        : p.one("status", ["approved", "pending", "suspended"]);
+    if (key === "member.review")
+      assert(
+        row.status === "pending" && target !== "suspended",
+        "รายการนี้พิจารณาแล้ว",
+      );
+    else
+      assert(
+        row.status !== "pending" &&
+          row.status !== target &&
+          target !== "pending",
+        "กรุณาตรวจสถานะล่าสุด",
+      );
+    const reason =
+      target !== "approved" || key !== "member.review"
+        ? p.text("reason", 400)
+        : "";
+    if (target === "approved")
+      assert(
+        (await tx.enrollment.count({
+          where: { cohortId: cohort, status: "approved" },
+        })) < info.capacity,
+        "รับผู้เรียนครบจำนวนแล้ว",
+      );
+    let num = row.studentNumber;
+    if (!num && target === "approved")
+      num = (
+        await tx.cohort.update({
+          where: { id: cohort },
+          data: { lastStudentNumber: { increment: 1 } },
+        })
+      ).lastStudentNumber;
+    await tx.enrollment.update({
+      where: { id: row.id },
+      data: { status: target, studentNumber: num },
+    });
+    if (target === "suspended") {
+      await tx.loginSession.deleteMany({ where: { enrollmentId: row.id } });
+      await tx.publishedGroupMembership.deleteMany({
+        where: { cohortId: cohort, enrollmentId: row.id },
+      });
+      for (const inv of f.list<Invite>("invite"))
+        if (inv.person === row.id && inv.rsvp === "pending")
+          f.set("invite", inv.id, {
+            ...inv,
+            status: "hold",
+            version: inv.version + 1,
+          });
+    }
+    f.set("person", row.id, {
+      ...old,
+      reason,
+      ...(target === "approved" && !old.activated
+        ? {
+            accessAt: now(),
+            accessState: "sent",
+            accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
+          }
+        : {}),
+    });
+    addHistory(c, row.id, "registration", reason || "อนุมัติทะเบียนแล้ว");
+    if (target === "approved")
+      pushNotice(
+        f,
+        row.id,
+        "member",
+        "ยินดีต้อนรับสู่หลักสูตร",
+        "ตรวจตารางและติดต่อทีมดูแลได้แล้ว",
+      );
+    return {
+      id: row.id,
+      message:
+        key === "member.move"
+          ? "ย้ายไปคิวตรวจของรุ่นใหม่แล้ว ประวัติเดิมยังอยู่"
+          : target === "pending"
+            ? "ส่งกลับให้ตรวจข้อมูลแล้ว"
+            : "บันทึกสถานะทะเบียนแล้ว",
+    };
+  }
+  if (key === "member.access") {
+    const ids = p.ids();
+    const mode = p.one("mode", ["resend", "failed", "help"]);
+    const reason = p.text("reason", 400);
+    for (const id of ids) {
+      const e = await getPerson(c, id);
+      const data = extra(f, id);
+      fresh(!data.activated, "สมาชิกเปิดใช้งานแล้ว กรุณาตรวจรายชื่อใหม่");
+      const sending = mode === "resend";
+      if (sending) assert(!!e.member.contact, "กรุณาเพิ่มช่องทางติดต่อก่อนออกคำเชิญ");
+      const accessUntil = sending
+        ? new Date(Date.now() + 72 * 3600000).toISOString()
+        : "";
+      const accessState = sending ? "sent" : mode;
+      f.set("person", e.id, {
+        ...data,
+        accessState,
+        accessAt: now(),
+        accessUntil,
+      });
+      for (const n of f.list<Notice>("notice"))
+        if (n.person === id && n.type === "access" && n.status !== "read")
+          f.set("notice", n.id, { ...n, status: "cancelled" });
+      if (sending)
+        pushNotice(
+          f,
+          id,
+          "access",
+          "คำเชิญเข้าร่วมรุ่น",
+          "เปิดบัญชีด้วยทะเบียนเดิมภายใน 72 ชั่วโมง",
+        );
+      addHistory(
+        c,
+        id,
+        "access",
+        (sending
+          ? "ออกคำเชิญใหม่ในโหมดสาธิต"
+          : mode === "failed"
+            ? "แจ้งว่าส่งไม่ถึง"
+            : "ต้องการความช่วยเหลือเข้าใช้งาน") +
+          " · " +
+          reason,
+        { owner: e.rmGrantId ?? undefined },
+      );
+    }
+    return {
+      count: ids.length,
+      message:
+        mode === "resend"
+          ? "ออกคำเชิญสาธิตแล้ว " + ids.length + " คน · ไม่มีการส่งออกนอกระบบ"
+          : "บันทึกปัญหาการเข้าใช้งานแล้ว",
+    };
+  }
+  if (["member.assign", "member.cover", "service.update"].includes(key)) {
+    const ids = p.ids();
+    const reason = p.text("reason", 400);
+    let count = 0;
+    for (const id of ids) {
+      const e = await getPerson(c, id);
+      const prev = extra(f, e.id);
+      if (key === "service.update") {
+        const until = p.date("extraTo", true, true);
+        f.set("person", id, { ...prev, extraTo: until });
+        addHistory(c, id, "service", reason);
+        continue;
+      }
+      const owner = found(
+        c.staff.find((s) => s.id === p.id("owner") && s.role === "R"),
+        "ไม่พบผู้ดูแลที่เปิดใช้งาน",
+      );
+      check(a.role !== "H" || owner.team === a.team);
+      if (key === "member.cover") {
+        assert(e.rmGrantId !== owner.id, "กรุณาเลือกผู้รับเวรคนอื่น");
+        f.set("person", id, {
+          ...prev,
+          coverage: owner.id,
+          coverageTo: p.date("until", false, true),
+        });
+        addHistory(
+          c,
+          id,
+          "assignment",
+          "รับเวรโดย " + owner.name + " · " + reason,
+        );
+      } else {
+        if (owner.id === e.rmGrantId) continue;
+        const old = e.rmGrantId;
+        await tx.enrollment.update({
+          where: { id },
+          data: { rmGrantId: owner.id, team: owner.team },
+        });
+        reassign(c, id, old ?? "", owner.id);
+        const cases = await tx.supportRequest.findMany({
+          where: { enrollmentId: id, status: { not: "resolved" } },
+        });
+        for (const t of cases) {
+          const details = f.get<CaseMeta>("case", t.id);
+          if (!details || details.takeover) continue;
+          const moveRM = t.ownerGrantId === old && details.type === "private";
+          const moveQueue =
+            owner.team !== e.team &&
+            c.staff.some(
+              (s) => s.id === t.ownerGrantId && ["H", "C"].includes(s.role),
+            );
+          if (moveRM || moveQueue)
+            await tx.supportRequest.update({
+              where: { id: t.id },
+              data: moveRM
+                ? { ownerGrantId: owner.id }
+                : { ownerGrantId: null, status: "received" },
+            });
+          if (
+            moveRM ||
+            moveQueue ||
+            (details.offered &&
+              (details.offered === old || e.team !== owner.team))
+          )
+            f.set("case", t.id, {
+              ...details,
+              offered: undefined,
+              due: undefined,
+              waiting: "staff",
+              updated: now(),
+            });
+        }
+        if (e.team !== owner.team)
+          for (const i of f.list<Invite>("invite")) {
+            if (
+              i.person === id &&
+              !i.shadow &&
+              i.rsvp === "pending" &&
+              c.staff.some(
+                (g) =>
+                  g.id === i.owner && g.role === "C" && g.team !== owner.team,
+              )
+            )
+              f.set("invite", i.id, {
+                ...i,
+                owner: owner.id,
+                version: i.version + 1,
+              });
+          }
+        addHistory(
+          c,
+          id,
+          "assignment",
+          "ผู้ดูแลหลัก · " + owner.name + " · " + reason,
+        );
+        pushNotice(
+          f,
+          id,
+          "assignment",
+          "ผู้ดูแลของคุณคือ " + owner.name,
+          "ติดต่อได้ผ่านห้องแชตผู้ดูแล",
+        );
+      }
+      count++;
+    }
+    return {
+      count,
+      message:
+        key === "service.update"
+          ? "บันทึกขอบเขตบริการแล้ว"
+          : "เปลี่ยนผู้รับผิดชอบ " + count + " คนแล้ว",
+    };
+  }
+  if (key === "event.save") {
+    assert(info.state !== "alumni", "รุ่นนี้จบแล้ว กรุณาเปิดรุ่นก่อนสร้างนัด");
+    const id = p.id("id", true),
+      title = p.text("title", 160),
+      venue = p.text("venue", 200),
+      description = p.text("description", 1500, true);
+    const repeat = p.num("repeat", 1, 52, 1);
+    const weeks = p.num("weeks", 1, 12, 1);
+    const skip = new Set(p.has("skip") ? p.ids("skip", true, 52) : []);
+    assert(
+      [...skip].every((n) => /^\d+$/.test(n) && Number(n) < repeat) &&
+        skip.size < repeat,
+      "ต้องมีอย่างน้อย 1 ครั้งที่จะสร้าง",
+    );
+    const series = id
+      ? eventMeta(f, id).series
+      : repeat > 1
+        ? uid()
+        : undefined;
+    const respond = !p.bool("informOnly");
+    if (id) {
+      await readEvent(c, id);
+      assert(
+        eventMeta(f, id).state === "draft" && repeat === 1,
+        "แก้ไขได้เฉพาะนัดฉบับร่าง",
+      );
+    }
+    const start = Date.parse(p.date("starts")),
+      end = Date.parse(p.date("ends"));
+    assert(start < end, "เวลาจบต้องหลังเวลาเริ่ม");
+    const target = p.id("target");
+    if (target !== "all")
+      assert(
+        (await eligibleRoster(tx, cohort, target)).length > 0,
+        "ไม่พบสมาชิกในกลุ่มที่เลือก",
+      );
+    const firstDeadline = respond ? p.date("replyBy", true) : "",
+      firstReminder = respond ? p.date("remindAt", true) : "";
+    assert(
+      !firstDeadline ||
+        !firstReminder ||
+        Date.parse(firstReminder) < Date.parse(firstDeadline),
+      "กรุณาตั้งการเตือนก่อนปิดรับคำตอบ",
+    );
+    assert(
+      !firstDeadline || Date.parse(firstDeadline) <= start,
+      "กำหนดตอบต้องไม่เกินเวลาเริ่ม",
+    );
+    assert(
+      !firstReminder || Date.parse(firstReminder) < start,
+      "ตั้งการเตือนก่อนเริ่มกิจกรรม",
+    );
+    let first = "";
+    for (let i = 0; i < repeat; i++) {
+      if (skip.has(String(i))) continue;
+      const ms = 7 * 86400000 * i * weeks;
+      const data = {
+        title,
+        venue,
+        description,
+        startsAt: new Date(start + ms),
+        endsAt: new Date(end + ms),
+      };
+      const row = id
+        ? await tx.programmeSession.update({ where: { id }, data })
+        : await tx.programmeSession.create({
+            data: { ...data, cohortId: cohort },
+          });
+      if (!first) first = row.id;
+      const shift = (v: string) =>
+        v ? new Date(Date.parse(v) + ms).toISOString() : "";
+      f.set("event", row.id, {
+        ...eventDefaults,
+        version: eventMeta(f, row.id).version + 1,
+        type: p.one("type", ["class", "event", "network"]),
+        map: p.map(),
+        contact: p.text("contact", 100, true),
+        material: p.map("material"),
+        organizer: p.text("organizer", 135, true) || a.name,
+        respond,
+        series,
+        target,
+        required: p.bool("required"),
+        capacity: p.num("capacity", 0, 1000, 0),
+        replyBy: shift(firstDeadline),
+        remindAt: shift(firstReminder),
+      });
+    }
+    return {
+      id: first,
+      count: repeat - skip.size,
+      message: "เก็บร่าง " + (repeat - skip.size) + " นัดแล้ว ตรวจรายชื่อก่อนส่งคำเชิญ",
+    };
+  }
+  if (key.startsWith("event.")) return manageEvent(c, key, p);
+  if (key.startsWith("notice.")) return notifications(c, key, p);
+  if (
+    key === "card.issue" ||
+    key === "card.revoke" ||
+    key === "certificate.issue"
+  ) {
+    const ids = p.ids();
+    for (const id of ids) {
+      const person = await getPerson(c, id);
+      const prior = extra(f, id);
+      assert(person.studentNumber, "ยังไม่มีรหัสผู้เรียน");
+      if (key === "certificate.issue") {
+        assert(
+          prior.certified,
+          "Director ยังไม่รับรองผลของ " + person.member.displayName,
+        );
+        f.set("person", id, {
+          ...prior,
+          certificate: "CERT-" + String(person.studentNumber).padStart(4, "0"),
+        });
+        pushNotice(
+          f,
+          id,
+          "certificate",
+          "ใบรับรองพร้อมแล้ว",
+          "เปิดดูได้ที่ประวัติหลักสูตร",
+        );
+      } else {
+        assert(info.features.includes("cards"), "ยังไม่เปิดใช้บัตรในรุ่นนี้");
+        if (key === "card.revoke" || prior.card === "issued")
+          p.text("reason", 300);
+        f.set("person", id, {
+          ...prior,
+          card: key === "card.issue" ? "issued" : "revoked",
+        });
+        pushNotice(
+          f,
+          id,
+          "card",
+          key === "card.issue" ? "บัตรผู้เรียนพร้อมแล้ว" : "ระงับบัตรผู้เรียนแล้ว",
+          "ดูข้อมูลเพิ่มเติมได้ในหน้าบัตรผู้เรียน",
+        );
+      }
+    }
+    return { count: ids.length, message: "ดำเนินการแล้ว " + ids.length + " คน" };
+  }
+  if (key === "post.publish" || key === "post.moderate") {
+    if (key === "post.publish") {
+      const id = uid(),
+        audience = p.id("audience");
+      if (!["cohort", "global"].includes(audience))
+        assert((await eligibleRoster(tx, cohort, audience)).length, "ไม่พบกลุ่ม");
+      if (audience === "global") check(a.role === "X");
+      const post: Post = {
+        id,
+        title: p.text("title", 180),
+        text: p.text("text", 3000),
+        at: now(),
+        author: "ทีมหลักสูตร",
+        audience,
+        status: "published",
+      };
+      if (audience === "global") c.sys.set("global", id, post);
+      else f.set("post", id, post);
+      return { id, message: "เผยแพร่ประกาศของทีมหลักสูตรแล้ว" };
+    }
+    const id = p.id();
+    const store = f.get("post", id) ? f : c.sys;
+    if (store === c.sys) check(a.role === "X");
+    const kind = store === f ? "post" : "global";
+    const old = found(store.get<Post>(kind, id));
+    store.set(kind, id, {
+      ...old,
+      status: p.one("state", ["hidden", "published"]),
+      reason: p.text("reason", 400),
+    });
+    return { id, message: "ปรับการมองเห็นโพสต์แล้ว" };
+  }
+  throw new Error("Unexpected programme action");
+}
+
+async function manageEvent(
+  c: Ctx,
+  key: string,
+  p: Input,
+): Promise<CommandResponse> {
+  const { tx, f, cohort } = c;
+  const e = await readEvent(c, p.id("event")),
+    id = e.id;
+  const m = eventMeta(f, id);
+  const rows = f.list<Invite>("invite").filter((i) => i.event === id);
+  const version = m.version + 1;
+  if (key === "event.publish" || key === "event.roster") {
+    const publish = key === "event.publish";
+    assert(
+      e.endsAt > new Date() &&
+        (!m.replyBy || Date.parse(m.replyBy) > Date.now()),
+      "กรุณาปรับเวลานัดหรือกำหนดปิดรับที่ผ่านไปแล้วก่อนเชิญ",
+    );
+    fresh(
+      publish ? m.state === "draft" : m.state === "published",
+      "กิจกรรมเปลี่ยนสถานะแล้ว",
+    );
+    const roster = await eligibleRoster(tx, cohort, m.target);
+    const select = p.ids();
+    const recipientIds = new Set(roster.map((x) => x.id));
+    assert(
+      select.every((x) => recipientIds.has(x)),
+      "มีผู้รับที่ไม่มีสิทธิ์เข้าร่วม กรุณาตรวจใหม่",
+    );
+    if (publish && !p.has("fingerprint"))
+      fresh(
+        select.length === roster.length,
+        "ผู้รับเปลี่ยน กรุณาตรวจจำนวนและรายชื่ออีกครั้ง",
+      );
+    const existing = new Set(rows.map((r) => r.person));
+    let count = 0;
+    for (const item of roster) {
+      if (existing.has(item.id) || !select.includes(item.id)) continue;
+      const invite = createInvite(id, item.id, item.rmGrantId ?? "", now());
+      if (extra(f, item.id).paused) invite.status = "hold";
+      if (m.respond === false) {
+        invite.rsvp = "info";
+        invite.status = "hold";
+        invite.owner = "";
+      }
+      f.set("invite", invite.id, invite);
+      pushNotice(
+        f,
+        item.id,
+        "event",
+        e.title,
+        e.venue +
+          (m.respond === false ? " · แจ้งเพื่อทราบ" : " · กรุณาตอบรับการเข้าร่วม"),
+        id,
+        id,
+      );
+      if (m.remindAt && Date.parse(m.remindAt) > Date.now())
+        pushNotice(
+          f,
+          item.id,
+          "reminder",
+          e.title,
+          "โปรดตรวจสอบเวลานัดและตอบรับ",
+          id,
+          id,
+          { status: "scheduled", scheduled: m.remindAt, attempts: 0 },
+        );
+      count++;
+    }
+    fresh(count > 0, "ส่งให้คนกลุ่มนี้แล้ว");
+    await saveRoster(c, id);
+    if (publish)
+      await tx.programmeSession.update({
+        where: { id },
+        data: { publishedAt: new Date() },
+      });
+    f.set("event", id, { ...m, state: "published", version });
+    return { id, count, message: "ส่งคำเชิญในระบบให้ " + count + " คนแล้ว" };
+  }
+  fresh(m.state === "published", "กิจกรรมนี้ไม่ได้เปิดอยู่");
+  if (key === "event.finish") {
+    for (const n of f.list<Notice>("notice"))
+      if (n.event === id && n.status === "scheduled")
+        f.set("notice", n.id, { ...n, status: "cancelled" });
+    f.set("event", id, { ...m, state: "done", checkin: "closed", version });
+    for (const i of rows)
+      if (i.status !== "done")
+        f.set("invite", i.id, { ...i, status: "hold", version: i.version + 1 });
+    return { id, message: "ปิดกิจกรรมและคิวติดตามแล้ว" };
+  }
+  const cancel = p.bool("cancel");
+  const reason = p.text("reason", 600);
+  const reset = !cancel && m.respond !== false && p.bool("reset");
+  const starts = cancel ? e.startsAt : new Date(p.date("starts")),
+    ends = cancel ? e.endsAt : new Date(p.date("ends"));
+  assert(starts < ends, "เวลาจบต้องอยู่หลังเวลาเริ่ม");
+  const venue = cancel ? e.venue : p.text("venue", 200);
+  const replyBy =
+    cancel || m.respond === false
+      ? ""
+      : p.has("replyBy")
+        ? p.date("replyBy", true)
+        : m.replyBy;
+  const remindAt =
+    cancel || m.respond === false
+      ? ""
+      : p.has("remindAt")
+        ? p.date("remindAt", true)
+        : "";
+  assert(
+    !replyBy || Date.parse(replyBy) <= starts.getTime(),
+    "ปิดรับคำตอบหลังเวลาเริ่มไม่ได้",
+  );
+  assert(
+    !reset || !replyBy || Date.parse(replyBy) > Date.now(),
+    "เลือกกำหนดตอบใหม่ในอนาคต",
+  );
+  assert(
+    !remindAt ||
+      Date.parse(remindAt) < (replyBy ? Date.parse(replyBy) : starts.getTime()),
+    "ตั้งเวลาเตือนก่อนปิดรับคำตอบ",
+  );
+  const show = (dt: Date) =>
+    dt.toLocaleString("th-TH-u-ca-gregory", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Bangkok",
+    });
+  const updated = cancel
+    ? "ยกเลิก " + show(e.startsAt) + " · " + e.venue
+    : "เดิม " +
+      show(e.startsAt) +
+      "–" +
+      show(e.endsAt).slice(-5) +
+      " · " +
+      e.venue +
+      " → ใหม่ " +
+      show(starts) +
+      "–" +
+      show(ends).slice(-5) +
+      " · " +
+      venue;
+  const capacity = cancel ? m.capacity : p.num("capacity", 0, 1000);
+  assert(
+    reset ||
+      !capacity ||
+      capacity >= rows.filter((i) => i.rsvp === "yes").length,
+    "ความจุต่ำกว่าจำนวนผู้ตอบรับ",
+  );
+  await tx.programmeSession.update({
+    where: { id },
+    data: {
+      startsAt: starts,
+      endsAt: ends,
+      venue,
+      ...(cancel ? { publishedAt: null } : {}),
+    },
+  });
+  f.set("event", id, {
+    ...m,
+    map: cancel ? m.map : p.map(),
+    capacity,
+    replyBy,
+    remindAt,
+    changed: !cancel,
+    state: cancel ? "cancelled" : "published",
+    checkin: cancel ? "closed" : m.checkin,
+    version,
+  });
+  for (const row of rows) {
+    if (cancel || reset)
+      f.set("invite", row.id, {
+        ...row,
+        status: cancel || extra(f, row.person).paused ? "hold" : "due",
+        rsvp: cancel ? row.rsvp : "pending",
+        answerAt: reset ? undefined : row.answerAt,
+        version: row.version + 1,
+        updated: now(),
+        due: now(),
+      });
+    pushNotice(
+      f,
+      row.person,
+      "change",
+      (cancel ? "ยกเลิก · " : "เปลี่ยนนัด · ") + e.title,
+      updated + " · " + reason + (reset ? " กรุณาตอบรับอีกครั้ง" : ""),
+      id,
+      id,
+    );
+  }
+  for (const n of f.list<Notice>("notice"))
+    if (n.event === id && n.status === "scheduled")
+      f.set("notice", n.id, { ...n, status: "cancelled" });
+  if (remindAt && Date.parse(remindAt) > Date.now())
+    for (const row of rows)
+      if (!row.shadow && (reset || row.rsvp === "pending"))
+        pushNotice(
+          f,
+          row.person,
+          "reminder",
+          e.title,
+          "โปรดตรวจสอบเวลานัดและตอบรับ",
+          id,
+          id,
+          { status: "scheduled", scheduled: remindAt, attempts: 0 },
+        );
+  return {
+    id,
+    count: rows.length,
+    message: "แจ้งการเปลี่ยนแปลงให้ผู้รับเดิม " + rows.length + " คนแล้ว",
+  };
+}
+async function notifications(
+  c: Ctx,
+  key: string,
+  p: Input,
+): Promise<CommandResponse> {
+  const { f, tx, cohort } = c;
+  const ids = p.ids();
+  if (key === "notice.retry") {
+    for (const id of ids) {
+      const n = found(f.get<Notice>("notice", id));
+      check(["event", "announcement", "change", "reminder"].includes(n.type));
+      fresh(n.status === "failed", "บางรายการส่งสำเร็จหรือถูกยกเลิกแล้ว");
+      await getPerson(c, n.person);
+      f.set("notice", id, {
+        ...n,
+        status: "sent",
+        reason: "",
+        at: now(),
+        attempts: n.attempts + 1,
+      });
+      const inv = f.get<Invite>("invite", keyFor(n.event, n.person));
+      if (inv && n.type === "event")
+        f.set("invite", inv.id, { ...inv, delivery: "sent" });
+    }
+  } else {
+    check(key === "notice.send");
+    const when = p.date("scheduled", true, true);
+    const recipients = new Set(
+      (await eligibleRoster(tx, cohort, "all")).map((r) => r.id),
+    );
+    assert(
+      ids.every((i) => recipients.has(i)),
+      "รายชื่อผู้รับเปลี่ยน กรุณาตรวจอีกครั้ง",
+    );
+    const title = p.text("title", 160),
+      body = p.text("body", 2000);
+    for (const id of ids)
+      pushNotice(
+        f,
+        id,
+        "announcement",
+        title,
+        body,
+        "",
+        "",
+        when ? { scheduled: when, status: "scheduled", attempts: 0 } : {},
+      );
+  }
+  return {
+    count: ids.length,
+    message: "บันทึกการแจ้งเตือน " + ids.length + " รายการแล้ว",
+  };
+}
+export function deliverDue(f: Facts, active: Set<string>) {
+  let changed = false;
+  for (const n of f.list<Notice>("notice")) {
+    if (
+      n.status !== "scheduled" ||
+      !n.scheduled ||
+      Date.parse(n.scheduled) > Date.now()
+    )
+      continue;
+    const m = n.event ? eventMeta(f, n.event) : undefined;
+    const i = n.event
+      ? f.get<Invite>("invite", keyFor(n.event, n.person))
+      : undefined;
+    const skip =
+      !active.has(n.person) ||
+      (n.type === "reminder" && !!extra(f, n.person).paused) ||
+      (!!m && (m.state !== "published" || !i || i.rsvp !== "pending"));
+    f.set("notice", n.id, {
+      ...n,
+      status: skip ? "cancelled" : "sent",
+      at: now(),
+      attempts: skip ? 0 : n.attempts + 1,
+    });
+    changed = true;
+  }
+  return changed;
+}

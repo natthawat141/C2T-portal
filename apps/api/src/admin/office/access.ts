@@ -1,0 +1,247 @@
+import type {
+  OfficeRole,
+  PageKey,
+  OfficeContext,
+  WorkSession,
+} from "@c2t/types/office";
+import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import { current, type Tx } from "../policy.js";
+import { catalog } from "../catalog.js";
+import { type Facts } from "./facts.js";
+
+type Policy = {
+  title: string;
+  description: string;
+  pages: PageKey[];
+  actions: string[];
+};
+const definition = (
+  title: string,
+  description: string,
+  pages: string,
+  actions = "",
+): Policy => ({
+  title,
+  description,
+  pages: pages.split(" ") as PageKey[],
+  actions: [
+    ...new Set([
+      ...actions.split(" ").filter(Boolean),
+      ...(actions.includes("call.log") ? ["call.begin", "call.end"] : []),
+    ]),
+  ],
+});
+const programme =
+  "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
+const care =
+  "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
+const manage =
+  "contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
+const scores =
+  "score.policy score.save score.publish score.revise grade.certify review.decide team.save team.release";
+const auth =
+  "staff.create staff.suspend staff.restore grant.apply grant.revoke";
+const director =
+  "work scores reviews attendance surveys groups schedule members report permissions";
+export const policies: Record<OfficeRole, Policy> = {
+  X: definition(
+    "Root Admin",
+    "ดูแลข้ามรุ่น อนุมัติสิทธิ์และรับช่วงงาน มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
+    "work members queue cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
+    [
+      programme,
+      care,
+      manage.replace("case.claimLead ", ""),
+      scores,
+      auth,
+      "need.reassign grant.request grant.review deal.work deal.transfer deal.partner report.export root.takeover",
+    ].join(" "),
+  ),
+  L: definition(
+    "RM Lead",
+    "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส เห็นเฉพาะความคืบหน้าของดีล",
+    "work queue members cases history needs deals invitations schedule attendance notices alumni report permissions",
+    [
+      care,
+      manage,
+      "attendance.scan need.reassign member.add member.review member.edit event.save event.publish notice.retry grant.request report.export",
+    ].join(" "),
+  ),
+  H: definition(
+    "RM Manager",
+    "จำกัดเฉพาะทีมที่ดูแล รับช่วงก่อนเปิดบทสนทนา ไม่เห็นโน้ตส่วนตัวของผู้อื่น",
+    "work queue members cases history invitations schedule report permissions",
+    manage +
+      " member.access call.log call.defer case.accept case.decline case.reply case.close case.reopen case.split grant.request",
+  ),
+  R: definition(
+    "Relationship Manager",
+    "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
+    "queue members cases history needs deals schedule alumni",
+    care,
+  ),
+  C: definition(
+    "Service Center",
+    "เห็นคิวกลางตามภาษา เปิดเนื้อหาเมื่อรับเรื่อง และโทรเฉพาะงานที่มอบหมาย",
+    "cases queue history schedule",
+    "case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message",
+  ),
+  P: definition(
+    "Programme Admin",
+    "ดูแลทะเบียน ตาราง กิจกรรม การเข้าเรียน กลุ่มและแบบสำรวจ ไม่อ่านแชตหรือแก้คะแนน",
+    "work schedule members cohorts invitations attendance groups surveys notices community cards reviews report permissions",
+    programme + " grant.request report.export",
+  ),
+  D: definition(
+    "Programme Director",
+    "ดูข้อมูลการเรียน ประเมินและรับรองผล ไม่มีสิทธิ์ตอบแชตและสั่งงาน RM",
+    director,
+    scores + " grant.request report.export",
+  ),
+  B: definition(
+    "Business Development",
+    "เปิดเฉพาะข้อมูลที่สมาชิกให้ส่งต่อ รับดีล นัดครั้งต่อไป คืนเรื่อง หรือปิดผล",
+    "deals report",
+    "deal.work deal.transfer deal.partner",
+  ),
+  E: definition(
+    "Evaluator",
+    "ให้คะแนนกลุ่มเฉพาะกิจกรรมที่ได้รับมอบหมาย ส่งให้ Director ตรวจ",
+    "scores",
+    "team.save",
+  ),
+  V: definition(
+    "Executive Viewer",
+    "เห็นสถิติรวม ไม่มีข้อมูลรายบุคคลหรือบทสนทนา",
+    "report",
+    "report.export",
+  ),
+  S: definition(
+    "Tech Admin",
+    "ดูแลบัญชีและเปิดสิทธิ์ตามคำอนุมัติ ไม่มีข้อมูลสมาชิก",
+    "staff permissions audit",
+    auth,
+  ),
+  Y: definition(
+    "External Partner",
+    "อ่านเฉพาะสรุปที่อนุมัติให้คู่ค้าและรายงานความคืบหน้าก่อนหมดเวลา",
+    "deals",
+    "deal.updatePartner",
+  ),
+  M: definition(
+    "สมาชิก",
+    "ตัวอย่างผลที่ส่งถึงสมาชิก ใช้คำตอบจริงในฐานข้อมูลสาธิต",
+    "portal",
+    "member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
+  ),
+};
+export const matrix = Object.entries(policies).map(([role, p]) => ({
+  role: role as OfficeRole,
+  ...p,
+}));
+export const catalogue = Object.entries(catalog).map(
+  ([key, [title, roles, description]]) => ({ key, title, roles, description }),
+);
+export type Identity = { staff?: string; enrollment?: string };
+export async function resolveIdentity(tx: Tx, hash: string): Promise<Identity> {
+  const s = await tx.adminSession.findUnique({
+    where: { tokenHash: hash },
+    include: { administrator: true },
+  });
+  if (s && s.expiresAt > new Date() && s.administrator.enabled)
+    return { staff: s.administratorId };
+  const m = await tx.loginSession.findUnique({
+    where: { tokenHash: hash },
+    include: { enrollment: true },
+  });
+  if (m && m.expiresAt > new Date() && m.enrollment.status === "approved")
+    return { enrollment: m.enrollmentId };
+  throw new UnauthorizedException("เซสชันหมดอายุ กรุณาเลือกบัญชีอีกครั้ง");
+}
+export async function workSession(
+  tx: Tx,
+  sys: Facts,
+  identity: Identity,
+): Promise<WorkSession> {
+  const contexts: OfficeContext[] = [];
+  const user = identity.staff ?? identity.enrollment!;
+  let name = sys.get<string>("name", user) ?? "";
+  const scope = (
+    role: OfficeRole,
+    grant: string,
+    cohort: string,
+    extra: Partial<OfficeContext> = {},
+  ) =>
+    contexts.push({
+      id: user,
+      role,
+      name,
+      ...policies[role],
+      grant,
+      cohort,
+      ...extra,
+    });
+  if (identity.enrollment) {
+    const member = await tx.enrollment.findFirstOrThrow({
+      where: { id: identity.enrollment, status: "approved" },
+      include: { member: true },
+    });
+    name = member.member.displayName;
+    const enrolled = await tx.enrollment.findMany({
+      where: { memberId: member.memberId, status: "approved" },
+      orderBy: { createdAt: "asc" },
+    });
+    for (const row of [member, ...enrolled.filter((e) => e.id !== member.id)])
+      scope("M", row.id, row.cohortId, { id: row.id });
+  } else {
+    const staff = await tx.administrator.findUniqueOrThrow({
+      where: { id: user, enabled: true },
+    });
+    name ||= staff.contact;
+    const grants = await current(tx, user);
+    const special = sys.get<{
+      role: "X" | "Y";
+      cohort?: string;
+      expires?: string;
+    }>("trust", user);
+    if (
+      special &&
+      (!special.expires || Date.parse(special.expires) > Date.now())
+    ) {
+      if (special.role === "X")
+        for (const c of await tx.cohort.findMany({
+          orderBy: { number: "asc" },
+        }))
+          scope("X", "root:" + c.id, c.id);
+      if (special.role === "Y" && special.cohort)
+        scope("Y", "partner:" + user, special.cohort);
+    }
+    for (const g of grants) {
+      if (g.role === "S") {
+        for (const c of await tx.cohort.findMany({
+          orderBy: { number: "asc" },
+        }))
+          scope("S", g.id + ":" + c.id, c.id);
+      } else if (g.cohortId)
+        scope(g.role, g.id, g.cohortId, {
+          team: g.team ?? undefined,
+          language: g.queue ?? undefined,
+          task: g.taskId ?? undefined,
+        });
+    }
+  }
+  if (!contexts.length)
+    throw new ForbiddenException("บัญชีนี้ยังไม่มีขอบเขตงานที่เปิดใช้");
+  return { review: true, user, name, contexts };
+}
+export function chooseScope(me: WorkSession, cohort: string, grant: string) {
+  const actor = me.contexts.find(
+    (c) => c.grant === grant && c.cohort === cohort,
+  );
+  if (!actor) throw new ForbiddenException("ไม่มีสิทธิ์ในรุ่นหรือบทบาทนี้");
+  return actor;
+}
+export function allow(actor: OfficeContext, action: string) {
+  if (!actor.actions.includes(action))
+    throw new ForbiddenException("บทบาทนี้ไม่มีสิทธิ์ทำรายการนี้");
+}

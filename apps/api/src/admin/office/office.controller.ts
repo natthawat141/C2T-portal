@@ -1,0 +1,438 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Param,
+  Req,
+  Res,
+  Headers,
+  ForbiddenException,
+  HttpException,
+  ConflictException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { randomBytes, createHash } from "node:crypto";
+import type { Request, Response } from "express";
+import { parseCookie } from "cookie";
+import { Database } from "../../database/database.module.js";
+import type { Tx } from "../policy.js";
+import type { CommandResponse, OfficeContext } from "@c2t/types/office";
+import { Input } from "./input.js";
+import {
+  Facts,
+  now,
+  type Ctx,
+  assert,
+  check,
+  found,
+  fresh,
+  staffFor,
+} from "./facts.js";
+import {
+  resolveIdentity,
+  workSession,
+  allow,
+  chooseScope,
+  policies,
+} from "./access.js";
+import { profiles } from "./review.seed.js";
+import { project } from "./snapshot.js";
+import { issueRoll, inspectRoll, confirmRoll } from "./roll.js";
+import { programme, deliverDue } from "./programme.js";
+import { care } from "./care.js";
+import { learning } from "./learning.js";
+import {
+  audience,
+  sharedAttendance,
+  sharedChange,
+  publishAcross,
+} from "./shared-events.js";
+import { readCaseFile } from "./attachments.js";
+import { governance, clearExpiredAssignments } from "./governance.js";
+
+const cookie = (req: Request) => {
+  const suffix = req.get("x-office-review-tab");
+  assert(!suffix || /^[a-f0-9]{20}$/.test(suffix), "เปิดหน้าสาธิตใหม่เพื่อตรวจบัญชี");
+  return "c2t-office-review" + (suffix ? "-" + suffix : "");
+};
+const options = {
+  httpOnly: true,
+  path: "/api/v1/office",
+  sameSite: "strict" as const,
+};
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const token = (r: Request) =>
+  digest(parseCookie(r.headers.cookie ?? "")[cookie(r)] ?? "");
+const txOptions = { timeout: 30000, maxWait: 8000 };
+
+async function write(c: Ctx, action: string, p: Input) {
+  if (action === "event.publish") return publishAcross(c, p);
+  if (
+    action === "event.change" ||
+    action === "event.finish" ||
+    action === "event.roster"
+  )
+    return sharedChange(c, action, p);
+  if (action === "member.checkin" || action === "attendance.scan")
+    return confirmRoll(c, action, p);
+  if (action.startsWith("attendance.")) return sharedAttendance(c, action, p);
+  if (/^(grant|staff|report)\./.test(action)) return governance(c, action, p);
+  if (
+    /^(group|survey|score|attendance|team|grade|review)\.|^member\.(profile|post|checkin|appeal|survey)$/.test(
+      action,
+    )
+  )
+    return learning(c, action, p);
+  if (
+    /^(contact|call|case|need|deal|root)\.|^member\.(rsvp|message|respond|ask|note|read|feedback|consent)$/.test(
+      action,
+    )
+  )
+    return care(c, action, p);
+  return programme(c, action, p);
+}
+async function context(
+  tx: Tx,
+  r: Request,
+  cohort: string,
+  grant: string,
+  request = "",
+) {
+  const sys = await Facts.load(tx, "system");
+  const identity = await resolveIdentity(tx, token(r));
+  const me = await workSession(tx, sys, identity);
+  const a = chooseScope(me, cohort, grant);
+  const f = await Facts.load(tx, cohort);
+  const staff = await staffFor(tx, sys, cohort);
+  return {
+    c: {
+      tx,
+      sys,
+      f,
+      a,
+      cohort,
+      staff,
+      request,
+      workstation: digest(token(r) + "|" + (r.get("x-office-window") ?? "")),
+      contexts: me.contexts,
+    },
+    contexts: me.contexts,
+  };
+}
+async function expire(tx: Tx, r: Request) {
+  const tokenHash = token(r);
+  await tx.adminSession.deleteMany({ where: { tokenHash } });
+  await tx.loginSession.deleteMany({ where: { tokenHash } });
+}
+export async function scheduled(tx: Tx, cohort: string) {
+  const f = await Facts.load(tx, cohort);
+  const members = await tx.enrollment.findMany({
+    where: { cohortId: cohort, status: "approved" },
+    select: { id: true },
+  });
+  const expired = await clearExpiredAssignments(tx, f, cohort);
+  if (deliverDue(f, new Set(members.map((x) => x.id))) || expired)
+    await f.save(tx);
+}
+async function auditDenied(db: Database, actor: OfficeContext | undefined) {
+  if (!actor || actor.role === "M") return;
+  await db.staffAction
+    .create({
+      data: {
+        administratorId: actor.id,
+        cohortId: actor.cohort,
+        action: "office.denied",
+        entityId: "office",
+        permission: actor.role,
+      },
+    })
+    .catch(() => console.error("Office review audit unavailable"));
+}
+/** Only the isolated loopback review process imports this controller. Its
+ * sign-in endpoints must never be registered by the production app module. */
+@Controller("office")
+export class OfficeController {
+  constructor(private readonly db: Database) {}
+  @Get("accounts")
+  async examples() {
+    const sys = await Facts.load(this.db, "system");
+    check(!!sys.get("review", "seed"));
+    const accounts = await this.db.administrator.findMany({
+      where: { enabled: true },
+      include: { grants: { where: { state: "active" } } },
+    });
+    const approved = await this.db.enrollment.findMany({
+      where: { status: "approved" },
+      orderBy: { id: "asc" },
+      select: {
+        id: true,
+        memberId: true,
+        member: { select: { displayName: true } },
+      },
+    });
+    const sample = approved.find((e) => e.id === "c1-e1");
+    const rows = profiles.filter(
+      (p) =>
+        p.role !== "M" &&
+        accounts.some(
+          (x) => x.id === p.id && (x.grants.length || sys.get("trust", x.id)),
+        ),
+    );
+    const members = new Set<string>();
+    for (const m of [
+      ...(sample ? [sample] : []),
+      ...approved.filter(
+        (e) =>
+          ["c1-e91", "c1-e5", "c2-e1", "c1-e98", "c1-e99", "c1-e100"].includes(
+            e.id,
+          ) || !/^c[12]-e\d+$/.test(e.id),
+      ),
+    ]) {
+      if (members.has(m.memberId)) continue;
+      members.add(m.memberId);
+      rows.push({
+        id: m.id,
+        role: "M",
+        name: m.member.displayName,
+        title: policies.M.title,
+        description:
+          approved.filter((p) => p.memberId === m.memberId).length > 1
+            ? "สมาชิกหลายรุ่น · เลือกสลับรุ่นเพื่อดูสิทธิ์แยกกัน"
+            : policies.M.description,
+      });
+    }
+    for (const a of accounts) {
+      if (rows.some((y) => y.id === a.id) || !a.grants.length) continue;
+      const role = a.grants[0]!.role;
+      rows.push({
+        id: a.id,
+        title: policies[role].title,
+        name: sys.get<string>("name", a.id) ?? a.contact,
+        description: policies[role].description,
+        role,
+      });
+    }
+    return rows.sort(
+      (a, b) => Number(b.id === "root") - Number(a.id === "root"),
+    );
+  }
+  @Post("session")
+  async enter(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() raw: unknown,
+  ) {
+    const id = new Input(raw).id();
+    const which = found(
+      (await this.examples()).find((x) => x.id === id),
+      "ไม่พบบัญชีสาธิต",
+    );
+    const value = randomBytes(32).toString("base64url");
+    const maxAge = 8 * 60 * 60 * 1000;
+    const session = {
+      tokenHash: digest(value),
+      expiresAt: new Date(Date.now() + maxAge),
+    };
+    const data = await this.db.$transaction(async (tx) => {
+      await expire(tx, req);
+      const sys = await Facts.load(tx, "system");
+      const member = which.role === "M";
+      if (member) {
+        const e = found(
+          await tx.enrollment.findFirst({ where: { id, status: "approved" } }),
+        );
+        await tx.loginSession.create({
+          data: { ...session, enrollmentId: e.id },
+        });
+        const f = await Facts.load(tx, e.cohortId);
+        f.set("person", e.id, {
+          ...f.get<object>("person", e.id),
+          activated: true,
+          lastSeen: now(),
+        });
+        await f.save(tx, false);
+      } else
+        await tx.adminSession.create({
+          data: { ...session, administratorId: id },
+        });
+      const login = await workSession(
+        tx,
+        sys,
+        member ? { enrollment: id } : { staff: id },
+      );
+      if (!member)
+        await tx.staffAction.create({
+          data: {
+            administratorId: id,
+            cohortId: login.contexts[0]!.cohort,
+            action: "staff.enter",
+            entityId: id,
+            permission: login.contexts[0]!.role,
+          },
+        });
+      return login;
+    }, txOptions);
+    res.cookie(cookie(req), value, { ...options, maxAge });
+    return data;
+  }
+  @Get("session")
+  async me(@Req() req: Request) {
+    return this.db.$transaction(
+      async (tx) =>
+        workSession(
+          tx,
+          await Facts.load(tx, "system"),
+          await resolveIdentity(tx, token(req)),
+        ),
+      txOptions,
+    );
+  }
+  @Post("logout")
+  async exit(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await expire(this.db, req);
+    res.clearCookie(cookie(req), options);
+    return { ok: true };
+  }
+  @Post("cohorts/:cohort/roll/:mode")
+  async roll(
+    @Param("cohort") cohort: string,
+    @Param("mode") mode: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Body() body: unknown,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      assert(mode === "preview" || mode === "issue", "ไม่พบคำสั่งเช็กชื่อ");
+      const p = new Input(body);
+      if (mode === "preview") return inspectRoll(c, p);
+      return issueRoll(c, p, token(req));
+    }, txOptions);
+  }
+  @Post("cohorts/:cohort/audience")
+  async audienceOf(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Body() body: unknown,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      allow(c.a, "event.publish");
+      const p = new Input(body);
+      return audience(c, p.id("event"), p.ids("cohorts"));
+    }, txOptions);
+  }
+  @Get("cohorts/:cohort/files/:id")
+  async file(
+    @Param("cohort") cohort: string,
+    @Param("id") id: string,
+    @Req() r: Request,
+    @Headers("x-office-grant") grant: string,
+    @Res() response: Response,
+  ) {
+    const result = await this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, r, cohort, grant);
+      return readCaseFile(c, id);
+    }, txOptions);
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(
+      "Content-Disposition",
+      "attachment; filename*=UTF-8''" + encodeURIComponent(result.fileName),
+    );
+    response.type(result.mime).send(result.body);
+  }
+  @Get("cohorts/:cohort")
+  async view(
+    @Param("cohort") cohort: string,
+    @Req() r: Request,
+    @Headers("x-office-grant") grant: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c, contexts } = await context(tx, r, cohort, grant);
+      return project(c, contexts);
+    }, txOptions);
+  }
+  @Post("cohorts/:cohort/actions/:action")
+  async command(
+    @Param("cohort") cohort: string,
+    @Param("action") action: string,
+    @Req() r: Request,
+    @Headers("x-office-grant") grant: string,
+    @Body() body: unknown,
+  ) {
+    const envelope = new Input(body),
+      request = envelope.id("request"),
+      version = envelope.num("version", 0, 1e9);
+    const data = new Input(envelope.raw.data);
+    assert(request.length >= 16, "ขาดรหัสการบันทึก");
+    let actor: OfficeContext | undefined;
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const { c } = await context(tx, r, cohort, grant, request);
+        actor = c.a;
+        allow(c.a, action);
+        const digestKey = digest(JSON.stringify([c.a.id, c.a.grant, request]));
+        const bodyKey = digest(JSON.stringify([action, data.raw]));
+        const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
+          "receipt",
+          digestKey,
+        );
+        if (receipt) {
+          fresh(receipt.hash === bodyKey, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
+          return { ...receipt.result, duplicate: true };
+        }
+        if (
+          ![
+            "call.begin",
+            "call.end",
+            "call.log",
+            "call.defer",
+            "member.rsvp",
+            "member.read",
+            "member.respond",
+            "case.reply",
+            "member.note",
+            "member.message",
+            "report.export",
+          ].includes(action)
+        )
+          fresh(c.f.version === version);
+        const result = await write(c, action, data);
+        if (c.a.role !== "M")
+          await tx.staffAction.create({
+            data: {
+              administratorId: c.a.id,
+              cohortId: cohort,
+              action,
+              entityId: result.id ?? cohort,
+              permission: c.a.role,
+              reason:
+                typeof data.raw.reason === "string"
+                  ? data.raw.reason.substring(0, 500)
+                  : null,
+            },
+          });
+        c.f.set("receipt", digestKey, { hash: bodyKey, result });
+        await c.f.save(tx, action !== "call.begin" && action !== "call.end");
+        await c.sys.save(tx, false);
+        return { ...result, version: c.f.version };
+      }, txOptions);
+    } catch (e) {
+      if (e instanceof ForbiddenException) await auditDenied(this.db, actor);
+      if (e instanceof HttpException) throw e;
+      const code = typeof e === "object" && e && "code" in e ? e.code : "";
+      if (
+        code === "P2002" ||
+        code === "P2034" ||
+        code === "P1008" ||
+        code === "P2025"
+      )
+        throw new ConflictException("มีข้อมูลซ้ำหรือมีผู้ปรับข้อมูลนี้ไปแล้ว ลองโหลดอีกครั้ง");
+      if (code === "P2028")
+        throw new UnauthorizedException("เซสชันคำสั่งหมดเวลา กรุณาตรวจข้อมูลใหม่");
+      throw e;
+    }
+  }
+}

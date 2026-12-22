@@ -1,0 +1,1156 @@
+import type {
+  OfficeData,
+  OfficeContext,
+  CaseItem,
+  Course,
+  Person,
+  Invite,
+  Meeting,
+  Need,
+  Notice,
+  Timeline,
+  Mark,
+  Deal,
+  Review,
+  Post,
+  Team,
+  Metric,
+  Survey,
+  GrantRow,
+} from "@c2t/types/office";
+import {
+  type Ctx,
+  Facts,
+  meta,
+  extra,
+  now,
+  eventMeta,
+  assignedTo,
+  fmtStudent,
+  callClaim,
+  holdsCall,
+  statusFor,
+  keyFor,
+  found,
+} from "./facts.js";
+import { matrix, catalogue } from "./access.js";
+import type { Tx } from "../policy.js";
+
+export type CaseMeta = {
+  type: string;
+  priority: string;
+  updated: string;
+  parent?: string;
+  contact?: string;
+  initiator?: string;
+  waiting?: "member" | "team" | "staff";
+  offered?: string;
+  due?: string;
+  takeover?: string;
+  takeoverUntil?: string;
+  previous?: string;
+  event?: string;
+};
+export type DealMeta = {
+  need: string;
+  description: string;
+  contactAllowed: boolean;
+  stage?: string;
+  partner?: string;
+  partnerUntil?: string;
+  partnerNote?: string;
+};
+export type SurveyMeta = { title: string; question: string; visible: boolean };
+export type PersonalMark = {
+  base: number;
+  bonus: number;
+  reason: string;
+  by: string;
+  published?: number;
+};
+export async function describe(tx: Tx, f: Facts): Promise<Course> {
+  const c = await tx.cohort.findUniqueOrThrow({
+    where: { id: f.scope },
+    include: {
+      _count: {
+        select: {
+          enrollments: { where: { status: "approved" } },
+          sessions: true,
+        },
+      },
+    },
+  });
+  return {
+    ...meta(f),
+    id: c.id,
+    label: c.label,
+    number: c.number ?? 0,
+    count: c._count.enrollments,
+    events: c._count.sessions,
+    published: c.groupsPublished,
+    version: f.version,
+  };
+}
+const byTime = (a: { at: string }, b: { at: string }) =>
+  b.at.localeCompare(a.at);
+function activeCall(c: Ctx, i: Invite) {
+  const claim = callClaim(c, i);
+  return claim
+    ? {
+        working: {
+          by: claim.by,
+          until: claim.until,
+          mine: holdsCall(c, claim),
+        },
+      }
+    : {};
+}
+export function caseAccess(
+  a: OfficeContext,
+  info: CaseMeta,
+  row: { ownerGrantId: string | null; language: string },
+  e: { rmGrantId: string | null; team: string; id: string },
+  f: Facts,
+) {
+  const actualOwner = info.takeover || row.ownerGrantId;
+  const owned = !!actualOwner && actualOwner === a.grant;
+  const central =
+    a.role === "C" &&
+    row.language === a.language &&
+    e.team === a.team &&
+    info.type === "general";
+  const lead = a.role === "H" && e.team === a.team;
+  const rm = a.role === "R" && assignedTo(a, f, e);
+  const member = a.role === "M" && a.id === e.id;
+  const full = ["X", "L"].includes(a.role);
+  const toMe = info.offered === a.grant && (central || rm || lead || full);
+  const canOpen =
+    full ||
+    member ||
+    (owned && (central || lead || rm)) ||
+    (rm && info.type === "private" && !actualOwner && !info.offered);
+  const canTake = !actualOwner && !info.offered && (central || full || lead);
+  const canAnswer =
+    canOpen &&
+    !member &&
+    (owned || (!info.takeover && (a.role === "L" || (rm && !actualOwner))));
+  return {
+    show: canOpen || canTake || lead || toMe,
+    canOpen,
+    canTake,
+    canAnswer,
+    toMe,
+  };
+}
+export function publicDeal(
+  a: OfficeContext,
+  meta: DealMeta,
+  owner: string | null,
+  allowedPerson: boolean,
+) {
+  if (a.role === "Y")
+    return (
+      meta.partner === a.id &&
+      !!meta.partnerUntil &&
+      Date.parse(meta.partnerUntil) > Date.now()
+    );
+  if (a.role === "B") return !owner || owner === a.id;
+  return a.role === "X" || (["R", "L"].includes(a.role) && allowedPerson);
+}
+async function accessDetails(c: Ctx, d: OfficeData) {
+  const { tx, sys, a, cohort } = c;
+  if (!a.pages.includes("permissions")) return;
+  d.matrix = matrix;
+  d.catalogue = catalogue;
+  const full = a.role === "X" || a.role === "S";
+  const rows = await tx.staffGrant.findMany({
+    where: {
+      OR: [{ cohortId: cohort }, ...(full ? [{ cohortId: null }] : [])],
+      ...(!full ? { requestedBy: a.id } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const people = await tx.administrator.findMany({
+    orderBy: { contact: "asc" },
+  });
+  const staffName = (id: string | null) =>
+    id
+      ? (sys.get<string>("name", id) ??
+        people.find((p) => p.id === id)?.contact ??
+        "เจ้าหน้าที่")
+      : "";
+  const roleSummary = full
+    ? rows
+    : await tx.staffGrant.findMany({
+        where: {
+          cohortId: cohort,
+          state: "active",
+          ...(a.role === "H" ? { team: a.team } : {}),
+          startsAt: { lte: new Date() },
+          OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+        },
+      });
+  d.accounts = people
+    .filter((p) => full || p.enabled)
+    .map((p) => {
+      const special = sys.get<{
+        role: "X" | "Y";
+        cohort?: string;
+        expires?: string;
+      }>("trust", p.id);
+      const roles: string[] = roleSummary
+        .filter(
+          (r) =>
+            r.administratorId === p.id &&
+            r.state === "active" &&
+            r.startsAt <= new Date() &&
+            (!r.endsAt || r.endsAt > new Date()),
+        )
+        .map((r) => r.role);
+      if (
+        full &&
+        special &&
+        (!special.expires || Date.parse(special.expires) > Date.now()) &&
+        (special.role === "X" || special.cohort === cohort)
+      )
+        roles.push(special.role);
+      return {
+        id: p.id,
+        name: staffName(p.id),
+        protected: !!special,
+        enabled: p.enabled,
+        contact: full ? p.contact : "",
+        roles: [...new Set(roles)],
+      };
+    });
+  d.grants = rows.map((g): GrantRow => ({
+    id: g.id,
+    user: g.administratorId,
+    name: staffName(g.administratorId),
+    role: g.role,
+    team: g.team ?? "",
+    language: g.queue ?? "",
+    task: g.taskId ?? "",
+    until: g.endsAt?.toISOString() ?? "",
+    reason: g.reason,
+    state: g.state,
+    requester: staffName(g.requestedBy),
+    reviewer: staffName(g.reviewedBy),
+    requesterId: g.requestedBy ?? "",
+    reviewerId: g.reviewedBy ?? "",
+    appliedBy: staffName(g.appliedBy),
+    from: g.startsAt.toISOString(),
+    evidence: g.evidence ?? "",
+  }));
+  if (full) {
+    const audit = await tx.staffAction.findMany({
+      where: {
+        cohortId: cohort,
+        ...(a.role === "S"
+          ? {
+              OR: [
+                { action: { startsWith: "staff." } },
+                { action: { startsWith: "grant." } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { occurredAt: "desc" },
+      take: 500,
+    });
+    d.audit = audit.map((r) => ({
+      id: r.id,
+      who: staffName(r.administratorId),
+      at: r.occurredAt.toISOString(),
+      action: r.action,
+      item: r.entityId,
+      reason: r.reason ?? "",
+      role: r.permission ?? "",
+    }));
+  }
+}
+export async function project(
+  c: Ctx,
+  contexts: OfficeContext[],
+): Promise<OfficeData> {
+  const { tx, a, f, cohort, sys } = c;
+  const is = (...r: string[]) => r.includes(a.role);
+  const can = (key: OfficeContext["pages"][number]) => a.pages.includes(key);
+  const course = await describe(tx, f);
+  const courses: Course[] = [];
+  for (const id of new Set(
+    contexts.filter((x) => x.role === a.role).map((ctx) => ctx.cohort),
+  )) {
+    const row =
+      id === cohort ? course : await describe(tx, await Facts.load(tx, id));
+    courses.push(
+      is("S", "C", "R", "B", "H", "Y", "E", "M")
+        ? {
+            ...row,
+            count: 0,
+            events: 0,
+            capacity: 0,
+            coordinator: "",
+            threshold: 0,
+            maxBonus: 0,
+          }
+        : is("V")
+          ? { ...row, coordinator: "" }
+          : row,
+    );
+  }
+  courses.sort((x, y) => x.number - y.number);
+  const selected = found(courses.find((x) => x.id === cohort));
+  const data: OfficeData = {
+    eventStats: [],
+    workloads: [],
+    context: a,
+    cohort: selected,
+    courses,
+    now: now(),
+    version: f.version,
+    people: [],
+    staff: [],
+    meetings: [],
+    invites: [],
+    teams: [],
+    history: [],
+    cases: [],
+    needs: [],
+    deals: [],
+    notices: [],
+    surveys: [],
+    marks: [],
+    reviews: [],
+    posts: [],
+    accounts: [],
+    grants: [],
+    audit: [],
+    metrics: [],
+    matrix: [],
+    catalogue: [],
+  };
+  await accessDetails(c, data);
+  if (is("S")) return data;
+  if (is("P", "D", "X", "V", "L")) {
+    const ids = courses.map((row) => row.id);
+    const enrollments = await tx.enrollment.findMany({
+      where: { cohortId: { in: ids }, status: "approved" },
+      select: { memberId: true },
+    });
+    const published = await tx.programmeSession.findMany({
+      where: { cohortId: { in: ids }, publishedAt: { not: null } },
+      select: { id: true },
+    });
+    const distinctEvents = new Set(
+      published.map(
+        (row) =>
+          sys.get<{ host: string }>("shared-event", row.id)?.host ?? row.id,
+      ),
+    );
+    data.overall = {
+      people: new Set(enrollments.map((e) => e.memberId)).size,
+      enrollments: enrollments.length,
+      events: distinctEvents.size,
+      groups: await tx.publishedGroup.count({
+        where: { cohortId: { in: ids } },
+      }),
+    };
+  }
+  const members = await tx.enrollment.findMany({
+    where: { cohortId: cohort },
+    include: { member: true, placement: true },
+    orderBy: [{ studentNumber: "asc" }, { createdAt: "desc" }],
+  });
+  const people = new Map(members.map((m) => [m.id, m]));
+  const allowed = new Set(
+    members.filter((m) => assignedTo(a, f, m)).map((e) => e.id),
+  );
+  const loaded = new Map(
+    (
+      await tx.publishedGroupMembership.findMany({
+        where: { cohortId: cohort },
+      })
+    ).map((x) => [x.enrollmentId, x.groupId]),
+  );
+  const findName = (id: string) =>
+    c.staff.find((x) => x.id === id || x.account === id)?.name ??
+    sys.get<string>("name", id) ??
+    "";
+  const memberRole = is("M");
+  const inviteRows = f.list<Invite>("invite");
+  const calls = new Set(
+    inviteRows.filter((i) => i.owner === a.grant).map((i) => i.person),
+  );
+  const eligible = (id: string) =>
+    allowed.has(id) ||
+    (is("C") && calls.has(id) && people.get(id)?.team === a.team);
+  data.staff = c.staff.filter(
+    (s) =>
+      is("X", "L", "P") ||
+      (is("H") && s.team === a.team) ||
+      (is("R") && s.id === a.grant) ||
+      (is("M") && s.id === people.get(a.id)?.rmGrantId) ||
+      (is("B") && s.role === "B") ||
+      (is("C") && s.id === a.grant),
+  );
+  if (is("X", "B"))
+    for (const p of await tx.administrator.findMany({
+      where: { enabled: true },
+    })) {
+      if (
+        sys.get<{ role: string; cohort: string }>("trust", p.id)?.role ===
+          "Y" &&
+        sys.get<{ cohort: string }>("trust", p.id)?.cohort === cohort
+      )
+        data.staff.push({
+          id: p.id,
+          account: p.id,
+          name: findName(p.id),
+          role: "Y",
+          team: "",
+          language: "",
+        });
+    }
+  data.people = members
+    .filter((m) => eligible(m.id))
+    .map((m): Person => {
+      const p = extra(f, m.id);
+      const restricted = is("D", "C");
+      return {
+        id: m.id,
+        memberId: restricted ? "" : m.memberId,
+        code: restricted ? "" : (p.code ?? m.memberId),
+        student: fmtStudent(m.studentNumber, course.number),
+        name: m.member.displayName,
+        contact: is("D") ? "" : (m.member.contact ?? ""),
+        company: restricted ? "" : (p.company ?? ""),
+        language: p.language ?? "zh",
+        hours: p.hours ?? "",
+        status: m.status,
+        owner: is("C", "D") ? "" : (m.rmGrantId ?? ""),
+        assigned: is("C", "D") ? "" : findName(m.rmGrantId ?? ""),
+        group: is("M", "C") ? "" : (m.placement?.groupId ?? ""),
+        liveGroup:
+          is("C") ||
+          (memberRole &&
+            (!course.features.includes("groups") || !course.published))
+            ? ""
+            : (loaded.get(m.id) ?? ""),
+        team: m.team,
+        created: m.createdAt?.toISOString() ?? "",
+        activated: !!p.activated,
+        ...(!p.activated && a.actions.includes("member.access")
+          ? {
+              accessState:
+                p.accessUntil && Date.parse(p.accessUntil) <= Date.now()
+                  ? "expired"
+                  : (p.accessState ?? "new"),
+              accessUntil: p.accessUntil,
+              accessAt: p.accessAt,
+            }
+          : {}),
+        reason: is("P", "X", "L") ? (p.reason ?? "") : "",
+        card: restricted ? "" : (p.card ?? ""),
+        certificate: is("D", "P", "M", "X") ? (p.certificate ?? "") : "",
+        certified: is("D", "P", "M", "X") && !!p.certified,
+        preferred: p.preferred,
+        ...(is("X", "L", "H", "R")
+          ? {
+              paused: p.paused,
+              coverage: p.coverage,
+              coverageTo: p.coverageTo,
+              interests: p.interests,
+              lastSeen: p.lastSeen,
+              extraTo: p.extraTo,
+            }
+          : {}),
+      };
+    });
+  const sessions = await tx.programmeSession.findMany({
+    where: { cohortId: cohort },
+    orderBy: { startsAt: "asc" },
+  });
+  const sessionIds = sessions.map((s) => s.id);
+  const meetings = sessions.map((e): Meeting => ({
+    id: e.id,
+    title: e.title,
+    venue: e.venue,
+    description: e.description,
+    starts: e.startsAt.toISOString(),
+    ends: e.endsAt.toISOString(),
+    ...eventMeta(f, e.id),
+  }));
+  data.meetings = meetings.filter(
+    (e) =>
+      is("X", "P", "L", "D") ||
+      (is("E") && a.task === e.id) ||
+      (is("H", "C", "R") && e.state !== "draft") ||
+      (memberRole &&
+        e.state !== "draft" &&
+        f.get("invite", keyFor(e.id, a.id))),
+  );
+  const attendance = await tx.classAttendance.findMany({
+    where: { sessionId: { in: sessionIds } },
+  });
+  const checked = new Map(
+    attendance.map((x) => [keyFor(x.sessionId, x.enrollmentId), x.status]),
+  );
+  data.invites = inviteRows
+    .filter((i) =>
+      is("C")
+        ? i.owner === a.grant && eligible(i.person)
+        : allowed.has(i.person) && (!is("R") || i.owner === a.grant),
+    )
+    .map((i) => ({
+      ...i,
+      ...(a.actions.includes("call.log") ? activeCall(c, i) : {}),
+      status: statusFor(i),
+      assigned: findName(i.owner),
+      attendance: checked.get(i.id) ?? i.attendance,
+      ...(is("P", "D", "M")
+        ? {
+            attempts: 0,
+            last: "",
+            outcome: "",
+            note: undefined,
+            owner: "",
+            assigned: "",
+            due: "",
+          }
+        : {}),
+    }));
+  const log = f.list<Timeline>("log").sort(byTime);
+  if (can("history") || memberRole)
+    data.history = log.filter(
+      (h) =>
+        !h.caseId &&
+        !h.deal &&
+        (memberRole
+          ? h.visible && h.person === a.id
+          : is("C")
+            ? h.owner === a.grant && eligible(h.person)
+            : allowed.has(h.person) &&
+              (!is("H") || h.type === "call" || h.type === "assignment")),
+    );
+  if (can("cases") || memberRole) {
+    const cases = await tx.supportRequest.findMany({
+      where: { enrollment: { cohortId: cohort } },
+      include: { enrollment: true },
+      orderBy: { createdAt: "desc" },
+    });
+    for (const t of cases) {
+      const info = f.get<CaseMeta>("case", t.id) ?? {
+        type: "general",
+        priority: "normal",
+        updated: t.createdAt.toISOString(),
+      };
+      const { show, canOpen, canAnswer, canTake, toMe } = caseAccess(
+        a,
+        info,
+        t,
+        t.enrollment,
+        f,
+      );
+      if (!show || (!canOpen && t.status === "resolved")) continue;
+      const messages = canOpen
+        ? log
+            .filter((l) => l.caseId === t.id && (!memberRole || l.visible))
+            .reverse()
+        : [];
+      data.cases.push({
+        id: t.id,
+        ref: t.reference,
+        person: canOpen ? t.enrollmentId : "",
+        personName: canOpen
+          ? (people.get(t.enrollmentId)?.member.displayName ?? "")
+          : "",
+        initiator: canOpen ? info.initiator : undefined,
+        event: canOpen ? info.event : undefined,
+        answered: canOpen && !memberRole && !!t.answer,
+        ...(!memberRole
+          ? {
+              emergencyUntil: canOpen ? info.takeoverUntil : undefined,
+              offered: info.offered,
+              offeredName: findName(info.offered ?? ""),
+              toMe,
+              waiting: info.offered
+                ? "team"
+                : (info.waiting ?? (t.answer ? "member" : "staff")),
+              due: info.due,
+            }
+          : {}),
+        subject: canOpen
+          ? t.subject
+          : info.type === "general"
+            ? "เรื่องทั่วไป"
+            : "ผู้ดูแลส่วนตัว",
+        category: t.category,
+        language: t.language,
+        state: t.status,
+        priority: info.priority,
+        owner: memberRole ? "" : info.takeover || t.ownerGrantId || "",
+        ownerName: info.takeover
+          ? "Root Admin"
+          : findName(t.ownerGrantId ?? ""),
+        at: t.createdAt.toISOString(),
+        updated: info.updated,
+        description: canOpen ? t.description : "",
+        type: info.type,
+        parent: info.parent,
+        messages,
+        canOpen,
+        canAnswer,
+        canTake,
+      } satisfies CaseItem);
+    }
+    data.cases.sort((x, y) => y.updated.localeCompare(x.updated));
+  }
+  const needs = f.list<Need>("need").sort(byTime);
+  if (can("needs") || memberRole)
+    data.needs = needs
+      .filter(
+        (n) =>
+          allowed.has(n.person) &&
+          (!memberRole || n.callback || n.consent || n.status === "consent"),
+      )
+      .map((n) =>
+        memberRole
+          ? { ...n, description: "", owner: "", consentBy: undefined }
+          : n,
+      );
+  const deals = await tx.businessDeal.findMany({
+    where: { enrollment: { cohortId: cohort } },
+    orderBy: { updatedAt: "desc" },
+  });
+  if (can("deals"))
+    for (const t of deals) {
+      const m = f.get<DealMeta>("deal", t.id);
+      if (!m || !publicDeal(a, m, t.ownerId, allowed.has(t.enrollmentId)))
+        continue;
+      const need = f.get<Need>("need", m.need);
+      const contact = !!(
+        m.contactAllowed &&
+        need?.consent &&
+        (!need.until || Date.parse(need.until) > Date.now())
+      );
+      const person = people.get(t.enrollmentId);
+      const partner = is("Y");
+      if ((partner || is("B")) && !contact) continue;
+      const privateDeal = is("B", "X");
+      const history = log.filter(
+        (h) =>
+          h.deal === t.id &&
+          (partner
+            ? h.type === "partner" && h.owner === a.id
+            : privateDeal || h.visible),
+      );
+      data.deals.push({
+        id: t.id,
+        person: partner || is("B") ? "" : t.enrollmentId,
+        name: partner
+          ? ""
+          : !is("B") || contact
+            ? (person?.member.displayName ?? "")
+            : "ปิดข้อมูลติดต่อ",
+        contact: partner || !contact ? "" : (person?.member.contact ?? ""),
+        topic: partner ? "งานที่ได้รับมอบหมาย" : t.topic,
+        description: partner ? (m.partnerNote ?? "") : m.description,
+        owner: partner ? "" : (t.ownerId ?? ""),
+        assigned: partner ? "" : findName(t.ownerId ?? ""),
+        stage: m.stage ?? t.stage,
+        next: partner ? "" : (t.nextStep ?? ""),
+        due: partner ? "" : (t.nextAt?.toISOString() ?? ""),
+        updated: t.updatedAt.toISOString(),
+        version: t.version,
+        need: partner ? "" : m.need,
+        history,
+        ...(privateDeal
+          ? {
+              partner: m.partner,
+              partnerUntil: m.partnerUntil,
+              partnerNote: m.partnerNote,
+              contactAllowed: contact,
+            }
+          : partner
+            ? { partnerUntil: m.partnerUntil }
+            : {}),
+      } satisfies Deal);
+    }
+  const notices = f.list<Notice>("notice").sort(byTime);
+  if (can("notices") || memberRole)
+    data.notices = notices.filter((n) =>
+      memberRole
+        ? n.person === a.id && ["sent", "read"].includes(n.status)
+        : allowed.has(n.person) &&
+          (is("X") ||
+            !["message", "ticket", "need", "deal", "score"].includes(n.type)),
+    );
+  const groups = await tx.cohortGroup.findMany({
+    where: { cohortId: cohort },
+    orderBy: { name: "asc" },
+  });
+  const groupScores = f.list<Mark>("groupScore");
+  const liveGroups = new Map(
+    (await tx.publishedGroup.findMany({ where: { cohortId: cohort } })).map(
+      (g) => [g.groupId, g.name],
+    ),
+  );
+  const showLive = memberRole || is("E", "H", "R", "L");
+  if (
+    can("groups") ||
+    can("scores") ||
+    is("L") ||
+    (memberRole &&
+      course.features.includes("groups") &&
+      course.published &&
+      loaded.has(a.id))
+  )
+    data.teams = groups
+      .filter((g) => !showLive || liveGroups.has(g.id))
+      .map((g): Team => ({
+        id: g.id,
+        name: showLive ? liveGroups.get(g.id)! : g.name,
+        count: is("P", "X", "D")
+          ? members.filter(
+              (e) => e.placement?.groupId === g.id && e.status === "approved",
+            ).length
+          : 0,
+        limit: showLive ? 0 : (f.get<number>("limit", g.id) ?? 0),
+        published: [...loaded.values()].filter((group) => group === g.id)
+          .length,
+        score:
+          is("X", "D", "M") && course.features.includes("scores")
+            ? groupScores
+                .filter((r) => r.group === g.id)
+                .reduce((n, r) => n + (r.published ?? 0), 0)
+            : undefined,
+      }));
+  const marks = await tx.classMark.findMany({
+    where: { sessionId: { in: sessionIds } },
+  });
+  if (can("scores") || (memberRole && course.features.includes("scores"))) {
+    for (const m of marks) {
+      if (!allowed.has(m.enrollmentId)) continue;
+      const id = keyFor(m.sessionId, m.enrollmentId);
+      const info = f.get<PersonalMark>("personalScore", id);
+      const released = info?.published ?? (m.published ? m.points : undefined);
+      if (memberRole && released === undefined) continue;
+      data.marks.push({
+        id,
+        person: m.enrollmentId,
+        event: m.sessionId,
+        group: "",
+        points: memberRole ? released! : (info?.base ?? m.points),
+        bonus: memberRole ? 0 : (info?.bonus ?? 0),
+        reason: memberRole ? "" : (info?.reason ?? ""),
+        state: m.published || memberRole ? "released" : "draft",
+        version: m.version,
+        by: memberRole ? "" : (info?.by ?? ""),
+        published: released,
+      });
+    }
+    if (!memberRole)
+      data.marks.push(
+        ...groupScores.filter(
+          (g) => !is("E") || (g.event === a.task && g.by === a.id),
+        ),
+      );
+  }
+  const surveys = await tx.reflectionRound.findMany({
+    where: { sessionId: { in: sessionIds } },
+    include: { replies: { where: { status: "submitted" } } },
+  });
+  if (can("surveys") || (memberRole && course.features.includes("surveys")))
+    for (const r of surveys) {
+      const info = f.get<SurveyMeta>("survey", r.sessionId);
+      const ids: string[] = r.eligibleIds ? JSON.parse(r.eligibleIds) : [];
+      if (memberRole && (!ids.includes(a.id) || info?.visible === false))
+        continue;
+      const replies = r.replies
+        .filter((y) => !memberRole || y.enrollmentId === a.id)
+        .map((y) => {
+          const ans = y.answers as { text?: string; callback?: boolean };
+          return {
+            person: y.enrollmentId,
+            text: is("D") ? "" : (ans.text ?? ""),
+            callback: !is("D") && !!ans.callback,
+            at: y.updatedAt.toISOString(),
+          };
+        });
+      data.surveys.push({
+        id: r.sessionId,
+        event: r.sessionId,
+        title: info?.title ?? "แบบสำรวจ",
+        question: info?.question ?? "",
+        deadline: r.closesAt.toISOString(),
+        status: info?.visible === false ? "draft" : r.state,
+        recipients: memberRole ? 1 : ids.length,
+        completed: replies.length,
+        callback: replies.filter((y) => y.callback).length,
+        answers: replies,
+      } satisfies Survey);
+    }
+  if (can("reviews") || memberRole) {
+    data.reviews = f
+      .list<Review>("review")
+      .filter((r) =>
+        memberRole
+          ? r.person === a.id
+          : is("P")
+            ? !["appeal", "score"].includes(r.kind)
+            : true,
+      )
+      .map((r) =>
+        memberRole ? { ...r, details: undefined, newValue: undefined } : r,
+      )
+      .sort(byTime);
+  }
+  if (can("community") || (memberRole && course.features.includes("community")))
+    data.posts = [...f.list<Post>("post"), ...sys.list<Post>("global")]
+      .filter(
+        (p) =>
+          !memberRole ||
+          (p.status === "published" &&
+            (["cohort", "global"].includes(p.audience) ||
+              (course.published &&
+                course.features.includes("groups") &&
+                p.audience === loaded.get(a.id)))),
+      )
+      .sort(byTime);
+  if (can("report")) {
+    const metrics: Metric[] = [];
+    if (!is("B")) {
+      const roster = is("H") ? data.invites : inviteRows;
+      data.eventStats = meetings
+        .filter((m) => m.state === "published" || m.state === "done")
+        .map((m) => {
+          const list = roster.filter((i) => i.event === m.id);
+          const present = (i: Invite) =>
+            ["late", "present"].includes(checked.get(i.id) ?? i.attendance);
+          const answered = list.filter(
+            (i) => !["pending", "info"].includes(i.rsvp),
+          );
+          const confirmed = list.filter((i) => i.rsvp === "yes");
+          const due = list.filter(
+            (i) => i.rsvp === "pending" && statusFor(i) === "due",
+          );
+          return {
+            id: m.id,
+            title: m.title,
+            starts: m.starts,
+            target: m.target === "all" ? "ทั้งรุ่น" : "เฉพาะกลุ่ม",
+            invited: list.length,
+            responded: answered.length,
+            confirmed: confirmed.length,
+            attendedConfirmed: confirmed.filter(present).length,
+            present: list.filter(present).length,
+            absent: list.filter(
+              (i) => (checked.get(i.id) ?? i.attendance) === "absent",
+            ).length,
+            missing: list.filter((i) => !(checked.get(i.id) || i.attendance))
+              .length,
+            failed: list.filter((i) => i.delivery === "failed").length,
+            due: due.length,
+            later: list.filter(
+              (i) => i.rsvp === "pending" && statusFor(i) === "later",
+            ).length,
+            review: list.filter((i) => i.status === "review").length,
+            unassigned: due.filter((i) => !i.owner).length,
+          };
+        });
+    }
+    if (is("X", "L", "H")) {
+      const operators = data.staff.filter(
+        (s) => s.role === "R" || s.role === "C",
+      );
+      data.workloads = [...operators, { id: "", name: "รอมอบหมาย" }].map(
+        (s) => {
+          const assigned = data.people.filter(
+            (m) => m.status === "approved" && m.owner === s.id,
+          );
+          const rows = data.invites.filter(
+            (i) => i.owner === s.id && i.rsvp === "pending",
+          );
+          const due = rows.filter((i) => i.status === "due");
+          return {
+            id: s.id || "unassigned",
+            name: s.name,
+            assigned: assigned.length,
+            due: due.length,
+            late: due.filter(
+              (i) => i.attempts && Date.parse(i.due) < Date.now(),
+            ).length,
+            unreached: assigned.filter(
+              (p) =>
+                !log.some(
+                  (h) =>
+                    h.person === p.id && ["call", "message"].includes(h.type),
+                ),
+            ).length,
+            waiting: data.cases.filter(
+              (t) => t.state !== "resolved" && t.owner === s.id,
+            ).length,
+          };
+        },
+      );
+    }
+    const add = (
+      category: string,
+      label: string,
+      value: number,
+      total?: number,
+      page?: PageKeyMetric,
+      filter?: string,
+    ) =>
+      metrics.push({
+        category,
+        label,
+        value,
+        total,
+        page: !is("V") && page && can(page) ? page : undefined,
+        filter: !is("V") ? filter : undefined,
+      });
+    const all = is("V", "X"),
+      active = members.filter(
+        (e) => e.status === "approved" && (!is("H") || e.team === a.team),
+      );
+    if (!is("B")) {
+      add(
+        "ทะเบียน",
+        "ผู้เรียนที่อนุมัติแล้ว",
+        active.length,
+        is("H") ? undefined : course.capacity,
+        "members",
+        "approved",
+      );
+      add(
+        "ทะเบียน",
+        "ยังไม่เข้าใช้งาน",
+        active.filter((m) => !extra(f, m.id).activated).length,
+        active.length,
+        "members",
+        "inactive",
+      );
+      if (is("X", "P", "D", "V") && course.features.includes("groups"))
+        add(
+          "ทะเบียน",
+          "รอจัดกลุ่ม",
+          active.filter((m) => !m.placement).length,
+          active.length,
+          "groups",
+          "unassigned",
+        );
+      if (is("P", "X", "V"))
+        add(
+          "ทะเบียน",
+          "รอตรวจข้อมูล",
+          members.filter((e) => e.status === "pending").length,
+          undefined,
+          "members",
+          "pending",
+        );
+      if (all || is("H", "L", "P"))
+        add(
+          "การดูแล",
+          "รอผู้ดูแลหลัก",
+          active.filter((m) => !m.rmGrantId).length,
+          active.length,
+          "members",
+          "unassigned",
+        );
+      if (!is("H")) {
+        add(
+          "กิจกรรม",
+          "เผยแพร่แล้ว",
+          meetings.filter((s) => s.state === "published").length,
+          meetings.length,
+          "schedule",
+          "published",
+        );
+        add(
+          "กิจกรรม",
+          "ส่งไม่ถึง",
+          notices.filter((n) => n.status === "failed").length,
+          notices.length,
+          "notices",
+          "failed",
+        );
+        add(
+          "การเรียน",
+          "มาเรียนหรือมาสาย",
+          attendance.filter((x) => ["present", "late"].includes(x.status))
+            .length,
+          attendance.length,
+          "attendance",
+        );
+        add(
+          "การเรียน",
+          "ตอบแบบสำรวจแล้ว",
+          surveys.reduce((sum, s) => sum + s.replies.length, 0),
+          surveys.reduce(
+            (sum, s) =>
+              sum + (s.eligibleIds ? JSON.parse(s.eligibleIds).length : 0),
+            0,
+          ),
+          "surveys",
+        );
+      }
+      if (all || is("H", "L")) {
+        const rows = is("H") ? data.invites : inviteRows;
+        add(
+          "การดูแล",
+          "ต้องติดต่อทุกนัด",
+          rows.filter((i) => i.rsvp === "pending" && statusFor(i) === "due")
+            .length,
+          undefined,
+        );
+        add(
+          "การดูแล",
+          "นัดโทรภายหลัง",
+          rows.filter((i) => i.rsvp === "pending" && statusFor(i) === "later")
+            .length,
+          undefined,
+        );
+        add(
+          "การดูแล",
+          "ต้องให้หัวหน้าตรวจ",
+          rows.filter((x) => x.status === "review").length,
+          undefined,
+        );
+      }
+      if (all || is("D"))
+        add(
+          "การเรียน",
+          "รอทบทวน",
+          f.list<Review>("review").filter((r) => r.state === "pending").length,
+          undefined,
+          "reviews",
+          "pending",
+        );
+      if (all || is("D"))
+        add(
+          "การเรียน",
+          "เผยแพร่คะแนนแล้ว",
+          marks.filter((x) => x.published).length,
+          marks.length,
+          "scores",
+        );
+      if (all || is("L")) {
+        add(
+          "คุณภาพข้อมูล",
+          "คำขอที่ยังไม่มีผู้ดูแล",
+          needs.filter(
+            (n) =>
+              !n.owner &&
+              !["referred", "closed", "withdrawn"].includes(n.status),
+          ).length,
+          undefined,
+          "needs",
+          "unassigned",
+        );
+        add(
+          "คุณภาพข้อมูล",
+          "งานโทรยังไม่มีผู้รับผิดชอบ",
+          inviteRows.filter(
+            (i) => !i.owner && i.rsvp === "pending" && i.status !== "hold",
+          ).length,
+        );
+        add(
+          "ธุรกิจ",
+          "คำขอให้ติดต่อกลับ",
+          needs.filter((n) => n.callback).length,
+          needs.length,
+          "needs",
+        );
+        add(
+          "ธุรกิจ",
+          "เรื่องที่รออนุญาต",
+          needs.filter((n) => n.status === "consent").length,
+          needs.length,
+          "needs",
+          "consent",
+        );
+        add(
+          "ธุรกิจ",
+          "พร้อมส่งต่อ",
+          needs.filter(
+            (n) =>
+              n.status === "ready" && Date.parse(n.until ?? "") > Date.now(),
+          ).length,
+          needs.length,
+          "needs",
+          "ready",
+        );
+      }
+      if (all)
+        add(
+          "สมาชิกภาพ",
+          "ผู้ที่กลับมาใช้ใน 30 วัน",
+          active.filter(
+            (e) =>
+              Date.parse(extra(f, e.id).lastSeen ?? "") >
+              Date.now() - 2592000000,
+          ).length,
+          active.length,
+        );
+    }
+    if (all || is("B", "L")) {
+      const rows = is("V")
+        ? deals.map((t) => ({
+            stage: f.get<DealMeta>("deal", t.id)?.stage ?? t.stage,
+            due: t.nextAt?.toISOString(),
+          }))
+        : data.deals;
+      add(
+        "ธุรกิจ",
+        "ปิดไม่สำเร็จ",
+        rows.filter((t) => t.stage === "lost").length,
+        rows.length,
+        "deals",
+        "lost",
+      );
+      add(
+        "ธุรกิจ",
+        "เกินนัดติดตาม",
+        rows.filter(
+          (t) =>
+            t.due &&
+            Date.parse(t.due) < Date.now() &&
+            !["won", "lost", "withdrawn"].includes(t.stage),
+        ).length,
+        rows.length,
+        "deals",
+        "overdue",
+      );
+      add(
+        "ธุรกิจ",
+        "รอข้อมูลจาก RM",
+        rows.filter((t) => t.stage === "returned").length,
+        rows.length,
+        "deals",
+        "returned",
+      );
+      add("ธุรกิจ", "ส่งต่อแล้ว", rows.length, undefined, "deals");
+      add(
+        "ธุรกิจ",
+        "ปิดสำเร็จ",
+        rows.filter((t) => t.stage === "won").length,
+        rows.length,
+        "deals",
+        "won",
+      );
+      add(
+        "ธุรกิจ",
+        "รอรับเรื่อง",
+        rows.filter((t) => t.stage === "new").length,
+        rows.length,
+        "deals",
+        "new",
+      );
+    }
+    data.metrics = metrics;
+  }
+  return data;
+}
+type PageKeyMetric = NonNullable<Metric["page"]>;

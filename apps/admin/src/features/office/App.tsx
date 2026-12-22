@@ -1,0 +1,404 @@
+import { useEffect, useRef, useState } from "react";
+import { useMediaQuery } from "@mantine/hooks";
+import { toast } from "sonner";
+import type {
+  OfficeData,
+  OfficeContext,
+  WorkSession,
+  AccessProfile,
+  PageKey,
+} from "@c2t/types/office";
+import { api, Problem } from "./services/http";
+import { Office, type Query, type Edit } from "./lib/context";
+import { links } from "./lib/navigation";
+import { SidePanel, SignIn, Palette } from "./components/Shell";
+import { Editor, Button, Empty } from "./components/Controls";
+import { Page } from "./pages/Page";
+
+const read = () => new URLSearchParams(location.search);
+function readRoute(c: OfficeContext): Query {
+  const url = read();
+  const view = url.get("view") as PageKey;
+  if (!c.pages.includes(view)) return { view: c.pages[0] };
+  return {
+    view,
+    ...Object.fromEntries(
+      ["id", "event", "tab", "filter", "from", "query", "sort"].flatMap((k) =>
+        url.get(k) ? [[k, url.get(k)]] : [],
+      ),
+    ),
+  };
+}
+function remember(c: OfficeContext, q: Query, replace = false) {
+  const url = new URL(location.href);
+  url.search = "";
+  for (const [key, value] of Object.entries({
+    cohort: c.cohort,
+    grant: c.grant,
+    ...q,
+  }))
+    if (value) url.searchParams.set(key, value);
+  history[replace ? "replaceState" : "pushState"]({}, "", url);
+  document.title = links[q.view][0] + " · C2T Workspace";
+}
+function choose(me: WorkSession) {
+  const q = read();
+  return (
+    me.contexts.find(
+      (s) => s.cohort === q.get("cohort") && s.grant === q.get("grant"),
+    ) ??
+    me.contexts.find((s) => s.cohort === q.get("cohort")) ??
+    me.contexts[0]
+  );
+}
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : "ยังเปิดข้อมูลไม่ได้";
+export default function App() {
+  const [profiles, setProfiles] = useState<AccessProfile[]>([]),
+    [session, setSession] = useState<WorkSession>(),
+    [d, setD] = useState<OfficeData>(),
+    [q, setQ] = useState<Query>({ view: "members" });
+  const [error, setError] = useState(""),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [offline, setOffline] = useState(false);
+  const [editor, edit] = useState<Edit>(),
+    [menu, setMenu] = useState(false),
+    [palette, search] = useState(false);
+  const [compact, toggle] = useState(
+    () => localStorage.getItem("office.nav") === "mini",
+  );
+  const narrow = !!useMediaQuery("(max-width: 880px)");
+  const count = useRef(0),
+    attempt = useRef<Record<string, string>>({}),
+    lock = useRef(false),
+    account = useRef("");
+  function go(to: Query, replace = false) {
+    if (!d || !d.context.pages.includes(to.view)) return;
+    setMenu(false);
+    setQ(to);
+    remember(d.context, to, replace);
+  }
+  function reset() {
+    count.current++;
+    setMenu(false);
+    edit(undefined);
+    search(false);
+    setSession(undefined);
+    setD(undefined);
+    setOffline(false);
+    attempt.current = {};
+  }
+  async function show(me: WorkSession, c: OfficeContext, route: Query) {
+    const n = ++count.current;
+    setLoading(true);
+    setError("");
+    setMenu(false);
+    edit(undefined);
+    try {
+      const data = await api.load(c);
+      if (count.current !== n) return;
+      account.current = me.user;
+      setSession(me);
+      setD(data);
+      setQ(route);
+      remember(c, route, true);
+      setOffline(false);
+    } catch (e) {
+      if (n === count.current) {
+        setError(errorText(e));
+        reset();
+        setLoading(false);
+      }
+    } finally {
+      if (n === count.current) setLoading(false);
+    }
+  }
+  async function open(id?: string) {
+    if (lock.current) return;
+    setLoading(true);
+    setError("");
+    reset();
+    const n = count.current;
+    try {
+      const choices = await api.accounts();
+      if (count.current !== n) return;
+      setProfiles(choices);
+      const login = id ?? read().get("as");
+      const me = login ? await api.login(login) : await api.me();
+      if (count.current !== n) return;
+      const c = choose(me);
+      await show(me, c, id ? { view: c.pages[0] } : readRoute(c));
+    } catch (e) {
+      if (count.current === n) {
+        if (!(e instanceof Problem && e.status === 401)) setError(errorText(e));
+        setLoading(false);
+      }
+    }
+  }
+  async function logout() {
+    if (lock.current) return;
+    try {
+      await api.logout();
+    } catch (e) {
+      toast.error(errorText(e));
+      return;
+    }
+    const prefix = "office.draft:" + account.current + ":";
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith(prefix)) sessionStorage.removeItem(key);
+    history.replaceState({}, "", location.pathname);
+    reset();
+    setError("");
+    setLoading(false);
+  }
+  async function reload(quiet = false) {
+    if (!d || lock.current) return;
+    const n = ++count.current;
+    try {
+      const updates = await api.load(d.context);
+      if (n === count.current) {
+        setD(updates);
+        setOffline(false);
+        if (!quiet) toast.success("ข้อมูลเป็นปัจจุบันแล้ว");
+      }
+    } catch (e) {
+      if (n !== count.current) return;
+      if (e instanceof Problem && [401, 403].includes(e.status)) {
+        setError(errorText(e));
+        reset();
+        setLoading(false);
+      } else {
+        setOffline(true);
+        if (!quiet) toast.error(errorText(e));
+      }
+    }
+  }
+  async function run(action: string, body: object, version?: number) {
+    if (!d || lock.current || !d.context.actions.includes(action)) return null;
+    const key = JSON.stringify([d.context.grant, action, body]);
+    const request = attempt.current[key] ?? crypto.randomUUID();
+    attempt.current[key] = request;
+    setBusy(true);
+    lock.current = true;
+    count.current++;
+    try {
+      const current = latest.current.d;
+      if (
+        !current ||
+        current.context.grant !== d.context.grant ||
+        current.context.cohort !== d.context.cohort
+      )
+        throw new Problem(403, "ขอบเขตการทำงานเปลี่ยนไปแล้ว กรุณาเปิดรายการใหม่");
+      const result = await api.post(
+        d.context,
+        version ?? current.version,
+        action,
+        body,
+        request,
+      );
+      delete attempt.current[key];
+      try {
+        let active = d.context;
+        if (
+          action === "course.create" ||
+          action === "member.review" ||
+          action === "member.status" ||
+          action.startsWith("grant.") ||
+          action.startsWith("staff.")
+        ) {
+          const fresh = await api.me();
+          setSession(fresh);
+          setProfiles(await api.accounts());
+          active =
+            fresh.contexts.find((c) => c.grant === d.context.grant) ??
+            fresh.contexts[0];
+        }
+        const data = await api.load(active);
+        setD(data);
+        setOffline(false);
+        toast.success(result.message);
+      } catch (err) {
+        if (err instanceof Problem && [401, 403].includes(err.status)) {
+          reset();
+          setError(errorText(err));
+          setLoading(false);
+        } else {
+          setOffline(true);
+          toast.warning("บันทึกแล้ว แต่ยังโหลดข้อมูลล่าสุดไม่ได้");
+        }
+      }
+      return result;
+    } catch (e) {
+      if (e instanceof Problem && [401, 403].includes(e.status)) {
+        if (e.status === 401) {
+          reset();
+          setError(errorText(e));
+        } else toast.error(errorText(e));
+      } else if (e instanceof Problem && e.status === 409) {
+        toast.warning(e.message, { duration: 6500 });
+        try {
+          const synced = await api.load(d.context);
+          setD(synced);
+        } catch {
+          setOffline(true);
+        }
+      } else toast.error(errorText(e), { duration: 5000 });
+      return null;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const latest = useRef({
+    open,
+    reload,
+    d,
+    session,
+    show,
+    editor,
+    menu,
+    palette,
+    q,
+  });
+  latest.current = { open, reload, d, session, show, editor, menu, palette, q };
+  useEffect(() => {
+    void latest.current.open();
+    const handle = () => {
+      const { d, session, show } = latest.current;
+      if (!d || !session) return;
+      const ctx = choose(session);
+      if (ctx.grant !== d.context.grant)
+        void show(session, ctx, readRoute(ctx));
+      else {
+        setQ(readRoute(ctx));
+        setMenu(false);
+        edit(undefined);
+        search(false);
+      }
+    };
+    const keyboard = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !latest.current.editor &&
+        latest.current.d
+      ) {
+        e.preventDefault();
+        setMenu(false);
+        search((old) => !old);
+      }
+    };
+    let last = Date.now();
+    let polling = false;
+    const refresh = async () => {
+      const { d, q, editor, reload } = latest.current;
+      const fast = ["work", "queue", "cases", "portal", "invitations"].includes(
+        q.view,
+      );
+      if (
+        polling ||
+        document.hidden ||
+        !d ||
+        lock.current ||
+        editor ||
+        Date.now() - last < (fast ? 3800 : 17600)
+      )
+        return;
+      polling = true;
+      try {
+        await reload(true);
+      } finally {
+        polling = false;
+        last = Date.now();
+      }
+    };
+    const timer = setInterval(() => void refresh(), 2000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("popstate", handle);
+    document.addEventListener("keydown", keyboard);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("popstate", handle);
+      document.removeEventListener("keydown", keyboard);
+    };
+  }, []);
+  if (loading)
+    return (
+      <main className="loader-view" aria-busy="true">
+        <aside />
+        {Array.from({ length: 9 }, (_, i) => (
+          <span key={i} />
+        ))}
+      </main>
+    );
+  if (!d || !session)
+    return (
+      <SignIn
+        profiles={profiles}
+        login={open}
+        error={error}
+        pending={loading}
+        retry={() => void open()}
+      />
+    );
+  return (
+    <Office.Provider
+      value={{
+        d,
+        q,
+        go,
+        session,
+        profiles,
+        can: (key) => d.context.actions.includes(key),
+        run,
+        edit,
+        busy,
+        reload: () => void reload(),
+        patch: (partial, replace) => go({ ...q, ...partial }, replace),
+        switchContext: (x) =>
+          void show(session, x, {
+            view: x.pages.includes(q.view) ? q.view : x.pages[0],
+          }),
+        switchProfile: (id) => (id ? void open(id) : void logout()),
+        logout: () => void logout(),
+        menu: () => setMenu(true),
+        search: () => search(true),
+        isMobile: narrow,
+        compact,
+        toggle: () => {
+          localStorage.setItem("office.nav", compact ? "wide" : "mini");
+          toggle(!compact);
+        },
+      }}
+    >
+      <div className={"office-app" + (compact ? " shrunk" : "")}>
+        <SidePanel opened={menu} close={() => setMenu(false)} />
+        <main className="office-main" aria-busy={busy}>
+          {offline && (
+            <div className="offline" role="status">
+              ยังไม่ได้ข้อมูลล่าสุด ร่างยังอยู่
+              <Button onClick={() => void reload()}>โหลดอีกครั้ง</Button>
+            </div>
+          )}
+          {busy && <div className="saving" aria-label="กำลังบันทึก" />}
+          {d.context.pages.includes(q.view) ? (
+            <Page key={[d.context.grant, q.view, q.event, q.tab].join(":")} />
+          ) : (
+            <Empty
+              title="ไม่มีสิทธิ์เปิดหน้านี้"
+              action={
+                <Button onClick={() => go({ view: d.context.pages[0] })}>
+                  กลับหน้าหลัก
+                </Button>
+              }
+            />
+          )}
+        </main>
+      </div>
+      {palette && <Palette close={() => search(false)} />}
+      {editor && <Editor edit={editor} close={() => edit(undefined)} />}
+    </Office.Provider>
+  );
+}

@@ -1,0 +1,1063 @@
+import type { CommandResponse, Invite, Need, Notice } from "@c2t/types/office";
+import type { Input } from "./input.js";
+import {
+  type Ctx,
+  getPerson,
+  findInvite,
+  addHistory,
+  assert,
+  check,
+  fresh,
+  found,
+  extra,
+  eventMeta,
+  now,
+  uid,
+  pushNotice,
+  assignedTo,
+  callClaim,
+  holdsCall,
+} from "./facts.js";
+import {
+  caseAccess,
+  publicDeal,
+  type CaseMeta,
+  type DealMeta,
+} from "./snapshot.js";
+import { sharedAnswer } from "./shared-events.js";
+import { storeCaseFile } from "./attachments.js";
+import { readEvent } from "./programme.js";
+
+async function contactRow(c: Ctx, event: string, person: string) {
+  const inv = findInvite(c, event, person);
+  const e = found(
+    await c.tx.enrollment.findFirst({
+      where: { id: person, cohortId: c.cohort, status: "approved" },
+    }),
+  );
+  check(
+    c.a.role === "C"
+      ? e.team === c.a.team &&
+          inv.owner === c.a.grant &&
+          extra(c.f, e.id).language === c.a.language
+      : assignedTo(c.a, c.f, e),
+  );
+  if (c.a.role === "R") check(inv.owner === c.a.grant);
+  return inv;
+}
+export function answer(c: Ctx, old: Invite, choice: "yes" | "no") {
+  const m = eventMeta(c.f, old.event);
+  fresh(m.state === "published", "กิจกรรมนี้ปิดรับคำตอบแล้ว");
+  const others = c.f
+    .list<Invite>("invite")
+    .filter((i) => i.event === old.event && i.id !== old.id);
+  const full =
+    m.capacity && others.filter((i) => i.rsvp === "yes").length >= m.capacity;
+  const rsvp = choice === "yes" && full ? "waitlist" : choice;
+  const newRow: Invite = {
+    ...old,
+    rsvp,
+    status: "done",
+    answerAt: now(),
+    updated: now(),
+    version: old.version + 1,
+  };
+  c.f.set("invite", old.id, newRow);
+  if (old.rsvp === "yes" && choice === "no") {
+    const waiting = others
+      .filter((i) => i.rsvp === "waitlist")
+      .sort((a, b) => a.updated.localeCompare(b.updated))[0];
+    if (waiting) {
+      c.f.set("invite", waiting.id, {
+        ...waiting,
+        rsvp: "yes",
+        updated: now(),
+        version: waiting.version + 1,
+      });
+      pushNotice(
+        c.f,
+        waiting.person,
+        "event",
+        "ได้สิทธิ์เข้าร่วมแล้ว",
+        "มีที่นั่งว่างจากคิวสำรอง",
+        old.event,
+        old.event,
+      );
+    }
+  }
+  return newRow;
+}
+async function logCall(
+  c: Ctx,
+  p: Input,
+  key: string,
+): Promise<CommandResponse> {
+  const { a, f, tx } = c;
+  const person = p.id("person"),
+    event = p.id("event");
+  const old = await contactRow(c, event, person);
+  const meeting = await readEvent(c, event);
+  const claim = callClaim(c, old);
+  if (key === "call.end") {
+    fresh(!claim || holdsCall(c, claim), "กำลังติดตามโดยเจ้าหน้าที่อีกคน");
+    f.remove("callClaim", old.id);
+    return { id: old.id, message: "จบสายแล้ว บันทึกผลติดต่อได้ที่หน้าเดิม" };
+  }
+  const version = p.num("version", 1, 1000000);
+  const note = p.text("note", 2000, true);
+  const changed = version !== old.version || old.rsvp !== "pending";
+  if (changed && p.bool("noteOnly")) {
+    assert(note, "กรุณาระบุบันทึก");
+    addHistory(c, person, "call", note, {
+      event,
+      status: "บันทึกหลังได้รับคำตอบ",
+      owner: a.grant,
+    });
+    return { id: old.id, message: "เก็บประวัติแล้ว คงคำตอบล่าสุดของสมาชิกไว้" };
+  }
+  fresh(!claim || holdsCall(c, claim), "มีคนกำลังติดตามรายนี้ กรุณาเลือกคนถัดไป");
+  fresh(!changed, "คำตอบหรือผู้รับผิดชอบเปลี่ยนแล้ว ร่างยังอยู่ กรุณาตรวจข้อมูลล่าสุด");
+  fresh(
+    eventMeta(f, event).state === "published" && meeting.endsAt > new Date(),
+    "ปิดกิจกรรมแล้ว",
+  );
+  fresh(
+    !!old.owner && old.status !== "hold" && !extra(f, person).paused,
+    "พักการติดต่อ หรือยังไม่มีผู้รับงาน",
+  );
+  if (key === "call.begin") {
+    fresh(!old.shadow, "ติดตามจากรุ่นผู้จัดแล้ว");
+    f.set("callClaim", old.id, {
+      workstation: c.workstation,
+      by: a.name,
+      grant: a.grant,
+      version: old.version,
+      until: new Date(Date.now() + 15 * 60000).toISOString(),
+    });
+    return { id: old.id, message: "จองงานโทรไว้ 15 นาที · จำลองการโทรเท่านั้น" };
+  }
+  f.remove("callClaim", old.id);
+  const result =
+    key === "call.defer"
+      ? "retry"
+      : p.one("outcome", [
+          "reached",
+          "unavailable",
+          "retry",
+          "wrong",
+          "declined",
+          "chat",
+          "review",
+        ]);
+  const rsvp = p.one("rsvp", ["yes", "no", "pending"]);
+  assert(
+    ["reached", "chat"].includes(result) || rsvp === "pending",
+    "เลือกคำตอบได้เมื่อสมาชิกตอบจริงเท่านั้น",
+  );
+  const next = p.date("next", true, true);
+  if (next)
+    assert(
+      Date.parse(next) < meeting.startsAt.getTime(),
+      "เวลาติดตามต้องอยู่ก่อนเริ่มงาน",
+    );
+  assert(!next || rsvp === "pending", "สมาชิกตอบรับแล้ว ไม่ต้องตั้งโทรตามอีก");
+  if (result === "retry" || result === "unavailable")
+    assert(next || p.bool("review"), "กำหนดเวลาลองใหม่ หรือส่งหัวหน้าตรวจ");
+  if (
+    result === "wrong" ||
+    result === "declined" ||
+    result === "review" ||
+    p.bool("review")
+  )
+    assert(note, "โปรดระบุเหตุผลให้หัวหน้าตรวจ");
+  if (result === "declined") {
+    f.set("person", person, { ...extra(f, person), paused: true });
+    for (const other of f.list<Invite>("invite"))
+      if (
+        other.person === person &&
+        other.rsvp === "pending" &&
+        other.id !== old.id &&
+        eventMeta(f, other.event).state === "published"
+      )
+        f.set("invite", other.id, {
+          ...other,
+          status: "hold",
+          version: other.version + 1,
+        });
+  }
+  const current =
+    rsvp !== "pending" ? await sharedAnswer(c, old, rsvp, answer) : old;
+  const status =
+    rsvp !== "pending"
+      ? "done"
+      : result === "declined"
+        ? "hold"
+        : p.bool("review") || result === "review" || result === "wrong"
+          ? "review"
+          : next
+            ? "later"
+            : "review";
+  const inv: Invite = {
+    ...current,
+    status,
+    due: next || current.due,
+    updated: now(),
+    version: old.version + 1,
+    last: now(),
+    attempts: old.attempts + 1,
+    outcome: result,
+  };
+  f.set("invite", old.id, inv);
+  const summary = {
+    reached: "ติดต่อได้",
+    unavailable: "ไม่รับสาย",
+    retry: "ขอให้ติดต่อกลับ",
+    wrong: "เบอร์ไม่ถูกต้อง",
+    declined: "ขอให้หยุดติดต่อ",
+    chat: "ตอบทางข้อความ",
+    review: "ส่งหัวหน้าตรวจ",
+  }[result];
+  const outcome = next
+    ? ("retry" as const)
+    : rsvp === "yes"
+      ? ("confirmed" as const)
+      : ("unavailable" as const);
+  const data = { outcome, nextAt: next ? new Date(next) : null };
+  await tx.supportCall.upsert({
+    where: {
+      enrollmentId_sessionId: { enrollmentId: person, sessionId: event },
+    },
+    create: { enrollmentId: person, sessionId: event, ...data },
+    update: { ...data, version: { increment: 1 } },
+  });
+  addHistory(c, person, "call", note || summary, {
+    event,
+    status:
+      summary +
+      (rsvp === "yes" ? " · เข้าร่วม" : rsvp === "no" ? " · ไม่เข้าร่วม" : ""),
+    next,
+    owner: a.grant,
+  });
+  if (rsvp !== "pending")
+    pushNotice(
+      f,
+      person,
+      "rsvp",
+      "บันทึกคำตอบแล้ว",
+      meeting.title +
+        " · " +
+        (inv.rsvp === "waitlist"
+          ? "คิวสำรอง"
+          : rsvp === "yes"
+            ? "เข้าร่วม"
+            : "ไม่เข้าร่วม"),
+      event,
+      event,
+    );
+  return {
+    id: inv.id,
+    message:
+      status === "later"
+        ? "ตั้งนัดติดตามแล้ว"
+        : status === "review"
+          ? "ส่งเข้าคิวหัวหน้าแล้ว"
+          : inv.rsvp === "waitlist"
+            ? "ที่นั่งเต็ม บันทึกเป็นคิวสำรองแล้ว"
+            : "บันทึกผลติดต่อแล้ว",
+  };
+}
+async function callOwners(c: Ctx, p: Input) {
+  const owner = found(
+    c.staff.find((x) => x.id === p.id("owner") && ["R", "C"].includes(x.role)),
+    "กรุณาเลือกผู้รับงานที่ยังปฏิบัติงานอยู่",
+  );
+  const event = p.id("event");
+  const next = p.date("due", true, true);
+  const meeting = await readEvent(c, event);
+  assert(
+    !next || Date.parse(next) < meeting.startsAt.getTime(),
+    "นัดติดตามต้องอยู่ก่อนเวลาเริ่มกิจกรรม",
+  );
+  fresh(eventMeta(c.f, event).state === "published");
+  const ids = p.ids();
+  let count = 0;
+  for (const id of ids) {
+    const old = await contactRow(c, event, id);
+    const member = await getPerson(c, id);
+    fresh(!callClaim(c, old), "มีคนกำลังโทรอยู่ รอให้จบสายแล้วค่อยมอบหมาย");
+    check(
+      owner.role === "C"
+        ? owner.team === member.team &&
+            extra(c.f, id).language === owner.language
+        : owner.id === member.rmGrantId ||
+            (extra(c.f, id).coverage === owner.id &&
+              Date.parse(extra(c.f, id).coverageTo ?? "") > Date.now()),
+      "กรุณาเลือก RM ประจำตัวหรือผู้รับเวร หรือทีมกลางที่ตรงภาษาและทีม",
+    );
+    fresh(
+      old.rsvp === "pending" && !old.shadow && old.status !== "hold",
+      "มีสมาชิกตอบแล้วหรือแจ้งงดติดต่อ โปรดตรวจรายการใหม่",
+    );
+    if (old.owner === owner.id && !next && old.status !== "review") continue;
+    c.f.set("invite", old.id, {
+      ...old,
+      version: old.version + 1,
+      owner: owner.id,
+      status: next && Date.parse(next) > Date.now() ? "later" : "due",
+      due: next || now(),
+    });
+    addHistory(
+      c,
+      id,
+      "assignment",
+      "มอบหมายให้ " + owner.name + " ติดตามเฉพาะกิจกรรมนี้",
+      { event, next, owner: owner.id },
+    );
+    count++;
+  }
+  return {
+    id: event,
+    count,
+    message:
+      "มอบหมายแล้ว " +
+      count +
+      " รายการ" +
+      (count < ids.length
+        ? " · เจ้าของเดิม " + (ids.length - count) + " รายการ"
+        : ""),
+  };
+}
+async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
+  const { a, f, tx } = c;
+  if (
+    key === "case.create" ||
+    key === "member.ask" ||
+    key === "member.message"
+  ) {
+    const person = key === "member.ask" ? a.id : p.id("person");
+    const e = await getPerson(c, person);
+    const type =
+      key === "member.message"
+        ? "private"
+        : p.one("type", ["private", "general"]);
+    const subject =
+      key === "member.message" ? "ข้อความจากผู้ดูแล" : p.text("subject", 160);
+    const text = p.text("text", 3000);
+    const language = extra(f, person).language ?? "zh";
+    const priority = p.has("priority")
+      ? p.one("priority", ["normal", "high"])
+      : "normal";
+    const category = p.has("category")
+      ? p.one("category", ["programme", "membership", "account", "other"])
+      : "programme";
+    const event = p.id("event", true);
+    if (event) findInvite(c, event, person);
+    const reference = "HD-" + uid().slice(0, 7).toUpperCase();
+    if (key === "member.message") {
+      check(!extra(f, person).paused, "สมาชิกขอหยุดการติดต่อเชิงรุก");
+      const old = await tx.supportRequest.findMany({
+        where: {
+          enrollmentId: person,
+          status: { not: "resolved" },
+          subject: "ข้อความจากผู้ดูแล",
+        },
+      });
+      const existing = old.find(
+        (t) =>
+          f.get<CaseMeta>("case", t.id)?.type === "private" &&
+          t.ownerGrantId === e.rmGrantId &&
+          !f.get<CaseMeta>("case", t.id)?.takeover,
+      );
+      if (existing) {
+        await tx.supportMessage.create({
+          data: { requestId: existing.id, author: "staff", text },
+        });
+        addHistory(c, person, "message", text, {
+          caseId: existing.id,
+          visible: true,
+        });
+        f.set("case", existing.id, {
+          ...f.get<CaseMeta>("case", existing.id),
+          updated: now(),
+          waiting: "member",
+        });
+        pushNotice(f, person, "message", a.name, text, "", existing.id);
+        return { id: existing.id, message: "ส่งเข้าห้องดูแลเดิมแล้ว" };
+      }
+    }
+    const owner = type === "private" ? e.rmGrantId : null;
+    const t = await tx.supportRequest.create({
+      data: {
+        reference,
+        category,
+        subject,
+        description: text,
+        language,
+        enrollmentId: person,
+        status: owner ? "in_progress" : "received",
+        ownerGrantId: owner,
+      },
+    });
+    f.set<CaseMeta>("case", t.id, {
+      type,
+      priority,
+      updated: now(),
+      event,
+      initiator: a.name,
+      waiting: a.role === "M" ? "staff" : "member",
+    });
+    addHistory(
+      c,
+      person,
+      key === "member.message" ? "message" : "case",
+      key === "member.message"
+        ? text
+        : "เปิดเรื่อง " + reference + " · " + subject,
+      { visible: true, topic: t.id },
+    );
+    if (a.role !== "M")
+      pushNotice(f, person, "ticket", subject, text, "", t.id);
+    return {
+      id: t.id,
+      message:
+        key === "member.message"
+          ? "ส่งข้อความถึงสมาชิกแล้ว"
+          : "เปิดเคส " + reference + " แล้ว",
+    };
+  }
+  const id = p.id();
+  const t = found(
+    await tx.supportRequest.findFirst({
+      where: { id, enrollment: { cohortId: c.cohort } },
+      include: { enrollment: true },
+    }),
+  );
+  const info = f.get<CaseMeta>("case", id) ?? {
+    type: "general",
+    priority: "normal",
+    updated: t.createdAt.toISOString(),
+  };
+  const rights = caseAccess(a, info, t, t.enrollment, f);
+  const person = t.enrollmentId;
+  if (
+    key === "case.accept" ||
+    key === "case.decline" ||
+    key === "case.cancelTransfer"
+  ) {
+    fresh(!!info.offered && t.status !== "resolved", "คำขอโอนสิ้นสุดแล้ว");
+    if (key === "case.cancelTransfer") check(rights.show);
+    else check(rights.toMe);
+    if (key === "case.accept") {
+      const count = await tx.supportRequest.updateMany({
+        where: { id, ownerGrantId: t.ownerGrantId },
+        data: { ownerGrantId: a.grant, status: "in_progress" },
+      });
+      fresh(count.count === 1);
+      info.takeover = undefined;
+      info.takeoverUntil = undefined;
+      info.previous = undefined;
+      addHistory(c, person, "case", "ยืนยันรับช่วงโดย " + a.name, {
+        caseId: id,
+        owner: a.grant,
+      });
+      pushNotice(
+        f,
+        person,
+        "ticket",
+        "ผู้ดูแลเคส " + t.reference + " เปลี่ยนแล้ว",
+        a.name,
+        "",
+        id,
+      );
+    } else {
+      addHistory(
+        c,
+        person,
+        "case",
+        (key === "case.cancelTransfer" ? "ยกเลิกคำขอโอน" : "ไม่สามารถรับช่วงได้") +
+          " · " +
+          p.text("reason", 400),
+        { caseId: id, owner: a.grant },
+      );
+    }
+    info.offered = undefined;
+    info.waiting = "staff";
+  } else if (
+    key === "case.claim" ||
+    key === "case.claimLead" ||
+    key === "root.takeover"
+  ) {
+    if (key === "case.claim") check(rights.canTake);
+    else {
+      check(rights.show);
+      p.text("reason", 400);
+    }
+    if (a.role === "X" && key !== "case.claim") {
+      check(key === "root.takeover");
+      info.previous = t.ownerGrantId ?? undefined;
+      info.takeoverUntil = p.date("until", false, true);
+    }
+    fresh(t.status !== "resolved", "เรื่องนี้ปิดแล้ว");
+    const count = await tx.supportRequest.updateMany({
+      where: { id, ownerGrantId: t.ownerGrantId },
+      data: {
+        ownerGrantId: a.role === "X" ? null : a.grant,
+        status: "in_progress",
+      },
+    });
+    fresh(count.count === 1, "เรื่องนี้มีคนรับไปแล้ว");
+    info.takeover = a.role === "X" ? a.grant : undefined;
+    info.offered = undefined;
+    info.waiting = "staff";
+    if (key !== "case.claim")
+      pushNotice(
+        f,
+        person,
+        "ticket",
+        "ผู้ดูแลเคส " + t.reference + " เปลี่ยนแล้ว",
+        a.name,
+        "",
+        id,
+      );
+    addHistory(
+      c,
+      person,
+      "case",
+      key === "case.claim"
+        ? "รับเรื่อง"
+        : "รับช่วง · " +
+            p.text("reason", 400) +
+            (info.takeoverUntil ? " · ถึง " + info.takeoverUntil : ""),
+      { caseId: id, owner: a.grant },
+    );
+  } else if (key === "case.transfer" || key === "case.escalate") {
+    check(rights.show && t.status !== "resolved");
+    if (key === "case.escalate") check(rights.canAnswer);
+    fresh(!info.offered, "มีคำขอโอนที่กำลังรอรับอยู่แล้ว");
+    const destination =
+      key === "case.escalate"
+        ? t.enrollment.rmGrantId || c.staff.find((s) => s.role === "L")?.id
+        : p.id("owner");
+    const owner = found(
+      c.staff.find((s) => s.id === destination),
+      "ยังไม่มีผู้รับในรุ่นนี้",
+    );
+    assert(
+      owner.id !== t.ownerGrantId && owner.id !== a.grant,
+      "กรุณาเลือกผู้รับคนใหม่",
+    );
+    check(
+      (owner.role === "R" && owner.id === t.enrollment.rmGrantId) ||
+        (owner.role === "H" && owner.team === t.enrollment.team) ||
+        (owner.role === "C" &&
+          info.type === "general" &&
+          owner.language === t.language &&
+          owner.team === t.enrollment.team) ||
+        owner.role === "L",
+    );
+    const reason = p.text("reason", 400);
+    info.offered = owner.id;
+    info.due = p.date("due", false, true);
+    addHistory(c, person, "case", "ขอโอนให้ " + owner.name + " · " + reason, {
+      caseId: id,
+      next: info.due,
+      owner: a.grant,
+    });
+  } else if (key === "case.split") {
+    check(rights.canAnswer);
+    const subject = p.text("subject", 160),
+      text = p.text("text", 2000);
+    const linked = await tx.supportRequest.create({
+      data: {
+        enrollmentId: person,
+        language: t.language,
+        subject,
+        description: text,
+        category: t.category,
+        reference: "HD-" + uid().slice(0, 7).toUpperCase(),
+        ownerGrantId: t.ownerGrantId,
+        status: t.ownerGrantId ? "in_progress" : "received",
+      },
+    });
+    f.set("case", linked.id, {
+      ...info,
+      parent: id,
+      offered: undefined,
+      initiator: a.name,
+      waiting: "staff",
+      updated: now(),
+    });
+    addHistory(c, person, "case", "แยกเรื่องเป็น " + linked.reference, {
+      caseId: id,
+    });
+    return { id: linked.id, message: "แยกเรื่องและเชื่อมกับเคสเดิมแล้ว" };
+  } else if (key === "case.reply" || key === "member.respond") {
+    const member = key === "member.respond";
+    check(member ? person === a.id : rights.canAnswer);
+    fresh(member || t.status !== "resolved", "เปิดเคสอีกครั้งก่อนตอบ");
+    const text = p.text("text", 3000);
+    const visible = member || !p.bool("internal");
+    const attachment = await storeCaseFile(c, id, p, visible);
+    if (visible) {
+      info.waiting = member ? "staff" : "member";
+      if (!info.offered) info.due = undefined;
+      await tx.supportMessage.create({
+        data: { requestId: id, author: member ? "member" : "staff", text },
+      });
+      await tx.supportRequest.update({
+        where: { id },
+        data: {
+          status: t.ownerGrantId || info.takeover ? "in_progress" : "received",
+          answer: member ? null : text,
+        },
+      });
+      if (!member) pushNotice(f, person, "ticket", t.subject, text, "", id);
+    }
+    addHistory(c, person, visible ? "message" : "note", text, {
+      caseId: id,
+      visible,
+      owner: a.grant,
+      attachment,
+    });
+  } else {
+    check(rights.canAnswer);
+    const closing = key === "case.close";
+    fresh((t.status !== "resolved") === closing);
+    const reason = p.text("reason", 500);
+    assert(!closing || !!t.answer, "กรุณาตอบสมาชิกก่อนปิดเรื่อง");
+    assert(!closing || !info.offered, "รอยืนยันรับช่วงหรือยกเลิกการโอนก่อนปิดเรื่อง");
+    info.due = undefined;
+    info.waiting = "staff";
+    await tx.supportRequest.update({
+      where: { id },
+      data: {
+        status: closing
+          ? "resolved"
+          : t.ownerGrantId || info.takeover
+            ? "in_progress"
+            : "received",
+      },
+    });
+    addHistory(c, person, "case", reason, { caseId: id });
+    pushNotice(
+      f,
+      person,
+      "ticket",
+      closing ? "ปิดเรื่องแล้ว" : "เปิดเรื่องอีกครั้ง",
+      t.subject,
+      "",
+      id,
+    );
+  }
+  f.set("case", id, { ...info, updated: now() });
+  return {
+    id,
+    message:
+      (
+        {
+          "case.accept": "รับช่วงและแจ้งสมาชิกแล้ว",
+          "case.decline": "ส่งเคสกลับเจ้าของเดิมแล้ว",
+          "case.transfer": "ส่งคำขอแล้ว เจ้าของเดิมดูแลต่อจนกว่าผู้รับยืนยัน",
+          "case.escalate": "ส่งให้ทีมดูแลยืนยันรับช่วงแล้ว",
+          "case.claim": "รับเคสแล้ว",
+          "case.reply": p.bool("internal")
+            ? "เก็บโน้ตเฉพาะทีมแล้ว"
+            : "ส่งคำตอบถึงสมาชิกแล้ว",
+          "case.close": "ปิดเคสแล้ว",
+          "member.respond": "ส่งข้อความแล้ว",
+          "case.reopen": "เปิดเคสอีกครั้งแล้ว",
+        } as Record<string, string>
+      )[key] ?? "ปรับผู้รับผิดชอบเคสแล้ว",
+  };
+}
+export async function care(
+  c: Ctx,
+  key: string,
+  p: Input,
+): Promise<CommandResponse> {
+  if (key === "contact.resume") {
+    const e = await getPerson(c, p.id("person"));
+    const prior = extra(c.f, e.id);
+    fresh(!!prior.paused, "ไม่ได้พักการติดต่อ");
+    assert(p.bool("confirmed"), "กรุณายืนยันว่าผู้เรียนอนุญาตให้ติดต่ออีกครั้งแล้ว");
+    const reason = p.text("reason", 400);
+    c.f.set("person", e.id, { ...prior, paused: false });
+    for (const i of c.f.list<Invite>("invite"))
+      if (
+        i.person === e.id &&
+        i.status === "hold" &&
+        i.rsvp === "pending" &&
+        eventMeta(c.f, i.event).state === "published"
+      )
+        c.f.set("invite", i.id, {
+          ...i,
+          status: "review",
+          version: i.version + 1,
+        });
+    addHistory(c, e.id, "assignment", "กลับมาติดต่อได้ · " + reason);
+    return { id: e.id, message: "ยกเลิกการพักแล้ว กรุณาตรวจคิวก่อนติดตาม" };
+  }
+  if (key === "call.message") {
+    const person = p.id("person"),
+      event = p.id("event");
+    const old = await contactRow(c, event, person);
+    const row = await readEvent(c, event);
+    check(
+      old.rsvp === "pending" &&
+        !old.shadow &&
+        old.status !== "hold" &&
+        !extra(c.f, person).paused &&
+        eventMeta(c.f, event).state === "published",
+    );
+    const text = p.text("text", 1200);
+    pushNotice(c.f, person, "reminder", row.title, text, event, event);
+    addHistory(c, person, "message", text, {
+      owner: c.a.grant,
+      event,
+      visible: true,
+    });
+    return { id: old.id, message: "แจ้งสมาชิกในนัดที่ได้รับมอบหมายแล้ว" };
+  }
+  if (key === "call.assign") return callOwners(c, p);
+  if (["call.log", "call.defer", "call.begin", "call.end"].includes(key))
+    return logCall(c, p, key);
+  if (key === "member.note") {
+    const e = await getPerson(c, p.id("person"));
+    addHistory(c, e.id, "note", p.text("text", 3000), {
+      next: p.date("next", true, true),
+      owner: c.a.grant,
+    });
+    return { id: e.id, message: "เก็บบันทึกภายในแล้ว" };
+  }
+  if (key === "member.rsvp") {
+    const old = findInvite(c, p.id("event"), c.a.id);
+    fresh(old.version === p.num("version", 1, 100000));
+    const event = await readEvent(c, old.event);
+    const details = eventMeta(c.f, old.event);
+    fresh(details.respond !== false, "นัดนี้แจ้งเพื่อทราบเท่านั้น");
+    fresh(
+      event.endsAt > new Date() &&
+        (!details.replyBy || Date.parse(details.replyBy) > Date.now()),
+      "ปิดรับคำตอบแล้ว กรุณาติดต่อทีมดูแล",
+    );
+    const res = await sharedAnswer(
+      c,
+      old,
+      p.one("choice", ["yes", "no"]),
+      answer,
+    );
+    addHistory(
+      c,
+      c.a.id,
+      "rsvp",
+      res.rsvp === "yes"
+        ? "ตอบเข้าร่วม"
+        : res.rsvp === "no"
+          ? "ตอบไม่เข้าร่วม"
+          : "เข้าคิวสำรอง",
+      { event: old.event, visible: true },
+    );
+    return {
+      id: old.id,
+      message: res.rsvp === "waitlist" ? "บันทึกเข้าคิวสำรองแล้ว" : "ยืนยันคำตอบแล้ว",
+    };
+  }
+  if (key === "member.read") {
+    const n = found(c.f.get<Notice>("notice", p.id()));
+    check(n.person === c.a.id && ["sent", "read"].includes(n.status));
+    c.f.set("notice", n.id, { ...n, status: "read" });
+    if (n.type === "event" && n.event) {
+      const old = findInvite(c, n.event, c.a.id);
+      c.f.set("invite", old.id, { ...old, delivery: "read" });
+    }
+    return { id: n.id, message: "อ่านแล้ว" };
+  }
+  if (
+    key.startsWith("case.") ||
+    [
+      "member.ask",
+      "member.message",
+      "member.respond",
+      "root.takeover",
+    ].includes(key)
+  )
+    return ticket(c, key, p);
+  return deals(c, key, p);
+}
+
+async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
+  const { tx, a, f, cohort } = c;
+  if (key === "need.create" || key === "member.feedback") {
+    const person = key === "member.feedback" ? a.id : p.id("person");
+    const e = await getPerson(c, person);
+    const subject = p.text("subject", 150),
+      description = p.text("description", 2000),
+      id = uid();
+    const n: Need = {
+      id,
+      person,
+      subject,
+      description,
+      callback: key === "member.feedback" || p.bool("callback"),
+      consent: false,
+      at: now(),
+      source: a.role === "M" ? "member" : "rm",
+      owner: e.rmGrantId ?? "",
+      status: "pending",
+    };
+    f.set("need", id, n);
+    addHistory(c, person, "need", "คำขอ · " + subject, { owner: n.owner });
+    return { id, message: "บันทึกเรื่องที่ต้องดูแลแล้ว" };
+  }
+  if (key.startsWith("need.") || key === "member.consent") {
+    const n = found(f.get<Need>("need", p.id()));
+    const e = await getPerson(c, n.person);
+    if (key === "member.consent") {
+      const consent = p.bool("consent");
+      assert(
+        ["consent", "ready", "referred"].includes(n.status),
+        "ยังไม่มีคำขออนุญาตสำหรับเรื่องนี้",
+      );
+      if (consent)
+        check(
+          n.status === "consent" && !!n.shared,
+          "โปรดตรวจขอบเขตที่ทีมแจ้งก่อนอนุญาต",
+        );
+      f.set("need", n.id, {
+        ...n,
+        consent,
+        status: consent
+          ? n.deal
+            ? "referred"
+            : "ready"
+          : n.deal
+            ? "withdrawn"
+            : "declined",
+        consentBy: consent ? a.id : "",
+        until: consent
+          ? new Date(Date.now() + 30 * 86400000).toISOString()
+          : "",
+      });
+      if (!consent && n.deal) {
+        const old = found(f.get<DealMeta>("deal", n.deal));
+        f.set("deal", n.deal, {
+          ...old,
+          contactAllowed: false,
+          partner: "",
+          partnerUntil: "",
+          stage: "withdrawn",
+        });
+      }
+      addHistory(
+        c,
+        n.person,
+        "need",
+        consent ? "สมาชิกยืนยันให้ส่งต่อ" : "สมาชิกปฏิเสธหรือถอนการส่งต่อ",
+        { topic: n.id },
+      );
+      return { id: n.id, message: "บันทึกตัวเลือกของคุณแล้ว" };
+    }
+    if (key === "need.update") {
+      fresh(n.status !== "closed" && n.status !== "withdrawn", "คำขอนี้ปิดแล้ว");
+      const next = p.one("status", ["contacted", "consent", "closed"]);
+      fresh(!n.deal, "เรื่องนี้ส่งต่อแล้ว");
+      const text = p.text("text", 1200);
+      f.set("need", n.id, {
+        ...n,
+        status: next,
+        shared: next === "consent" ? text : n.shared,
+        consent: false,
+      });
+      addHistory(c, n.person, "need", text, { topic: n.id });
+      if (next === "consent")
+        pushNotice(f, n.person, "need", "ขออนุญาตส่งให้ทีมธุรกิจ", text, "", n.id);
+      return {
+        id: n.id,
+        message:
+          next === "consent" ? "ส่งรายละเอียดให้สมาชิกเลือกแล้ว" : "บันทึกความคืบหน้าแล้ว",
+      };
+    }
+    if (key === "need.reassign") {
+      const staff = found(
+        c.staff.find((x) => x.id === p.id("owner") && x.role === "R"),
+      );
+      check(
+        staff.id === e.rmGrantId ||
+          (extra(f, e.id).coverage === staff.id &&
+            Date.parse(extra(f, e.id).coverageTo ?? "") > Date.now()),
+      );
+      f.set("need", n.id, { ...n, owner: staff.id });
+      addHistory(
+        c,
+        n.person,
+        "need",
+        "ส่งงานให้ " + staff.name + " · " + p.text("reason", 300),
+      );
+      return { id: n.id, message: "มอบหมายคำขอแล้ว" };
+    }
+    check(key === "need.refer");
+    fresh(!n.deal && n.status === "ready", "เรื่องนี้ส่งไปแล้วหรือยังไม่ได้รับอนุญาต");
+    check(
+      n.consent &&
+        n.consentBy === e.id &&
+        !!n.until &&
+        Date.parse(n.until) > Date.now() &&
+        !!n.shared,
+      "ต้องได้รับอนุญาตที่ยังไม่หมดอายุเป็นรายเรื่อง",
+    );
+    const deal = await tx.businessDeal.create({
+      data: {
+        enrollmentId: e.id,
+        topic: n.subject,
+        nextStep: "รอ BD รับเรื่อง",
+        nextAt: new Date(p.date("due", false, true)),
+      },
+    });
+    f.set<DealMeta>("deal", deal.id, {
+      need: n.id,
+      description: n.shared,
+      contactAllowed: true,
+    });
+    f.set("need", n.id, { ...n, status: "referred", deal: deal.id });
+    addHistory(c, e.id, "deal", "ส่งให้ทีม BD · " + n.subject, {
+      deal: deal.id,
+      visible: true,
+    });
+    pushNotice(f, e.id, "deal", "ทีมได้รับเรื่องแล้ว", n.subject, "", deal.id);
+    return { id: deal.id, message: "ส่งเฉพาะข้อมูลที่ตกลงให้ BD แล้ว" };
+  }
+  const id = p.id();
+  const row = found(
+    await tx.businessDeal.findFirst({
+      where: { id, enrollment: { cohortId: cohort } },
+    }),
+  );
+  const m = found(f.get<DealMeta>("deal", id));
+  const need = found(f.get<Need>("need", m.need));
+  const person = found(
+    await tx.enrollment.findFirst({
+      where: { id: row.enrollmentId, cohortId: cohort },
+    }),
+  );
+  check(publicDeal(a, m, row.ownerId, assignedTo(a, f, person)));
+  fresh(row.version === p.num("version", 1, 100000));
+  check(
+    need.consent &&
+      m.contactAllowed &&
+      !!need.until &&
+      Date.parse(need.until) > Date.now(),
+    "การอนุญาตสิ้นสุดแล้ว โปรดให้ RM ขออนุญาตอีกครั้ง",
+  );
+  const stage = m.stage ?? row.stage;
+  fresh(!["won", "lost", "withdrawn"].includes(stage), "ดีลนี้ปิดแล้ว");
+  const note = p.text("text", 900);
+  let updated = { ...m };
+  const update: {
+    stage?: "contacted" | "negotiating" | "won" | "lost";
+    ownerId?: string;
+    nextAt?: Date | null;
+    nextStep?: string;
+  } = {};
+  if (key === "deal.updatePartner") {
+    check(
+      a.id === m.partner &&
+        !!m.partnerUntil &&
+        Date.parse(m.partnerUntil) > Date.now(),
+    );
+    addHistory(c, person.id, "partner", note, { deal: id, owner: a.id });
+  } else if (key === "deal.partner") {
+    check(row.ownerId === a.id || a.role === "X");
+    const partner = p.id("partner");
+    const trust = c.sys.get<{ role: string; cohort: string }>("trust", partner);
+    check(
+      !!trust &&
+        trust.role === "Y" &&
+        trust.cohort === cohort &&
+        !!(await tx.administrator.findFirst({
+          where: { id: partner, enabled: true },
+        })),
+    );
+    const until = p.date("until", false, true);
+    check(
+      need.consent &&
+        !!need.until &&
+        Date.parse(need.until) >= Date.parse(until) &&
+        p.bool("confirmed"),
+      "โปรดยืนยันขอบเขตและตรวจวันสิ้นสุดที่สมาชิกอนุญาต",
+    );
+    updated = { ...m, partner, partnerUntil: until, partnerNote: note };
+    addHistory(c, person.id, "partner", note, { deal: id, owner: partner });
+  } else if (key === "deal.transfer") {
+    check(row.ownerId === a.id || a.role === "X");
+    const owner = found(
+      c.staff.find((s) => s.account === p.id("owner") && s.role === "B"),
+    );
+    update.ownerId = owner.account;
+    addHistory(c, person.id, "deal", "ส่งต่อให้ " + owner.name + " · " + note, {
+      deal: id,
+      visible: true,
+    });
+  } else if (key === "deal.more") {
+    check(assignedTo(a, f, person) && stage === "returned");
+    updated.stage = "contacted";
+    update.nextStep = note;
+    update.nextAt = new Date(p.date("due", false, true));
+    addHistory(c, person.id, "deal", "ตอบข้อมูลที่ BD ขอ · " + note, {
+      deal: id,
+      visible: true,
+    });
+  } else {
+    check(key === "deal.work");
+    const next = p.one("stage", [
+      "contacted",
+      "negotiating",
+      "won",
+      "lost",
+      "returned",
+    ]);
+    fresh(stage !== "returned", "รอ RM ให้ข้อมูลเพิ่มเติมก่อน");
+    fresh(stage !== "new" || next === "contacted", "ต้องรับงานก่อนเปลี่ยนขั้นตอน");
+    check(row.ownerId === a.id || a.role === "X" || !row.ownerId);
+    if (!row.ownerId) {
+      if (a.role === "X")
+        update.ownerId = found(
+          c.staff.find((s) => s.role === "B" && s.account === p.id("owner")),
+        ).account;
+      else update.ownerId = a.id;
+    }
+    const closed = ["lost", "won"].includes(next);
+    if (!closed)
+      check(
+        need.consent && (!need.until || Date.parse(need.until) > Date.now()),
+        "การอนุญาตสิ้นสุดแล้ว",
+      );
+    if (next !== "returned") update.stage = next;
+    updated.stage = next;
+    update.nextAt = closed ? null : new Date(p.date("due", false, true));
+    update.nextStep = note;
+    addHistory(c, person.id, "deal", note, {
+      deal: id,
+      status: next,
+      visible: true,
+    });
+    if (closed) {
+      updated = { ...updated, partner: "", partnerUntil: "" };
+      f.set("need", need.id, { ...need, status: "closed" });
+      pushNotice(
+        f,
+        person.id,
+        "deal",
+        "ทีมอัปเดตเรื่องของคุณแล้ว",
+        row.topic,
+        "",
+        id,
+      );
+    }
+  }
+  await tx.businessDeal.update({
+    where: { id },
+    data: { ...update, version: { increment: 1 } },
+  });
+  f.set("deal", id, updated);
+  return { id, message: "บันทึกความคืบหน้าดีลแล้ว" };
+}

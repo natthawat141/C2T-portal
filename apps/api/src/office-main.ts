@@ -1,0 +1,72 @@
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { Request, Response, NextFunction } from "express";
+import { resolve } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { Database, DatabaseModule } from "./database/database.module.js";
+import { databaseUrl } from "./database/config.js";
+import {
+  OfficeController,
+  scheduled,
+} from "./admin/office/office.controller.js";
+import { installExtension } from "./admin/office/facts.js";
+import { seedReview } from "./admin/office/review.seed.js";
+
+@Module({ imports: [DatabaseModule], controllers: [OfficeController] })
+class OfficeReviewModule {}
+async function run() {
+  const path = resolve(".local/office-review.db");
+  if (
+    process.env.C2T_OFFICE_REVIEW !== "local-only" ||
+    process.env.NODE_ENV !== "development" ||
+    databaseUrl() !== "file:" + path ||
+    realpathSync(path) !== path ||
+    !lstatSync(path).isFile()
+  )
+    throw new Error(
+      "Run the isolated office review launcher from apps/api. No other DB is allowed.",
+    );
+  const app = await NestFactory.create<NestExpressApplication>(
+    OfficeReviewModule,
+    { logger: ["error", "warn"] },
+  );
+  app.useBodyParser("json", { limit: "3mb" });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("Cache-Control", "no-store");
+    const host = req.get("host");
+    if (
+      !["127.0.0.1:8797", "127.0.0.1:3796"].includes(host ?? "") ||
+      req.get("sec-fetch-site") === "cross-site"
+    )
+      return res.status(403).end();
+    if (
+      !["GET", "HEAD"].includes(req.method) &&
+      (req.get("origin") !== "http://" + host || !req.is("application/json"))
+    )
+      return res.status(403).end();
+    next();
+  });
+  app.setGlobalPrefix("api/v1");
+  const db = app.get(Database);
+  await installExtension(db);
+  await seedReview(db);
+  await app.listen(3796, "127.0.0.1");
+  app.enableShutdownHooks();
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      for (const row of await db.cohort.findMany({ select: { id: true } }))
+        await db.$transaction((tx) => scheduled(tx, row.id));
+    } catch {
+      console.warn("Will retry scheduled in-app notices next cycle");
+    } finally {
+      busy = false;
+    }
+  }, 30000).unref();
+  console.log("C2T Office API · local review on 127.0.0.1:3796/api/v1/office");
+}
+void run();

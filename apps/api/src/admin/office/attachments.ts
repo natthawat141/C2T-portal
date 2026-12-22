@@ -1,0 +1,70 @@
+import { type OfficeAttachment } from "@c2t/types/office";
+import { type Ctx, assert, check, found, uid } from "./facts.js";
+import { type CaseMeta, caseAccess } from "./snapshot.js";
+import { Input } from "./input.js";
+
+// Documents are served through the protected case endpoint. No public share links.
+export async function storeCaseFile(
+  c: Ctx,
+  caseId: string,
+  p: Input,
+  visible: boolean,
+) {
+  if (!p.raw.file) return;
+  const file = new Input(p.raw.file);
+  const id = uid();
+  const mime = file.one("mime", ["application/pdf", "image/png", "image/jpeg"]);
+  const bytes = Buffer.from(file.text("data", 2100000), "base64");
+  const ext =
+    mime === "application/pdf" ? "pdf" : mime === "image/png" ? "png" : "jpg";
+  const signature =
+    ext === "pdf"
+      ? "255044462d"
+      : ext === "png"
+        ? "89504e470d0a1a0a"
+        : "ffd8ff";
+  assert(
+    bytes.length > 0 &&
+      bytes.length <= 1572864 &&
+      bytes.subarray(0, signature.length / 2).toString("hex") === signature,
+    "แนบ PDF, PNG หรือ JPG ไม่เกิน 1.5 MB",
+  );
+  const name =
+    file
+      .text("name", 150)
+      .replace(/\.[^.]*$/, "")
+      .replace(/[^\p{L}\p{M}\p{N} _-]/gu, "_") +
+    "." +
+    ext;
+  await c.tx
+    .$executeRaw`INSERT INTO OfficeFile(id,scope,caseId,public,fileName,mime,body) VALUES (${id},${c.cohort},${caseId},${Number(visible)},${name},${mime},${bytes})`;
+  return { id, name, size: bytes.length, mime } satisfies OfficeAttachment;
+}
+export async function readCaseFile(c: Ctx, id: string) {
+  const row = found(
+    (
+      await c.tx.$queryRaw<
+        { caseId: string; public: number; fileName: string; mime: string }[]
+      >`SELECT caseId,public,fileName,mime FROM OfficeFile WHERE id=${id} AND scope=${c.cohort}`
+    )[0],
+  );
+  const t = found(
+    await c.tx.supportRequest.findFirst({
+      where: { id: row.caseId, enrollment: { cohortId: c.cohort } },
+      include: { enrollment: true },
+    }),
+  );
+  const meta = found(c.f.get<CaseMeta>("case", row.caseId));
+  check(
+    caseAccess(c.a, meta, t, t.enrollment, c.f).canOpen &&
+      (c.a.role !== "M" || !!row.public),
+  );
+  const body = found(
+    (
+      await c.tx.$queryRaw<
+        { body: Uint8Array }[]
+      >`SELECT body FROM OfficeFile WHERE id=${id} AND scope=${c.cohort}`
+    )[0],
+  );
+  return { ...row, body: Buffer.from(body.body) };
+}

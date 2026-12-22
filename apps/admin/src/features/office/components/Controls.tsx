@@ -1,0 +1,767 @@
+import { CaseFile } from "./CaseFile";
+import {
+  useState,
+  type ReactNode,
+  type FormEvent,
+  type ComponentProps,
+} from "react";
+import {
+  Menu,
+  Modal,
+  Drawer,
+  Select,
+  MultiSelect,
+  Checkbox,
+  TextInput,
+  Textarea,
+  Tooltip,
+} from "@mantine/core";
+import {
+  ArrowLeft,
+  ChevronsUpDown,
+  ChevronRight,
+  Check,
+  Inbox,
+  PanelLeft,
+  Search,
+  ChevronDown,
+  CalendarDays,
+  LoaderCircle,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  label,
+  tone,
+  useOffice,
+  dateInput,
+  fromInput,
+  textValue,
+  day,
+  firstEvent,
+  type Edit,
+  type Data,
+  type Field,
+  type Option,
+  type Query,
+} from "../lib/context";
+import { links } from "../lib/navigation";
+import type { Timeline } from "@c2t/types/office";
+
+export function Button({
+  icon: Icon,
+  children,
+  kind = "",
+  className = "",
+  ...props
+}: ComponentProps<"button"> & {
+  icon?: LucideIcon;
+  kind?: "primary" | "danger" | "flat" | "quiet" | "";
+}) {
+  return (
+    <button
+      type="button"
+      className={"btn " + kind + " " + className}
+      {...props}
+    >
+      {Icon && <Icon size={15} aria-hidden />}
+      {children}
+    </button>
+  );
+}
+export function IconButton({
+  icon: Icon,
+  title,
+  ...props
+}: ComponentProps<"button"> & { icon: LucideIcon; title: string }) {
+  return (
+    <Tooltip label={title} openDelay={400}>
+      <button type="button" className="iconbtn" aria-label={title} {...props}>
+        <Icon size={16} />
+      </button>
+    </Tooltip>
+  );
+}
+export function Badge({
+  value,
+  children,
+}: {
+  value: string;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={"badge " + tone(value)}>
+      <i />
+      {children ?? label(value)}
+    </span>
+  );
+}
+export function Avatar({
+  name = "",
+  size = 26,
+}: {
+  name?: string;
+  size?: number;
+}) {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) =>
+      /[\u0E40-\u0E44]/.test(s.charAt(0)) ? s.charAt(1) : s.charAt(0),
+    )
+    .join("")
+    .toUpperCase();
+  const color = Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0) % 8;
+  return (
+    <span
+      aria-hidden
+      className={"avatar av" + color}
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(10, size * 0.395),
+      }}
+    >
+      {letters || "–"}
+    </span>
+  );
+}
+export function Name({
+  value,
+  secondary,
+  size = 25,
+}: {
+  value: string;
+  secondary?: ReactNode;
+  size?: number;
+}) {
+  return (
+    <span className="person">
+      <Avatar name={value} size={size} />
+      <span className="name-lines">
+        <span>{value}</span>
+        {secondary && <small>{secondary}</small>}
+      </span>
+    </span>
+  );
+}
+export function Pick({
+  value,
+  options,
+  label,
+  onChange,
+  width,
+  clearable,
+  disabled,
+}: {
+  value: string;
+  options: Option[];
+  label: string;
+  onChange: (v: string) => void;
+  width?: number | string;
+  clearable?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Select
+      className="compact-select"
+      aria-label={label}
+      placeholder={label}
+      size="xs"
+      w={width ?? "auto"}
+      value={value || null}
+      data={options}
+      disabled={disabled}
+      onChange={(v) => {
+        if (v || clearable) onChange(v ?? "");
+      }}
+      allowDeselect={!!clearable}
+      clearable={clearable}
+      searchable={options.length > 7}
+      nothingFoundMessage="ไม่พบตัวเลือก"
+      rightSection={<ChevronsUpDown size={14} />}
+      comboboxProps={{
+        position: "bottom-start",
+        offset: 5,
+        withinPortal: true,
+        width: typeof width === "number" ? Math.max(width, 190) : undefined,
+      }}
+    />
+  );
+}
+export type Action = {
+  label: string;
+  icon?: LucideIcon;
+  run: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
+export function Actions({
+  items,
+  trigger,
+  align = "bottom-end",
+}: {
+  items: (Action | false | undefined | null)[];
+  trigger: ReactNode;
+  align?: "bottom-start" | "bottom-end" | "top-start" | "right-start";
+}) {
+  const list = items.filter(Boolean) as Action[];
+  if (!list.length) return null;
+  return (
+    <Menu
+      shadow="md"
+      position={align}
+      offset={4}
+      width="max-content"
+      withinPortal
+    >
+      <Menu.Target>{trigger}</Menu.Target>
+      <Menu.Dropdown>
+        {list.map(({ label, icon: Icon, run, danger, disabled }) => (
+          <Menu.Item
+            key={label}
+            disabled={disabled}
+            color={danger ? "red" : undefined}
+            leftSection={Icon ? <Icon size={15} /> : undefined}
+            onClick={run}
+          >
+            {label}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+export function Header({
+  children,
+  back,
+  title,
+  aside,
+  crumb,
+}: {
+  children?: ReactNode;
+  back?: Query;
+  title?: ReactNode;
+  aside?: ReactNode;
+  crumb?: ReactNode;
+}) {
+  const { d, q, go, switchContext, session, compact, toggle, menu, isMobile } =
+    useOffice();
+  const [base, Icon] = links[q.view];
+  const scopes = session.contexts.filter((x) => x.role === d.context.role);
+  return (
+    <header className="head">
+      <div className="bread">
+        {(compact || isMobile) && (
+          <IconButton
+            icon={PanelLeft}
+            title="เปิดเมนู"
+            onClick={isMobile ? menu : toggle}
+          />
+        )}
+        {back ? (
+          <>
+            <button className="crumb" onClick={() => go(back)}>
+              <ArrowLeft size={16} />
+              {links[back.view][0]}
+            </button>
+            <ChevronRight className="slash" size={14} />
+          </>
+        ) : (
+          <Icon size={17} className="section-icon" />
+        )}
+        <h1>{title ?? base}</h1>
+        {crumb}
+      </div>
+      <div className="head-tools">
+        {!back && (d.context.role !== "M" || scopes.length > 1) && (
+          <Actions
+            items={scopes.map((c) => ({
+              label:
+                "รุ่น " +
+                d.courses.find((x) => x.id === c.cohort)?.number +
+                " · " +
+                d.courses.find((x) => x.id === c.cohort)?.label,
+              icon: c.grant === d.context.grant ? Check : undefined,
+              run: () => switchContext(c),
+            }))}
+            trigger={
+              <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
+                <span>รุ่น {d.cohort.number}</span>
+                <span> · {d.cohort.label}</span>
+                <ChevronDown size={13} />
+              </button>
+            }
+          />
+        )}
+        {aside}
+        {children}
+      </div>
+    </header>
+  );
+}
+export function EventPick({
+  past = false,
+  all = false,
+}: {
+  past?: boolean;
+  all?: boolean;
+}) {
+  const { q, d, patch } = useOffice();
+  const items = d.meetings.filter(
+    (e) =>
+      (all || e.state === "published" || e.state === "done") &&
+      (q.view !== "queue" || e.respond !== false),
+  );
+  const current =
+    q.event ??
+    (past ? items.filter((x) => x.state === "done").at(-1)?.id : undefined) ??
+    firstEvent(d);
+  if (!items.length) return <span className="muted">ยังไม่มีนัดที่ประกาศ</span>;
+  return (
+    <Actions
+      align="bottom-start"
+      items={items.map((e) => ({
+        label: day(e.starts) + " · " + e.title,
+        icon: e.id === current ? Check : CalendarDays,
+        run: () =>
+          patch({
+            event: e.id,
+            id: undefined,
+            filter: undefined,
+            query: undefined,
+          }),
+      }))}
+      trigger={
+        <button className="event-picker">
+          <CalendarDays size={15} />
+          <span>
+            {items.find((e) => e.id === current)?.title ?? "เลือกกิจกรรม"}
+          </span>
+          <span>{day(items.find((e) => e.id === current)?.starts)}</span>
+          <ChevronDown size={14} />
+        </button>
+      }
+    />
+  );
+}
+export function Tabs({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: (
+    | false
+    | undefined
+    | null
+    | { id: string; label: string; count?: number; icon?: LucideIcon }
+  )[];
+  active: string;
+  onChange: (s: string) => void;
+}) {
+  return (
+    <div className="tabs">
+      {tabs.map(
+        (t) =>
+          t && (
+            <button
+              key={t.id}
+              className={t.id === active ? "selected" : ""}
+              aria-pressed={active === t.id}
+              onClick={() => onChange(t.id)}
+            >
+              {t.icon && <t.icon size={15} />}
+              {t.label}
+              {t.count !== undefined && <span>{t.count}</span>}
+            </button>
+          ),
+      )}
+    </div>
+  );
+}
+export function SearchBox({
+  value,
+  onChange,
+  placeholder = "ค้นหา",
+  autoFocus = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <label className="searchbox">
+      <Search size={15} />
+      <input
+        value={value}
+        autoFocus={autoFocus}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+      {!!value && (
+        <button aria-label="ล้างคำค้น" type="button" onClick={() => onChange("")}>
+          <X size={13} />
+        </button>
+      )}
+    </label>
+  );
+}
+export function Empty({
+  title = "ยังไม่มีรายการ",
+  hint,
+  action,
+  icon: Icon = Inbox,
+}: {
+  title?: string;
+  hint?: ReactNode;
+  action?: ReactNode;
+  icon?: LucideIcon;
+}) {
+  return (
+    <div className="empty">
+      <Icon size={27} />
+      <strong>{title}</strong>
+      {hint && <p>{hint}</p>}
+      {action}
+    </div>
+  );
+}
+export function DetailLine({
+  name,
+  value,
+}: {
+  name: string;
+  value: ReactNode;
+}) {
+  return (
+    <div className="detail-line">
+      <span>{name}</span>
+      <div>{value || "—"}</div>
+    </div>
+  );
+}
+export function PeopleList({ names }: { names: string[] }) {
+  return (
+    <div className="preview-people">
+      {names.map((n, i) => (
+        <div key={i}>
+          <Avatar name={n} size={22} />
+          {n}
+        </div>
+      ))}
+    </div>
+  );
+}
+export function FieldControl({
+  field: f,
+  v,
+  set,
+}: {
+  field: Field;
+  v: Data;
+  set: (k: string, value: unknown) => void;
+}) {
+  const name = f.key,
+    raw = v[name],
+    value = textValue(raw),
+    required = !f.optional;
+  const props = {
+    label: f.label,
+    description: f.hint,
+    placeholder: f.placeholder,
+    required,
+    size: "sm",
+  };
+  const change = (text: unknown) => set(name, text);
+  if (f.render) return f.render(v, set);
+  if (f.type === "select")
+    return (
+      <Select
+        {...props}
+        allowDeselect={!required}
+        clearable={!required}
+        data={f.options ?? []}
+        value={value || null}
+        onChange={(s) => change(s ?? "")}
+        searchable={(f.options?.length ?? 0) > 6}
+        nothingFoundMessage="ไม่พบตัวเลือก"
+        comboboxProps={{ withinPortal: false }}
+      />
+    );
+  if (f.type === "multi")
+    return (
+      <MultiSelect
+        {...props}
+        data={f.options ?? []}
+        searchable
+        nothingFoundMessage="ไม่พบตัวเลือก"
+        value={Array.isArray(raw) ? raw : []}
+        onChange={change}
+        comboboxProps={{ withinPortal: false }}
+      />
+    );
+  if (f.type === "check")
+    return (
+      <Checkbox
+        label={f.label}
+        description={f.hint}
+        required={required}
+        checked={!!raw}
+        onChange={(e) => change(e.currentTarget.checked)}
+      />
+    );
+  if (f.type === "textarea")
+    return (
+      <Textarea
+        {...props}
+        value={value}
+        autosize
+        minRows={3}
+        maxRows={7}
+        maxLength={f.max ?? 2000}
+        onChange={(e) => change(e.currentTarget.value)}
+      />
+    );
+  if (f.type === "time" || f.type === "date")
+    return (
+      <TextInput
+        {...props}
+        type={f.type === "time" ? "datetime-local" : "date"}
+        value={dateInput(value).slice(0, f.type === "time" ? 16 : 10)}
+        onChange={(e) =>
+          change(
+            e.target.value
+              ? fromInput(e.target.value + (f.type === "time" ? "" : "T00:00"))
+              : "",
+          )
+        }
+      />
+    );
+  return (
+    <TextInput
+      {...props}
+      value={value}
+      min={f.min}
+      max={f.max}
+      maxLength={f.max ?? 250}
+      type={
+        f.type === "number"
+          ? "number"
+          : f.type === "email"
+            ? "email"
+            : f.type === "url"
+              ? "url"
+              : "text"
+      }
+      onChange={(e) => change(e.currentTarget.value)}
+    />
+  );
+}
+export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
+  const [v, setV] = useState<Data>(edit.initial ?? {}),
+    [error, setError] = useState(""),
+    [pending, setPending] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const { d } = useOffice();
+  const [seen, setSeen] = useState(d.version);
+  const changed = seen !== d.version;
+  const fields = edit.fields?.filter((f) => !f.when || f.when(v)) ?? [];
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (pending) return;
+    if (changed) {
+      setSeen(d.version);
+      setConfirm(false);
+      setError("ตรวจข้อมูลและกดยืนยันอีกครั้งเพื่อบันทึก");
+      return;
+    }
+    const missing = fields.find(
+      (f) =>
+        !f.optional &&
+        !f.render &&
+        (f.type === "check" ? !v[f.key] : !textValue(v[f.key]).trim()),
+    );
+    if (missing) {
+      setError("กรุณาระบุ " + missing.label);
+      return;
+    }
+    const reason = edit.validate?.(v);
+    if (reason) {
+      setError(reason);
+      return;
+    }
+    if (edit.review && !confirm) {
+      setConfirm(true);
+      setError("");
+      return;
+    }
+    setPending(true);
+    try {
+      const ok = await edit.save(v);
+      if (ok !== null && ok !== false) close();
+      else setConfirm(false);
+    } catch (ex) {
+      setError(ex instanceof Error ? ex.message : "กรุณาตรวจข้อมูลอีกครั้ง");
+    } finally {
+      setPending(false);
+    }
+  };
+  const content = (
+    <form onSubmit={submit}>
+      <div className="edit-scroll">
+        {changed && (
+          <p className="inline-warning" role="alert">
+            มีรายการอื่นบันทึกก่อนคุณ ระบบรับข้อมูลล่าสุดแล้ว ร่างเดิมยังอยู่
+            กรุณาตรวจข้อมูลที่กรอกอีกครั้ง
+          </p>
+        )}
+        {edit.note && <div className="edit-note">{edit.note}</div>}
+        {confirm && edit.review ? (
+          edit.review(v)
+        ) : (
+          <div className="edit-grid">
+            {fields.map((f) => (
+              <div className={f.half ? "half" : "full"} key={f.key}>
+                <FieldControl
+                  field={f}
+                  v={v}
+                  set={(k, val) => {
+                    setV((old) => ({ ...old, [k]: val }));
+                    setError("");
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="edit-footer">
+        <Button
+          disabled={pending}
+          onClick={() => (confirm ? setConfirm(false) : close())}
+        >
+          {confirm ? "กลับไปแก้" : "ยกเลิก"}
+        </Button>
+        <Button
+          disabled={pending}
+          kind={edit.danger ? "danger" : "primary"}
+          type="submit"
+        >
+          {pending ? <LoaderCircle className="spin" size={15} /> : null}
+          {changed
+            ? "ตรวจร่างอีกครั้ง"
+            : edit.review && !confirm
+              ? "ตรวจรายการ"
+              : edit.submit}
+        </Button>
+      </div>
+    </form>
+  );
+  const shared = {
+    opened: true,
+    onClose: () => {
+      if (!pending) close();
+    },
+    title: edit.title,
+    closeButtonProps: { "aria-label": "ปิด" },
+    closeOnClickOutside: !pending && !edit.fields?.length,
+    closeOnEscape: !pending,
+  };
+  if ((edit.fields?.length ?? 0) >= 5 || (edit.size && edit.size > 600))
+    return (
+      <Drawer
+        {...shared}
+        size={edit.size ?? 555}
+        position="right"
+        classNames={{
+          body: "edit-body",
+          header: "edit-head",
+          content: "edit-drawer",
+        }}
+        overlayProps={{ opacity: 0.13 }}
+      >
+        {content}
+      </Drawer>
+    );
+  return (
+    <Modal
+      {...shared}
+      centered
+      size={edit.size ?? 488}
+      classNames={{
+        body: "edit-body",
+        header: "edit-head",
+        content: "edit-paper",
+      }}
+      overlayProps={{ opacity: 0.28 }}
+    >
+      {content}
+    </Modal>
+  );
+}
+export function Activity({
+  items,
+  empty = "ยังไม่มีประวัติ",
+}: {
+  items: Timeline[];
+  empty?: string;
+}) {
+  const { d } = useOffice();
+  const labels: Record<string, string> = {
+    call: "โทรติดตาม",
+    rsvp: "ตอบรับกิจกรรม",
+    assignment: "เปลี่ยนผู้รับผิดชอบ",
+    note: "บันทึกภายใน",
+    message: "ข้อความ",
+    case: "เคสบริการ",
+    need: "คำขอ",
+    deal: "ดีล",
+    attendance: "การเข้าเรียน",
+    partner: "คู่ค้า",
+    registration: "ทะเบียน",
+  };
+  if (!items.length) return <Empty title={empty} />;
+  return (
+    <div className="activity">
+      {items.map((row) => (
+        <div className="activity-row" key={row.id}>
+          <Avatar name={row.by} size={27} />
+          <div>
+            <div className="activity-line">
+              <strong>{row.by}</strong>
+              <span>{labels[row.type] ?? "อัปเดต"}</span>
+              <time>
+                {day(row.at)} ·{" "}
+                {new Date(row.at).toLocaleTimeString("th-TH", {
+                  timeZone: "Asia/Bangkok",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            </div>
+            <p>{row.text}</p>
+            {row.attachment && <CaseFile file={row.attachment} />}
+            {(row.status || row.event) && (
+              <small>
+                {[
+                  label(row.status),
+                  d.meetings.find((e) => e.id === row.event)?.title,
+                ]
+                  .filter((x) => x && x !== "—")
+                  .join(" · ")}
+              </small>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

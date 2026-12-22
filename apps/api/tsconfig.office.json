@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "./.local/office-build", "rootDir": "." },
+  "include": ["src/office-main.ts"]
+}

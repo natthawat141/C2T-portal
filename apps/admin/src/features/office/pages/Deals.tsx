@@ -1,0 +1,721 @@
+import { useState } from "react";
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Check,
+  Columns3,
+  CornerUpLeft,
+  Ellipsis,
+  Handshake,
+  List as ListIcon,
+  Plus,
+  Send,
+  UserRoundCheck,
+} from "lucide-react";
+import type { Deal, Need } from "@c2t/types/office";
+import {
+  useOffice,
+  byId,
+  label,
+  when,
+  dateTime,
+  future,
+  contactText,
+  reason,
+  picks,
+  type Field,
+} from "../lib/context";
+import { useActions, personName } from "../lib/work";
+import {
+  Header,
+  Button,
+  Actions,
+  Name,
+  Avatar,
+  Empty,
+  Activity,
+  DetailLine,
+  Badge,
+  SearchBox,
+  Tabs,
+} from "../components/Controls";
+import { List } from "../components/List";
+
+export function Needs() {
+  const { d, q, can, go, patch } = useOffice();
+  const { need, simple } = useActions();
+  const record = byId(d.needs, q.id);
+  if (!record)
+    return (
+      <>
+        <Header>
+          {can("need.create") && (
+            <Button kind="primary" icon={Plus} onClick={() => need()}>
+              เพิ่มเรื่อง
+            </Button>
+          )}
+        </Header>
+        <List<Need>
+          rows={d.needs}
+          columns={[
+            {
+              id: "subject",
+              name: "เรื่องที่ต้องดูแล",
+              width: 230,
+              value: (n) => n.subject,
+              cell: (n) => n.subject,
+            },
+            {
+              id: "person",
+              name: "สมาชิก",
+              width: 164,
+              value: (n) => personName(d, n.person),
+              cell: (n) => <Name value={personName(d, n.person)} />,
+            },
+            {
+              id: "status",
+              name: "สถานะ",
+              width: 128,
+              value: (n) => label(n.status),
+              cell: (n) => (
+                <Badge value={n.status}>
+                  {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
+                </Badge>
+              ),
+            },
+            {
+              id: "source",
+              name: "ที่มา",
+              width: 126,
+              value: (n) => n.source,
+              cell: (n) =>
+                n.source === "survey"
+                  ? "แบบสำรวจ"
+                  : n.source === "member"
+                    ? "สมาชิก"
+                    : "ทีมดูแล",
+            },
+            {
+              id: "callback",
+              name: "ขอติดต่อกลับ",
+              width: 105,
+              value: (n) => Number(n.callback),
+              cell: (n) => (n.callback ? "ขอให้ติดต่อ" : "—"),
+            },
+            {
+              id: "consent",
+              name: "ส่งต่อให้ BD",
+              value: (n) => Number(n.consent),
+              cell: (n) => (n.consent ? "อนุญาตแล้ว" : "ยังไม่อนุญาต"),
+            },
+            {
+              id: "at",
+              name: "สร้างเมื่อ",
+              value: (n) => n.at,
+              cell: (n) => dateTime(n.at),
+            },
+          ]}
+          filters={[
+            {
+              id: "unassigned",
+              name: "รอมอบหมาย",
+              match: (n) =>
+                !n.owner &&
+                !["referred", "closed", "withdrawn"].includes(n.status),
+            },
+            ...[
+              "pending",
+              "contacted",
+              "consent",
+              "ready",
+              "referred",
+              "declined",
+              "closed",
+              "withdrawn",
+            ].map((id) => ({
+              id,
+              name: id === "pending" ? "รอติดต่อ" : label(id),
+              match: (n: Need) => n.status === id,
+            })),
+          ]}
+          onOpen={(n) => patch({ id: n.id })}
+          empty="ยังไม่มีเรื่องให้ติดต่อกลับ"
+        />
+      </>
+    );
+  const n = record,
+    m = byId(d.people, n.person),
+    linked = byId(d.deals, n.deal);
+  const nextOwners = d.staff.filter(
+    (s) =>
+      s.role === "R" &&
+      s.id !== n.owner &&
+      (s.id === m?.owner ||
+        (s.id === m?.coverage && Date.parse(m.coverageTo ?? "") > Date.now())),
+  );
+  const update = (status: string) =>
+    simple(
+      "need.update",
+      {
+        title:
+          status === "consent"
+            ? "ขออนุญาตส่งต่อให้ BD"
+            : status === "closed"
+              ? "ปิดคำขอ"
+              : "ลงผลการติดต่อ",
+        note:
+          status === "consent"
+            ? "สมาชิกจะตรวจชื่อ ช่องทางติดต่อ หัวข้อ และสรุปด้านล่างก่อนเลือกอนุญาต ข้อมูลอื่นใน CRM จะไม่ถูกส่งต่อ"
+            : n.subject,
+        fields: [
+          {
+            ...contactText,
+            label: status === "consent" ? "สรุปที่ต้องการส่งให้ BD" : "บันทึกภายใน",
+            max: 1200,
+          },
+        ],
+        initial: status === "consent" ? { text: n.shared || "" } : {},
+        submit: status === "consent" ? "ส่งให้สมาชิกตรวจ" : "บันทึก",
+      },
+      { id: n.id, status },
+    );
+  const refer = () =>
+    simple(
+      "need.refer",
+      {
+        title: "ยืนยันส่งต่อทีม BD",
+        note: (
+          <>
+            <DetailLine name="สมาชิก" value={m?.name} />
+            <DetailLine name="ช่องทาง" value={m?.contact} />
+            <DetailLine name="หัวข้อ" value={n.subject} />
+            <DetailLine name="ขอบเขตที่ตกลง" value={n.shared} />
+            <DetailLine name="อนุญาตถึง" value={dateTime(n.until)} />
+          </>
+        ),
+        fields: [{ key: "due", type: "time", label: "ให้รับเรื่องภายใน (ไทย)" }],
+        initial: { due: future(24) },
+        submit: "ส่งต่อให้ BD",
+      },
+      { id: n.id },
+      (id) => go({ view: "deals", id }),
+    );
+  return (
+    <>
+      <Header back={{ ...q, id: undefined }} title={n.subject}>
+        <Badge value={n.status}>
+          {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
+        </Badge>
+        {n.deal ? (
+          <Button
+            kind="primary"
+            onClick={() => go({ view: "deals", id: n.deal })}
+          >
+            เปิดดีล
+            <ArrowRight size={14} />
+          </Button>
+        ) : n.status === "ready" ? (
+          <Button kind="primary" onClick={refer} icon={Send}>
+            ตรวจและส่งให้ BD
+          </Button>
+        ) : (
+          ["contacted", "pending"].includes(n.status) && (
+            <Button kind="primary" onClick={() => update("consent")}>
+              ขออนุญาตส่งต่อ
+            </Button>
+          )
+        )}
+      </Header>
+      <div className="detail">
+        <div className="detail-main">
+          <div className="readable">
+            <div className="section-head">
+              <h2>{n.subject}</h2>
+              <small>{dateTime(n.at)}</small>
+            </div>
+            <p className="preline">{n.description}</p>
+            <div className="spaced">
+              <DetailLine
+                name="ขอให้ทีมติดต่อกลับ"
+                value={n.callback ? "ใช่" : "ยังไม่ได้ระบุ"}
+              />
+              <DetailLine
+                name="อนุญาตให้ส่งต่อ"
+                value={
+                  n.consent ? "อนุญาตถึง " + dateTime(n.until) : "ยังไม่ได้รับอนุญาต"
+                }
+              />
+              <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
+              {linked && <DetailLine name="ผลจาก BD" value={linked.next} />}
+            </div>
+            {!n.deal && n.status !== "closed" && (
+              <div className="inline-actions spaced">
+                {n.status === "pending" && (
+                  <Button onClick={() => update("contacted")}>
+                    ลงผลการติดต่อ
+                  </Button>
+                )}
+                <Button onClick={() => update("closed")}>ปิดคำขอ</Button>
+              </div>
+            )}
+            <Activity
+              items={d.history.filter(
+                (h) =>
+                  h.person === n.person &&
+                  h.type === "need" &&
+                  (!h.topic || h.topic === n.id),
+              )}
+            />
+          </div>
+        </div>
+        <aside className="inspector">
+          <section>
+            <h3>ผู้ขอรับบริการ</h3>
+            <Name size={34} value={m?.name ?? "—"} secondary={m?.company} />
+            <DetailLine name="ติดต่อ" value={m?.contact} />
+            <DetailLine name="RM" value={m?.assigned} />
+            <DetailLine
+              name="เจ้าของคำขอ"
+              value={byId(d.staff, n.owner)?.name || "รอมอบหมาย"}
+            />
+            {can("need.reassign") && !n.deal && n.status !== "closed" && (
+              <Button
+                kind="flat"
+                onClick={() =>
+                  nextOwners.length
+                    ? simple(
+                        "need.reassign",
+                        {
+                          title: "เปลี่ยนเจ้าของคำขอ",
+                          fields: [
+                            {
+                              key: "owner",
+                              label: "ส่งให้",
+                              type: "select",
+                              options: nextOwners.map((s) => ({
+                                value: s.id,
+                                label: s.name,
+                              })),
+                            },
+                            reason,
+                          ],
+                          submit: "ยืนยันมอบหมาย",
+                        },
+                        { id: n.id },
+                      )
+                    : go({ view: "members", id: n.person })
+                }
+              >
+                {nextOwners.length ? "เปลี่ยนผู้รับผิดชอบ" : "จัดผู้รับเวรที่หน้าสมาชิก"}
+              </Button>
+            )}
+            <Button onClick={() => go({ view: "members", id: n.person })}>
+              เปิดข้อมูลสมาชิก
+            </Button>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
+const stages = [
+  "new",
+  "contacted",
+  "negotiating",
+  "returned",
+  "won",
+  "lost",
+  "withdrawn",
+];
+export function Deals() {
+  const { d, q, go, patch } = useOffice();
+  const [query, setQuery] = useState("");
+  const record = byId(d.deals, q.id);
+  const board = q.tab === "board";
+  const partner = d.context.role === "Y";
+  if (record) return <DealDetail deal={record} />;
+  const rows = d.deals.filter((r) =>
+    [r.name, r.topic, r.next]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <Header />
+      {!partner && (
+        <Tabs
+          active={board ? "board" : "list"}
+          onChange={(tab) =>
+            patch({ tab, filter: undefined, query: undefined })
+          }
+          tabs={[
+            { id: "list", label: "รายการ", icon: ListIcon },
+            { id: "board", label: "ขั้นตอนดีล", icon: Columns3 },
+          ]}
+        />
+      )}
+      {board ? (
+        <>
+          <div className="toolbar">
+            <SearchBox
+              value={query}
+              onChange={setQuery}
+              placeholder="ค้นหาดีลหรือสมาชิก"
+            />
+            <small>{rows.length} ดีล</small>
+          </div>
+          <div className="pipeline">
+            {stages
+              .filter(
+                (s) => s !== "withdrawn" || rows.some((x) => x.stage === s),
+              )
+              .map((stage) => {
+                const deals = rows.filter((x) => x.stage === stage);
+                return (
+                  <section key={stage}>
+                    <div className="section-head">
+                      <Badge value={stage} />
+                      <small>{deals.length}</small>
+                    </div>
+                    {deals.map((t) => (
+                      <button onClick={() => patch({ id: t.id })} key={t.id}>
+                        <strong>{t.topic}</strong>
+                        <p>{t.name}</p>
+                        <div className="row">
+                          <small>
+                            {t.due ? "นัด " + dateTime(t.due) : when(t.updated)}
+                          </small>
+                          <div className="space" />
+                          {t.assigned && <Avatar name={t.assigned} size={21} />}
+                        </div>
+                      </button>
+                    ))}
+                    {!deals.length && <div className="lane-empty">ไม่มีดีล</div>}
+                  </section>
+                );
+              })}
+          </div>
+        </>
+      ) : (
+        <List<Deal>
+          rows={d.deals}
+          placeholder="ค้นหาดีล"
+          columns={[
+            {
+              id: "topic",
+              name: partner ? "รายละเอียดงาน" : "ชื่อดีล",
+              width: 225,
+              value: (r) => (partner ? r.description : r.topic),
+              cell: (r) => (partner ? r.description : r.topic),
+            },
+            ...(!partner
+              ? [
+                  {
+                    id: "person",
+                    name: "สมาชิก",
+                    width: 142,
+                    value: (r: Deal) => r.name,
+                    cell: (r: Deal) => <Name value={r.name} />,
+                  },
+                ]
+              : []),
+            {
+              id: "stage",
+              name: "ขั้นตอน",
+              width: 130,
+              value: (r) => label(r.stage),
+              cell: (r) => <Badge value={r.stage} />,
+            },
+            ...(!partner
+              ? [
+                  {
+                    id: "owner",
+                    name: "ผู้ดูแลดีล",
+                    width: 133,
+                    value: (r: Deal) => r.assigned,
+                    cell: (r: Deal) =>
+                      r.assigned ? (
+                        <Name value={r.assigned.split(" ")[0]} size={21} />
+                      ) : (
+                        "รอผู้รับ"
+                      ),
+                  },
+                  {
+                    id: "next",
+                    name: "ขั้นตอนถัดไป",
+                    width: 186,
+                    value: (r: Deal) => r.next,
+                    cell: (r: Deal) => r.next || "—",
+                  },
+                ]
+              : []),
+            {
+              id: "due",
+              name: partner ? "สิ้นสุดสิทธิ์" : "นัดถัดไป",
+              width: 133,
+              value: (r) => r.partnerUntil ?? r.due,
+              cell: (r) => dateTime(partner ? r.partnerUntil : r.due),
+            },
+            {
+              id: "updated",
+              name: "อัปเดตล่าสุด",
+              value: (r) => r.updated,
+              cell: (r) => when(r.updated),
+            },
+          ]}
+          filters={[
+            {
+              id: "overdue",
+              name: "เกินนัดติดตาม",
+              match: (r) =>
+                !!r.due &&
+                Date.parse(r.due) < Date.now() &&
+                !["won", "lost", "withdrawn"].includes(r.stage),
+            },
+            ...stages.map((id) => ({
+              id,
+              name: label(id),
+              match: (r: Deal) => r.stage === id,
+            })),
+          ]}
+          onOpen={(r) => go({ ...q, id: r.id })}
+          empty={partner ? "ยังไม่มีงานที่เปิดให้เข้าถึง" : "ยังไม่มีดีลในขอบเขตนี้"}
+        />
+      )}
+    </>
+  );
+}
+function DealDetail({ deal: t }: { deal: Deal }) {
+  const { d, q, go, can } = useOffice();
+  const { simple } = useActions();
+  const closed = ["won", "lost", "withdrawn"].includes(t.stage),
+    partner = d.context.role === "Y";
+  const staff = d.staff
+    .filter((x) => x.role === "B")
+    .map((x) => ({ value: x.account, label: x.name }));
+  const fixed = { id: t.id, version: t.version };
+  const accept = t.stage === "new" || (!t.owner && can("deal.work"));
+  const due: Field = {
+    key: "due",
+    label: "กำหนดติดตาม (เวลาไทย)",
+    type: "time",
+  };
+  function action(next: string) {
+    const more = next === "more";
+    const end = ["won", "lost"].includes(next);
+    const title = more
+      ? "ตอบข้อมูลที่ BD ขอ"
+      : accept
+        ? "รับดีลนี้"
+        : next === "returned"
+          ? "ขอข้อมูลจาก RM"
+          : end
+            ? label(next)
+            : "บันทึกขั้นตอนถัดไป";
+    const fields: Field[] = [];
+    if (!t.owner && d.context.role === "X")
+      fields.push({
+        key: "owner",
+        label: "มอบหมายให้ BD",
+        type: "select",
+        options: staff,
+      });
+    if (next === "progress")
+      fields.push({
+        key: "stage",
+        type: "select",
+        label: "ขั้นตอน",
+        options: picks(["contacted", "negotiating"]),
+      });
+    fields.push({
+      ...contactText,
+      label: end
+        ? "สรุปผลและเหตุผล"
+        : more
+          ? "ข้อมูลเพิ่มเติมที่ส่งได้"
+          : next === "returned"
+            ? "ข้อมูลที่ยังขาด"
+            : "แผนดำเนินการที่แจ้ง RM",
+      max: 900,
+    });
+    if (!end) fields.push(due);
+    simple(
+      more ? "deal.more" : "deal.work",
+      {
+        title,
+        note: t.topic,
+        initial: {
+          due: future(24),
+          stage: next === "progress" ? t.stage : next,
+        },
+        fields,
+        submit: title,
+      },
+      fixed,
+    );
+  }
+  function transfer() {
+    simple(
+      "deal.transfer",
+      {
+        title: "ส่งต่อผู้ดูแลดีล",
+        fields: [
+          {
+            key: "owner",
+            label: "ผู้รับใหม่",
+            type: "select",
+            options: staff.filter((x) => x.value !== t.owner),
+          },
+          { ...contactText, label: "สิ่งที่ต้องรับช่วง" },
+        ],
+        submit: "ส่งต่อ",
+      },
+      fixed,
+    );
+  }
+  function external() {
+    simple(
+      "deal.partner",
+      {
+        title: "มอบหมายเฉพาะงานให้คู่ค้า",
+        note: "คู่ค้าเห็นเฉพาะสรุปงานที่กรอก ไม่เห็นชื่อสมาชิกหรือประวัติ CRM",
+        fields: [
+          {
+            key: "partner",
+            label: "คู่ค้าที่อนุมัติ",
+            type: "select",
+            options: d.staff
+              .filter((s) => s.role === "Y")
+              .map((s) => ({ value: s.id, label: s.name })),
+          },
+          { ...contactText, label: "สรุปงานที่เปิดให้คู่ค้า" },
+          { key: "until", label: "เปิดให้เข้าถึงถึง (ไทย)", type: "time" },
+          {
+            key: "confirmed",
+            label: "ได้รับอนุญาตให้ส่งสรุปนี้แก่คู่ค้ารายนี้แล้ว",
+            type: "check",
+          },
+        ],
+        submit: "มอบหมายงาน",
+      },
+      fixed,
+    );
+  }
+  return (
+    <>
+      <Header title={t.topic} back={{ ...q, id: undefined }}>
+        <Badge value={t.stage} />
+        {partner && (
+          <Button
+            kind="primary"
+            onClick={() =>
+              simple(
+                "deal.updatePartner",
+                {
+                  title: "รายงานความคืบหน้า",
+                  fields: [contactText],
+                  submit: "ส่งให้ BD",
+                },
+                fixed,
+              )
+            }
+          >
+            รายงานผล
+          </Button>
+        )}
+        {can("deal.work") && !closed && t.stage !== "returned" && (
+          <Button
+            kind="primary"
+            icon={accept ? UserRoundCheck : Plus}
+            onClick={() => action(accept ? "contacted" : "progress")}
+          >
+            {accept ? "รับดีล" : "อัปเดตดีล"}
+          </Button>
+        )}
+        {can("deal.more") && t.stage === "returned" && (
+          <Button kind="primary" onClick={() => action("more")}>
+            ตอบคำถาม BD
+          </Button>
+        )}
+        {can("deal.work") && !closed && !accept && t.stage !== "returned" && (
+          <Actions
+            trigger={
+              <button className="iconbtn" aria-label="จัดการดีล">
+                <Ellipsis size={17} />
+              </button>
+            }
+            items={[
+              {
+                label: "ขอข้อมูลเพิ่มจาก RM",
+                icon: CornerUpLeft,
+                run: () => action("returned"),
+              },
+              { label: "เปลี่ยนผู้รับผิดชอบ", icon: ArrowLeftRight, run: transfer },
+              can("deal.partner") &&
+                d.staff.some((s) => s.role === "Y") && {
+                  label: "ส่งงานให้คู่ค้า",
+                  icon: Handshake,
+                  run: external,
+                },
+              { label: "ปิดดีลสำเร็จ", icon: Check, run: () => action("won") },
+              { label: "ปิดไม่สำเร็จ", run: () => action("lost"), danger: true },
+            ]}
+          />
+        )}
+      </Header>
+      <div className="detail">
+        <div className="detail-main">
+          <div className="scroll-page">
+            <div className="readable">
+              <h2>{partner ? "งานที่ได้รับ" : t.topic}</h2>
+              <p className="preline spaced">{t.description}</p>
+              {t.next && (
+                <div className="last-contact">
+                  <div className="section-head">
+                    <h3>
+                      {closed
+                        ? "ผลการเจรจา"
+                        : t.stage === "returned"
+                          ? "ข้อมูลที่ BD ขอ"
+                          : "ขั้นตอนถัดไป"}
+                    </h3>
+                    <small>{dateTime(t.due)}</small>
+                  </div>
+                  <p>{t.next}</p>
+                </div>
+              )}
+              <div className="section-head spaced">
+                <h2>ประวัติดีล</h2>
+              </div>
+              <Activity items={t.history} empty="ยังไม่มีการบันทึกความคืบหน้า" />
+            </div>
+          </div>
+        </div>
+        <aside className="inspector">
+          {!partner && (
+            <section>
+              <h3>ข้อมูลที่ได้รับอนุญาต</h3>
+              <Name value={t.name} size={31} />
+              <DetailLine name="ติดต่อ" value={t.contact || "ไม่ได้เปิดเผย"} />
+              {t.person && d.context.pages.includes("members") && (
+                <Button onClick={() => go({ view: "members", id: t.person })}>
+                  ดูสมาชิก
+                </Button>
+              )}
+            </section>
+          )}
+          <section>
+            {!partner && (
+              <DetailLine name="ผู้ดูแล" value={t.assigned || "รอรับ"} />
+            )}
+            <DetailLine name="แก้ไข" value={dateTime(t.updated)} />
+            {t.partnerUntil && (
+              <DetailLine name="คู่ค้าถึง" value={dateTime(t.partnerUntil)} />
+            )}
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
