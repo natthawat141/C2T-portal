@@ -285,6 +285,8 @@ export async function staffFor(
     name: sys.get<string>("name", g.administratorId) ?? g.administrator.contact,
     role: g.role,
     account: g.administratorId,
+    validFrom: g.startsAt.toISOString(),
+    validTo: g.endsAt?.toISOString(),
     team: g.team ?? "",
     language: g.queue ?? "",
   }));

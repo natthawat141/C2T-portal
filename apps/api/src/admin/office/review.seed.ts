@@ -1,3 +1,4 @@
+import { seedLessons } from "./review.history.js";
 import type {
   AccessProfile,
   Invite,
@@ -687,6 +688,7 @@ async function completeLogs(tx: import("../policy.js").Tx, cohort: string) {
     f.set("seed", "activation-queue", true);
     await f.save(tx, false);
   }
+  await seedLessons(tx, f);
   if (f.get("seed", "examples-v2")) return;
   if (cohort === "c1") {
     const person = "c1-e5",

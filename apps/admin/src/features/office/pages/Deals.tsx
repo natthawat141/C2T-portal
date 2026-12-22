@@ -539,6 +539,40 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             : "แผนดำเนินการที่แจ้ง RM",
       max: 900,
     });
+    if (next === "progress" || next === "won")
+      fields.push({
+        key: "value",
+        label: next === "won" ? "มูลค่าที่ตกลงจริง (บาท)" : "มูลค่าประเมิน (บาท)",
+        type: "number",
+        optional: true,
+        min: 0,
+        max: 999999999999,
+        hint: "เว้นว่างเมื่อยังไม่ทราบ",
+      });
+    if (next === "won")
+      fields.push({
+        key: "income",
+        label: "รายรับที่ C2T ยืนยันแล้ว (บาท)",
+        type: "number",
+        optional: true,
+        min: 0,
+        max: 999999999999,
+        hint: "แยกจากมูลค่าดีล ใช้เฉพาะยอดที่ตรวจสอบแล้ว",
+      });
+    if (next === "lost")
+      fields.push({
+        key: "loss",
+        label: "เหตุผลหลัก",
+        type: "select",
+        options: picks([
+          "ราคา",
+          "ช่วงเวลา",
+          "ไม่ตรงความต้องการ",
+          "เลือกผู้ให้บริการอื่น",
+          "ติดต่อไม่ได้",
+          "อื่น ๆ",
+        ]),
+      });
     if (!end) fields.push(due);
     simple(
       more ? "deal.more" : "deal.work",

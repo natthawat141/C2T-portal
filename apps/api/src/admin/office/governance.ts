@@ -1,3 +1,4 @@
+import { releaseFollowUps } from "./follow-ups.js";
 import type { CommandResponse, Invite, Need } from "@c2t/types/office";
 import {
   type Ctx,
@@ -23,6 +24,7 @@ type Handoff = Pick<Ctx, "tx" | "f" | "cohort" | "request"> & {
 async function transferOpenWork(c: Handoff, grant: string, cohort: string) {
   const { tx } = c;
   const f = c.cohort === cohort ? c.f : await Facts.load(tx, cohort);
+  releaseFollowUps(f, grant);
   const users = await tx.enrollment.findMany({
     where: { cohortId: cohort, rmGrantId: grant },
   });

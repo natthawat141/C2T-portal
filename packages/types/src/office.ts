@@ -1,7 +1,10 @@
+import type { TaskRow, Insight, Poll } from "./operations.js";
+export type * from "./operations.js";
 /** Contract for the C2T workbench. All rows are projected by the server for ONE active grant. */
 export type OfficeRole =
   "X" | "P" | "D" | "S" | "L" | "R" | "H" | "C" | "E" | "B" | "V" | "Y" | "M";
 export type PageKey =
+  | "tasks"
   | "work"
   | "queue"
   | "members"
@@ -67,6 +70,10 @@ export type Course = {
   coordinator: string;
 };
 export type StaffChoice = {
+  validTo?: string;
+  validFrom?: string;
+  shift?: { from: string; until: string; note: string };
+  activeLoad?: number;
   id: string;
   name: string;
   role: OfficeRole;
@@ -126,6 +133,7 @@ export type Meeting = {
   contact?: string;
   material?: string;
   organizer?: string;
+  hostGroup?: string;
   changed?: boolean;
   respond?: boolean;
   shared?: boolean;
@@ -149,6 +157,7 @@ export type Meeting = {
 };
 export type Invite = {
   shadow?: boolean;
+  cohortGroup?: string;
   checkedAt?: string;
   checkedVia?: string;
   working?: { by: string; mine: boolean; until: string };
@@ -267,6 +276,9 @@ export type Deal = {
   partner?: string;
   partnerUntil?: string;
   partnerNote?: string;
+  value?: number;
+  income?: number;
+  loss?: string;
   contactAllowed?: boolean;
   history: Timeline[];
 };
@@ -284,18 +296,7 @@ export type Notice = {
   attempts: number;
   reason?: string;
 };
-export type Survey = {
-  id: string;
-  event: string;
-  title: string;
-  question: string;
-  deadline: string;
-  status: string;
-  recipients: number;
-  completed: number;
-  callback: number;
-  answers: { person: string; text: string; callback: boolean; at: string }[];
-};
+export type Survey = Poll;
 export type Mark = {
   id: string;
   event: string;
@@ -334,6 +335,17 @@ export type Post = {
   reason?: string;
 };
 export type Account = {
+  scopes?: Array<{
+    id: string;
+    role: OfficeRole;
+    cohort: string;
+    team: string;
+    language: string;
+    from: string;
+    until: string;
+    reviewer: string;
+    task: string;
+  }>;
   protected?: boolean;
   id: string;
   name: string;
@@ -406,6 +418,8 @@ export type TeamLoad = {
   waiting: number;
 };
 export type OfficeData = {
+  tasks: TaskRow[];
+  insights?: Insight;
   overall?: {
     people: number;
     enrollments: number;
@@ -452,6 +466,8 @@ export type OfficeData = {
   }[];
 };
 export type CommandResponse = {
+  skipped?: { id: string; why: string }[];
+  assigned?: { id: string; to: string }[];
   id?: string;
   count?: number;
   message: string;

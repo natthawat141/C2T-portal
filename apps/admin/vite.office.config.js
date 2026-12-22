@@ -2,9 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 const path = (file) => fileURLToPath(new URL(file, import.meta.url));
+const qa = process.env.C2T_OFFICE_TEST === "disposable";
 export default defineConfig({
   base: "/admin/",
-  cacheDir: "node_modules/.vite-office",
+  cacheDir: qa ? "node_modules/.vite-office-qa" : "node_modules/.vite-office",
   resolve: { alias: { "@": path("./src") } },
   plugins: [
     react(),
@@ -44,11 +45,11 @@ export default defineConfig({
   },
   server: {
     host: "127.0.0.1",
-    port: 8797,
+    port: qa ? 8918 : 8917,
     strictPort: true,
     proxy: {
       "/api/v1/office": {
-        target: "http://127.0.0.1:3796",
+        target: "http://127.0.0.1:" + (qa ? 3918 : 3917),
         changeOrigin: false,
       },
     },

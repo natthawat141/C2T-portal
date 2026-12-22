@@ -1,9 +1,7 @@
-import { useState } from "react";
 import {
   Check,
   ChevronRight,
   Copy,
-  Download,
   PenLine,
   Plus,
   Settings2,
@@ -11,7 +9,6 @@ import {
 import type {
   Course,
   Person,
-  Metric,
   MeetingRollup,
   TeamLoad,
 } from "@c2t/types/office";
@@ -21,8 +18,6 @@ import {
   label,
   fullDate,
   future,
-  dateTime,
-  saveFile,
   picks,
   reason,
   type Field,
@@ -485,7 +480,7 @@ function ratio(value: number, total: number) {
     ? value + " / " + total + " · " + Math.round((100 * value) / total) + "%"
     : "ไม่มีฐานคำนวณ";
 }
-function ByEvent() {
+export function ByEvent() {
   const { d, go } = useOffice();
   const pages = d.context.pages;
   const work = pages.includes("queue");
@@ -610,7 +605,7 @@ function ByEvent() {
     </>
   );
 }
-function ByStaff() {
+export function ByStaff() {
   const { d, go } = useOffice();
   return (
     <List<TeamLoad>
@@ -674,111 +669,5 @@ function ByStaff() {
         },
       ]}
     />
-  );
-}
-export function Report() {
-  const { d, go, run, can, edit } = useOffice();
-  const [tab, setTab] = useState("ทั้งหมด");
-  const events = tab === "รายกิจกรรม",
-    staff = tab === "ภาระทีม";
-  const pages = [
-    "ทั้งหมด",
-    ...(d.eventStats?.length ? ["รายกิจกรรม"] : []),
-    ...(d.workloads?.length ? ["ภาระทีม"] : []),
-  ];
-  const groups = [...new Set(d.metrics.map((r) => r.category))];
-  const rows = d.metrics.filter((x) => tab === "ทั้งหมด" || x.category === tab);
-  function exportReport() {
-    edit({
-      title: "ส่งออกยอดสรุป",
-      note:
-        "รุ่น " +
-        d.cohort.number +
-        " · " +
-        rows.length +
-        " ตัวชี้วัด เฉพาะยอดรวมที่แสดงอยู่ ไม่มีรายชื่อหรือข้อความ",
-      submit: "ดาวน์โหลด CSV",
-      save: async () => {
-        if (!(await run("report.export", { category: tab }))) return false;
-        saveFile("c2t-cohort-" + d.cohort.number, [
-          ["หมวด", "รายการ", "จำนวน", "ฐาน"],
-          ...rows.map((x) => [x.category, x.label, x.value, x.total ?? ""]),
-        ]);
-        return true;
-      },
-    });
-  }
-  return (
-    <>
-      <Header>
-        {!events && !staff && can("report.export") && (
-          <Button icon={Download} onClick={exportReport}>
-            ส่งออกยอดรวม
-          </Button>
-        )}
-      </Header>
-      <Tabs
-        tabs={[...pages, ...groups].map((id) => ({ id, label: id }))}
-        active={tab}
-        onChange={setTab}
-      />
-      {events ? (
-        <ByEvent />
-      ) : staff ? (
-        <ByStaff />
-      ) : (
-        <div className="scroll-page">
-          <div className="report">
-            <div className="section-head">
-              <h2>
-                รุ่น {d.cohort.number} · {d.cohort.label}
-              </h2>
-              <small>ข้อมูล ณ {dateTime(d.now)} น.</small>
-            </div>
-            {tab === "ทั้งหมด" && <Overall />}
-            {groups
-              .filter((g) => tab === "ทั้งหมด" || g === tab)
-              .map((group) => (
-                <section key={group}>
-                  <h3>{group}</h3>
-                  {rows
-                    .filter((m) => m.category === group)
-                    .map((r: Metric) => (
-                      <div className="metric" key={r.label}>
-                        <span>{r.label}</span>
-                        <b>{r.value}</b>
-                        <small>
-                          {r.total === undefined
-                            ? ""
-                            : r.total
-                              ? "จาก " + r.total
-                              : "ไม่มีฐาน"}
-                        </small>
-                        {r.total ? (
-                          <progress max={r.total} value={r.value} />
-                        ) : (
-                          <span />
-                        )}
-                        {r.page ? (
-                          <Button
-                            kind="flat"
-                            onClick={() =>
-                              go({ view: r.page!, filter: r.filter })
-                            }
-                          >
-                            เปิด
-                            <ChevronRight size={13} />
-                          </Button>
-                        ) : (
-                          <span />
-                        )}
-                      </div>
-                    ))}
-                </section>
-              ))}
-          </div>
-        </div>
-      )}
-    </>
   );
 }

@@ -239,7 +239,9 @@ export function Header({
   title,
   aside,
   crumb,
+  global = false,
 }: {
+  global?: boolean;
   children?: ReactNode;
   back?: Query;
   title?: ReactNode;
@@ -275,7 +277,7 @@ export function Header({
         {crumb}
       </div>
       <div className="head-tools">
-        {!back && (d.context.role !== "M" || scopes.length > 1) && (
+        {!global && !back && (d.context.role !== "M" || scopes.length > 1) && (
           <Actions
             items={scopes.map((c) => ({
               label:
@@ -612,6 +614,9 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
   const content = (
     <form onSubmit={submit}>
       <div className="edit-scroll">
+        <div className="op-scope">
+          รุ่น {d.cohort.number} · {d.cohort.label}
+        </div>
         {changed && (
           <p className="inline-warning" role="alert">
             มีรายการอื่นบันทึกก่อนคุณ ระบบรับข้อมูลล่าสุดแล้ว ร่างเดิมยังอยู่

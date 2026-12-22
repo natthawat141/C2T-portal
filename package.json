@@ -12,6 +12,8 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:office": "node scripts/office-review.mjs",
+    "test:office": "node tests/office/verify.mjs",
     "dev:sqlite": "node scripts/dev.mjs --sqlite",
     "dev:member": "npm run dev -w @c2t/member",
     "dev:admin": "npm run dev -w @c2t/admin",

@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Loader } from "@mantine/core";
 import { useOffice } from "../lib/context";
 import { Button, Empty } from "../components/Controls";
+const Tasks = lazy(() => import("./Tasks").then((m) => ({ default: m.Tasks })));
 const Work = lazy(() =>
   import("./Work").then((module) => ({ default: module.Work })),
 );
@@ -33,7 +34,7 @@ const Cards = lazy(() =>
   import("./Cohorts").then((module) => ({ default: module.Cards })),
 );
 const Report = lazy(() =>
-  import("./Cohorts").then((module) => ({ default: module.Report })),
+  import("./Report").then((module) => ({ default: module.Report })),
 );
 const Scores = lazy(() =>
   import("./Scores").then((module) => ({ default: module.Scores })),
@@ -109,6 +110,8 @@ export function Page() {
 function CurrentPage() {
   const { q } = useOffice();
   switch (q.view) {
+    case "tasks":
+      return <Tasks />;
     case "work":
       return <Work />;
     case "members":

@@ -76,8 +76,9 @@ export function Staff() {
               name="บทบาทรุ่นนี้"
               value={account.roles.map(title).join(", ") || "ยังไม่มีสิทธิ์ในรุ่นนี้"}
             />
+            <EffectiveAccess account={account} />
             <div className="section-head spaced">
-              <h2>การให้สิทธิ์</h2>
+              <h2>คำขอและประวัติสิทธิ์ในรุ่นนี้</h2>
               <Button
                 icon={KeyRound}
                 onClick={() => go({ view: "permissions", query: account.name })}
@@ -724,6 +725,136 @@ export function Audit() {
         }
         empty="ยังไม่มีประวัติคำสั่งในขอบเขตนี้"
       />
+    </>
+  );
+}
+
+function EffectiveAccess({ account }: { account: Account }) {
+  const { d, go } = useOffice();
+  const scopes = account.scopes || [];
+  return (
+    <>
+      <div className="section-head spaced">
+        <h2>สิทธิ์ที่ใช้ได้ขณะนี้</h2>
+      </div>
+      {account.enabled ? (
+        scopes.length > 0 ? (
+          scopes.map((s) => {
+            const selected = !s.cohort || s.cohort === d.cohort.id;
+            const role = d.matrix.find((r) => r.role === s.role);
+            const course = byId(d.courses, s.cohort);
+            const staff = d.staff.find((t) => t.id === s.id);
+            const tasks = d.tasks.filter(
+              (j) => j.owner === s.id || j.offered === s.id,
+            );
+            const open = tasks.filter(
+              (t) => !["done", "cancelled"].includes(t.state),
+            );
+            const members = d.people.filter(
+              (m) => m.owner === s.id && m.status === "approved",
+            );
+            return (
+              <details className="op-entry" open={selected} key={s.id}>
+                <summary>
+                  <strong>
+                    {course
+                      ? "รุ่น " + course.number + " · " + course.label
+                      : s.cohort
+                        ? "ประจำรุ่น"
+                        : "ทั้งระบบ"}{" "}
+                    · {role?.title}
+                  </strong>
+                </summary>
+                <p>{role?.description}</p>
+                <DetailLine
+                  name="ช่วงมีสิทธิ์"
+                  value={
+                    dateTime(s.from) +
+                    " – " +
+                    (s.until ? dateTime(s.until) : "ไม่มีกำหนด")
+                  }
+                />
+                <DetailLine
+                  name="ขอบเขต"
+                  value={
+                    [s.team, s.language?.toUpperCase(), s.task]
+                      .filter(Boolean)
+                      .join(" · ") || "ตามบทบาท"
+                  }
+                />
+                <DetailLine name="อนุมัติโดย" value={s.reviewer || "สิทธิ์เริ่มต้น"} />
+                {staff?.shift && (
+                  <DetailLine
+                    name="ช่วงรับงาน"
+                    value={
+                      dateTime(staff.shift.from) +
+                      " – " +
+                      dateTime(staff.shift.until)
+                    }
+                  />
+                )}
+                {selected &&
+                  d.context.role === "X" &&
+                  ["R", "C"].includes(s.role) && (
+                    <>
+                      <DetailLine
+                        name="สมาชิกประจำ / งานค้าง"
+                        value={members.length + " คน / " + open.length + " งาน"}
+                      />
+                      {open.length > 0 && (
+                        <Button
+                          onClick={() => go({ view: "tasks", filter: s.id })}
+                        >
+                          ตรวจงานก่อนเปลี่ยนสิทธิ์
+                        </Button>
+                      )}
+                      {tasks.some((j) => j.history.length > 1) && (
+                        <details className="op-entry">
+                          <summary>ประวัติการรับและโอนงาน</summary>
+                          {tasks
+                            .filter((j) => j.history.length > 1)
+                            .map((j) => (
+                              <button
+                                key={j.id}
+                                className="line-row"
+                                onClick={() => go({ view: "tasks", id: j.id })}
+                              >
+                                {j.name} · {j.history.at(-1)?.action}
+                                <ChevronRight size={14} />
+                              </button>
+                            ))}
+                        </details>
+                      )}
+                    </>
+                  )}
+                <details className="op-entry">
+                  <summary>เมนูและคำสั่งที่อนุญาต</summary>
+                  <p>{role?.pages.map((p) => links[p][0]).join(" · ")}</p>
+                  <ul>
+                    {role?.actions.map((k) => (
+                      <li key={k}>{actionLabels[k] || k}</li>
+                    ))}
+                  </ul>
+                </details>
+                {selected && (
+                  <Button
+                    kind="flat"
+                    onClick={() => go({ view: "permissions", id: s.id })}
+                  >
+                    เปิดประวัติสิทธิ์
+                  </Button>
+                )}
+              </details>
+            );
+          })
+        ) : (
+          <p>
+            {account.protected ? "ใช้สิทธิ์พิเศษตามขอบเขตบัญชี" : "ยังไม่มีสิทธิ์ที่ใช้งานได้"}
+          </p>
+        )
+      ) : (
+        <p>บัญชีถูกพักแล้ว เข้าระบบไม่ได้</p>
+      )}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { useAssignment } from "../lib/assign";
 import { useState } from "react";
 import {
   FileUp,
@@ -45,6 +46,7 @@ import {
 export function Members() {
   const { d, q, can, go, edit, run, patch } = useOffice();
   const { addPerson, assign, personActions, simple } = useActions();
+  const assignTask = useAssignment();
   const alumni = q.view === "alumni";
   const open = q.id && byId(d.people, q.id);
   const me = d.context.role === "R";
@@ -335,6 +337,15 @@ export function Members() {
           can("member.assign")
             ? (rows, clear) => (
                 <>
+                  {can("task.assign") && (
+                    <Button
+                      onClick={() =>
+                        assignTask(rows, "care", "", "ติดตามสมาชิก", clear)
+                      }
+                    >
+                      ฝากงานติดตาม
+                    </Button>
+                  )}
                   {alumni && can("service.update") && (
                     <Button
                       onClick={() =>

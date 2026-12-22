@@ -23,9 +23,20 @@ function readRoute(c: OfficeContext): Query {
   return {
     view,
     ...Object.fromEntries(
-      ["id", "event", "tab", "filter", "from", "query", "sort"].flatMap((k) =>
-        url.get(k) ? [[k, url.get(k)]] : [],
-      ),
+      [
+        "id",
+        "event",
+        "tab",
+        "filter",
+        "from",
+        "query",
+        "sort",
+        "start",
+        "end",
+        "group",
+        "owner",
+        "kind",
+      ].flatMap((k) => (url.get(k) ? [[k, url.get(k)]] : [])),
     ),
   };
 }
@@ -293,9 +304,14 @@ export default function App() {
     let polling = false;
     const refresh = async () => {
       const { d, q, editor, reload } = latest.current;
-      const fast = ["work", "queue", "cases", "portal", "invitations"].includes(
-        q.view,
-      );
+      const fast = [
+        "work",
+        "tasks",
+        "queue",
+        "cases",
+        "portal",
+        "invitations",
+      ].includes(q.view);
       if (
         polling ||
         document.hidden ||
@@ -357,10 +373,13 @@ export default function App() {
         busy,
         reload: () => void reload(),
         patch: (partial, replace) => go({ ...q, ...partial }, replace),
-        switchContext: (x) =>
+        switchContext: (x) => {
+          if (x.cohort !== d.context.cohort)
+            toast.info("เปิดรุ่นใหม่แล้ว ล้างรายชื่อที่เลือกและตัวกรองเดิม");
           void show(session, x, {
             view: x.pages.includes(q.view) ? q.view : x.pages[0],
-          }),
+          });
+        },
         switchProfile: (id) => (id ? void open(id) : void logout()),
         logout: () => void logout(),
         menu: () => setMenu(true),

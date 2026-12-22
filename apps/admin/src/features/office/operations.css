@@ -1,0 +1,135 @@
+.op-pad {
+  padding: 20px clamp(14px, 2vw, 30px) 42px;
+}
+.op-session + .op-session {
+  margin-top: 28px;
+}
+.op-session h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.op-session small,
+.op-entry small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 420;
+}
+.op-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+}
+.op-cards > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 15px 16px 0;
+  min-height: 175px;
+  overflow-wrap: anywhere;
+}
+.op-cards > button:is(:hover, :focus-visible) {
+  background: var(--side);
+  border-color: #afafaf;
+}
+.op-cards strong {
+  font-size: 16px;
+  margin-top: 12px;
+}
+.op-cards small {
+  margin: 3px 0 14px;
+}
+.op-card-line {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.op-card-line:last-child {
+  margin-top: auto;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.op-alert {
+  color: var(--danger);
+}
+.op-link {
+  color: var(--accent);
+  font-weight: 500;
+}
+button.op-link:hover {
+  text-decoration: underline;
+}
+.op-detail > p {
+  color: var(--text);
+  white-space: pre-wrap;
+  margin-block: 8px 20px;
+  overflow-wrap: anywhere;
+}
+.op-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 18px;
+}
+.op-entry {
+  margin: 8px 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.op-entry small {
+  display: block;
+}
+.op-entry p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.op-heading {
+  padding: 10px 22px;
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.op-empty {
+  color: var(--muted);
+  padding: 22px 0;
+}
+.op-note {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.op-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 7px;
+  background: var(--wash);
+  padding: 6px 10px;
+  color: var(--muted);
+}
+.op-search input {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  min-width: 0;
+  width: 100%;
+}
+.op-search:focus-within {
+  outline: 2px solid var(--accent);
+}
+.op-search input:focus {
+  outline: none;
+}

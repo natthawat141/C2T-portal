@@ -1,3 +1,5 @@
+import { followUps, stopFollowUps } from "./follow-ups.js";
+import { polls, launchPolls } from "./polls.js";
 import {
   Body,
   Controller,
@@ -67,6 +69,8 @@ const token = (r: Request) =>
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
+  if (action.startsWith("poll.")) return polls(c, action, p);
+  if (action.startsWith("task.")) return followUps(c, action, p);
   if (action === "event.publish") return publishAcross(c, p);
   if (
     action === "event.change" ||
@@ -132,7 +136,8 @@ export async function scheduled(tx: Tx, cohort: string) {
     select: { id: true },
   });
   const expired = await clearExpiredAssignments(tx, f, cohort);
-  if (deliverDue(f, new Set(members.map((x) => x.id))) || expired)
+  const launches = await launchPolls(tx, f);
+  if (deliverDue(f, new Set(members.map((x) => x.id))) || expired || launches)
     await f.save(tx);
 }
 async function auditDenied(db: Database, actor: OfficeContext | undefined) {
@@ -395,11 +400,30 @@ export class OfficeController {
             "case.reply",
             "member.note",
             "member.message",
+            "task.assign",
+            "task.close",
+            "task.accept",
+            "task.return",
+            "task.defer",
+            "task.move",
+            "task.cancel",
+            "task.reopen",
+            "poll.respond",
             "report.export",
           ].includes(action)
         )
           fresh(c.f.version === version);
         const result = await write(c, action, data);
+        if (action === "poll.respond" || action === "member.survey")
+          stopFollowUps(
+            c.f,
+            c.a.id,
+            "ตอบแบบสำรวจแล้ว",
+            (t) => t.source === "survey" && t.ref === result.id,
+          );
+        if (action === "member.status" && data.raw.status === "suspended")
+          stopFollowUps(c.f, data.id(), "พักทะเบียน");
+
         if (c.a.role !== "M")
           await tx.staffAction.create({
             data: {

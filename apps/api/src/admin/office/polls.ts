@@ -1,0 +1,623 @@
+import type {
+  Answer,
+  Poll,
+  Question,
+  Invite,
+  Need,
+  CommandResponse,
+  FollowUp,
+} from "@c2t/types/office";
+import {
+  type Ctx,
+  type Facts,
+  assert,
+  check,
+  found,
+  fresh,
+  meta,
+  extra,
+  now,
+  uid,
+  eventMeta,
+  pushNotice,
+} from "./facts.js";
+import { Input } from "./input.js";
+import type { Tx } from "../policy.js";
+
+type Response = Answer & { round: string };
+type Round = Poll & {
+  eligible: string[];
+  questions: Question[];
+  version: number;
+};
+const receipt = (round: string, person: string) => round + "." + person;
+const activeState = (f: Facts, event: string, state: string, end: string) => {
+  if (state === "draft") return state;
+  if (
+    eventMeta(f, event).state === "cancelled" ||
+    Date.parse(end) <= Date.now()
+  )
+    return "closed";
+  return state;
+};
+
+export async function readPolls(
+  c: Pick<Ctx, "f" | "cohort" | "tx">,
+): Promise<Poll[]> {
+  const { f, cohort, tx } = c;
+  const legacy = await tx.reflectionRound.findMany({
+    where: { session: { cohortId: cohort } },
+    include: { replies: { where: { status: "submitted" } } },
+  });
+  const old = legacy.map((r): Poll => {
+    const info = f.get<{ title: string; question: string; visible: boolean }>(
+      "survey",
+      r.sessionId,
+    );
+    const eligible: string[] = JSON.parse(r.eligibleIds || "[]");
+    const deadline = r.closesAt.toISOString();
+    const answers = r.replies.flatMap((y) => {
+      if (!eligible.includes(y.enrollmentId)) return [];
+      const a = y.answers as { text?: string; callback?: boolean };
+      return [
+        {
+          person: y.enrollmentId,
+          text: a.text || "",
+          callback: !!a.callback,
+          values: { legacy: [a.text || ""] },
+          at: y.updatedAt.toISOString(),
+        },
+      ];
+    });
+    return {
+      id: r.sessionId,
+      event: r.sessionId,
+      title: info?.title || "แบบสำรวจ",
+      question: info?.question || "",
+      deadline,
+      status: activeState(
+        f,
+        r.sessionId,
+        info?.visible === false ? "draft" : r.state,
+        deadline,
+      ),
+      recipients: eligible.length,
+      completed: answers.length,
+      callback: answers.filter((y) => y.callback).length,
+      answers,
+      eligible,
+      credit: 0,
+      legacy: true,
+      version: r.version,
+      questions: [
+        {
+          id: "legacy",
+          type: "text",
+          title: info?.question || "ความคิดเห็น",
+          required: true,
+          options: [],
+        },
+      ],
+    };
+  });
+  const all = f.list<Response>("pollAnswer");
+  return [
+    ...f.list<Round>("poll").map((r) => {
+      const answers = all
+        .filter((x) => x.round === r.id)
+        .map(({ person, text, at, callback, values }) => ({
+          person,
+          text,
+          at,
+          callback,
+          values,
+        }));
+      return {
+        ...r,
+        status: activeState(f, r.event, r.status, r.deadline),
+        answers,
+        completed: answers.length,
+        callback: answers.filter((x) => x.callback).length,
+      };
+    }),
+    ...old,
+  ].sort((a, b) => b.deadline.localeCompare(a.deadline));
+}
+
+export function visiblePolls(
+  c: Ctx,
+  rounds: Poll[],
+  allowed: Set<string>,
+): Poll[] {
+  const { a, f } = c;
+  const member = a.role === "M",
+    full = ["P", "X"].includes(a.role);
+  if (member && !meta(f).features.includes("surveys")) return [];
+  if (!["M", "D", "L", "R", "P", "X"].includes(a.role)) return [];
+  return rounds.flatMap((r) => {
+    const ids = r.eligible || [];
+    const scoped = ids.filter((id) => allowed.has(id));
+    if (
+      !full &&
+      (["draft", "scheduled"].includes(r.status) ||
+        ((member || a.role === "R") && !scoped.length))
+    )
+      return [];
+    const hide = !!r.confidential,
+      submitted =
+        member &&
+        (hide
+          ? !!f.get("completedPoll", receipt(r.id, a.id))
+          : r.answers.some((ans) => ans.person === a.id));
+    const answers = hide
+      ? full && r.status === "closed" && r.completed >= 5
+        ? r.answers
+        : []
+      : r.answers
+          .filter((y) => allowed.has(y.person))
+          .map((y) =>
+            member || full
+              ? y
+              : { person: y.person, at: y.at, text: "", callback: false },
+          );
+    if (hide && ["L", "R"].includes(a.role)) return [];
+    return [
+      {
+        ...r,
+        eligible: hide ? [] : scoped,
+        answers,
+        submitted,
+        recipients: member ? 1 : a.role === "R" ? scoped.length : r.recipients,
+        callback: full ? r.callback : 0,
+        completed: member
+          ? Number(submitted)
+          : a.role === "R"
+            ? answers.length
+            : r.completed,
+        improvement: full ? r.improvement : undefined,
+        owner: member ? undefined : r.owner,
+        group: member ? undefined : r.group,
+      },
+    ];
+  });
+}
+
+function questions(p: Input) {
+  const qs: Question[] = [];
+  for (const q of p.rows("questions", 40)) {
+    const type = q.one("type", [
+      "short",
+      "text",
+      "single",
+      "multiple",
+      "rating",
+      "date",
+    ]);
+    const choices = ["multiple", "single"].includes(type)
+      ? q
+          .text("choices", 3000)
+          .split("\n")
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+    assert(
+      !["multiple", "single"].includes(type) ||
+        (choices.length >= 2 &&
+          choices.length <= 20 &&
+          new Set(choices).size === choices.length &&
+          choices.every((x) => x.length <= 140)),
+      "ต้องมี 2–20 ตัวเลือกที่ไม่ซ้ำกัน ตัวเลือกละไม่เกิน 140 ตัวอักษร",
+    );
+    const id = q.id(),
+      depends = q.id("depends", true);
+    assert(
+      /^[a-zA-Z0-9-]{1,80}$/.test(id) &&
+        !Object.hasOwn(Object.prototype, id) &&
+        !qs.some((x) => x.id === id),
+      "รหัสคำถามซ้ำหรือใช้ไม่ได้",
+    );
+    const condition = depends
+      ? { id: depends, value: q.text("equals", 140) }
+      : undefined;
+    if (condition) {
+      const parent = qs.find((x) => x.id === condition.id);
+      assert(
+        parent && parent.options.includes(condition.value),
+        "คำถามเงื่อนไขต้องอ้างตัวเลือกในข้อก่อนหน้า",
+      );
+    }
+    qs.push({
+      id,
+      type,
+      title: q.text("title", 500),
+      required: q.bool("required"),
+      options: choices,
+      condition,
+      translations: {
+        zh: q.text("zh", 500, true),
+        en: q.text("en", 500, true),
+      },
+    });
+  }
+  return qs;
+}
+function validateAnswers(r: Round, p: Input) {
+  const incoming = new Input(p.raw.values);
+  assert(
+    Object.keys(incoming.raw).every((key) =>
+      r.questions.some((q) => q.id === key),
+    ),
+    "พบคำตอบนอกแบบสำรวจ",
+  );
+  const values: Record<string, string[]> = {};
+  for (const q of r.questions) {
+    if (q.condition && !values[q.condition.id]?.includes(q.condition.value))
+      continue;
+    const raw = incoming.raw[q.id] ?? [];
+    assert(
+      Array.isArray(raw) && raw.every((x) => typeof x === "string"),
+      "รูปแบบคำตอบไม่ถูกต้อง",
+    );
+    const v: string[] = raw.map((x) => x.trim()).filter(Boolean);
+    assert(
+      v.length <= (q.type === "multiple" ? 20 : 1) &&
+        v.length === new Set(v).size &&
+        (!q.required || v.length),
+      "กรุณาตรวจคำตอบ " + q.title,
+    );
+    assert(
+      v.every((x) => x.length <= (q.type === "short" ? 250 : 2500)),
+      "คำตอบยาวเกินกำหนด",
+    );
+    if (q.options.length)
+      assert(
+        v.every((x) => q.options.includes(x)),
+        "ตัวเลือกไม่ตรงกับแบบสำรวจนี้",
+      );
+    if (q.type === "rating")
+      assert(
+        v.every((x) => /^[1-5]$/.test(x)),
+        "กรุณาให้คะแนน 1–5",
+      );
+    if (q.type === "date")
+      assert(
+        v.every(
+          (x) =>
+            /^\d{4}-\d{2}-\d{2}$/.test(x) &&
+            Number.isFinite(Date.parse(x)) &&
+            new Date(x).toISOString().startsWith(x),
+        ),
+        "วันที่ไม่ถูกต้อง",
+      );
+    values[q.id] = v;
+  }
+  return values;
+}
+
+async function audience(tx: Tx, f: Facts, r: Round) {
+  const people = await tx.enrollment.findMany({
+    where: { cohortId: f.scope, status: "approved" },
+    select: { id: true },
+  });
+  const valid = new Set(people.map((e) => e.id));
+  if (r.audience === "all") return [...valid];
+  if (r.audience === "group") {
+    const rows = await tx.publishedGroupMembership.findMany({
+      where: { cohortId: f.scope, groupId: r.group },
+    });
+    return rows.map((m) => m.enrollmentId).filter((id) => valid.has(id));
+  }
+  const roster = f
+    .list<Invite>("invite")
+    .filter((i) => i.event === r.event && valid.has(i.person));
+  if (r.audience === "present") {
+    const attendance = await tx.classAttendance.findMany({
+      where: { sessionId: r.event },
+    });
+    const checked = new Map(attendance.map((a) => [a.enrollmentId, a.status]));
+    return roster
+      .filter((i) =>
+        ["late", "present"].includes(checked.get(i.person) ?? i.attendance),
+      )
+      .map((i) => i.person);
+  }
+  return roster.map((i) => i.person);
+}
+
+async function openRound(tx: Tx, f: Facts, r: Round) {
+  const e = eventMeta(f, r.event);
+  assert(
+    meta(f).features.includes("surveys") &&
+      ["done", "published"].includes(e.state),
+    "ตรวจการเปิดแบบสำรวจและสถานะกิจกรรมก่อนเผยแพร่",
+  );
+  assert(
+    r.audience !== "present" || e.checkin === "closed",
+    "ปิดรอบเช็กชื่อก่อนเปิดแบบสำหรับผู้มาจริง",
+  );
+  assert(
+    r.audience !== "group" || meta(f).features.includes("groups"),
+    "ยังไม่เปิดกลุ่มของรุ่นนี้",
+  );
+  assert(Date.parse(r.deadline) > Date.now(), "เลยกำหนดส่งแล้ว");
+  const eligible = r.publishedAt ? r.eligible : await audience(tx, f, r);
+  assert(eligible.length > 0, "ยังไม่มีผู้รับที่เข้าเกณฑ์");
+  if (!r.publishedAt)
+    for (const person of eligible)
+      pushNotice(
+        f,
+        person,
+        "survey",
+        r.title,
+        r.purpose || r.question,
+        r.event,
+        r.id,
+      );
+  f.set("poll", r.id, {
+    ...r,
+    eligible,
+    recipients: eligible.length,
+    publishedAt: r.publishedAt || now(),
+    status: "open",
+    version: r.version + 1,
+  });
+}
+export async function launchPolls(tx: Tx, f: Facts) {
+  let edited = false;
+  for (const r of f.list<Round>("poll")) {
+    if (
+      r.status !== "scheduled" ||
+      !r.starts ||
+      Date.parse(r.starts) > Date.now()
+    )
+      continue;
+    try {
+      await openRound(tx, f, r);
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "status" in error &&
+        error.status === 400
+      ))
+        throw error;
+      f.set("poll", r.id, {
+        ...r,
+        status: "draft",
+        version: r.version + 1,
+        issue: error.message,
+      });
+    }
+    edited = true;
+  }
+  return edited;
+}
+
+export async function polls(
+  c: Ctx,
+  key: string,
+  p: Input,
+): Promise<CommandResponse> {
+  const { tx, f, a, cohort } = c;
+  if (key === "poll.save") {
+    const existing = p.id("id", true);
+    const prev = existing ? found(f.get<Round>("poll", existing)) : undefined;
+    fresh(
+      !prev ||
+        (prev.status === "draft" && prev.version === p.num("revision", 1, 1e9)),
+      "แบบเปลี่ยนแล้ว โปรดเปิดร่างล่าสุด",
+    );
+    const id = existing || uid(),
+      event = p.id("event"),
+      qs = questions(p);
+    found(
+      await tx.programmeSession.findFirst({
+        where: { id: event, cohortId: cohort },
+      }),
+    );
+    assert(eventMeta(f, event).state !== "cancelled", "กิจกรรมนี้ยกเลิกแล้ว");
+    const deadline = p.date("deadline", false, true),
+      starts = p.date("starts", true, true);
+    assert(!starts || starts < deadline, "ตรวจวันเปิดและปิด");
+    const target = p.one("audience", ["all", "present", "group", "invited"]);
+    const confidential = p.bool("confidential");
+    const item: Round = {
+      id,
+      event,
+      questions: qs,
+      question: qs[0]!.title,
+      version: (prev?.version || 0) + 1,
+      owner: a.grant,
+      title: p.text("title", 160),
+      purpose: p.text("purpose", 500),
+      deadline,
+      starts,
+      confidential,
+      audience: target,
+      group: target === "group" ? p.id("group") : undefined,
+      credit: confidential ? 0 : p.num("credit", 0, 10, 0),
+      status: "draft",
+      eligible: [],
+      recipients: 0,
+      completed: 0,
+      answers: [],
+      callback: 0,
+    };
+    f.set("poll", id, item);
+    return { id, message: "บันทึกร่างแล้ว ตรวจผู้รับก่อนเปิดแบบ" };
+  }
+  const id = p.id();
+  const r = f.get<Round>("poll", id);
+  if (key === "poll.respond") {
+    check(
+      a.role === "M" &&
+        !!r &&
+        r.eligible.includes(a.id) &&
+        meta(f).features.includes("surveys"),
+    );
+    fresh(
+      activeState(f, r.event, r.status, r.deadline) === "open",
+      "ปิดรับคำตอบแล้ว",
+    );
+    const k = receipt(id, a.id);
+    fresh(!f.get("completedPoll", k), "ส่งคำตอบแล้ว");
+    const values = validateAnswers(r, p);
+    const callback = p.bool("callback") && !r.confidential;
+    const ans: Response = {
+      round: id,
+      person: r.confidential ? "" : a.id,
+      values,
+      at: r.confidential ? "" : now(),
+      callback,
+      text: "",
+    };
+    f.set("pollAnswer", r.confidential ? uid() : k, ans);
+    f.set("completedPoll", k, true);
+    if (callback) {
+      const person = found(
+        await tx.enrollment.findFirst({
+          where: { id: a.id, cohortId: cohort, status: "approved" },
+        }),
+      );
+      const need = uid();
+      f.set<Need>("need", need, {
+        id: need,
+        subject: r.title,
+        description: p.text("request", 1000),
+        person: a.id,
+        owner: person.rmGrantId || "",
+        at: now(),
+        source: "survey",
+        callback: true,
+        consent: false,
+        status: "pending",
+      });
+    }
+    return {
+      id,
+      message: callback ? "ส่งคำตอบและขอให้ RM ติดต่อแล้ว" : "ส่งคำตอบแล้ว",
+    };
+  }
+  if (key === "poll.remind") {
+    const current = found((await readPolls(c)).find((v) => v.id === id));
+    assert(
+      current.status === "open" &&
+        !current.confidential &&
+        meta(f).features.includes("surveys"),
+      "ไม่สามารถเตือนรอบนี้ได้",
+    );
+    const people = await tx.enrollment.findMany({
+      where: { cohortId: cohort, status: "approved" },
+    });
+    const sent = new Set(current.answers.map((x) => x.person));
+    let count = 0;
+    for (const e of people) {
+      if (
+        sent.has(e.id) ||
+        !current.eligible?.includes(e.id) ||
+        extra(f, e.id).paused
+      )
+        continue;
+      if (
+        f
+          .list<{ person: string; ref: string; at: string; type: string }>(
+            "notice",
+          )
+          .some(
+            (n) =>
+              n.type === "survey-reminder" &&
+              n.ref === id &&
+              n.person === e.id &&
+              n.at.slice(0, 10) === now().slice(0, 10),
+          )
+      )
+        continue;
+      pushNotice(
+        f,
+        e.id,
+        "survey-reminder",
+        current.title,
+        "ยังมีแบบสำรวจที่รอคำตอบ",
+        current.event,
+        id,
+      );
+      count++;
+    }
+    return {
+      id,
+      count,
+      message: "ส่งเตือนในแอป " + count + " คน · ข้ามผู้ตอบแล้วและผู้ที่เตือนวันนี้",
+    };
+  }
+  const row = found(r);
+  fresh(row.version === p.num("revision", 1, 1e9));
+  if (key === "poll.improve") {
+    const owner = p.id("owner");
+    check(c.staff.some((s) => s.id === owner && s.role === "P"));
+    f.set("poll", id, {
+      ...row,
+      version: row.version + 1,
+      improvement: {
+        owner,
+        by: a.name,
+        text: p.text("text", 500),
+        due: p.date("due"),
+        result: p.text("result", 500, true),
+      },
+    });
+    return { id, message: "บันทึกแผนปรับปรุงจากผลสำรวจแล้ว" };
+  }
+  check(key === "poll.state");
+  const status = p.one("status", [
+    "open",
+    "scheduled",
+    "paused",
+    "closed",
+    "extend",
+    "draft",
+  ]);
+  if (status === "open") {
+    assert(
+      !row.starts || Date.parse(row.starts) <= Date.now(),
+      "ยังไม่ถึงเวลาเปิด",
+    );
+    assert(row.status !== "closed", "ขยายเวลารอบที่ปิดก่อนเปิดอีกครั้ง");
+    await openRound(tx, f, row);
+  } else {
+    if (status === "scheduled")
+      assert(
+        row.status === "draft" &&
+          row.starts &&
+          Date.parse(row.starts) > Date.now() &&
+          meta(f).features.includes("surveys"),
+        "กรุณาตรวจเวลาและการเปิดแบบสำรวจ",
+      );
+    if (status === "draft")
+      assert(row.status === "scheduled", "แบบที่เผยแพร่แล้วกลับไปเป็นร่างไม่ได้");
+    if (["closed", "paused", "extend"].includes(status))
+      assert(row.publishedAt, "ยังไม่ได้เผยแพร่แบบสำรวจ");
+    const deadline =
+      status === "extend" ? p.date("deadline", false, true) : row.deadline;
+    if (status === "extend")
+      assert(deadline > row.deadline, "วันปิดใหม่ต้องอยู่หลังวันปิดเดิม");
+    f.set("poll", id, {
+      ...row,
+      status: status === "extend" ? "paused" : status,
+      deadline,
+      version: row.version + 1,
+    });
+    if (status === "closed")
+      for (const t of f.list<FollowUp>("follow"))
+        if (
+          t.source === "survey" &&
+          t.ref === id &&
+          !["done", "cancelled"].includes(t.state)
+        )
+          f.set("follow", t.id, {
+            ...t,
+            state: "cancelled",
+            ended: now(),
+            version: t.version + 1,
+          });
+  }
+  return { id, message: "เปลี่ยนสถานะแบบสำรวจแล้ว" };
+}

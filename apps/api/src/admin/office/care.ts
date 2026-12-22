@@ -1032,6 +1032,23 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         "การอนุญาตสิ้นสุดแล้ว",
       );
     if (next !== "returned") update.stage = next;
+    if (p.has("value") && p.raw.value !== "")
+      updated.value = p.num("value", 0, 999999999999);
+    if (next === "won") {
+      if (p.has("income") && p.raw.income !== "")
+        updated.income = p.num("income", 0, 999999999999);
+      if (!p.has("value") || p.raw.value === "") updated.value = undefined;
+    }
+    if (next === "lost")
+      updated.loss = p.one("loss", [
+        "ราคา",
+        "ช่วงเวลา",
+        "ไม่ตรงความต้องการ",
+        "เลือกผู้ให้บริการอื่น",
+        "ติดต่อไม่ได้",
+        "อื่น ๆ",
+      ]);
+    if (closed) updated.closedAt = now();
     updated.stage = next;
     update.nextAt = closed ? null : new Date(p.date("due", false, true));
     update.nextStep = note;

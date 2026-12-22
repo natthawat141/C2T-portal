@@ -1,6 +1,7 @@
 import type { OfficeData, PageKey } from "@c2t/types/office";
 import {
   Inbox,
+  ListTodo,
   Users,
   Headset,
   PhoneCall,
@@ -27,6 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 export const links: Record<PageKey, [string, LucideIcon, string]> = {
+  tasks: ["งานติดตาม", ListTodo, "ดูแลสมาชิก"],
   work: ["งานรอดำเนินการ", Inbox, "งานประจำรุ่น"],
   queue: ["คิวติดตาม", PhoneCall, "ดูแลสมาชิก"],
   members: ["สมาชิก", Users, "ดูแลสมาชิก"],
@@ -54,6 +56,8 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
 };
 export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   return {
+    tasks: d.tasks.filter((t) => !["cancelled", "done"].includes(t.state))
+      .length,
     cases: d.cases.filter((c) => c.state !== "resolved").length,
     needs: d.needs.filter((n) => ["pending", "ready"].includes(n.status))
       .length,
@@ -133,6 +137,20 @@ export const actionLabels: Record<string, string> = {
   "review.decide": "พิจารณาคำร้อง",
   "team.save": "ส่งคะแนนกลุ่ม",
   "team.release": "ประกาศคะแนนกลุ่ม",
+  "task.roster": "กำหนดช่วงรับงาน",
+  "task.assign": "ฝากงานติดตาม",
+  "task.move": "โอนงานติดตาม",
+  "task.cancel": "ยกเลิกงาน",
+  "task.reopen": "เปิดงานใหม่",
+  "task.accept": "รับงาน",
+  "task.close": "ลงผลและปิดงาน",
+  "task.defer": "นัดครั้งถัดไป",
+  "task.return": "คืนงานให้หัวหน้า",
+  "poll.save": "จัดแบบสำรวจหลายข้อ",
+  "poll.state": "กำหนดรอบสำรวจ",
+  "poll.respond": "ส่งคำตอบ",
+  "poll.remind": "เตือนคนยังไม่ส่ง",
+  "poll.improve": "บันทึกแผนปรับปรุง",
   "staff.create": "สร้างบัญชี",
   "staff.suspend": "พักบัญชี",
   "staff.restore": "คืนบัญชี",

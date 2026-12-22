@@ -1,3 +1,7 @@
+import { validGrant } from "../policy.js";
+import { taskViews } from "./follow-ups.js";
+import { readPolls, visiblePolls } from "./polls.js";
+import { insights } from "./insights.js";
 import type {
   OfficeData,
   OfficeContext,
@@ -15,7 +19,6 @@ import type {
   Post,
   Team,
   Metric,
-  Survey,
   GrantRow,
 } from "@c2t/types/office";
 import {
@@ -59,6 +62,10 @@ export type DealMeta = {
   partner?: string;
   partnerUntil?: string;
   partnerNote?: string;
+  value?: number;
+  income?: number;
+  loss?: string;
+  closedAt?: string;
 };
 export type SurveyMeta = { title: string; question: string; visible: boolean };
 export type PersonalMark = {
@@ -179,8 +186,20 @@ async function accessDetails(c: Ctx, d: OfficeData) {
         people.find((p) => p.id === id)?.contact ??
         "เจ้าหน้าที่")
       : "";
+  const effective = full
+    ? (
+        await tx.staffGrant.findMany({
+          where: {
+            state: "active",
+            startsAt: { lte: new Date() },
+            OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }],
+            administrator: { enabled: true },
+          },
+        })
+      ).filter(validGrant)
+    : [];
   const roleSummary = full
-    ? rows
+    ? effective.filter((g) => !g.cohortId || g.cohortId === cohort)
     : await tx.staffGrant.findMany({
         where: {
           cohortId: cohort,
@@ -220,7 +239,23 @@ async function accessDetails(c: Ctx, d: OfficeData) {
         protected: !!special,
         enabled: p.enabled,
         contact: full ? p.contact : "",
-        roles: [...new Set(roles)],
+        roles: p.enabled ? [...new Set(roles)] : [],
+        scopes:
+          full && p.enabled
+            ? effective
+                .filter((g) => g.administratorId === p.id)
+                .map((g) => ({
+                  id: g.id,
+                  role: g.role as GrantRow["role"],
+                  cohort: g.cohortId || "",
+                  team: g.team || "",
+                  language: g.queue || "",
+                  task: g.taskId || "",
+                  from: g.startsAt.toISOString(),
+                  until: g.endsAt?.toISOString() || "",
+                  reviewer: staffName(g.reviewedBy),
+                }))
+            : undefined,
       };
     });
   d.grants = rows.map((g): GrantRow => ({
@@ -302,6 +337,7 @@ export async function project(
   courses.sort((x, y) => x.number - y.number);
   const selected = found(courses.find((x) => x.id === cohort));
   const data: OfficeData = {
+    tasks: [],
     eventStats: [],
     workloads: [],
     context: a,
@@ -670,6 +706,9 @@ export async function project(
               partner: m.partner,
               partnerUntil: m.partnerUntil,
               partnerNote: m.partnerNote,
+              value: m.value,
+              income: m.income,
+              loss: m.loss,
               contactAllowed: contact,
             }
           : partner
@@ -757,40 +796,9 @@ export async function project(
         ),
       );
   }
-  const surveys = await tx.reflectionRound.findMany({
-    where: { sessionId: { in: sessionIds } },
-    include: { replies: { where: { status: "submitted" } } },
-  });
-  if (can("surveys") || (memberRole && course.features.includes("surveys")))
-    for (const r of surveys) {
-      const info = f.get<SurveyMeta>("survey", r.sessionId);
-      const ids: string[] = r.eligibleIds ? JSON.parse(r.eligibleIds) : [];
-      if (memberRole && (!ids.includes(a.id) || info?.visible === false))
-        continue;
-      const replies = r.replies
-        .filter((y) => !memberRole || y.enrollmentId === a.id)
-        .map((y) => {
-          const ans = y.answers as { text?: string; callback?: boolean };
-          return {
-            person: y.enrollmentId,
-            text: is("D") ? "" : (ans.text ?? ""),
-            callback: !is("D") && !!ans.callback,
-            at: y.updatedAt.toISOString(),
-          };
-        });
-      data.surveys.push({
-        id: r.sessionId,
-        event: r.sessionId,
-        title: info?.title ?? "แบบสำรวจ",
-        question: info?.question ?? "",
-        deadline: r.closesAt.toISOString(),
-        status: info?.visible === false ? "draft" : r.state,
-        recipients: memberRole ? 1 : ids.length,
-        completed: replies.length,
-        callback: replies.filter((y) => y.callback).length,
-        answers: replies,
-      } satisfies Survey);
-    }
+  const surveys = await readPolls(c);
+  data.surveys = visiblePolls(c, surveys, allowed);
+  taskViews(c, people, data);
   if (can("reviews") || memberRole) {
     data.reviews = f
       .list<Review>("review")
@@ -986,13 +994,13 @@ export async function project(
         );
         add(
           "การเรียน",
-          "ตอบแบบสำรวจแล้ว",
-          surveys.reduce((sum, s) => sum + s.replies.length, 0),
-          surveys.reduce(
-            (sum, s) =>
-              sum + (s.eligibleIds ? JSON.parse(s.eligibleIds).length : 0),
-            0,
-          ),
+          "ตอบแบบสำรวจรอบที่ปิดแล้ว",
+          surveys
+            .filter((s) => s.status === "closed")
+            .reduce((sum, s) => sum + s.completed, 0),
+          surveys
+            .filter((s) => s.status === "closed")
+            .reduce((sum, s) => sum + s.recipients, 0),
           "surveys",
         );
       }
@@ -1149,6 +1157,20 @@ export async function project(
         "new",
       );
     }
+    data.insights = await insights(
+      c,
+      data,
+      meetings,
+      inviteRows.map((i) => ({
+        ...i,
+        attendance: checked.get(i.id) || i.attendance,
+      })),
+      surveys,
+      deals,
+      new Set(members.filter((m) => m.status === "approved").map((m) => m.id)),
+      liveGroups,
+      loaded,
+    );
     data.metrics = metrics;
   }
   return data;

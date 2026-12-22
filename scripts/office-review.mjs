@@ -15,7 +15,7 @@ const env = {
   DATABASE_URL: "file:./.local/office-review.db",
   C2T_OFFICE_REVIEW: "local-only",
 };
-const url = "http://127.0.0.1:8797/admin/office.html";
+const url = "http://127.0.0.1:8917/admin/office.html";
 async function available(port) {
   const s = createServer();
   return new Promise((resolve, reject) => {
@@ -39,8 +39,8 @@ function prepare(cmd, args) {
   if (result.status !== 0)
     throw new Error(cmd + " exited without completing setup");
 }
-await available(3796);
-await available(8797);
+await available(3917);
+await available(8917);
 mkdirSync(local, { recursive: true, mode: 0o700 });
 if (realpathSync(local) !== local)
   throw new Error("Office review requires a local directory");

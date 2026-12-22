@@ -16,6 +16,11 @@ export type Query = {
   from?: string;
   query?: string;
   sort?: string;
+  start?: string;
+  end?: string;
+  group?: string;
+  owner?: string;
+  kind?: string;
 };
 export type Data = Record<string, unknown>;
 export type Option = { value: string; label: string; disabled?: boolean };

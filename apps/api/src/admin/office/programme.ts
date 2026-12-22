@@ -810,11 +810,19 @@ async function manageEvent(
         select.length === roster.length,
         "ผู้รับเปลี่ยน กรุณาตรวจจำนวนและรายชื่ออีกครั้ง",
       );
+    const liveGroups = new Map(
+      (
+        await tx.publishedGroupMembership.findMany({
+          where: { cohortId: cohort },
+        })
+      ).map((g) => [g.enrollmentId, g.groupId]),
+    );
     const existing = new Set(rows.map((r) => r.person));
     let count = 0;
     for (const item of roster) {
       if (existing.has(item.id) || !select.includes(item.id)) continue;
       const invite = createInvite(id, item.id, item.rmGrantId ?? "", now());
+      invite.cohortGroup = liveGroups.get(item.id) || "";
       if (extra(f, item.id).paused) invite.status = "hold";
       if (m.respond === false) {
         invite.rsvp = "info";

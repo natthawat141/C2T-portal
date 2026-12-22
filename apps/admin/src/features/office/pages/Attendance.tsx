@@ -9,7 +9,7 @@ import {
   label,
   picks,
   reason,
-  firstEvent,
+  fullDate,
 } from "../lib/context";
 import { personName, useActions } from "../lib/work";
 import { List } from "../components/List";
@@ -28,7 +28,7 @@ import {
 export function Attendance() {
   const { q, d, patch, can, run } = useOffice();
   const { simple } = useActions();
-  const event = q.event ?? firstEvent(d);
+  const event = q.event || "";
   const meeting = byId(d.meetings, event);
   const order = new Map(d.people.map((person, i) => [person.id, i]));
   const items = d.invites
@@ -42,6 +42,7 @@ export function Attendance() {
         id === "missing" ? !r.attendance : r.attendance === id,
     }),
   );
+  if (!q.event) return <AttendanceSessions />;
   if (!meeting || !["published", "done"].includes(meeting.state))
     return (
       <>
@@ -116,7 +117,7 @@ export function Attendance() {
   const editable = can("attendance.mark") && (open || closed);
   return (
     <>
-      <Header>
+      <Header back={{ view: "attendance" }} title={meeting.title}>
         <EventPick />
         <AttendanceCode key={meeting.id} meeting={meeting} />
         {!meeting.mirror && can("attendance.open") ? (
@@ -251,6 +252,111 @@ export function Attendance() {
         }
         empty="ไม่มีรายชื่อรับเชิญสำหรับรอบนี้"
       />
+    </>
+  );
+}
+function AttendanceSessions() {
+  const { d, go, can } = useOffice();
+  const localDay = (s: string) =>
+    new Date(Date.parse(s) + 25200000).toISOString().slice(0, 10);
+  const rank = (e: (typeof d.meetings)[number]) =>
+    e.checkin === "open"
+      ? 0
+      : e.checkin === "closed"
+        ? 3
+        : localDay(e.starts) === localDay(d.now)
+          ? 1
+          : 2;
+  const list = d.meetings
+    .filter((e) => ["published", "done"].includes(e.state))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (rank(a) === 3 ? -1 : 1) * a.starts.localeCompare(b.starts),
+    );
+  return (
+    <>
+      <Header title="เช็กชื่อ">
+        {can("event.save") && (
+          <Button onClick={() => go({ view: "schedule" })}>ตารางกิจกรรม</Button>
+        )}
+      </Header>
+      <div className="scroll-page op-pad">
+        {!list.length && (
+          <Empty
+            title="ยังไม่มีกิจกรรมที่ประกาศ"
+            hint="เมื่อประกาศกิจกรรมของรุ่นนี้แล้ว จะเปิดเช็กชื่อจากที่นี่ได้"
+          />
+        )}
+        {["กำลังเช็กชื่อ", "วันนี้", "รอเปิดรอบ", "ปิดรอบแล้ว"].map((name, n) => {
+          const events = list.filter((e) => rank(e) === n);
+          return events.length ? (
+            <section className="op-session" key={name}>
+              <h2>
+                {name} <small>{events.length}</small>
+              </h2>
+              <div className="op-cards">
+                {events.map((e) => {
+                  const rows = d.invites.filter((i) => i.event === e.id);
+                  const count = rows.filter((i) =>
+                    ["present", "late"].includes(i.attendance),
+                  ).length;
+                  const missing = rows.filter((i) => !i.attendance).length;
+                  return (
+                    <button
+                      key={e.id}
+                      onClick={() => go({ view: "attendance", event: e.id })}
+                    >
+                      <div className="op-card-line">
+                        <span>
+                          {fullDate(e.starts)} · {time(e.starts)}
+                        </span>
+                        <Badge
+                          value={
+                            n === 0 ? "active" : n === 3 ? "done" : "pending"
+                          }
+                        >
+                          {n === 0 ? "เปิดอยู่" : n === 3 ? "ปิดแล้ว" : "ยังไม่เปิด"}
+                        </Badge>
+                      </div>
+                      <strong>{e.title}</strong>
+                      <span>{e.venue}</span>
+                      <small>
+                        รุ่น {d.cohort.number} ·{" "}
+                        {e.organizer ||
+                          byId(d.staff, d.cohort.coordinator)?.name ||
+                          "ทีมหลักสูตร"}
+                      </small>
+                      <div className="op-card-line">
+                        <span>
+                          มาแล้ว{" "}
+                          <b>
+                            {count}/{rows.length}
+                          </b>
+                        </span>
+                        <span
+                          className={
+                            n === 3 && missing ? "op-alert" : "op-link"
+                          }
+                        >
+                          {n === 3 && missing
+                            ? "รอตรวจ " + missing
+                            : n === 3
+                              ? "ดูผล"
+                              : n === 0
+                                ? "เข้ารอบ"
+                                : "ดูรายชื่อ"}{" "}
+                          →
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null;
+        })}
+      </div>
     </>
   );
 }

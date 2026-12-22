@@ -32,11 +32,11 @@ const definition = (
   ],
 });
 const programme =
-  "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
+  "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
 const care =
   "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
 const manage =
-  "contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
+  "task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
 const scores =
   "score.policy score.save score.publish score.revise grade.certify review.decide team.save team.release";
 const auth =
@@ -47,7 +47,7 @@ export const policies: Record<OfficeRole, Policy> = {
   X: definition(
     "Root Admin",
     "ดูแลข้ามรุ่น อนุมัติสิทธิ์และรับช่วงงาน มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
-    "work members queue cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
+    "work tasks members queue cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
     [
       programme,
       care,
@@ -60,7 +60,7 @@ export const policies: Record<OfficeRole, Policy> = {
   L: definition(
     "RM Lead",
     "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส เห็นเฉพาะความคืบหน้าของดีล",
-    "work queue members cases history needs deals invitations schedule attendance notices alumni report permissions",
+    "work tasks queue members cases history needs deals invitations schedule attendance notices alumni report permissions",
     [
       care,
       manage,
@@ -70,21 +70,21 @@ export const policies: Record<OfficeRole, Policy> = {
   H: definition(
     "RM Manager",
     "จำกัดเฉพาะทีมที่ดูแล รับช่วงก่อนเปิดบทสนทนา ไม่เห็นโน้ตส่วนตัวของผู้อื่น",
-    "work queue members cases history invitations schedule report permissions",
+    "work tasks queue members cases history invitations schedule report permissions",
     manage +
       " member.access call.log call.defer case.accept case.decline case.reply case.close case.reopen case.split grant.request",
   ),
   R: definition(
     "Relationship Manager",
     "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
-    "queue members cases history needs deals schedule alumni",
-    care,
+    "queue tasks members cases history needs deals schedule alumni",
+    care + " task.accept task.close task.defer task.return",
   ),
   C: definition(
     "Service Center",
     "เห็นคิวกลางตามภาษา เปิดเนื้อหาเมื่อรับเรื่อง และโทรเฉพาะงานที่มอบหมาย",
-    "cases queue history schedule",
-    "case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message",
+    "cases tasks queue history schedule",
+    "case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message task.accept task.close task.defer task.return",
   ),
   P: definition(
     "Programme Admin",
@@ -132,7 +132,7 @@ export const policies: Record<OfficeRole, Policy> = {
     "สมาชิก",
     "ตัวอย่างผลที่ส่งถึงสมาชิก ใช้คำตอบจริงในฐานข้อมูลสาธิต",
     "portal",
-    "member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
+    "poll.respond member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
   ),
 };
 export const matrix = Object.entries(policies).map(([role, p]) => ({

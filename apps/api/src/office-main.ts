@@ -17,6 +17,9 @@ import { seedReview } from "./admin/office/review.seed.js";
 @Module({ imports: [DatabaseModule], controllers: [OfficeController] })
 class OfficeReviewModule {}
 async function run() {
+  const qa = process.env.C2T_OFFICE_TEST === "disposable";
+  const port = qa ? 3918 : 3917;
+  const allowed = ["127.0.0.1:" + port, "127.0.0.1:" + (qa ? 8918 : 8917)];
   const path = resolve(".local/office-review.db");
   if (
     process.env.C2T_OFFICE_REVIEW !== "local-only" ||
@@ -37,7 +40,7 @@ async function run() {
     res.setHeader("Cache-Control", "no-store");
     const host = req.get("host");
     if (
-      !["127.0.0.1:8797", "127.0.0.1:3796"].includes(host ?? "") ||
+      !allowed.includes(host ?? "") ||
       req.get("sec-fetch-site") === "cross-site"
     )
       return res.status(403).end();
@@ -52,7 +55,7 @@ async function run() {
   const db = app.get(Database);
   await installExtension(db);
   await seedReview(db);
-  await app.listen(3796, "127.0.0.1");
+  await app.listen(port, "127.0.0.1");
   app.enableShutdownHooks();
   let busy = false;
   setInterval(async () => {
@@ -67,6 +70,8 @@ async function run() {
       busy = false;
     }
   }, 30000).unref();
-  console.log("C2T Office API · local review on 127.0.0.1:3796/api/v1/office");
+  console.log(
+    "C2T Office API · local review on 127.0.0.1:" + port + "/api/v1/office",
+  );
 }
 void run();
