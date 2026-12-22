@@ -1,5 +1,5 @@
 import { useMemberGroup, visibleRooms } from "@/state/useMemberGroup";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { enabled, useAlerts } from "./useAlerts";
 import { sqliteMode, chatApi, type ChatThread } from "@/api/portal";
 
@@ -18,7 +18,15 @@ export function useChatUnread(pathname: string) {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<MessageAlerts["status"]>("loading");
 
+  const showInbox = useCallback((threads: ChatThread[]) => {
+    setRooms(threads);
+    setStatus("ready");
+  }, []);
+
   useEffect(() => {
+    // The active workspace already owns an inbox refresh. Share its exact
+    // read, mute and delivery updates with the tab bar instead of polling twice.
+    if (/^\/chats(\/|$)/.test(pathname)) return;
     let controller: AbortController | undefined;
     let timer: number | undefined;
 
@@ -65,6 +73,7 @@ export function useChatUnread(pathname: string) {
   }, [pathname, attempt]);
 
   return {
+    showInbox,
     unreadCount: rooms.reduce(
       (sum, room) => sum + (room.muted ? 0 : room.unread),
       0,

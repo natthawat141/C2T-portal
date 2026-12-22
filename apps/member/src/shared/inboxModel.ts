@@ -53,6 +53,12 @@ export function listConversations(
     .sort(
       (left, right) =>
         Number(right.pinned) - Number(left.pinned) ||
+        Number(
+          right.pinned && right.kind === "concierge" && !right.participant,
+        ) -
+          Number(
+            left.pinned && left.kind === "concierge" && !left.participant,
+          ) ||
         (right.lastMessage ? Date.parse(right.lastMessage.createdAt) : 0) -
           (left.lastMessage ? Date.parse(left.lastMessage.createdAt) : 0),
     );

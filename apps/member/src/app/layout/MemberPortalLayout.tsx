@@ -82,6 +82,7 @@ function MemberShell() {
   });
   const {
     unreadCount,
+    showInbox,
     alerts: messageAlerts,
     concierge,
   } = useChatUnread(pathname);
@@ -304,6 +305,7 @@ function MemberShell() {
           <Outlet
             context={{
               concierge,
+              showInbox,
               onTabPress,
               messageAlerts,
               directory,

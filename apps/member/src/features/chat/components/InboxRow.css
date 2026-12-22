@@ -1,0 +1,28 @@
+.inbox-row {
+  -webkit-touch-callout: none;
+}
+
+.inbox-row .inbox-options {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.inbox-row .inbox-options:focus-visible {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.inbox-row:has(.inbox-options:focus-visible) .inbox-preview {
+  padding-right: 2.25rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .inbox-row:hover .inbox-options {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .inbox-row:hover .inbox-preview {
+    padding-right: 2.25rem;
+  }
+}

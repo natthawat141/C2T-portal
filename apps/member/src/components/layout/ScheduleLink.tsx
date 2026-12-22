@@ -72,7 +72,7 @@ export function ScheduleBack({
     ["/feed", community.feed],
     ["/updates", alertLabels[language].title],
     ["/friends", profileLabels[language].friends],
-    ["/chats", community.chats],
+    ["/chats", fallback === "/chats" ? label : community.chats],
     ["/support", member.support],
     ["/support?data=access", member.support],
     ["/support?data=remove", member.support],
@@ -109,7 +109,7 @@ export function ScheduleBack({
       }
       to={origin ? from : fallback}
       state={{ scrollY: origin ? state?.scrollY : 0 }}
-      replace={!!origin}
+      replace={!!origin || fallback === "/chats"}
       onClick={(event) => {
         // Pop the original entry to retain its own parent on nested visits.
         if (!origin || !state?.previousKey || !regularClick(event)) return;

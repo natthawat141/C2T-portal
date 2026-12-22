@@ -12,7 +12,55 @@ module.exports = async function checkChatUX(browser, member, screenshot) {
     const button = (name) => room.getByRole("button", { name, exact: true });
     const input = room.getByRole("searchbox", { name: "Search messages" });
     const menu = page.getByRole("menu");
-    await page.goto("/chats/cohort-01");
+    await page.goto("/chats");
+    const client = await context.newCDPSession(page);
+    const touch = (type, pt) =>
+      client.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: pt ? [pt] : [],
+      });
+    const chatList = page.locator(".inbox-room");
+    const first = chatList.first();
+    await first.waitFor();
+    assert.equal(await first.getAttribute("href"), "/chats/rm-concierge");
+    const opts = page.locator(".inbox-options").first();
+    assert.equal(
+      await opts.evaluate((el) => getComputedStyle(el).opacity),
+      "0",
+    );
+    const filters = page.locator(".inbox-filters");
+    const filter = (name) => filters.getByRole("button", { name, exact: true });
+    const overlay = page.getByRole("dialog");
+    await filter("Filter").tap();
+    await overlay.getByText("Direct", { exact: true }).waitFor();
+    await screenshot(page, "inbox-filters");
+    await overlay.getByRole("button", { name: "Direct", exact: true }).tap();
+    await overlay.waitFor({ state: "hidden" });
+    await filter("Direct").waitFor();
+    assert.ok((await chatList.count()) >= 1);
+    assert.equal(await page.locator('a[href="/chats/cohort-01"]').count(), 0);
+    const row = await first.boundingBox();
+    await touch("touchStart", { x: row.x + 88, y: row.y + 38 });
+    await overlay.waitFor();
+    await touch("touchEnd");
+    await overlay
+      .getByRole("switch", { name: "Pin chat", checked: true })
+      .waitFor();
+    await screenshot(page, "inbox-touch-actions");
+    await overlay.getByRole("button", { name: "Done" }).tap();
+    await overlay.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).pathname, "/chats");
+    await first.press("Shift+F10");
+    await overlay.waitFor();
+    await page.keyboard.press("Escape");
+    await overlay.waitFor({ state: "hidden" });
+    await first.tap();
+    await room.waitFor();
+    await room.getByRole("link", { name: "Back to conversations" }).tap();
+    await filter("Direct").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/chats");
+    await filter("All").tap();
+    await page.locator('a[href="/chats/cohort-01"]').tap();
     const bubble = log.locator(".message-bubble").first();
     await bubble.waitFor();
     const actions = button("Message actions").first();
@@ -22,14 +70,8 @@ module.exports = async function checkChatUX(browser, member, screenshot) {
     await screenshot(page, "room-touch");
 
     // A real touchend also generates mouse events. Releasing a hold must keep the menu open.
-    const client = await context.newCDPSession(page);
     const rect = await bubble.boundingBox();
     const point = { x: rect.x + 30, y: rect.y + 15 };
-    const touch = (type, pt) =>
-      client.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: pt ? [pt] : [],
-      });
     await touch("touchStart", point);
     await menu.waitFor();
     await touch("touchEnd");

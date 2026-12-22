@@ -95,7 +95,10 @@ export function ConversationPreview({
           </span>
         )}
         <span
-          className={cn("flex min-w-0 items-center gap-2", inbox && "pr-8")}
+          className={cn(
+            "flex min-w-0 items-center gap-2",
+            inbox && "inbox-preview",
+          )}
         >
           <span
             dir="auto"

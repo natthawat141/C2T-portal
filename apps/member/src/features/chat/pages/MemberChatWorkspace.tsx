@@ -23,7 +23,9 @@ import {
   SquarePen,
   Search,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useOpenDetail } from "@/components/layout/ScheduleScroll";
+import { InboxFilters } from "../components/InboxFilters";
+import { Link, useOutletContext, useParams } from "react-router";
 import {
   chatApi,
   CHAT_ATTACHMENT_LIMIT_BYTES,
@@ -38,11 +40,7 @@ import { AppButton } from "@/shared/ui/AppButton";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
 import { ConversationPreview } from "../components/ConversationPreview";
 import { InboxRow } from "../components/InboxRow";
-import {
-  filters,
-  listConversations,
-  type InboxFilter,
-} from "@/shared/inboxModel";
+import { listConversations, type InboxFilter } from "@/shared/inboxModel";
 import { ChatPreferences } from "../components/ChatPreferences";
 import { ChatAvatar } from "../components/ChatAvatar";
 import { Button } from "@/components/ui/button";
@@ -116,16 +114,14 @@ function ChatInbox({
   const threads = inbox.status === "ready" ? inbox.threads : [];
   const staff = threads.some(isStaffRoom);
   const canStart = threads.length > 0 && !staff;
-  const visibleFilters = staff
-    ? filters.filter((item) => item === "all" || item === "unread")
-    : filters;
+  const optionsTrigger = useRef<HTMLElement>(null);
   const [optionsId, setOptionsId] = useState<string>();
   const options = threads.find((room) => room.id === optionsId);
   const listed = listConversations(
     threads,
     (thread) =>
       roomTitle(thread, language) + " " + careRoomReference(thread, language),
-    filter,
+    threads.length > 1 ? filter : "all",
     term,
     drafts,
   );
@@ -204,30 +200,13 @@ function ChatInbox({
             className="h-11 rounded-full border-transparent bg-[#f0f3f8] pl-11 text-base"
           />
         </div>
-        <div
-          role="group"
-          aria-label={copy.filterLabel}
-          className="inbox-filters mt-1 -mx-1 flex flex-wrap items-center"
-        >
-          {visibleFilters.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-label={copy[item]}
-              title={copy[item]}
-              aria-pressed={filter === item}
-              onClick={() => setFilter(item)}
-              className={cn(
-                "relative flex min-h-[48px] min-w-[44px] flex-auto cursor-pointer items-center justify-center gap-1 px-1 text-[15px] font-medium whitespace-nowrap @max-[18rem]:basis-[32%] @max-[18rem]:text-[16px] transition-colors before:absolute before:inset-x-[20%] before:bottom-0 before:h-0.5 before:rounded-t-full focus-visible:-outline-offset-2 max-[370px]:text-[14px]",
-                filter === item
-                  ? "font-semibold text-cuw-blue before:bg-cuw-blue"
-                  : "text-cuw-secondary hover:before:bg-cuw-blue-soft",
-              )}
-            >
-              {item === "announcements" ? copy.newsShort : copy[item]}
-            </button>
-          ))}
-        </div>
+        {threads.length > 1 && (
+          <InboxFilters
+            filter={filter}
+            onChange={setFilter}
+            hasCategories={!staff}
+          />
+        )}
       </div>
 
       <div
@@ -255,6 +234,18 @@ function ChatInbox({
               : filter === "unread" && !term
                 ? copy.unreadEmpty
                 : t.chat.emptyThreadsTitle}
+            {threads.length > 0 && (filter !== "all" || term) && (
+              <button
+                type="button"
+                className="mt-2 flex min-h-11 items-center font-medium text-cuw-blue"
+                onClick={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+              >
+                {term ? copy.clearSearch : copy.showAll}
+              </button>
+            )}
           </p>
         )}
         <ul>
@@ -262,7 +253,10 @@ function ChatInbox({
             <InboxRow
               key={thread.id}
               thread={thread}
-              onOptions={() => setOptionsId(thread.id)}
+              onOptions={(trigger) => {
+                optionsTrigger.current = trigger;
+                setOptionsId(thread.id);
+              }}
               onUpdate={onUpdate}
             >
               <ThreadLink
@@ -295,6 +289,8 @@ function ChatInbox({
             if (!open) setOptionsId(undefined);
           }}
           title={copy.options}
+          returnFocusRef={optionsTrigger}
+          closeLabel={copy.close}
           description={copy.personal}
         >
           <div className="flex min-w-0 items-center gap-3">
@@ -347,7 +343,7 @@ function ThreadLink({
       copy.kinds[thread.kind];
 
   return (
-    <Link
+    <ScheduleLink
       to={chatPath(thread.id)}
       aria-current={selected ? "page" : undefined}
       className={cn(
@@ -386,7 +382,7 @@ function ThreadLink({
           preview
         )}
       </ConversationPreview>
-    </Link>
+    </ScheduleLink>
   );
 }
 
@@ -458,7 +454,10 @@ export function MemberChatWorkspace({
   onUnreadCountChange,
 }: MemberChatWorkspaceProps) {
   const { threadId } = useParams<{ threadId: string }>();
-  const navigate = useNavigate();
+  const openDetail = useOpenDetail();
+  const showInbox = useOutletContext<{
+    showInbox?: (items: ChatThread[]) => void;
+  } | null>()?.showInbox;
 
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
@@ -504,6 +503,10 @@ export function MemberChatWorkspace({
     }
   }, []);
   useChatRefresh(loadInbox, inboxRequest);
+
+  useEffect(() => {
+    if (inbox.status === "ready") showInbox?.(inbox.threads);
+  }, [inbox, showInbox]);
 
   useEffect(() => {
     onUnreadCountChange?.(unreadCount);
@@ -692,7 +695,7 @@ export function MemberChatWorkspace({
 
   function openConversation(conversation: ChatThread) {
     updateThread(conversation);
-    navigate(chatPath(conversation.id));
+    openDetail(chatPath(conversation.id));
   }
 
   function retryInbox() {
@@ -758,7 +761,7 @@ export function MemberChatWorkspace({
         ) : threadId ? (
           <section className="min-h-0 min-w-0 flex-1 bg-white p-5 sm:p-6">
             <Button asChild variant="link" className="-ml-3 mb-3">
-              <Link to="/chats">
+              <Link replace to="/chats">
                 <ArrowLeft aria-hidden="true" data-icon="inline-start" />{" "}
                 {t.chat.backToInbox}
               </Link>

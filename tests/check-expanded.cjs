@@ -958,7 +958,7 @@ async function checkMemberTabs(page) {
     const inboxButton = (name) => b.getByRole("button", { name, exact: true });
     const preferences = b.getByRole("dialog");
     const alias = "Alex " + run;
-    await inboxButton("Chat options · " + avery.name).click();
+    await inboxButton("Chat options · " + avery.name).press("Enter");
     for (const name of ["Pin chat", "Mute notifications"]) {
       await preferences
         .getByRole("switch", { name, exact: true, checked: false })
@@ -974,7 +974,7 @@ async function checkMemberTabs(page) {
     await screenshot(b, "chat-preferences");
     await inboxButton("Done").click();
     await b.reload();
-    await inboxButton("Chat options · " + alias).click();
+    await inboxButton("Chat options · " + alias).press("Enter");
     assert.equal(
       await preferences.getByRole("switch", { checked: true }).count(),
       2,

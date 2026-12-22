@@ -1,4 +1,6 @@
 import { useAppearance } from "@/appearance/useAppearance";
+import { useContext } from "react";
+import { memberChatCopy } from "@/i18n/memberChat";
 import { useSession } from "@/state/session";
 import { sqliteMode } from "@/api/portal";
 import {
@@ -46,6 +48,7 @@ import type { Language } from "@/api/types";
 import { useMemberArt } from "@/appearance/useMemberArt";
 import {
   ConversationPreview,
+  ChatDraftContext,
   chatPath,
   previewText,
 } from "@/features/chat/public";
@@ -301,10 +304,17 @@ function MemberCare() {
   const home = homeCopy[language];
   // The staff inbox contains several members' rooms, not a personal RM.
   const room = concierge?.participant ? undefined : concierge;
+  const composer = useContext(ChatDraftContext);
+  const unsent =
+    room &&
+    composer?.outbox[room.id]?.filter((entry) => entry.state !== "sent").at(-1);
   const latest = room?.lastMessage;
   const unread = room?.unread ?? 0;
   let preview = unread ? home.read : home.chatHint;
-  if (!prefs.hide && latest?.text) {
+  if (unsent) {
+    const chat = memberChatCopy[language];
+    preview = unsent.state === "failed" ? chat.failedLabel : chat.sending;
+  } else if (!prefs.hide && latest?.text) {
     preview = previewText(latest.text, language);
   }
   return (
