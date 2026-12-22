@@ -1,3 +1,4 @@
+import { EventNavigation } from "../components/EventNavigation";
 import { audiences, formatAnswers } from "../lib/survey";
 import { useState } from "react";
 import { Copy, PenLine, Plus, Send, ClipboardList } from "lucide-react";
@@ -12,7 +13,7 @@ import { SurveyEditor } from "./SurveyEditor";
 
 export function Surveys() {
   const { d, can, q, go, patch } = useOffice();
-  const edit = can("poll.save");
+  const edit = can("poll.save") && d.cohort.state !== "alumni";
   const s = byId(d.surveys, q.id);
   const rows = q.event
     ? d.surveys.filter((r) => r.event === q.event)
@@ -45,6 +46,7 @@ export function Surveys() {
           </Button>
         )}
       </Header>
+      <EventNavigation event={q.event} />
       {q.event && (
         <div className="page-line">
           <span>{byId(d.meetings, q.event)?.title}</span>
@@ -146,7 +148,7 @@ export function Surveys() {
 function Round({ s }: { s: Poll }) {
   const { d, q, go, patch, can } = useOffice();
   const { simple } = useActions();
-  const manage = can("poll.state");
+  const manage = can("poll.state") && d.cohort.state !== "alumni";
   const available = !!s.publishedAt || (s.legacy && s.status !== "draft");
   const closed = s.status === "closed";
   const ready = !s.starts || s.starts <= d.now;

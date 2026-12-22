@@ -1,3 +1,4 @@
+import { EventNavigation } from "../components/EventNavigation";
 import { Checkbox } from "@mantine/core";
 import { Publish } from "./Publish";
 import { useState } from "react";
@@ -15,7 +16,6 @@ import {
   RefreshCcw,
   Send,
   Users,
-  UserRoundCheck,
   UserRoundCog,
   X,
 } from "lucide-react";
@@ -450,6 +450,9 @@ function useEventActions() {
             เดิม {dateTime(e.starts)}–{time(e.ends)} น. · {e.venue}
           </p>
           {e.shared && <p>การเปลี่ยนแปลงนี้ครอบคลุมผู้รับจากรุ่นอื่นด้วย</p>}
+          <p>
+            ระบบจะหยุดการเตือนเดิมและพักแบบสำรวจที่กำลังรับคำตอบ ตรวจเวลาใหม่ก่อนเปิดอีกครั้ง
+          </p>
         </>
       ),
       initial: {
@@ -521,6 +524,7 @@ function useEventActions() {
     can("event.change") &&
       !e.mirror &&
       e.state === "published" && {
+        disabled: e.checkin === "open",
         label: "เปลี่ยนนัด",
         icon: CalendarDays,
         run: () => change(e),
@@ -528,14 +532,18 @@ function useEventActions() {
     can("event.finish") &&
       !e.mirror &&
       e.state === "published" && {
-        label: "ปิดกิจกรรม",
+        disabled:
+          e.checkin === "open" || (e.required && e.checkin !== "closed"),
+        label: "จบกิจกรรม",
         icon: Check,
         run: () =>
           simple(
             "event.finish",
             {
-              title: "ปิดกิจกรรม",
-              note: e.title + " · คิวโทรและการเช็กชื่อรอบนี้จะปิดลง ประวัติเดิมยังดูได้",
+              title: "จบกิจกรรม",
+              note:
+                e.title +
+                " · จบคิวโทรของนัดนี้ ประวัติการมาร่วมคงเดิม แบบสำรวจและผลการเรียนจัดการแยกกัน",
               submit: "ปิดกิจกรรม",
             },
             { event: e.id },
@@ -544,6 +552,7 @@ function useEventActions() {
     can("event.change") &&
       !e.mirror &&
       e.state === "published" && {
+        disabled: e.checkin === "open",
         label: "ยกเลิกกิจกรรม",
         icon: X,
         danger: true,
@@ -789,9 +798,44 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
       (e.target === "all" || e.target === p.liveGroup),
   );
   const pages = d.context.pages;
+  const missing = rows.filter((i) => !i.attendance).length;
+  const failed = d.notices.filter(
+    (n) => n.event === e.id && n.status === "failed",
+  ).length;
+  const waiting = rows.filter((i) => i.rsvp === "pending" && !i.shadow).length;
+  const step =
+    failed && pages.includes("notices")
+      ? {
+          label: "ส่งไม่ถึง " + failed + " รายการ",
+          action: () => go({ view: "notices", event: e.id, filter: "failed" }),
+        }
+      : e.checkin === "open" && pages.includes("attendance")
+        ? {
+            label: "เช็กชื่ออยู่ · ยังไม่บันทึก " + missing + " คน",
+            action: () =>
+              go({ view: "attendance", event: e.id, filter: "missing" }),
+          }
+        : e.checkin === "waiting" && waiting && pages.includes("invitations")
+          ? {
+              label: "ยังไม่ตอบ " + waiting + " คน",
+              action: () =>
+                go({ view: "invitations", filter: "pending", event: e.id }),
+            }
+          : e.checkin === "closed" && missing && pages.includes("attendance")
+            ? {
+                label: "ตรวจรายชื่อตกหล่น " + missing + " คน",
+                action: () =>
+                  go({ view: "attendance", event: e.id, filter: "missing" }),
+              }
+            : e.checkin === "closed" && pages.includes("surveys")
+              ? {
+                  label: "ตรวจรอบแบบสำรวจ",
+                  action: () => go({ view: "surveys", event: e.id }),
+                }
+              : undefined;
   return (
     <>
-      <Header back={{ ...q, id: undefined }} title={e.title}>
+      <Header back={{ ...q, id: undefined, kind: undefined }} title={e.title}>
         <Badge value={e.state} />
         {e.state === "draft" && can("event.save") && (
           <Button onClick={() => save(e)}>แก้ร่าง</Button>
@@ -819,162 +863,175 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
           }
         />
       </Header>
-      <div className="detail">
-        <div className="detail-main">
-          <div className="scroll-page">
-            <div className="readable">
-              <div className="section-head">
-                <h2>{e.state === "draft" ? "ตรวจผู้รับคำเชิญ" : "การเข้าร่วม"}</h2>
-              </div>
-              {e.state === "draft" ? (
-                <>
-                  <p>
-                    {byId(d.teams, e.target)?.name ?? "ทั้งรุ่น"} ·{" "}
-                    {eligible.length} คน
-                  </p>
-                  <PeopleList
-                    names={eligible.map((m) => m.name + " · " + m.student)}
-                  />
-                </>
-              ) : (
-                <>
-                  {(e.respond === false
-                    ? ["info", "failed"]
-                    : ["yes", "no", "pending", "failed", "waitlist"]
-                  ).map((s) => {
-                    const n = rows.filter((i) =>
-                      s === "failed" ? i.delivery === s : i.rsvp === s,
-                    ).length;
-                    return (
-                      <button
-                        className="line-row"
-                        key={s}
-                        disabled={!n || !pages.includes("invitations")}
-                        onClick={() =>
-                          go({ view: "invitations", event: e.id, filter: s })
-                        }
-                      >
-                        <span>{s === "pending" ? "ยังไม่ตอบ" : label(s)}</span>
-                        <b>{n} คน</b>
-                        {pages.includes("invitations") && (
-                          <ChevronRight size={16} />
-                        )}
-                      </button>
-                    );
-                  })}
-                  {(e.state === "done" || e.checkin !== "waiting") && (
-                    <>
-                      <DetailLine
-                        name="มาจริง"
-                        value={
-                          rows.filter((i) =>
-                            ["present", "late"].includes(i.attendance),
-                          ).length + " คน"
-                        }
-                      />
-                      <DetailLine
-                        name="ขาด"
-                        value={
-                          rows.filter((i) => i.attendance === "absent").length +
-                          " คน"
-                        }
-                      />
-                      <DetailLine
-                        name="ยังไม่ได้บันทึก"
-                        value={rows.filter((i) => !i.attendance).length + " คน"}
-                      />
-                    </>
-                  )}
-                  <div className="inline-actions spaced">
-                    {e.respond !== false &&
-                      pages.includes("queue") &&
-                      e.state === "published" && (
-                        <Button
-                          icon={UserRoundCog}
-                          onClick={() => go({ view: "queue", event: e.id })}
-                        >
-                          คิวโทรติดตาม
-                        </Button>
-                      )}
-                    {pages.includes("attendance") &&
-                      e.state !== "cancelled" && (
-                        <Button
-                          icon={UserRoundCheck}
+      <EventNavigation event={e.id} />
+      {q.kind === "material" && e.material ? (
+        <div className="op-pad">
+          <h2>{e.title}</h2>
+          <a
+            href={e.material}
+            target="_blank"
+            rel="noreferrer"
+            className="op-link"
+          >
+            เปิดเอกสารประกอบกิจกรรม ↗
+          </a>
+        </div>
+      ) : (
+        <div className="detail">
+          <div className="detail-main">
+            <div className="scroll-page">
+              <div className="readable">
+                {step && ["published", "done"].includes(e.state) && (
+                  <div className="op-entry survey-line">
+                    <span>
+                      {e.contact || e.organizer || "ทีมหลักสูตร"} ·{" "}
+                      {e.checkin === "waiting" && e.replyBy
+                        ? "ตอบภายใน " + dateTime(e.replyBy)
+                        : dateTime(e.starts)}
+                    </span>
+                    <Button onClick={step.action}>
+                      {step.label}
+                      <ChevronRight size={14} />
+                    </Button>
+                  </div>
+                )}
+                <div className="section-head">
+                  <h2>{e.state === "draft" ? "ตรวจผู้รับคำเชิญ" : "การเข้าร่วม"}</h2>
+                </div>
+                {e.state === "draft" ? (
+                  <>
+                    <p>
+                      {byId(d.teams, e.target)?.name ?? "ทั้งรุ่น"} ·{" "}
+                      {eligible.length} คน
+                    </p>
+                    <PeopleList
+                      names={eligible.map((m) => m.name + " · " + m.student)}
+                    />
+                  </>
+                ) : (
+                  <>
+                    {(e.respond === false
+                      ? ["info", "failed"]
+                      : ["yes", "no", "pending", "failed", "waitlist"]
+                    ).map((s) => {
+                      const n = rows.filter((i) =>
+                        s === "failed" ? i.delivery === s : i.rsvp === s,
+                      ).length;
+                      return (
+                        <button
+                          className="line-row"
+                          key={s}
+                          disabled={!n || !pages.includes("invitations")}
                           onClick={() =>
-                            go({ view: "attendance", event: e.id })
+                            go({ view: "invitations", event: e.id, filter: s })
                           }
                         >
-                          เช็กชื่อ
-                        </Button>
-                      )}
-                    {pages.includes("surveys") && (
-                      <Button
-                        icon={ClipboardList}
-                        onClick={() => go({ view: "surveys", event: e.id })}
-                      >
-                        แบบสำรวจ
-                      </Button>
+                          <span>{s === "pending" ? "ยังไม่ตอบ" : label(s)}</span>
+                          <b>{n} คน</b>
+                          {pages.includes("invitations") && (
+                            <ChevronRight size={16} />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {(e.state === "done" || e.checkin !== "waiting") && (
+                      <>
+                        <DetailLine
+                          name="มาจริง"
+                          value={
+                            rows.filter((i) =>
+                              ["present", "late"].includes(i.attendance),
+                            ).length + " คน"
+                          }
+                        />
+                        <DetailLine
+                          name="ขาด"
+                          value={
+                            rows.filter((i) => i.attendance === "absent")
+                              .length + " คน"
+                          }
+                        />
+                        <DetailLine
+                          name="ยังไม่ได้บันทึก"
+                          value={
+                            rows.filter((i) => !i.attendance).length + " คน"
+                          }
+                        />
+                      </>
                     )}
-                    {pages.includes("scores") && (
-                      <Button
-                        onClick={() => go({ view: "scores", event: e.id })}
-                      >
-                        ผลคะแนน
-                      </Button>
-                    )}
-                  </div>
-                </>
-              )}
+                    <div className="inline-actions spaced">
+                      {e.respond !== false &&
+                        pages.includes("queue") &&
+                        e.state === "published" && (
+                          <Button
+                            icon={UserRoundCog}
+                            onClick={() => go({ view: "queue", event: e.id })}
+                          >
+                            คิวโทรติดตาม
+                          </Button>
+                        )}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
+          <aside className="inspector">
+            <section>
+              <h3>รายละเอียดกิจกรรม</h3>
+              {e.shared && (
+                <p>
+                  {e.mirror
+                    ? "นัดร่วมหลายรุ่น แก้ไขจากรุ่นผู้จัด"
+                    : "นัดร่วมหลายรุ่น การเปลี่ยนแปลงจะส่งถึงทุกคน"}
+                </p>
+              )}
+              <p>{e.description || "ไม่มีรายละเอียดเพิ่มเติม"}</p>
+            </section>
+            <section>
+              <DetailLine name="วันที่" value={fullDate(e.starts)} />
+              <DetailLine
+                name="เวลาไทย"
+                value={time(e.starts) + "–" + time(e.ends)}
+              />
+              <DetailLine name="สถานที่" value={e.venue} />
+              {e.organizer && <DetailLine name="ผู้จัด" value={e.organizer} />}
+              {e.contact && <DetailLine name="หน้างาน" value={e.contact} />}
+              {e.material && (
+                <a
+                  className="row"
+                  href={e.material}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ClipboardList size={15} /> เปิดเอกสาร
+                </a>
+              )}
+              {e.map && (
+                <a
+                  className="row"
+                  href={e.map}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MapPin size={15} />
+                  เปิดแผนที่
+                </a>
+              )}
+            </section>
+            <section>
+              <DetailLine name="ประเภท" value={label(e.type)} />
+              <DetailLine name="ที่นั่ง" value={e.capacity || "ไม่จำกัด"} />
+              <DetailLine name="ตอบภายใน" value={dateTime(e.replyBy)} />
+              <DetailLine name="เตือน" value={dateTime(e.remindAt)} />
+              <DetailLine
+                name="ต้องเข้าร่วม"
+                value={e.required ? "ใช่" : "ไม่บังคับ"}
+              />
+            </section>
+          </aside>
         </div>
-        <aside className="inspector">
-          <section>
-            <h3>รายละเอียดกิจกรรม</h3>
-            {e.shared && (
-              <p>
-                {e.mirror
-                  ? "นัดร่วมหลายรุ่น แก้ไขจากรุ่นผู้จัด"
-                  : "นัดร่วมหลายรุ่น การเปลี่ยนแปลงจะส่งถึงทุกคน"}
-              </p>
-            )}
-            <p>{e.description || "ไม่มีรายละเอียดเพิ่มเติม"}</p>
-          </section>
-          <section>
-            <DetailLine name="วันที่" value={fullDate(e.starts)} />
-            <DetailLine
-              name="เวลาไทย"
-              value={time(e.starts) + "–" + time(e.ends)}
-            />
-            <DetailLine name="สถานที่" value={e.venue} />
-            {e.organizer && <DetailLine name="ผู้จัด" value={e.organizer} />}
-            {e.contact && <DetailLine name="หน้างาน" value={e.contact} />}
-            {e.material && (
-              <a
-                className="row"
-                href={e.material}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <ClipboardList size={15} /> เปิดเอกสาร
-              </a>
-            )}
-            {e.map && (
-              <a className="row" href={e.map} target="_blank" rel="noreferrer">
-                <MapPin size={15} />
-                เปิดแผนที่
-              </a>
-            )}
-          </section>
-          <section>
-            <DetailLine name="ประเภท" value={label(e.type)} />
-            <DetailLine name="ที่นั่ง" value={e.capacity || "ไม่จำกัด"} />
-            <DetailLine name="ตอบภายใน" value={dateTime(e.replyBy)} />
-            <DetailLine name="เตือน" value={dateTime(e.remindAt)} />
-            <DetailLine name="ต้องเข้าร่วม" value={e.required ? "ใช่" : "ไม่บังคับ"} />
-          </section>
-        </aside>
-      </div>
+      )}
     </>
   );
 }
@@ -1037,6 +1094,7 @@ export function Invitations() {
           </Button>
         )}
       </Header>
+      <EventNavigation event={event} />
       <Tabs
         active={q.filter ?? "all"}
         onChange={(filter) => patch({ filter, query: undefined })}

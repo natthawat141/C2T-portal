@@ -153,6 +153,7 @@ export type Meeting = {
   type: string;
   state: "draft" | "published" | "cancelled" | "done";
   checkin: "open" | "closed" | "waiting";
+  paperDue?: boolean;
   version: number;
   required: boolean;
   replyBy: string;

@@ -39,7 +39,7 @@ import {
   keyFor,
   found,
 } from "./facts.js";
-import { matrix, catalogue } from "./access.js";
+import { academicWrite, matrix, catalogue } from "./access.js";
 import type { Tx } from "../policy.js";
 
 export type CaseMeta = {
@@ -343,7 +343,10 @@ export async function project(
     tasks: [],
     eventStats: [],
     workloads: [],
-    context: a,
+    context:
+      selected.state === "alumni"
+        ? { ...a, actions: a.actions.filter((x) => !academicWrite(x)) }
+        : a,
     cohort: selected,
     courses,
     now: now(),
@@ -519,6 +522,7 @@ export async function project(
     starts: e.startsAt.toISOString(),
     ends: e.endsAt.toISOString(),
     ...eventMeta(f, e.id),
+    ...(is("X", "P", "D") && f.get("paper", e.id) ? { paperDue: true } : {}),
   }));
   data.meetings = meetings.filter(
     (e) =>

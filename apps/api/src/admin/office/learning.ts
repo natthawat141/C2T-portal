@@ -205,6 +205,30 @@ async function attendance(
   const id = (await readEvent(c, p.id("event"))).id;
   const m = eventMeta(f, id);
   assert(["published", "done"].includes(m.state), "ยังไม่ได้เผยแพร่กิจกรรม");
+  if (key === "attendance.backup" || key === "attendance.reconcile") {
+    const pending = f.get<{ at: string; copies: number }>("paper", id);
+    const rows = f.list<Invite>("invite").filter((x) => x.event === id);
+    if (key === "attendance.backup") {
+      assert(
+        m.state === "published" && m.checkin !== "closed" && rows.length > 0,
+        "พิมพ์ทะเบียนได้ก่อนปิดเช็กชื่อเท่านั้น",
+      );
+      f.set("paper", id, { at: now(), copies: (pending?.copies || 0) + 1 });
+      return {
+        id,
+        count: rows.length,
+        message: "เตรียมทะเบียนแล้ว ตรวจยอดกับใบสำรองก่อนประกาศผล",
+      };
+    }
+    fresh(!!pending, "ตรวจยอดใบสำรองรอบนี้แล้ว");
+    p.text("reason", 400);
+    assert(
+      m.checkin === "closed" && rows.every((x) => !!x.attendance),
+      "ปิดเช็กชื่อและบันทึกสถานะให้ครบก่อนตรวจยอด",
+    );
+    f.remove("paper", id);
+    return { id, message: "ตรวจยอดกับใบสำรองแล้ว" };
+  }
   if (key === "attendance.open" || key === "attendance.end") {
     const open = key === "attendance.open";
     fresh(open ? m.checkin !== "open" : m.checkin === "open");
@@ -420,6 +444,8 @@ async function grades(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     m.state === "done" || m.state === "published",
     "กรุณาเลือกกิจกรรมที่ประกาศแล้ว",
   );
+  if (key === "team.release")
+    assert(!f.get("paper", event), "ตรวจยอดทะเบียนสำรองก่อนประกาศผลกลุ่ม");
   if (key === "team.save" || key === "team.release") {
     const rows = p.rows("rows");
     const groups = new Set(

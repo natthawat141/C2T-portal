@@ -1,3 +1,5 @@
+import { PaperRoster, ReconcileRoster } from "../components/PaperRoster";
+import { EventNavigation } from "../components/EventNavigation";
 import { AttendanceCode } from "../components/AttendanceCode";
 import { Check, DoorClosed, Play } from "lucide-react";
 import type { Invite } from "@c2t/types/office";
@@ -114,13 +116,21 @@ export function Attendance() {
       { event },
     );
   }
-  const editable = can("attendance.mark") && (open || closed);
+  const editable =
+    can("attendance.mark") && (open || closed) && d.cohort.state !== "alumni";
   return (
     <>
       <Header back={{ view: "attendance" }} title={meeting.title}>
         <EventPick />
+        <PaperRoster
+          key={meeting.id + "-paper"}
+          meeting={meeting}
+          items={items}
+        />
         <AttendanceCode key={meeting.id} meeting={meeting} />
-        {!meeting.mirror && can("attendance.open") ? (
+        {!meeting.mirror &&
+        can("attendance.open") &&
+        d.cohort.state !== "alumni" ? (
           <Button
             icon={open ? DoorClosed : Play}
             kind="primary"
@@ -132,6 +142,8 @@ export function Attendance() {
           <Badge value={meeting.checkin} />
         )}
       </Header>
+      <EventNavigation event={event} />
+      <ReconcileRoster meeting={meeting} items={items} />
       <Tabs
         active={q.filter ?? "all"}
         tabs={[

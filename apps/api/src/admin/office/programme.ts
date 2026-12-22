@@ -1,3 +1,5 @@
+import { readPolls } from "./polls.js";
+import { stopFollowUps } from "./follow-ups.js";
 import {
   type Ctx,
   meta,
@@ -251,6 +253,23 @@ export async function programme(
       "ความจุต่ำกว่าจำนวนผู้เรียนและคนที่รออนุมัติ",
     );
     const state = p.one("state", ["planning", "open", "alumni"]);
+    if (state === "alumni" && info.state !== "alumni") {
+      assert(!f.list("paper").length, "ตรวจยอดทะเบียนสำรองก่อนจบรุ่น");
+      const active = f
+        .list<import("./facts.js").EventMeta>("event")
+        .filter((x) => x.state === "published");
+      const polls = (await readPolls(c)).filter((x) =>
+        ["open", "scheduled", "paused"].includes(x.status),
+      );
+      assert(
+        !active.length && !polls.length,
+        "ยังมีกิจกรรม " +
+          active.length +
+          " นัด และแบบสำรวจ " +
+          polls.length +
+          " รอบที่ต้องปิดก่อนจบรุ่น",
+      );
+    }
     const coordinator = p.id("coordinator", true);
     assert(
       !coordinator ||
@@ -281,6 +300,10 @@ export async function programme(
     assert(
       enabled.every((x) => features.includes(x)),
       "ไม่พบฟีเจอร์นี้",
+    );
+    assert(
+      !enabled.includes("circles") || enabled.includes("community"),
+      "เปิดชุมชนก่อนเปิดห้องย่อย",
     );
     f.set("cohort", "main", { ...info, features: enabled });
     return { id: cohort, message: "ปรับเมนูของสมาชิกรุ่นนี้แล้ว" };
@@ -915,6 +938,10 @@ async function manageEvent(
   }
   fresh(m.state === "published", "กิจกรรมนี้ไม่ได้เปิดอยู่");
   if (key === "event.finish") {
+    assert(
+      m.checkin !== "open" && (!m.required || m.checkin === "closed"),
+      "ปิดรอบเช็กชื่อก่อนจบกิจกรรม",
+    );
     for (const n of f.list<Notice>("notice"))
       if (n.event === id && n.status === "scheduled")
         f.set("notice", n.id, { ...n, status: "cancelled" });
@@ -925,6 +952,8 @@ async function manageEvent(
     return { id, message: "ปิดกิจกรรมและคิวติดตามแล้ว" };
   }
   const cancel = p.bool("cancel");
+  if (cancel) f.remove("paper", id);
+  assert(m.checkin !== "open", "ปิดรอบเช็กชื่อก่อนเปลี่ยนกำหนดการ");
   const reason = p.text("reason", 600);
   const reset = !cancel && m.respond !== false && p.bool("reset");
   const starts = cancel ? e.startsAt : new Date(p.date("starts")),
@@ -1005,7 +1034,55 @@ async function manageEvent(
     checkin: cancel ? "closed" : m.checkin,
     version,
   });
+  for (const poll of f.list<import("@c2t/types/office").Poll>("poll")) {
+    if (poll.event !== id || ["draft", "closed"].includes(poll.status))
+      continue;
+    const status = cancel
+      ? "closed"
+      : poll.status === "scheduled"
+        ? "draft"
+        : "paused";
+    f.set("poll", poll.id, {
+      ...poll,
+      status,
+      starts: status === "draft" ? undefined : poll.starts,
+      version: (poll.version ?? 0) + 1,
+      edits: [
+        ...(poll.edits || []),
+        {
+          at: now(),
+          actor: c.a.name,
+          change: cancel ? "ยกเลิกกิจกรรม" : "พักรอบหลังเปลี่ยนนัด",
+        },
+      ],
+    });
+  }
+  await tx.reflectionRound.updateMany({
+    where: { sessionId: id, state: "open" },
+    data: { state: cancel ? "closed" : "paused", version: { increment: 1 } },
+  });
+  // A retry must use only the latest time/venue. Supersede failed
+  // deliveries before attempting the replacement announcement.
+  for (const n of f.list<Notice>("notice")) {
+    if (
+      n.event === id &&
+      n.status === "failed" &&
+      ["event", "change", "reminder"].includes(n.type)
+    )
+      f.set("notice", n.id, {
+        ...n,
+        status: "cancelled",
+        reason: "มีประกาศใหม่แทนแล้ว",
+      });
+  }
   for (const row of rows) {
+    stopFollowUps(
+      f,
+      row.person,
+      cancel ? "ยกเลิกกิจกรรม" : "เปลี่ยนกำหนดการ กรุณาตรวจข้อมูลใหม่",
+      (t) =>
+        t.event === id && ["survey", "attendance", "missed"].includes(t.source),
+    );
     if (cancel || reset)
       f.set("invite", row.id, {
         ...row,
@@ -1024,6 +1101,9 @@ async function manageEvent(
       updated + " · " + reason + (reset ? " กรุณาตอบรับอีกครั้ง" : ""),
       id,
       id,
+      row.delivery === "failed"
+        ? { status: "failed", reason: "ส่งประกาศใหม่ไม่สำเร็จในโหมดสาธิต" }
+        : {},
     );
   }
   for (const n of f.list<Notice>("notice"))
@@ -1069,7 +1149,7 @@ async function notifications(
         attempts: n.attempts + 1,
       });
       const inv = f.get<Invite>("invite", keyFor(n.event, n.person));
-      if (inv && n.type === "event")
+      if (inv && ["event", "change"].includes(n.type))
         f.set("invite", inv.id, { ...inv, delivery: "sent" });
     }
   } else {

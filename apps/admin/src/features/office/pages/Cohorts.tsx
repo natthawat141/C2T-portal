@@ -1,3 +1,4 @@
+import { CohortHome, CloseSummary } from "./CohortHome";
 import {
   Check,
   ChevronRight,
@@ -35,7 +36,7 @@ import {
 import { List } from "../components/List";
 
 export function Cohorts() {
-  const { d, can, switchContext, session, go } = useOffice();
+  const { d, can, switchContext, session, go, q } = useOffice();
   const { simple } = useActions();
   const cfg = d.cohort;
   const features = [
@@ -49,7 +50,7 @@ export function Cohorts() {
   const active = (r: Course) => r.id === cfg.id;
   function open(row: Course) {
     if (active(row)) {
-      configure();
+      go({ view: "cohorts", tab: "manage" });
       return;
     }
     const ctx = session.contexts.find(
@@ -136,9 +137,7 @@ export function Cohorts() {
             name="สถานะ"
             value={create ? "เตรียมเปิด" : label(String(v.state))}
           />
-          {v.state === "alumni" && (
-            <p>แจ้งสมาชิกที่ได้รับอนุมัติทุกคน ประวัติ สิทธิ์การติดต่อ RM และดีลที่ยังเปิดจะคงอยู่</p>
-          )}
+          {v.state === "alumni" && <CloseSummary />}
           {!!v.copy && <p>คัดลอกตารางเป็นร่าง ไม่คัดลอกสมาชิก ทีมงาน คำตอบหรือคะแนน</p>}
         </>
       ),
@@ -159,12 +158,20 @@ export function Cohorts() {
           options: features.map(([value, label]) => ({ value, label })),
         },
       ],
+      validate: (v) =>
+        Array.isArray(v.features) &&
+        v.features.includes("circles") &&
+        !v.features.includes("community")
+          ? "กรุณาเปิดชุมชนก่อนเปิดห้องย่อย"
+          : undefined,
       submit: "บันทึกเมนู",
     });
   }
+  if (q.tab === "manage")
+    return <CohortHome settings={() => configure()} features={gates} />;
   return (
     <>
-      <Header>
+      <Header global>
         {can("course.create") && (
           <Button kind="primary" icon={Plus} onClick={() => configure(true)}>
             สร้างรุ่น
@@ -229,7 +236,7 @@ export function Cohorts() {
                 width: 80,
                 cell: (r) => (
                   <Button kind="flat" onClick={() => open(r)}>
-                    {active(r) ? "แก้ไข" : "สลับ"}
+                    จัดการ
                   </Button>
                 ),
               },
@@ -251,6 +258,9 @@ export function Cohorts() {
               value={byId(d.staff, cfg.coordinator)?.name}
             />
             <div className="inline-actions">
+              <Button kind="primary" onClick={() => open(cfg)}>
+                จัดการรุ่น
+              </Button>
               <Button onClick={() => configure()} icon={PenLine}>
                 แก้รุ่น
               </Button>
@@ -460,7 +470,7 @@ function Overall() {
   if (!v) return null;
   return (
     <div className="overall">
-      <strong>{d.courses.length} รุ่นในความรับผิดชอบ</strong>
+      <strong>รวมทุกหลักสูตร · {d.courses.length} รุ่นในความรับผิดชอบ</strong>
       <span>
         <b>{v.people}</b> คนไม่ซ้ำ
       </span>

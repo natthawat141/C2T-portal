@@ -1,3 +1,4 @@
+import { lessonChecks } from "./lesson.mjs";
 import { gradeChecks } from "./gradebook.mjs";
 import { surveyChecks } from "./surveys.mjs";
 import { chatChecks } from "./chat.mjs";
@@ -97,4 +98,5 @@ await sandbox(async (role) => {
   await chatChecks(role);
   await surveyChecks(role);
   await gradeChecks(role);
+  await lessonChecks(role);
 });

@@ -23,7 +23,9 @@ export function Notices() {
   const { d, q, can, patch, edit, run } = useOffice();
   const { simple } = useActions();
   const groups = ["failed", "scheduled", "sent", "read", "cancelled"];
-  const notices = d.notices;
+  const notices = q.event
+    ? d.notices.filter((n) => n.event === q.event)
+    : d.notices;
   const feature = (n: Notice) =>
     ["event", "reminder", "change", "announcement"].includes(n.type);
   function retry(rows: Notice[], clear?: () => void) {
@@ -150,6 +152,16 @@ export function Notices() {
           </Button>
         )}
       </Header>
+      {q.event && (
+        <div className="page-line">
+          {byId(d.meetings, q.event)?.title}
+          <Button
+            onClick={() => patch({ event: undefined, filter: undefined })}
+          >
+            ทุกกิจกรรม
+          </Button>
+        </div>
+      )}
       <Tabs
         active={q.filter || "all"}
         onChange={(filter) => patch({ filter, query: undefined })}

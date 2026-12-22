@@ -1,0 +1,54 @@
+.paper-due {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 20px;
+  color: #874415;
+  background: #fff7e8;
+  font-size: 13px;
+}
+.office-paper-roster {
+  display: none;
+}
+@media print {
+  body:has(> .office-paper-roster) > *:not(.office-paper-roster) {
+    display: none !important;
+  }
+  html:has(.office-paper-roster),
+  body:has(> .office-paper-roster) {
+    overflow: visible !important;
+    height: auto !important;
+    position: static !important;
+  }
+  .office-paper-roster {
+    display: block;
+    font:
+      11pt/1.45 system-ui,
+      sans-serif;
+    color: #000;
+    background: white;
+  }
+  .office-paper-roster table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  .office-paper-roster tr {
+    break-inside: avoid;
+  }
+  .office-paper-roster :is(th, td) {
+    text-align: left;
+    border: 1px solid #555;
+    padding: 6px;
+    height: 30px;
+  }
+  .office-paper-roster :is(tfoot td, thead tr:first-child th) {
+    border: none;
+    text-align: left;
+    font-weight: 400;
+  }
+  .office-paper-roster tfoot td {
+    font-size: 9pt;
+  }
+}

@@ -1,3 +1,4 @@
+import { EventNavigation } from "../components/EventNavigation";
 import { GradeHome, GradeTabs } from "./Gradebook";
 import { Settings2 } from "lucide-react";
 import type { Mark, Review } from "@c2t/types/office";
@@ -275,6 +276,7 @@ function ByEvent() {
           </Button>
         )}
       </Header>
+      {!judge && q.event && <EventNavigation event={q.event} />}
       {!judge && <GradeTabs />}
       {!group && meeting && (
         <div className="grade-caption">

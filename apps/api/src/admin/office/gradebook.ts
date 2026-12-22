@@ -237,7 +237,7 @@ export async function gradebook(c: Ctx, polls?: Poll[]): Promise<Gradebook> {
         id: e.id,
         title: e.title,
         starts: e.startsAt.toISOString(),
-        closed: m.checkin === "closed",
+        closed: m.checkin === "closed" && !f.get("paper", e.id),
         policy: settings,
         participants,
         polls: rounds.filter(
@@ -519,6 +519,8 @@ export async function applyGrades(
     });
     return { id: event, message: "ปรับน้ำหนักและเจ้าภาพแล้ว ตรวจผลที่เปลี่ยนก่อนประกาศ" };
   }
+  if (["grade.certify", "team.propose", "team.confirm"].includes(key))
+    assert(!f.list("paper").length, "ตรวจยอดทะเบียนสำรองให้ครบก่อนรับรองผล");
   if (key === "team.propose" || key === "team.confirm") {
     const reason = p.text("reason", 500);
     check(meta(f).features.includes("groups"), "ยังไม่เปิดกลุ่มผู้เรียน");
@@ -593,6 +595,7 @@ export async function applyGrades(
   const lesson = found(sheet.programme.find((r) => r.event === event));
   assert(lesson.weight > 0, "คาบนี้ไม่นับคะแนน เลือกน้ำหนักก่อนให้คะแนน");
   assert(eventMeta(f, event).checkin === "closed", "ปิดรอบเช็กชื่อก่อนให้คะแนน");
+  assert(!f.get("paper", event), "ตรวจยอดทะเบียนสำรองก่อนให้คะแนน");
   const publish = key === "score.publish",
     prepare = key === "score.prepare";
   const rows = p.rows("rows", 1000);

@@ -5,7 +5,6 @@ import type { Answer, Question, Poll } from "@c2t/types/office";
 import { useOffice, byId, dateTime, label } from "../lib/context";
 import { useDraft, draftExists } from "../lib/drafts";
 import { Badge, Button } from "../components/Controls";
-import "./surveys.css";
 
 export type Lang = "th" | "zh" | "en";
 const words = {

@@ -279,7 +279,7 @@ export function Header({
         {crumb}
       </div>
       <div className="head-tools">
-        {!global && !back && (d.context.role !== "M" || scopes.length > 1) && (
+        {!global && (d.context.role !== "M" || scopes.length > 1) && (
           <Actions
             items={scopes.map((c) => ({
               label:

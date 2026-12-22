@@ -25,6 +25,7 @@ import type { CommandResponse, OfficeContext } from "@c2t/types/office";
 import { Input } from "./input.js";
 import {
   Facts,
+  meta,
   now,
   type Ctx,
   assert,
@@ -34,6 +35,7 @@ import {
   staffFor,
 } from "./facts.js";
 import {
+  academicWrite,
   resolveIdentity,
   workSession,
   allow,
@@ -71,6 +73,8 @@ const token = (r: Request) =>
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
+  if (meta(c.f).state === "alumni" && academicWrite(action))
+    assert(false, "รุ่นนี้จบแล้ว เปิดรุ่นอีกครั้งก่อนแก้ข้อมูลหลักสูตร");
   if (action.startsWith("room.")) return roomCommand(c, action, p);
   if (action.startsWith("chat.") || action === "member.message")
     return directCommand(c, action, p);
@@ -85,6 +89,8 @@ async function write(c: Ctx, action: string, p: Input) {
     return sharedChange(c, action, p);
   if (action === "member.checkin" || action === "attendance.scan")
     return confirmRoll(c, action, p);
+  if (["attendance.backup", "attendance.reconcile"].includes(action))
+    return learning(c, action, p);
   if (action.startsWith("attendance.")) return sharedAttendance(c, action, p);
   if (/^(grant|staff|report)\./.test(action)) return governance(c, action, p);
   if (

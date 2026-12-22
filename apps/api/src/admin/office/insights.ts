@@ -59,7 +59,10 @@ export function rollups(
         starts: m.starts,
         type: m.type,
         required: m.required,
-        state: m.checkin === "closed" && unknown ? "review" : m.checkin,
+        state:
+          m.checkin === "closed" && (unknown || m.paperDue)
+            ? "review"
+            : m.checkin,
         eligible: roster.length,
         present: here.length,
         late: roster.filter((i) => i.attendance === "late").length,
@@ -88,7 +91,7 @@ const sum = <T>(
     (s, x) => ({ count: s.count + count(x), base: s.base + base(x) }),
     { count: 0, base: 0 },
   );
-function activityStats(lessons: LessonResult[], rows: Invite[]) {
+export function activityStats(lessons: LessonResult[], rows: Invite[]) {
   const ids = new Set(
     lessons.filter((x) => x.required && x.state === "closed").map((x) => x.id),
   );
@@ -417,7 +420,13 @@ export async function insights(
   const validPolls = seeDelivery
     ? polls.filter((p) => eventMeta(f, p.event).state !== "cancelled")
     : [];
-  const lessons = rollups(a.role === "B" ? [] : meetings, rows, validPolls);
+  const lessons = rollups(
+    a.role === "B"
+      ? []
+      : meetings.map((m) => ({ ...m, paperDue: !!f.get("paper", m.id) })),
+    rows,
+    validPolls,
+  );
   const stats = activityStats(lessons, rows);
   const events = new Set(
     lessons.filter((e) => e.state === "closed").map((e) => e.id),
@@ -500,13 +509,12 @@ export async function insights(
             venue: e.venue,
             description: e.description,
             ...eventMeta(other, e.id),
+            paperDue: !!other.get("paper", e.id),
           })),
-          other
-            .list<Invite>("invite")
-            .map((i) => ({
-              ...i,
-              attendance: checked.get(i.id) || i.attendance,
-            })),
+          other.list<Invite>("invite").map((i) => ({
+            ...i,
+            attendance: checked.get(i.id) || i.attendance,
+          })),
           p,
         );
         forms = waves(p);

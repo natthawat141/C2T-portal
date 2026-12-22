@@ -36,7 +36,7 @@ const room =
 const roomAdmin = "room.manage room.decide";
 const direct = "chat.send chat.read";
 const programme =
-  "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
+  "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end attendance.backup attendance.reconcile member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
 const care =
   "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
 const manage =
@@ -270,3 +270,10 @@ export function allow(actor: OfficeContext, action: string) {
   if (!actor.actions.includes(action))
     throw new ForbiddenException("บทบาทนี้ไม่มีสิทธิ์ทำรายการนี้");
 }
+
+/** Academic corrections require a deliberate reopen. Member care, appeals and
+ * replacing a lost certificate are independent of the teaching calendar. */
+export const academicWrite = (action: string) =>
+  /^(event|group|score|team|grade|attendance|survey|poll)\.|^member\.(rsvp|checkin|survey|add|review|move)$/.test(
+    action,
+  );

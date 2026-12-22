@@ -380,6 +380,10 @@ export default function App() {
             toast.info("เปิดรุ่นใหม่แล้ว ล้างรายชื่อที่เลือกและตัวกรองเดิม");
           void show(session, x, {
             view: x.pages.includes(q.view) ? q.view : x.pages[0],
+            tab:
+              q.view === "cohorts" && x.pages.includes("cohorts")
+                ? "manage"
+                : undefined,
           });
         },
         switchProfile: (id) => (id ? void open(id) : void logout()),
