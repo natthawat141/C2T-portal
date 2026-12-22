@@ -188,6 +188,11 @@ function Scope() {
   );
 }
 
+function confirmedLeave(r: LessonResult) {
+  return r.state === "closed"
+    ? Math.max(0, r.confirmed - r.kept - r.missed)
+    : 0;
+}
 function LessonTable({
   b,
   summary = false,
@@ -277,13 +282,20 @@ function LessonTable({
                   ) : r.state === "open" ? (
                     "ระหว่างเช็ก"
                   ) : r.state === "review" ? (
-                    "รอ " + r.unknown
+                    r.unknown ? (
+                      "รอตรวจ " + r.unknown
+                    ) : (
+                      "รอใบสำรอง"
+                    )
                   ) : (
                     "—"
                   )}
                 </td>
                 <td>
                   {done && r.confirmed ? r.kept + " / " + r.confirmed : "—"}
+                  {!!confirmedLeave(r) && (
+                    <small>ยืนยันแล้วลา {confirmedLeave(r)}</small>
+                  )}
                 </td>
                 <td>{amt(r.missed, "missed", "ยืนยันแล้วไม่มา")}</td>
                 <td>{amt(r.present - r.kept, "walkin", "มาโดยไม่ได้ยืนยัน")}</td>
@@ -353,19 +365,25 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
       : []),
     { name: "ยืนยันแล้วไม่มา", n: missed, unit: "ครั้ง", do: () => goTab("events") },
     {
-      name: "รอตรวจเช็กชื่อ",
-      n: totals(review, (r) => r.unknown),
-      unit: "รายการ",
+      name: "คาบที่รอตรวจเช็กชื่อหรือใบสำรอง",
+      n: review.length,
+      unit: "คาบ",
       do:
-        drill && review.length
-          ? () =>
-              go({
-                view: "report",
-                tab: "events",
-                event: review[0].id,
-                filter: "unknown",
-              })
-          : undefined,
+        review.length > 1 || !drill
+          ? () => goTab("events")
+          : review.length
+            ? () =>
+                go(
+                  !review[0].unknown && d.context.pages.includes("attendance")
+                    ? { view: "attendance", event: review[0].id }
+                    : {
+                        view: "report",
+                        tab: "events",
+                        event: review[0].id,
+                        filter: review[0].unknown ? "unknown" : "all",
+                      },
+                )
+            : undefined,
     },
     {
       name: "แบบสำรวจที่ยังเปิดรับ",
@@ -1100,6 +1118,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         "ยืนยัน",
         "มาตามนัด",
         "ยืนยันแล้วขาด (ไม่รวมลา)",
+        "ยืนยันแล้วลา",
         "มาเพิ่ม",
         "ลา",
         "ขาด",
@@ -1117,6 +1136,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
         x.confirmed,
         x.state === "closed" ? x.kept : "",
         x.state === "closed" ? x.missed : "",
+        x.state === "closed" ? confirmedLeave(x) : "",
         x.state === "closed" ? x.present - x.kept : "",
         x.leave,
         x.absent,

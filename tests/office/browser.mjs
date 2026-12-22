@@ -161,7 +161,8 @@ await sandbox(async (role) => {
     const contents = readFileSync(await exported.path(), "utf8");
     assert(
       contents.includes("รุ่น 2 · Executive Edition") &&
-        contents.includes("Founding Cohort Briefing"),
+        contents.includes("Founding Cohort Briefing") &&
+        contents.includes("ยืนยันแล้วลา"),
     );
     assert(!/Founding Edition|Chen Wei|M-0001|\+1202|@c2t.test/.test(contents));
     console.log(
@@ -412,6 +413,7 @@ await sandbox(async (role) => {
     await snap(director, "director-gradebook");
     const exec = await open("exec", "report&cohort=c1");
     await visible(exec, "รุ่น 1 · Founding Edition");
+    await visible(exec, "ยืนยันแล้วลา 5");
     await snap(exec, "executive");
     const content = await exec.locator("body").innerText();
     assert(!/Chen Wei|M-0001|\+1202|@c2t.test/.test(content));
