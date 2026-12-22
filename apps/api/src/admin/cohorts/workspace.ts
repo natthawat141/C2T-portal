@@ -141,8 +141,14 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
               subject: true,
               description: true,
               messages: {
-                select: { id: true, author: true, text: true, createdAt: true },
-                orderBy: { createdAt: "asc" },
+                select: {
+                  id: true,
+                  author: true,
+                  authorName: true,
+                  text: true,
+                  createdAt: true,
+                },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
               },
               enrollment: {
                 select: { member: { select: { displayName: true } } },
@@ -190,8 +196,14 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           description: true,
           answer: true,
           messages: {
-            select: { id: true, author: true, text: true, createdAt: true },
-            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              author: true,
+              authorName: true,
+              text: true,
+              createdAt: true,
+            },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           },
           status: true,
           createdAt: true,

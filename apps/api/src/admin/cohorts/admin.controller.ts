@@ -19,6 +19,7 @@ import { Database } from "../../database/database.module.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { parse, contactSchema } from "../../validation.js";
 import { current, live, record, requireRight } from "../policy.js";
+import { reassignCare, staffDisplayName } from "../../support/care-routing.js";
 import { workspace } from "./workspace.js";
 
 const title = z.string().trim().min(1).max(150);
@@ -158,6 +159,7 @@ export class AdminController {
       if (previousGrantId !== undefined && previousGrantId !== e.rmGrantId)
         throw new ConflictException();
       const handoffs: string[] = [];
+      await reassignCare(tx, e, grantId);
       if (e.rmGrantId && e.rmGrantId !== grantId) {
         const moved = await tx.supportRequest.updateManyAndReturn({
           where: {
@@ -246,6 +248,11 @@ export class AdminController {
           data: { rmGrantId: input.grantId },
         });
         if (updated.count !== 1) throw new ConflictException();
+        await reassignCare(
+          tx,
+          { ...member, cohortId, id: expected.id },
+          input.grantId,
+        );
         if (
           expected.previousGrantId &&
           expected.previousGrantId !== input.grantId
@@ -394,7 +401,7 @@ export class AdminController {
     });
   }
   @Patch(":id/requests/:request")
-  @StaffNeeds(["SUP02", "SUP10", "SUP13"])
+  @StaffNeeds(["SUP02", "SUP04", "SUP10", "SUP13"])
   handle(
     @StaffId() staff: string,
     @Param("id") cohortId: string,
@@ -408,10 +415,12 @@ export class AdminController {
         z.strictObject({
           status: z.literal("reply"),
           answer: z.string().trim().min(1).max(3000),
+          expectedLatest: z.string().max(128).optional(),
           reason: note,
         }),
         z.strictObject({
           status: z.literal("resolved"),
+          expectedLatest: z.string().max(128).optional(),
           answer: z.string().trim().min(1).max(3000),
           reason: note,
         }),
@@ -459,9 +468,11 @@ export class AdminController {
       const code =
         input.status === "transfer"
           ? "SUP13"
-          : input.status === "resolved" || input.status === "reply"
+          : input.status === "resolved"
             ? "SUP10"
-            : "SUP02";
+            : input.status === "reply"
+              ? "SUP04"
+              : "SUP02";
       const g = requireRight(gs, code, proof);
       if (
         item.status === "resolved" ||
@@ -483,9 +494,19 @@ export class AdminController {
         requireRight([g], "SUP04", proof);
         if (
           item.status !== "in_progress" ||
+          item.ownerGrantId !== g.id ||
           (g.role === "R" && rmGrantId !== g.id)
         )
           throw new ForbiddenException();
+        if (input.expectedLatest !== undefined) {
+          const last = await tx.supportMessage.findFirst({
+            where: { requestId: id },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: { id: true },
+          });
+          if ((last?.id ?? "") !== input.expectedLatest)
+            throw new ConflictException();
+        }
       }
       const status = input.status === "resolved" ? "resolved" : "in_progress";
       const updated = await tx.supportRequest.updateMany({
@@ -497,10 +518,18 @@ export class AdminController {
         },
       });
       if (!updated.count) throw new ConflictException();
-      if (input.status === "reply" || input.status === "resolved")
+      if (input.status === "reply" || input.status === "resolved") {
         await tx.supportMessage.create({
-          data: { requestId: id, author: "staff", text: input.answer },
+          data: {
+            requestId: id,
+            author: "staff",
+            authorGrantId: g.id,
+            authorName: await staffDisplayName(tx, g),
+            text: input.answer,
+            createdAt: new Date(),
+          },
         });
+      }
       await record(
         tx,
         g,

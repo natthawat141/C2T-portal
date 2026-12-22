@@ -86,7 +86,17 @@ try {
     const contact = name + "@c2t.test";
     const administrator = await db.administrator.upsert({
       where: { contact },
-      create: { contact },
+      create: {
+        contact,
+        displayName:
+          name === "rm"
+            ? "Mali"
+            : name === "lead"
+              ? "Kanya"
+              : name === "support"
+                ? "Narin"
+                : undefined,
+      },
       update: {},
     });
     const id = "demo-staff-" + name;

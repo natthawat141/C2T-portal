@@ -1,4 +1,5 @@
 import { migrateTestDatabase } from "./migrate.js";
+import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -811,6 +812,282 @@ test("Access requests separate requester, beneficiary, reviewer and operator, in
   });
   await call(target, url, "GET", undefined, 401);
   assert.ok((await (await call(s.cookie, path)).json()).audit.length > 0);
+});
+test("RM chat keeps one member timeline and protects the owner, team and enrolment boundary", async () => {
+  const cohort = await createCohort(81);
+  const other = await createCohort(82);
+  const at = root + "/" + cohort;
+  const memberContact = "care-learner@c2t.test";
+  const id = await enroll(cohort, memberContact);
+  const member = (await login(memberContact)).cookie;
+  const index = "/chat/threads";
+  const room = index + "/rm-concierge";
+  const path = room + "/messages";
+  const history = async () => (await call(member, path)).json();
+  const inbox = async () => (await (await call(member, index)).json())[0];
+  const detail = async (cookie: string) => (await call(cookie, at)).json();
+  const rooms = at + "/care/rooms";
+  const adminRoom = rooms + "/" + id;
+  const desk = async (cookie: string) =>
+    (await (await call(cookie, rooms)).json())[0];
+  const inspect = async (cookie: string) =>
+    await (await call(cookie, adminRoom + "/messages")).json();
+  const answer = async (
+    cookie: string,
+    text: string,
+    expectedLatest: string,
+    clientMessageId = randomUUID(),
+    status = 201,
+  ) =>
+    call(
+      cookie,
+      adminRoom + "/messages",
+      "POST",
+      { text, expectedLatest, clientMessageId },
+      status,
+    );
+  const assign = async (grantId: string | null) =>
+    call(lead.cookie, at + "/members/" + id + "/rm", "PATCH", { grantId });
+  const send = async (
+    text: string,
+    clientMessageId = randomUUID(),
+    replyToId?: string,
+  ) =>
+    (
+      await call(
+        member,
+        path,
+        "POST",
+        { text, clientMessageId, language: "th", replyToId },
+        201,
+      )
+    ).json();
+
+  await call(member, index, "GET", undefined, 403);
+  await call(member, "/onboarding/complete", "POST", draft("Learner"));
+  const lead = await actor("care-supervisor"),
+    rm = await actor("rm-first"),
+    next = await actor("rm-next"),
+    center = await actor("care-queue"),
+    tech = await actor("care-admin"),
+    foreign = await actor("care-outsider");
+  const team = { team: "main" };
+  await grant(lead.id, "H", cohort, team);
+  await grant(center.id, "C", cohort, { ...team, queue: "th" });
+  const first = await grant(rm.id, "R", cohort, team);
+  const second = await grant(next.id, "R", cohort, team);
+  await grant(tech.id, "S", null);
+  await grant(foreign.id, "L", other);
+  await db.administrator.update({
+    where: { id: rm.id },
+    data: { displayName: "Mali" },
+  });
+  await db.administrator.update({
+    where: { id: next.id },
+    data: { displayName: "Liu" },
+  });
+  await call(rm.cookie, index, "GET", undefined, 401);
+  assert.equal((await inbox()).unread, 0);
+  await call(member, room + "/mute", "PUT", { muted: true });
+  await call(member, room + "/pin", "PUT", { pinned: false });
+  assert.equal((await inbox()).muted, true);
+  assert.equal((await inbox()).pinned, false);
+  const key = randomUUID();
+  const initial = await Promise.all([
+    send("Which entrance?", key),
+    send("Which entrance?", key),
+  ]);
+  const original = initial[0];
+  assert.equal(original.id, initial[1].id);
+  assert.equal((await history()).items.length, 1);
+  await call(
+    member,
+    path,
+    "POST",
+    { text: "different", clientMessageId: key },
+    409,
+  );
+  const queued = await desk(lead.cookie);
+  assert.equal(queued.waiting, true);
+  assert.equal(queued.mine, false);
+  assert.equal(queued.preview, undefined);
+  assert.ok(!JSON.stringify(queued).includes(original.text));
+  assert.deepEqual((await detail(lead.cookie)).requests, []);
+  for (const cookie of [
+    center.cookie,
+    rm.cookie,
+    tech.cookie,
+    foreign.cookie,
+    lead.cookie,
+  ]) {
+    await call(cookie, adminRoom + "/messages", "GET", undefined, 403);
+    await answer(cookie, "Not assigned", original.id, randomUUID(), 403);
+  }
+  await call(center.cookie, rooms, "GET", undefined, 403);
+  await call(foreign.cookie, rooms, "GET", undefined, 403);
+  await call(
+    center.cookie,
+    adminRoom + "/owner",
+    "PATCH",
+    { action: "take", expectedOwner: "", minutes: 30, reason: "Unavailable" },
+    403,
+  );
+  assert.deepEqual(
+    (await (await call(member, "/support/requests")).json()).items,
+    [],
+  );
+  await assign(first.id);
+  const latestOwner = await desk(rm.cookie);
+  assert.equal(latestOwner.preview, original.text);
+  assert.equal(latestOwner.unread, 1);
+  assert.equal((await inbox()).careContact, "Mali");
+  assert.equal((await inbox()).unread, 1);
+  assert.equal((await history()).items.at(-1).notice, "assigned");
+  const staffLog = await inspect(rm.cookie);
+  assert.equal(staffLog.items[0].text, original.text);
+  await call(
+    rm.cookie,
+    adminRoom + "/read",
+    "PUT",
+    { through: original.id },
+    204,
+  );
+  assert.equal((await desk(rm.cookie)).unread, 0);
+  const reference = randomUUID();
+  const reply = await (
+    await answer(rm.cookie, "East gate", staffLog.items.at(-1).id, reference)
+  ).json();
+  assert.equal(
+    (
+      await (
+        await answer(
+          rm.cookie,
+          "East gate",
+          staffLog.items.at(-1).id,
+          reference,
+        )
+      ).json()
+    ).id,
+    reply.id,
+  );
+  const response = (await history()).items.at(-1);
+  assert.equal(response.senderName, "Mali");
+  assert.equal(response.sender, "team");
+  assert.equal(response.authorGrantId, undefined);
+  assert.equal((await inbox()).unread, 2);
+  await call(
+    member,
+    room + "/read?through=" + (await inbox()).firstUnreadId,
+    "PUT",
+    {},
+    204,
+  );
+  await call(member, room + "/read?through=" + original.id, "PUT", {}, 204);
+  assert.equal((await inbox()).unread, 1);
+  const followUp = await send("Which floor?", randomUUID(), response.id);
+  assert.equal(followUp.replyTo.text, "East gate");
+  await answer(rm.cookie, "Stale answer", response.id, randomUUID(), 409);
+  await call(
+    lead.cookie,
+    at + "/members/rm/bulk",
+    "POST",
+    {
+      grantId: second.id,
+      members: [{ id, previousGrantId: first.id, openCases: 0 }],
+    },
+    201,
+  );
+  await call(rm.cookie, adminRoom + "/messages", "GET", undefined, 403);
+  await answer(rm.cookie, "Late reply", followUp.id, randomUUID(), 403);
+  assert.equal((await inspect(next.cookie)).items.at(-2).text, followUp.text);
+  assert.equal((await inbox()).careContact, "Liu");
+  const seen = await history();
+  assert.equal(seen.items.at(-1).senderName, "Liu");
+  assert.equal(seen.items[0].text, original.text);
+  assert.ok(!JSON.stringify(seen).includes("@c2t.test"));
+  const take = {
+    action: "take",
+    minutes: 60,
+    expectedOwner: second.id,
+    reason: "Covering the desk",
+  };
+  await call(lead.cookie, adminRoom + "/owner", "PATCH", take);
+  await call(lead.cookie, adminRoom + "/owner", "PATCH", take, 409);
+  const handoff = (await history()).items.at(-1);
+  assert.equal(handoff.notice, "handover");
+  await call(next.cookie, adminRoom + "/messages", "GET", undefined, 403);
+  await answer(lead.cookie, "Level 3", handoff.id);
+  assert.equal((await history()).items.at(-1).text, "Level 3");
+  assert.equal((await send(original.text, key)).id, original.id);
+  const owner = (await desk(lead.cookie)).expectedOwner;
+  await call(lead.cookie, adminRoom + "/owner", "PATCH", {
+    action: "return",
+    expectedOwner: owner,
+    reason: "Back on duty",
+  });
+  assert.equal((await inbox()).careContact, "Liu");
+  await call(lead.cookie, adminRoom + "/messages", "GET", undefined, 403);
+  await call(lead.cookie, adminRoom + "/owner", "PATCH", take);
+  await db.enrollment.update({
+    where: { id },
+    data: { careCoverUntil: new Date(0) },
+  });
+  await call(lead.cookie, adminRoom + "/messages", "GET", undefined, 403);
+  assert.equal((await desk(next.cookie)).mine, true);
+  assert.equal((await inbox()).careContact, "Liu");
+  for (let i = 0; i < 23; i++) await send("Next question " + i);
+  assert.equal((await detail(next.cookie)).requests.length, 0);
+  const firstPage = await history();
+  assert.equal(firstPage.items.length, 20);
+  const earlier = await (
+    await call(member, path + "?cursor=" + firstPage.nextCursor)
+  ).json();
+  assert.equal(earlier.items[0].id, original.id);
+  assert.deepEqual(
+    [...earlier.items, ...firstPage.items]
+      .slice(-23)
+      .map((m: { text: string }) => m.text),
+    Array.from({ length: 23 }, (_, i) => "Next question " + i),
+  );
+
+  await call(
+    tech.cookie,
+    "/admin/access/grants/" + second.id + "/revoke",
+    "POST",
+    { reason: "End of shift" },
+    201,
+  );
+  assert.equal((await history()).items.at(-1).notice, "waiting");
+  assert.equal((await desk(lead.cookie)).owner, null);
+  await call(next.cookie, adminRoom + "/messages", "GET", undefined, 403);
+  await call(lead.cookie, adminRoom + "/owner", "PATCH", {
+    ...take,
+    expectedOwner: "",
+  });
+  assert.equal((await inspect(lead.cookie)).items.length, 30);
+  assert.deepEqual((await detail(center.cookie)).requests, []);
+  await enroll(other, memberContact);
+  const switched = await (
+    await call(member, "/cohorts/" + other + "/select", "POST", {})
+  ).json();
+  await call(member, "/onboarding/complete", "POST", switched.existingDraft);
+  assert.equal((await inbox()).muted, false);
+  assert.equal((await inbox()).pinned, true);
+  assert.equal((await history()).items.length, 0);
+  await call(member, path + "?cursor=" + original.id, "GET", undefined, 404);
+  await call(member, room + "/read?through=" + original.id, "PUT", {}, 404);
+  await call(
+    member,
+    path,
+    "POST",
+    {
+      text: "out of scope",
+      clientMessageId: randomUUID(),
+      replyToId: original.id,
+    },
+    404,
+  );
+  assert.notEqual((await send("New cohort", key)).id, original.id);
 });
 test("Staff can publish only within the target cohort and must accept a request before closure", async () => {
   const a = await createCohort(5);

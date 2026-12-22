@@ -1,3 +1,4 @@
+import { releaseCare } from "../support/care-routing.js";
 import {
   Body,
   Controller,
@@ -88,6 +89,7 @@ async function protectLast(tx: Tx, target: string) {
     throw new ConflictException();
 }
 async function release(tx: Tx, grantIds: string[]) {
+  await releaseCare(tx, grantIds);
   await tx.supportRequest.updateMany({
     where: { ownerGrantId: { in: grantIds }, status: "in_progress" },
     data: { ownerGrantId: null, status: "received" },

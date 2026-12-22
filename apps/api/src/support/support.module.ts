@@ -9,6 +9,7 @@ import {
   ConflictException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { ChatController } from "./chat.controller.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CurrentAccess, type Access } from "../access/session.guard.js";
@@ -31,10 +32,16 @@ const fields = {
   status: true,
   answer: true,
   messages: {
-    select: { id: true, author: true, text: true, createdAt: true },
-    orderBy: { createdAt: "asc" as const },
+    select: {
+      id: true,
+      author: true,
+      authorName: true,
+      text: true,
+      createdAt: true,
+    },
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
   },
-} as const;
+};
 
 @Controller("support/requests")
 class SupportController {
@@ -73,7 +80,12 @@ class SupportController {
       });
       if (!updated.count) throw new ConflictException();
       await tx.supportMessage.create({
-        data: { requestId: id, author: "member", text: parsed.data.text },
+        data: {
+          requestId: id,
+          author: "member",
+          text: parsed.data.text,
+          createdAt: new Date(),
+        },
       });
       return tx.supportRequest.findUniqueOrThrow({
         where: { id },
@@ -98,5 +110,8 @@ class SupportController {
   }
 }
 
-@Module({ imports: [DatabaseModule], controllers: [SupportController] })
+@Module({
+  imports: [DatabaseModule],
+  controllers: [SupportController, ChatController],
+})
 export class SupportModule {}

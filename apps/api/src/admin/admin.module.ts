@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../database/database.module.js";
+import { AdminCareController } from "./cohorts/care.controller.js";
 import { AdminController } from "./cohorts/admin.controller.js";
 import { ClassroomController } from "./classroom/classroom.controller.js";
 import { OperationsController } from "./cohorts/operations.controller.js";
@@ -15,6 +16,7 @@ import { ReviewsController } from "./cohorts/reviews.controller.js";
   imports: [DatabaseModule],
   controllers: [
     AdminController,
+    AdminCareController,
     MemberAppealsController,
     StaffAppealsController,
     OperationsController,

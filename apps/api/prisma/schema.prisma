@@ -52,6 +52,14 @@ model Enrollment {
   draft         Json?
   logins        LoginSession[]
   requests      SupportRequest[]
+  careMessages  CareMessage[]
+  careReadThrough Int           @default(0)
+  careCoverGrantId String?
+  careCoverUntil DateTime?
+  careLanguage String?
+  careCover StaffGrant? @relation("CareCover",fields:[careCoverGrantId],references:[id],onDelete:SetNull)
+  careMuted     Boolean          @default(false)
+  carePinned    Boolean          @default(true)
   calls         SupportCall[]
   marks         ClassMark[]
   deals         BusinessDeal[]
@@ -129,11 +137,38 @@ model SupportRequest {
   @@index([enrollmentId, createdAt])
 }
 
+// A conversation has its own timeline. Formal support tickets never receive chat content.
+// The internal ordering key never leaves the service.
+model CareMessage {
+  seq             Int            @id @default(autoincrement())
+  id              String         @unique @default(uuid())
+  enrollmentId    String
+  enrollment      Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  staffReadAt     DateTime?
+  coverUntil      DateTime?
+  clientMessageId String?
+  author          String
+  authorGrantId   String?
+  authorName      String
+  text            String
+  notice          String?
+  replyToId       String?
+  replyTo         CareMessage?   @relation("CareQuote", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         CareMessage[]  @relation("CareQuote")
+  createdAt       DateTime       @default(now())
+
+  @@unique([enrollmentId, author, clientMessageId])
+  @@index([enrollmentId, seq])
+  @@index([enrollmentId, author, staffReadAt])
+}
+
 model SupportMessage {
   id        String         @id @default(uuid())
   requestId String
   request   SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   author    String
+  authorName String?
+  authorGrantId String?
   text      String
   createdAt DateTime       @default(now())
 
@@ -141,6 +176,7 @@ model SupportMessage {
 }
 
 model Administrator {
+  displayName String?
   id       String         @id @default(uuid())
   contact  String         @unique
   enabled  Boolean        @default(true)
@@ -225,6 +261,7 @@ model StaffGrant {
   updatedAt       DateTime         @updatedAt
   learners        Enrollment[]
   cases           SupportRequest[]
+  careCovers      Enrollment[] @relation("CareCover")
 
   @@index([administratorId, state, cohortId])
   @@index([cohortId, role, state])
