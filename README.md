@@ -22,6 +22,13 @@ Run `npm run build` to build all three. Static hosts must serve Member from its 
 
 Vite reads public environment settings from each app directory. Keep API secrets and SQLite files inside the API workspace or in the deployment environment. Existing local API data moved with the directory from `backend/.local` to `apps/api/.local`. Check any absolute paths in local launch scripts before using an existing database.
 
+## Member care acceptance scenarios
+
+- A learner asks where to meet just before class. Home opens the same RM conversation as Chats. An assigned RM can answer in the care inbox. Without a live RM, a lead must be able to pick up the work. Another cohort, a former owner or an unrelated staff role cannot open the conversation. A handover keeps the member’s history and tells them who now handles the question.
+- Lose connectivity during send, return to the inbox and reload the same tab. The pending text remains recoverable in the correct room without sending a second copy. Sign-out removes the recovery data.
+- Delay delivery for more than one page, reconnect and read from the first unread message. No gaps, no automatic read on a wide inbox, no position jump while reading, and no read acknowledgement for an unseen reply.
+- Validate the built member and staff apps against a temporary Nest database after sign-in. Exercise both directions of a reply, check access boundaries and verify that preview-only actions do not issue unsupported requests.
+
 ## Portal with a local NestJS API
 
 Use this mode to test member and staff workflows against the **same SQLite database**. Use Node 22.18+ in the 22.x line or Node 24+. Run these commands from the Portal root.

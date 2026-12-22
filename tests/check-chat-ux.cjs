@@ -47,6 +47,11 @@ module.exports = async function checkChatUX(browser, member, screenshot) {
     await menu.waitFor({ state: "hidden" });
 
     // Search loads at least one earlier page. Keep the reader anchored to the same message.
+    // Start this search exercise with no unread boundary so the first page stays paginated.
+    const read = await context.request.put(
+      "/api/v1/chat/threads/rm-concierge/read",
+    );
+    assert.ok(read.ok());
     for (let i = 0; i < 32; i++) {
       const response = await context.request.post(
         "/api/v1/chat/threads/rm-concierge/messages",

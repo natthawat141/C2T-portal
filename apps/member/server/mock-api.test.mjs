@@ -139,7 +139,25 @@ test("concurrent retries reuse the message and mutation is isolated per client",
   const other = await (await secondClient(messages)).json();
   assert.ok(other.items.every((message) => message.id !== first.id));
 
+  const partial = await firstClient(
+    `${concierge}/read?through=${member.firstUnreadId}`,
+    { method: "PUT" },
+  );
+  assert.equal(partial.status, 204);
+  const remaining = (await (await firstClient("/chat/threads")).json()).find(
+    (room) => room.id === "rm-concierge",
+  );
+  assert.equal(remaining.unread, 1);
+  assert.notEqual(remaining.firstUnreadId, member.firstUnreadId);
+  assert.equal(
+    (await firstClient(`${concierge}/read?through=bogus`, { method: "PUT" }))
+      .status,
+    404,
+  );
   const read = await firstClient(`${concierge}/read`, { method: "PUT" });
+  await firstClient(`${concierge}/read?through=${member.firstUnreadId}`, {
+    method: "PUT",
+  });
   assert.equal(read.status, 204);
   const mine = await (await firstClient("/chat/threads")).json();
   const theirs = await (await secondClient("/chat/threads")).json();

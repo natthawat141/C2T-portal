@@ -415,7 +415,14 @@ paths:
       - $ref: "#/components/parameters/ThreadId"
     put:
       operationId: markChatThreadRead
-      summary: Mark the current messages read for the signed-in member
+      summary: Mark messages through the last one displayed for the signed-in member
+      parameters:
+        - in: query
+          name: through
+          description: Visible message ID. Never advances past this ID or moves a marker backwards. The demo also accepts legacy requests without this parameter.
+          required: true
+          schema:
+            type: string
       responses:
         "204":
           description: Read marker recorded for the caller only
@@ -595,6 +602,8 @@ components:
           type: boolean
         readOnly:
           type: boolean
+        firstUnreadId:
+          type: string
         unread:
           type: integer
           minimum: 0
@@ -617,6 +626,8 @@ components:
           type: object
           required: [text, createdAt]
           properties:
+            id:
+              type: string
             text:
               type: string
             createdAt:
@@ -663,6 +674,9 @@ components:
       type: object
       required: [items, nextCursor]
       properties:
+        firstUnreadId:
+          type: string
+          description: First visible unread message in the thread, even if on an earlier page.
         hiddenIds:
           description: Message IDs hidden by the caller, across all pages in this thread.
           type: array

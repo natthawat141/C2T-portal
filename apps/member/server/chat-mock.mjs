@@ -293,14 +293,14 @@ export function createChatMock({
     const readThrough =
       room.readBy.get(viewer.id) ??
       (viewer.role === "care" ? room.seedMessageCount : room.seedReadThrough);
-    const unread = room.messages
+    const unreadMessages = room.messages
       .slice(readThrough)
       .filter(
         (message) =>
           !message.deletedAt &&
           !message.hiddenBy?.has(viewer.id) &&
           message.authorId !== viewer.id,
-      ).length;
+      );
     return {
       id: publicRoomId(room, viewer),
       title: participant?.displayName ?? room.title,
@@ -313,10 +313,15 @@ export function createChatMock({
       nickname: room.nicknames.get(viewer.id),
       participants,
       readOnly: room.readOnly,
-      unread,
+      unread: unreadMessages.length,
+      firstUnreadId: unreadMessages[0]?.id,
       muted: room.mutedBy.has(viewer.id),
       lastMessage: last
-        ? { text: getPreview(room, last), createdAt: last.createdAt }
+        ? {
+            id: last.id,
+            text: getPreview(room, last),
+            createdAt: last.createdAt,
+          }
         : undefined,
       participant,
     };
@@ -340,6 +345,7 @@ export function createChatMock({
       .filter((message) => !message.hiddenBy?.has(viewer.id));
     const start = Math.max(0, visible.length - PAGE_SIZE);
     json(response, 200, {
+      firstUnreadId: showRoom(room, viewer).firstUnreadId,
       items: visible
         .slice(start)
         .map((message) => showMessage(room, viewer, message)),
@@ -784,7 +790,18 @@ export function createChatMock({
     }
     if (collection === "read" && path.length === 3) {
       if (request.method !== "PUT") methodNotAllowed(response, ["PUT"]);
-      room.readBy.set(viewer.id, room.messages.length);
+      const through = url.searchParams.get("through");
+      const end =
+        through === null
+          ? room.messages.length
+          : room.messages.findIndex(
+              (m) => m.id === through && !m.hiddenBy?.has(viewer.id),
+            ) + 1;
+      if (through !== null && !end) throw notFound();
+      const previous =
+        room.readBy.get(viewer.id) ??
+        (viewer.role === "care" ? room.seedMessageCount : room.seedReadThrough);
+      room.readBy.set(viewer.id, Math.max(previous, end));
       response.writeHead(204, { "Cache-Control": "no-store" });
       response.end();
       return;

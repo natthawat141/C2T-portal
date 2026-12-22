@@ -21,9 +21,11 @@ export function useChatRefresh(
     refresh();
     const timer = window.setInterval(refresh, refreshIntervalMs);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
       current?.abort();
     };
   }, [load, retry]);

@@ -48,7 +48,7 @@ import { ChatAvatar } from "../components/ChatAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
+
 import { useI18n } from "@/i18n";
 import { memberChatCopy, roomTitle } from "@/i18n/memberChat";
 import { cn } from "@/lib/utils";
@@ -437,7 +437,7 @@ export function MemberChatWorkspace({
 }: MemberChatWorkspaceProps) {
   const { threadId } = useParams<{ threadId: string }>();
   const navigate = useNavigate();
-  const wide = useMediaQuery("(min-width: 1024px)");
+
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
   const [inbox, setInbox] = useState<InboxState>(pendingInbox);
@@ -457,12 +457,12 @@ export function MemberChatWorkspace({
   const concierge = threads.find(
     (thread) => thread.kind === "concierge" && !thread.readOnly,
   );
-  // Opening the staff inbox alone must not mark a member’s messages as read.
+  // Opening or resizing the inbox never implies a choice to read a conversation.
   const staff = threads.some(isStaffRoom);
-  const defaultThread = wide && !staff ? (concierge ?? threads[0]) : undefined;
+
   const activeThread = threadId
     ? threads.find((thread) => thread.id === threadId)
-    : defaultThread;
+    : undefined;
   const unreadCount = threads.reduce(
     (count, thread) => count + (thread.muted ? 0 : thread.unread),
     0,
@@ -487,11 +487,11 @@ export function MemberChatWorkspace({
     onUnreadCountChange?.(unreadCount);
   }, [onUnreadCountChange, unreadCount]);
 
-  const markThreadRead = useCallback((id: string) => {
+  const markThreadRead = useCallback((id: string, through: string) => {
     if (pendingRead.current.has(id)) return;
     pendingRead.current.add(id);
     void chatApi
-      .markRead(id)
+      .markRead(id, through)
       .then(
         () => {
           inboxEpoch.current += 1;
@@ -500,7 +500,9 @@ export function MemberChatWorkspace({
               ? {
                   status: "ready",
                   threads: current.threads.map((thread) =>
-                    thread.id === id ? { ...thread, unread: 0 } : thread,
+                    thread.id === id && thread.lastMessage?.id === through
+                      ? { ...thread, unread: 0, firstUnreadId: undefined }
+                      : thread,
                   ),
                 }
               : current,
@@ -615,6 +617,7 @@ export function MemberChatWorkspace({
                     return {
                       ...thread,
                       lastMessage: {
+                        id: sent.id,
                         text: getQuoteText(sent, copy),
                         createdAt: sent.createdAt,
                       },

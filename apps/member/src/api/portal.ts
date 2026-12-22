@@ -83,6 +83,7 @@ export interface ChatMessage {
 }
 
 export interface ChatMessagePage {
+  firstUnreadId?: string;
   hiddenIds?: string[];
   recalledIds?: string[];
   items: ChatMessage[];
@@ -309,9 +310,12 @@ export const chatApi = {
     return response.blob();
   },
 
-  async markRead(threadId: string): Promise<void> {
-    await request(`/chat/threads/${encodeURIComponent(threadId)}/read`, {
-      method: "PUT",
-    });
+  async markRead(threadId: string, through: string): Promise<void> {
+    await request(
+      `/chat/threads/${encodeURIComponent(threadId)}/read?${new URLSearchParams({ through })}`,
+      {
+        method: "PUT",
+      },
+    );
   },
 };

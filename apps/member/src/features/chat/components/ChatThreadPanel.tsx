@@ -55,6 +55,8 @@ import {
 import { ChatComposer, type ChatEdit } from "./ChatComposer";
 import { ChatMessageRow } from "./ChatMessageRow";
 import { ChatSettings, type SettingsView } from "./ChatSettings";
+import { mergeById, loadMessageWindow } from "../lib/history";
+import { useReadPosition } from "../hooks/useReadPosition";
 import { useChatRefresh } from "../hooks/useChatRefresh";
 
 interface ChatThreadPanelProps {
@@ -64,7 +66,7 @@ interface ChatThreadPanelProps {
   outgoing: OutgoingMessage[];
   onDraft: (patch: Partial<ChatDraft>) => void;
   onAttachment: (file: File, selection?: PhotoSelection) => void;
-  onRead: (id: string) => void;
+  onRead: (id: string, through: string) => void;
   onSend: () => void;
   onRetry: (outgoing: OutgoingMessage) => void;
   onUpdate: (thread: ChatThread) => void;
@@ -75,12 +77,6 @@ type MessageHistory =
   { status: "loading" | "error" } | ({ status: "ready" } & ChatMessagePage);
 
 const pendingHistory: MessageHistory = { status: "loading" };
-
-function mergeById(previous: ChatMessage[], updates: ChatMessage[]) {
-  const map = new Map(previous.map((item) => [item.id, item]));
-  for (const item of updates) map.set(item.id, item);
-  return [...map.values()];
-}
 
 function mergeMessages(history: ChatMessage[], outgoing: OutgoingMessage[]) {
   const messages = new Map<string, ChatEntry>();
@@ -160,9 +156,11 @@ export function ChatThreadPanel({
   const title = useRef<HTMLHeadingElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const olderRequest = useRef<AbortController | null>(null);
-  const originalScroll = useRef<{ height: number; top: number } | null>(null);
-  const stickToBottom = useRef(true);
-  const [showLatest, setShowLatest] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
+  const currentItems = useRef<ChatMessage[]>([]);
+  useLayoutEffect(() => {
+    currentItems.current = history.status === "ready" ? history.items : [];
+  }, [history]);
   const historyEpoch = useRef(0);
   // Apply the caller's redactions to older pages and optimistic copies, including quotes.
   const hidden = new Set(history.status === "ready" ? history.hiddenIds : []);
@@ -202,7 +200,18 @@ export function ChatThreadPanel({
   useEffect(() => {
     if (staleReply) onDraft({ reply: undefined });
   }, [staleReply, onDraft]);
-  const head = messages[messages.length - 1]?.message;
+  const firstUnread =
+    history.status === "ready" ? history.firstUnreadId : undefined;
+  const lastConfirmed =
+    history.status === "ready"
+      ? history.items
+          .slice()
+          .reverse()
+          .find(
+            (item) =>
+              !hidden.has(item.id) && !recalled.has(item.id) && !item.deletedAt,
+          )?.id
+      : undefined;
   const search = useChatSearch(messages, thread, scrollArea);
   const { active: searchVisible, term } = search;
 
@@ -210,8 +219,13 @@ export function ChatThreadPanel({
     async (signal: AbortSignal) => {
       const version = historyEpoch.current;
       try {
-        const result = await chatApi.listMessages(thread.id, undefined, signal);
+        const result = await loadMessageWindow(
+          thread.id,
+          currentItems.current,
+          signal,
+        );
         if (signal.aborted || version !== historyEpoch.current) return;
+        setSyncFailed(false);
         setHistory((previous) =>
           previous.status === "ready" && previous.items.length
             ? {
@@ -219,11 +233,13 @@ export function ChatThreadPanel({
                 ...result,
                 items: mergeById(previous.items, result.items),
                 nextCursor: previous.nextCursor,
+                firstUnreadId: result.firstUnreadId ?? previous.firstUnreadId,
               }
             : { status: "ready", ...result },
         );
       } catch {
-        if (!signal.aborted) {
+        if (!signal.aborted && version === historyEpoch.current) {
+          setSyncFailed(true);
           setHistory((previous) =>
             previous.status === "ready" ? previous : { status: "error" },
           );
@@ -239,49 +255,19 @@ export function ChatThreadPanel({
     return () => olderRequest.current?.abort();
   }, [thread.id]);
 
-  useEffect(() => {
-    if (
-      history.status === "ready" &&
-      thread.unread > 0 &&
-      document.visibilityState === "visible" &&
-      head &&
-      (!thread.lastMessage ||
-        Date.parse(head.createdAt) >= Date.parse(thread.lastMessage.createdAt))
-    )
-      onRead(thread.id);
-  }, [
-    history.status,
-    head,
+  const {
+    prepend: originalScroll,
+    showLatest,
+    jumpToLatest,
+  } = useReadPosition({
+    area: scrollArea,
+    thread,
+    firstUnread,
+    latestId: lastConfirmed,
+    paused: Boolean(searchVisible || settingsOpen || deleting || syncFailed),
+    revision: history,
     onRead,
-    thread.id,
-    thread.lastMessage,
-    thread.unread,
-  ]);
-
-  useLayoutEffect(() => {
-    const scroller = scrollArea.current;
-    if (!scroller) return;
-    const original = originalScroll.current;
-    if (original) {
-      scroller.scrollTop =
-        original.top + (scroller.scrollHeight - original.height);
-      originalScroll.current = null;
-    } else if (!searchVisible && stickToBottom.current) {
-      scroller.scrollTop = scroller.scrollHeight;
-    }
-  }, [history, outgoing, searchVisible]);
-
-  useLayoutEffect(() => {
-    const scroller = scrollArea.current;
-    if (!scroller || searchVisible) return;
-    const resize = new ResizeObserver(() => {
-      if (stickToBottom.current) scroller.scrollTop = scroller.scrollHeight;
-    });
-    resize.observe(scroller);
-    const log = scroller.querySelector("ol");
-    if (log) resize.observe(log);
-    return () => resize.disconnect();
-  }, [searchVisible]);
+  });
 
   function loadEarlier() {
     if (
@@ -373,7 +359,7 @@ export function ChatThreadPanel({
 
   async function submit() {
     if (!editing) {
-      stickToBottom.current = true;
+      jumpToLatest();
       onSend();
       return;
     }
@@ -544,6 +530,21 @@ export function ChatThreadPanel({
 
       {searchVisible && <ChatSearchBar search={search} />}
 
+      {syncFailed && history.status === "ready" && (
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 bg-cuw-blue-soft px-3 text-sm text-cuw-navy"
+        >
+          {copy.reconnecting}
+          <Button
+            variant="link"
+            className="min-h-11"
+            onClick={() => setRequest((current) => current + 1)}
+          >
+            {copy.retry}
+          </Button>
+        </div>
+      )}
       <div className="chat-history relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
         {art && (
           <img
@@ -554,17 +555,6 @@ export function ChatThreadPanel({
         )}
         <div
           ref={scrollArea}
-          onScroll={(event) => {
-            const scroller = event.currentTarget;
-            if (!searchVisible) {
-              stickToBottom.current =
-                scroller.scrollHeight -
-                  scroller.scrollTop -
-                  scroller.clientHeight <
-                72;
-              setShowLatest(!stickToBottom.current);
-            }
-          }}
           role="log"
           aria-label={roomTitle(thread, language)}
           aria-busy={history.status === "loading"}
@@ -648,10 +638,26 @@ export function ChatThreadPanel({
                       </span>
                     </li>
                   )}
+                  {firstUnread === entry.message.id && (
+                    <li
+                      data-unread-start=""
+                      className="flex items-center gap-3 my-3 text-[13px] font-semibold text-cuw-blue"
+                    >
+                      <span className="h-px flex-1 bg-current opacity-20" />
+                      {copy.unreadStart}
+                      <span className="h-px flex-1 bg-current opacity-20" />
+                    </li>
+                  )}
                   <ChatMessageRow
                     thread={thread}
-                    startGroup={!sameGroup(messages[index - 1], entry)}
-                    endGroup={!sameGroup(entry, messages[index + 1])}
+                    startGroup={
+                      entry.message.id === firstUnread ||
+                      !sameGroup(messages[index - 1], entry)
+                    }
+                    endGroup={
+                      messages[index + 1]?.message.id === firstUnread ||
+                      !sameGroup(entry, messages[index + 1])
+                    }
                     currentMatch={search.current === entry.key}
                     match={search.matches.has(entry.key) ? term : undefined}
                     entry={entry}
@@ -684,14 +690,21 @@ export function ChatThreadPanel({
             variant="outline"
             size="icon"
             className="absolute right-4 bottom-4 size-11 rounded-full shadow-md"
-            aria-label={copy.latest}
+            aria-label={
+              thread.unread ? copy.latest + " · " + thread.unread : copy.latest
+            }
             title={copy.latest}
-            onClick={() => {
-              const scroller = scrollArea.current;
-              if (scroller) scroller.scrollTop = scroller.scrollHeight;
-            }}
+            onClick={jumpToLatest}
           >
             <ArrowDown aria-hidden="true" className="size-5" />
+            {thread.unread > 0 && (
+              <span
+                aria-hidden
+                className="absolute -top-2 -right-1 rounded-full bg-cuw-blue px-1.5 text-xs font-semibold leading-5 text-white"
+              >
+                {thread.unread > 99 ? "99+" : thread.unread}
+              </span>
+            )}
           </Button>
         )}
       </div>

@@ -1080,6 +1080,12 @@ async function checkMemberTabs(page) {
     await require("./check-member-stages.cjs")(stages, screenshot);
     await stages.context.close();
     await require("./check-chat-ux.cjs")(browser, member, screenshot);
+    await require("./check-chat-delivery.cjs")(
+      browser,
+      member,
+      care,
+      screenshot,
+    );
     await require("./check-appearance.cjs")(browser, member, screenshot);
     await require("./check-session.cjs")(browser, member, screenshot);
     const chinese = await member(browser, "Mobile", { width: 360 });

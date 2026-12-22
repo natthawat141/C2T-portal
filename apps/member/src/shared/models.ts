@@ -82,7 +82,8 @@ export interface ChatThread {
   readOnly: boolean;
   unread: number;
   muted: boolean;
-  lastMessage?: { text: string; createdAt: string };
+  firstUnreadId?: string;
+  lastMessage?: { id?: string; text: string; createdAt: string };
   participant?: ChatMember;
   /** Private direct-chat alias for this viewer. The original title stays intact. */
   nickname?: string;
