@@ -436,9 +436,15 @@ function MemberProfile({ person: m }: { person: Person }) {
             มอบหมาย
           </Button>
         ) : null}
-        {can("member.message") && active && (
-          <Button kind="primary" icon={Mail} onClick={() => note(m, true)}>
-            ส่งข้อความ
+        {can("chat.send") && active && (
+          <Button
+            kind="primary"
+            icon={MessageSquare}
+            onClick={() =>
+              go({ view: "chats", id: "rm." + m.id, from: "members" })
+            }
+          >
+            แชตกับสมาชิก
           </Button>
         )}
         <Actions
@@ -621,11 +627,13 @@ function MemberProfile({ person: m }: { person: Person }) {
                   {m.contact}
                 </span>
               )}
-              {can("member.message") && active && (
+              {can("chat.send") && active && (
                 <IconButton
                   icon={MessageSquare}
-                  title="ส่งข้อความ"
-                  onClick={() => note(m, true)}
+                  title="แชตกับสมาชิก"
+                  onClick={() =>
+                    go({ view: "chats", id: "rm." + m.id, from: "members" })
+                  }
                 />
               )}
             </div>

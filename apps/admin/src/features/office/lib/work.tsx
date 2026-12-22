@@ -2,7 +2,6 @@ import type { Person, Invite, OfficeData } from "@c2t/types/office";
 import {
   ClipboardList,
   FileText,
-  Mail,
   MessagesSquare,
   UserRoundCheck,
   UserRoundCog,
@@ -232,22 +231,23 @@ export function useActions() {
       done,
     );
   };
-  const note = (m: Person, message = false) =>
+  const note = (m: Person) =>
     simple(
-      message ? "member.message" : "member.note",
+      "member.note",
       {
-        title: message ? "ส่งข้อความถึง " + m.name : "บันทึกภายใน · " + m.name,
-        note: message
-          ? "ข้อความนี้จะแสดงในห้องดูแลของสมาชิก"
-          : "สมาชิกและ BD ไม่เห็นบันทึกนี้",
-        fields: [
-          { ...contactText, label: message ? "ข้อความถึงสมาชิก" : "สาระสำคัญ" },
-        ],
-        submit: message ? "ส่งข้อความ" : "บันทึก",
+        title: "บันทึกภายใน · " + m.name,
+        note: "สมาชิกและ BD ไม่เห็นข้อความนี้",
+        fields: [{ ...contactText, label: "สาระสำคัญ" }],
+        submit: "บันทึกภายใน",
       },
       { person: m.id },
     );
-  const createCase = (person?: string, member = false, event?: string) => {
+  const createCase = (
+    person?: string,
+    member = false,
+    event?: string,
+    origin?: string,
+  ) => {
     const fields: Field[] = [
       ...(!person && !member ? [personSelect(d)] : []),
       {
@@ -299,24 +299,30 @@ export function useActions() {
           category: "programme",
           event: event ?? "",
         },
-        note: person ? "สมาชิก · " + personName(d, person) : undefined,
+        note: origin
+          ? "เชื่อมกับข้อความที่เลือก เฉพาะรายละเอียดที่กรอกจะเข้าเคส"
+          : person
+            ? "สมาชิก · " + personName(d, person)
+            : undefined,
         submit: "เปิดเคส",
       },
-      person ? { person } : {},
+      { ...(person ? { person } : {}), origin },
       (id) =>
         go(
           member ? { view: "portal", tab: "cases", id } : { view: "cases", id },
         ),
     );
   };
-  const need = (person?: string, member = false) =>
+  const need = (person?: string, member = false, origin?: string) =>
     simple(
       member ? "member.feedback" : "need.create",
       {
         title: member ? "ขอให้ทีมติดต่อกลับ" : "บันทึกความต้องการ",
-        note: person
-          ? personName(d, person)
-          : "ส่งให้ RM ดูแลก่อน การส่งข้อมูลให้ BD ต้องยืนยันแยกเป็นรายเรื่อง",
+        note: origin
+          ? "บันทึกสรุปจากแชต ไม่ส่งบทสนทนาให้ BD"
+          : person
+            ? personName(d, person)
+            : "ส่งให้ RM ดูแลก่อน การส่งข้อมูลให้ BD ต้องยืนยันแยกเป็นรายเรื่อง",
         fields: [
           ...(!person && !member ? [personSelect(d)] : []),
           { key: "subject", label: "หัวข้อ", max: 150 },
@@ -324,7 +330,7 @@ export function useActions() {
         ],
         submit: member ? "ขอให้ติดต่อกลับ" : "บันทึกเรื่อง",
       },
-      person ? { person } : {},
+      { ...(person ? { person } : {}), origin },
       (id) =>
         go(
           member ? { view: "portal", tab: "needs", id } : { view: "needs", id },
@@ -390,10 +396,10 @@ export function useActions() {
       },
     m.status === "approved" &&
       !m.paused &&
-      can("member.message") && {
-        label: "ส่งข้อความ",
-        icon: Mail,
-        run: () => note(m, true),
+      can("chat.send") && {
+        label: "แชตกับสมาชิก",
+        icon: MessagesSquare,
+        run: () => go({ view: "chats", id: "rm." + m.id, from: "members" }),
       },
     m.status === "approved" &&
       can("member.note") && {

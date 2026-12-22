@@ -28,6 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 export const links: Record<PageKey, [string, LucideIcon, string]> = {
+  chats: ["แชตสมาชิก", MessagesSquare, "ดูแลสมาชิก"],
   tasks: ["งานติดตาม", ListTodo, "ดูแลสมาชิก"],
   work: ["งานรอดำเนินการ", Inbox, "งานประจำรุ่น"],
   queue: ["คิวติดตาม", PhoneCall, "ดูแลสมาชิก"],
@@ -56,6 +57,10 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
 };
 export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   return {
+    chats: d.chat?.threads.reduce(
+      (n, r) => n + r.unread + Number(!!r.invited),
+      0,
+    ),
     tasks: d.tasks.filter((t) => !["cancelled", "done"].includes(t.state))
       .length,
     cases: d.cases.filter((c) => c.state !== "resolved").length,
@@ -68,6 +73,24 @@ export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   };
 }
 export const actionLabels: Record<string, string> = {
+  "chat.send": "ส่งข้อความในห้องดูแล",
+  "chat.read": "อ่านแชตสมาชิกตามสิทธิ์",
+  "chat.takeover": "รับเวรสนทนาแบบระบุเวลา",
+  "room.send": "ส่งข้อความในห้องที่เข้าร่วม",
+  "room.read": "อ่านห้องตามสิทธิ์",
+  "room.reply": "ตอบรับคำเชิญเข้าห้อง",
+  "room.mute": "ปรับแจ้งเตือนห้อง",
+  "room.report": "รายงานข้อความ",
+  "room.appeal": "ขอทบทวนผลตรวจ",
+  "room.pin": "ปักหมุดในห้องที่ดูแล",
+  "room.participant": "จัดสมาชิกห้องที่ดูแล",
+  "room.manage": "จัดผู้ดูแลและสถานะห้องทางการ",
+  "room.decide": "ตรวจหลักฐานและตัดสินเรื่องร้องเรียน",
+  "room.create": "สร้างกลุ่มย่อย",
+  "room.invite": "เชิญเข้ากลุ่มย่อย",
+  "room.leave": "ออกจากห้องย่อย",
+  "room.helper": "จัดผู้ช่วยในกลุ่มย่อย",
+  "room.transfer": "โอนเจ้าของห้องย่อย",
   "attendance.scan": "สแกน QR ผู้เรียนและยืนยันชื่อ",
   "call.begin": "ตรวจคำตอบและจองสาย",
   "call.end": "สิ้นสุดการจองสาย",

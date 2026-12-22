@@ -31,6 +31,10 @@ const definition = (
     ]),
   ],
 });
+const room =
+  "room.send room.read room.reply room.mute room.report room.appeal room.pin room.participant";
+const roomAdmin = "room.manage room.decide";
+const direct = "chat.send chat.read";
 const programme =
   "member.access course.create course.update course.features event.save event.publish event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
 const care =
@@ -47,9 +51,13 @@ export const policies: Record<OfficeRole, Policy> = {
   X: definition(
     "Root Admin",
     "ดูแลข้ามรุ่น อนุมัติสิทธิ์และรับช่วงงาน มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
-    "work tasks members queue cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
+    "work tasks members queue chats cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
     [
       programme,
+      room,
+      roomAdmin,
+      direct,
+      "chat.takeover",
       care,
       manage.replace("case.claimLead ", ""),
       scores,
@@ -60,37 +68,51 @@ export const policies: Record<OfficeRole, Policy> = {
   L: definition(
     "RM Lead",
     "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส เห็นเฉพาะความคืบหน้าของดีล",
-    "work tasks queue members cases history needs deals invitations schedule attendance notices alumni report permissions",
+    "work tasks queue members chats cases history needs deals invitations schedule attendance notices alumni report permissions",
     [
       care,
       manage,
+      room,
+      roomAdmin,
+      direct,
+      "chat.takeover",
       "attendance.scan need.reassign member.add member.review member.edit event.save event.publish notice.retry grant.request report.export",
     ].join(" "),
   ),
   H: definition(
     "RM Manager",
     "จำกัดเฉพาะทีมที่ดูแล รับช่วงก่อนเปิดบทสนทนา ไม่เห็นโน้ตส่วนตัวของผู้อื่น",
-    "work tasks queue members cases history invitations schedule report permissions",
-    manage +
+    "work tasks queue members chats cases history invitations schedule report permissions",
+    room +
+      " " +
+      direct +
+      " chat.takeover " +
+      manage +
       " member.access call.log call.defer case.accept case.decline case.reply case.close case.reopen case.split grant.request",
   ),
   R: definition(
     "Relationship Manager",
     "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
-    "queue tasks members cases history needs deals schedule alumni",
-    care + " task.accept task.close task.defer task.return",
+    "queue tasks members chats cases history needs deals schedule alumni",
+    room +
+      " " +
+      direct +
+      " " +
+      care +
+      " task.accept task.close task.defer task.return",
   ),
   C: definition(
     "Service Center",
     "เห็นคิวกลางตามภาษา เปิดเนื้อหาเมื่อรับเรื่อง และโทรเฉพาะงานที่มอบหมาย",
-    "cases tasks queue history schedule",
-    "case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message task.accept task.close task.defer task.return",
+    "cases tasks queue chats history schedule",
+    room +
+      " case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message task.accept task.close task.defer task.return",
   ),
   P: definition(
     "Programme Admin",
-    "ดูแลทะเบียน ตาราง กิจกรรม การเข้าเรียน กลุ่มและแบบสำรวจ ไม่อ่านแชตหรือแก้คะแนน",
-    "work schedule members cohorts invitations attendance groups surveys notices community cards reviews report permissions",
-    programme + " grant.request report.export",
+    "ดูแลทะเบียน ตาราง ห้องทางการ และแบบสำรวจ ไม่อ่านแชตส่วนตัวหรือแก้คะแนน",
+    "work schedule members cohorts invitations attendance groups surveys notices chats community cards reviews report permissions",
+    room + " " + roomAdmin + " " + programme + " grant.request report.export",
   ),
   D: definition(
     "Programme Director",
@@ -131,8 +153,11 @@ export const policies: Record<OfficeRole, Policy> = {
   M: definition(
     "สมาชิก",
     "ตัวอย่างผลที่ส่งถึงสมาชิก ใช้คำตอบจริงในฐานข้อมูลสาธิต",
-    "portal",
-    "poll.respond member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
+    "portal chats",
+    room +
+      " " +
+      direct +
+      " room.create room.invite room.leave room.helper room.transfer poll.respond member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
   ),
 };
 export const matrix = Object.entries(policies).map(([role, p]) => ({

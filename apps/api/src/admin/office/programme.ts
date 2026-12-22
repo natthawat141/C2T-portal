@@ -29,7 +29,14 @@ import type {
 import { Input } from "./input.js";
 import type { CaseMeta } from "./snapshot.js";
 import type { Tx } from "../policy.js";
-export const features = ["groups", "surveys", "scores", "community", "cards"];
+export const features = [
+  "groups",
+  "surveys",
+  "scores",
+  "community",
+  "cards",
+  "circles",
+];
 export async function eligibleRoster(tx: Tx, cohort: string, target: string) {
   const people = await tx.enrollment.findMany({
     where: { cohortId: cohort, status: "approved" },
@@ -523,9 +530,34 @@ export async function programme(
         const old = e.rmGrantId;
         await tx.enrollment.update({
           where: { id },
-          data: { rmGrantId: owner.id, team: owner.team },
+          data: {
+            rmGrantId: owner.id,
+            team: owner.team,
+            careCoverGrantId: null,
+            careCoverUntil: null,
+          },
         });
         reassign(c, id, old ?? "", owner.id);
+        f.remove("chatCover", id);
+        f.set("person", id, {
+          ...prev,
+          coverage: undefined,
+          coverageTo: undefined,
+        });
+        await tx.careMessage.create({
+          data: {
+            author: "system",
+            authorName: owner.name,
+            enrollmentId: id,
+            authorGrantId: owner.id,
+            notice: "assigned",
+            text: owner.name + " เป็นผู้ดูแลของคุณแล้ว",
+          },
+        });
+        if (e.team !== owner.team) {
+          const { rehome } = await import("./follow-ups.js");
+          rehome(f, id, owner.team);
+        }
         const cases = await tx.supportRequest.findMany({
           where: { enrollmentId: id, status: { not: "resolved" } },
         });

@@ -1,3 +1,4 @@
+import { linkFromChat } from "./direct.js";
 import type { CommandResponse, Invite, Need, Notice } from "@c2t/types/office";
 import type { Input } from "./input.js";
 import {
@@ -329,19 +330,11 @@ async function callOwners(c: Ctx, p: Input) {
 }
 async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   const { a, f, tx } = c;
-  if (
-    key === "case.create" ||
-    key === "member.ask" ||
-    key === "member.message"
-  ) {
+  if (key === "case.create" || key === "member.ask") {
     const person = key === "member.ask" ? a.id : p.id("person");
     const e = await getPerson(c, person);
-    const type =
-      key === "member.message"
-        ? "private"
-        : p.one("type", ["private", "general"]);
-    const subject =
-      key === "member.message" ? "ข้อความจากผู้ดูแล" : p.text("subject", 160);
+    const type = p.one("type", ["private", "general"]);
+    const subject = p.text("subject", 160);
     const text = p.text("text", 3000);
     const language = extra(f, person).language ?? "zh";
     const priority = p.has("priority")
@@ -353,38 +346,6 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     const event = p.id("event", true);
     if (event) findInvite(c, event, person);
     const reference = "HD-" + uid().slice(0, 7).toUpperCase();
-    if (key === "member.message") {
-      check(!extra(f, person).paused, "สมาชิกขอหยุดการติดต่อเชิงรุก");
-      const old = await tx.supportRequest.findMany({
-        where: {
-          enrollmentId: person,
-          status: { not: "resolved" },
-          subject: "ข้อความจากผู้ดูแล",
-        },
-      });
-      const existing = old.find(
-        (t) =>
-          f.get<CaseMeta>("case", t.id)?.type === "private" &&
-          t.ownerGrantId === e.rmGrantId &&
-          !f.get<CaseMeta>("case", t.id)?.takeover,
-      );
-      if (existing) {
-        await tx.supportMessage.create({
-          data: { requestId: existing.id, author: "staff", text },
-        });
-        addHistory(c, person, "message", text, {
-          caseId: existing.id,
-          visible: true,
-        });
-        f.set("case", existing.id, {
-          ...f.get<CaseMeta>("case", existing.id),
-          updated: now(),
-          waiting: "member",
-        });
-        pushNotice(f, person, "message", a.name, text, "", existing.id);
-        return { id: existing.id, message: "ส่งเข้าห้องดูแลเดิมแล้ว" };
-      }
-    }
     const owner = type === "private" ? e.rmGrantId : null;
     const t = await tx.supportRequest.create({
       data: {
@@ -398,6 +359,7 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         ownerGrantId: owner,
       },
     });
+    await linkFromChat(c, p, person, "cases", t.id);
     f.set<CaseMeta>("case", t.id, {
       type,
       priority,
@@ -406,23 +368,15 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       initiator: a.name,
       waiting: a.role === "M" ? "staff" : "member",
     });
-    addHistory(
-      c,
-      person,
-      key === "member.message" ? "message" : "case",
-      key === "member.message"
-        ? text
-        : "เปิดเรื่อง " + reference + " · " + subject,
-      { visible: true, topic: t.id },
-    );
+    addHistory(c, person, "case", "เปิดเรื่อง " + reference + " · " + subject, {
+      visible: true,
+      topic: t.id,
+    });
     if (a.role !== "M")
       pushNotice(f, person, "ticket", subject, text, "", t.id);
     return {
       id: t.id,
-      message:
-        key === "member.message"
-          ? "ส่งข้อความถึงสมาชิกแล้ว"
-          : "เปิดเคส " + reference + " แล้ว",
+      message: "เปิดเคส " + reference + " แล้ว",
     };
   }
   const id = p.id();
@@ -774,12 +728,7 @@ export async function care(
   }
   if (
     key.startsWith("case.") ||
-    [
-      "member.ask",
-      "member.message",
-      "member.respond",
-      "root.takeover",
-    ].includes(key)
+    ["member.ask", "member.respond", "root.takeover"].includes(key)
   )
     return ticket(c, key, p);
   return deals(c, key, p);
@@ -805,6 +754,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       owner: e.rmGrantId ?? "",
       status: "pending",
     };
+    await linkFromChat(c, p, person, "needs", id);
     f.set("need", id, n);
     addHistory(c, person, "need", "คำขอ · " + subject, { owner: n.owner });
     return { id, message: "บันทึกเรื่องที่ต้องดูแลแล้ว" };

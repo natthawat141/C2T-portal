@@ -1,0 +1,330 @@
+import type {
+  ChatThread,
+  ChatPost,
+  OfficeAttachment,
+  CommandResponse,
+} from "@c2t/types/office";
+import type { Enrollment } from "../../generated/prisma/client.js";
+import {
+  check,
+  assert,
+  found,
+  fresh,
+  extra,
+  assignedTo,
+  now,
+  uid,
+  addHistory,
+  type Ctx,
+} from "./facts.js";
+import type { Input } from "./input.js";
+import { storeCaseFile } from "./attachments.js";
+
+type RecordRow = Pick<
+  Enrollment,
+  | "id"
+  | "team"
+  | "rmGrantId"
+  | "careCoverGrantId"
+  | "careCoverUntil"
+  | "careReadThrough"
+  | "status"
+> & { member: { displayName: string } };
+type DirectCover = { grant: string; user: string; until: string; name: string };
+function rights(c: Ctx, e: RecordRow) {
+  const { f, a } = c;
+  const owner = c.staff.find(
+    (s) => s.id === e.rmGrantId && s.role === "R" && s.team === e.team,
+  );
+  const person = extra(f, e.id);
+  const substitute =
+    person.coverageTo && person.coverageTo > now()
+      ? c.staff.find((g) => g.id === person.coverage && g.role === "R")
+      : undefined;
+  const cover = f.get<DirectCover>("chatCover", e.id);
+  const current =
+    cover &&
+    cover.until > now() &&
+    (c.staff.some((g) => g.id === cover.grant) ||
+      cover.grant === "root:" + c.cohort)
+      ? cover
+      : undefined;
+  const shared =
+    e.careCoverUntil && e.careCoverUntil > new Date()
+      ? c.staff.find((x) => x.id === e.careCoverGrantId)
+      : undefined;
+  const agent = current || shared || substitute || owner;
+  const self = a.role === "M" && a.id === e.id;
+  const scoped =
+    a.role === "R" && assignedTo(a, f, e) && e.status === "approved";
+  const supervisor =
+    ["X", "L"].includes(a.role) || (a.role === "H" && e.team === a.team);
+  const canOpen =
+    self ||
+    scoped ||
+    current?.grant === a.grant ||
+    shared?.id === a.grant ||
+    (!agent && a.role === "L");
+  return {
+    self,
+    scoped,
+    supervisor,
+    canOpen,
+    agent: agent?.name || "ทีมดูแล",
+    until:
+      current?.until || e.careCoverUntil?.toISOString() || person.coverageTo,
+  };
+}
+export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
+  const roles = ["M", "X", "L", "H", "R"];
+  if (!roles.includes(c.a.role)) return [];
+  const selection = [...people.values()]
+    .filter((e) => e.status === "approved")
+    .map((e) => ({ e, ...rights(c, e) }))
+    .filter((row) => row.canOpen || row.supervisor);
+  const ids = selection.filter((x) => x.canOpen).map((x) => x.e.id);
+  const data = ids.length
+    ? await c.tx.careMessage.findMany({
+        where: { enrollmentId: { in: ids } },
+        orderBy: { seq: "asc" },
+        include: {
+          replyTo: {
+            select: {
+              id: true,
+              text: true,
+              authorName: true,
+              enrollmentId: true,
+            },
+          },
+        },
+      })
+    : [];
+  const byPerson = new Map<string, typeof data>();
+  for (const post of data) {
+    if (!byPerson.has(post.enrollmentId)) byPerson.set(post.enrollmentId, []);
+    byPerson.get(post.enrollmentId)!.push(post);
+  }
+  return selection.map(({ e, self, agent, canOpen, until }): ChatThread => {
+    const rows = byPerson.get(e.id) || [];
+    const last = rows.at(-1);
+    const posts = rows.map((u): ChatPost => ({
+      id: u.id,
+      name: u.authorName || "C2T",
+      at: u.createdAt.toISOString(),
+      staff: u.author === "staff",
+      system: u.author === "system",
+      text: u.text,
+      self: self
+        ? u.author === "member"
+        : u.author === "staff" && u.authorGrantId === c.a.grant,
+      file: c.f.get<OfficeAttachment>("directFile", u.id),
+      links: self ? undefined : c.f.get<ChatPost["links"]>("chatLink", u.id),
+      quote:
+        u.replyTo && u.replyTo.enrollmentId === e.id
+          ? {
+              id: u.replyTo.id,
+              text: u.replyTo.text.slice(0, 180),
+              name: u.replyTo.authorName,
+            }
+          : undefined,
+    }));
+    const unread = rows.filter((u) =>
+      self
+        ? u.author !== "member" && e.careReadThrough < u.seq
+        : u.author === "member" && !u.staffReadAt,
+    ).length;
+    const waiting =
+      rows.filter((u) => u.author !== "system").at(-1)?.author === "member";
+    return {
+      id: "rm." + e.id,
+      person: e.id,
+      kind: "direct",
+      name: self ? agent : e.member.displayName,
+      posts,
+      last: last?.createdAt.toISOString() || "",
+      subtitle: self ? "ผู้ดูแลของฉัน" : "ผู้ดูแล · " + agent,
+      managerName: agent,
+      leaderUntil: until,
+      restricted: !canOpen,
+      unread,
+      awaiting: waiting,
+      readOnly: !canOpen
+        ? "ต้องรับช่วงก่อนอ่านบทสนทนา"
+        : !self && extra(c.f, e.id).paused && !waiting
+          ? "สมาชิกขอพักการติดต่อเชิงรุก"
+          : undefined,
+      revision: rows.length,
+    };
+  });
+}
+export async function directCommand(
+  c: Ctx,
+  action: string,
+  p: Input,
+): Promise<CommandResponse> {
+  const { a, tx, f } = c;
+  const id = p.id("person");
+  const e = found(
+    await tx.enrollment.findFirst({
+      where: { id, status: "approved", cohortId: c.cohort },
+      include: { member: true },
+    }),
+  );
+  const right = rights(c, e);
+  if (action === "chat.takeover") {
+    check(right.supervisor);
+    const until = p.date("until", false, true),
+      reason = p.text("reason", 400);
+    const dateEnd = c.staff.find((t) => t.id === a.grant)?.validTo;
+    assert(!dateEnd || until <= dateEnd, "ช่วงรับงานต้องสิ้นสุดก่อนสิทธิ์ของคุณหมด");
+    const old = f.get<DirectCover>("chatCover", id);
+    fresh(!old || old.until <= now() || old.grant === a.grant, "มีผู้รับช่วงอยู่แล้ว");
+    f.set<DirectCover>("chatCover", id, {
+      grant: a.grant,
+      user: a.id,
+      until,
+      name: a.name,
+    });
+    addHistory(c, id, "assignment", "รับช่วงแชตถึง " + until + " · " + reason, {
+      owner: a.grant,
+    });
+    await tx.careMessage.create({
+      data: {
+        enrollmentId: id,
+        author: "system",
+        authorName: a.name,
+        notice: "handover",
+        coverUntil: new Date(until),
+        text: a.name + " รับช่วงดูแลห้องนี้เป็นการชั่วคราว",
+      },
+    });
+    return { id, message: "รับช่วงแล้ว สมาชิกเห็นชื่อผู้รับช่วง" };
+  }
+  check(right.canOpen);
+  const self = right.self;
+  if (action === "chat.read") {
+    const target = found(
+      await tx.careMessage.findFirst({
+        where: { enrollmentId: id, id: p.id("last") },
+      }),
+    );
+    if (self)
+      await tx.enrollment.updateMany({
+        where: { id, careReadThrough: { lt: target.seq } },
+        data: { careReadThrough: target.seq },
+      });
+    else
+      await tx.careMessage.updateMany({
+        where: {
+          enrollmentId: id,
+          author: "member",
+          seq: { lte: target.seq },
+          staffReadAt: null,
+        },
+        data: { staffReadAt: new Date() },
+      });
+    return { id, message: "" };
+  }
+  check(action === "chat.send" || action === "member.message");
+  const text = p.text("text", 3000, !!p.raw.file);
+  const quote = p.id("quote", true);
+  if (quote)
+    check(
+      !!(await tx.careMessage.findFirst({
+        where: { id: quote, enrollmentId: id, author: { not: "system" } },
+      })),
+    );
+  const last = await tx.careMessage.findFirst({
+    where: { enrollmentId: id },
+    orderBy: { seq: "desc" },
+  });
+  if (action === "chat.send")
+    fresh(
+      (last?.id || "") === p.id("last", true),
+      "มีข้อความใหม่ ตรวจบทสนทนาก่อนส่งอีกครั้ง ร่างของคุณยังอยู่",
+    );
+  if (!self && extra(f, id).paused) {
+    const current = await tx.careMessage.findFirst({
+      where: { enrollmentId: id, author: { not: "system" } },
+      orderBy: { seq: "desc" },
+    });
+    check(current?.author === "member", "สมาชิกขอพักการติดต่อเชิงรุก");
+  }
+  const key = uid();
+  const file = await storeCaseFile(c, "direct." + key, p, true);
+  const value = text || "ไฟล์แนบ · " + found(file).name;
+  const msg = await tx.careMessage.create({
+    data: {
+      id: key,
+      enrollmentId: id,
+      author: self ? "member" : "staff",
+      authorGrantId: self ? null : a.grant,
+      authorName: self ? e.member.displayName : a.name,
+      text: value,
+      replyToId: quote || null,
+      clientMessageId: c.request,
+    },
+  });
+  if (file) f.set("directFile", msg.id, file);
+  if (!self)
+    await tx.careMessage.updateMany({
+      where: {
+        enrollmentId: id,
+        author: "member",
+        seq: { lt: msg.seq },
+        staffReadAt: null,
+      },
+      data: { staffReadAt: new Date() },
+    });
+  else
+    await tx.enrollment.update({
+      where: { id },
+      data: { careReadThrough: msg.seq },
+    });
+  addHistory(
+    c,
+    id,
+    "message",
+    self ? "สมาชิกส่งข้อความในแชต RM" : "ส่งข้อความถึงสมาชิกในแชต RM",
+    { owner: a.grant },
+  );
+  return { id: msg.id, message: "" };
+}
+export async function checkDirectFile(c: Ctx, key: string) {
+  const post = found(
+    await c.tx.careMessage.findFirst({
+      where: {
+        id: key,
+        enrollment: { cohortId: c.cohort, status: "approved" },
+      },
+      include: { enrollment: { include: { member: true } } },
+    }),
+  );
+  check(rights(c, post.enrollment).canOpen);
+}
+
+export async function linkFromChat(
+  c: Ctx,
+  p: Input,
+  person: string,
+  page: "cases" | "needs",
+  id: string,
+) {
+  const origin = p.id("origin", true);
+  if (!origin) return;
+  const post = found(
+    await c.tx.careMessage.findFirst({
+      where: {
+        id: origin,
+        enrollmentId: person,
+        enrollment: { cohortId: c.cohort },
+      },
+      include: { enrollment: { include: { member: true } } },
+    }),
+  );
+  check(rights(c, post.enrollment).canOpen);
+  c.f.set("chatLink", origin, [
+    ...(c.f.get<ChatPost["links"]>("chatLink", origin) || []),
+    { id, page },
+  ]);
+}

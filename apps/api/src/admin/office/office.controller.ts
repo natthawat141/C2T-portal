@@ -1,3 +1,5 @@
+import { directCommand } from "./direct.js";
+import { roomCommand } from "./rooms.js";
 import { followUps, stopFollowUps } from "./follow-ups.js";
 import { polls, launchPolls } from "./polls.js";
 import {
@@ -69,6 +71,9 @@ const token = (r: Request) =>
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
+  if (action.startsWith("room.")) return roomCommand(c, action, p);
+  if (action.startsWith("chat.") || action === "member.message")
+    return directCommand(c, action, p);
   if (action.startsWith("poll.")) return polls(c, action, p);
   if (action.startsWith("task.")) return followUps(c, action, p);
   if (action === "event.publish") return publishAcross(c, p);
@@ -390,6 +395,15 @@ export class OfficeController {
         }
         if (
           ![
+            "chat.read",
+            "chat.send",
+            "room.read",
+            "room.send",
+            "room.mute",
+            "room.report",
+            "room.decide",
+            "room.appeal",
+            "room.reply",
             "call.begin",
             "call.end",
             "call.log",
@@ -439,7 +453,18 @@ export class OfficeController {
             },
           });
         c.f.set("receipt", digestKey, { hash: bodyKey, result });
-        await c.f.save(tx, action !== "call.begin" && action !== "call.end");
+        await c.f.save(
+          tx,
+          ![
+            "call.begin",
+            "call.end",
+            "chat.send",
+            "chat.read",
+            "room.send",
+            "room.read",
+            "room.mute",
+          ].includes(action),
+        );
         await c.sys.save(tx, false);
         return { ...result, version: c.f.version };
       }, txOptions);

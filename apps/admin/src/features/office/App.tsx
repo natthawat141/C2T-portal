@@ -228,7 +228,7 @@ export default function App() {
         const data = await api.load(active);
         setD(data);
         setOffline(false);
-        toast.success(result.message);
+        if (result.message) toast.success(result.message);
       } catch (err) {
         if (err instanceof Problem && [401, 403].includes(err.status)) {
           reset();
@@ -306,6 +306,7 @@ export default function App() {
       const { d, q, editor, reload } = latest.current;
       const fast = [
         "work",
+        "chats",
         "tasks",
         "queue",
         "cases",
@@ -372,6 +373,7 @@ export default function App() {
         edit,
         busy,
         reload: () => void reload(),
+        refreshQuietly: () => void reload(true),
         patch: (partial, replace) => go({ ...q, ...partial }, replace),
         switchContext: (x) => {
           if (x.cohort !== d.context.cohort)

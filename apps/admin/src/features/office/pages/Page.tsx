@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Loader } from "@mantine/core";
 import { useOffice } from "../lib/context";
 import { Button, Empty } from "../components/Controls";
+const Chats = lazy(() => import("./Chat").then((m) => ({ default: m.Chats })));
 const Tasks = lazy(() => import("./Tasks").then((m) => ({ default: m.Tasks })));
 const Work = lazy(() =>
   import("./Work").then((module) => ({ default: module.Work })),
@@ -110,6 +111,8 @@ export function Page() {
 function CurrentPage() {
   const { q } = useOffice();
   switch (q.view) {
+    case "chats":
+      return <Chats />;
     case "tasks":
       return <Tasks />;
     case "work":

@@ -505,3 +505,15 @@ export async function followUps(
       : { state: "done", ended: now() },
   );
 }
+
+export function rehome(f: Facts, id: string, team: string) {
+  for (const job of f.list<FollowUp>("follow"))
+    if (!finished(job) && job.person === id)
+      revised(f, job, "ระบบ", "คืนหัวหน้า", "เปลี่ยนทีมดูแล", {
+        team,
+        owner: "",
+        state: "returned",
+        offered: undefined,
+        offeredDue: undefined,
+      });
+}

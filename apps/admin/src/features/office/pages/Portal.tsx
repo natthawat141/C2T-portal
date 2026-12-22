@@ -30,7 +30,7 @@ import {
 } from "../components/Controls";
 
 export function Portal() {
-  const { d, q, patch, run, busy } = useOffice();
+  const { d, q, patch, run, busy, go } = useOffice();
   const { simple, need, createCase } = useActions();
   const me = d.people[0];
   if (!me)
@@ -131,10 +131,11 @@ export function Portal() {
         }
       >
         <Button
+          kind="primary"
           icon={MessageCircle}
-          onClick={() => createCase(undefined, true)}
+          onClick={() => go({ view: "chats", id: "rm." + me.id })}
         >
-          ติดต่อทีมดูแล
+          แชตกับ RM
         </Button>
       </Header>
       <Tabs
@@ -149,7 +150,7 @@ export function Portal() {
           },
           {
             id: "cases",
-            label: "ข้อความ",
+            label: "เคสบริการ",
             count: d.cases.filter((t) => t.state !== "resolved").length,
           },
           {
@@ -356,7 +357,13 @@ export function Portal() {
               </>
             ) : (
               <>
-                {!d.cases.length && <Empty title="ยังไม่มีข้อความจากทีมดูแล" />}
+                <div className="section-head">
+                  <h2>คำขอบริการของฉัน</h2>
+                  <Button onClick={() => createCase(undefined, true)}>
+                    เปิดเรื่องใหม่
+                  </Button>
+                </div>
+                {!d.cases.length && <Empty title="ยังไม่มีเรื่องที่เปิดไว้" />}
                 {d.cases.map((t) => (
                   <button
                     type="button"

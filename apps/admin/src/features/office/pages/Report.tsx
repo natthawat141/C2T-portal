@@ -46,7 +46,6 @@ import {
 } from "../components/Controls";
 import { List } from "../components/List";
 import { ByStaff } from "./Cohorts";
-import "./report.css";
 const workName = (v: string) =>
   ({ closed: "ตรวจครบ", review: "รอตรวจ", open: "เช็กชื่ออยู่", waiting: "รอเปิด" })[
     v

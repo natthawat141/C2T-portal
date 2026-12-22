@@ -1,3 +1,4 @@
+import { meta } from "./facts.js";
 import { seedLessons } from "./review.history.js";
 import type {
   AccessProfile,
@@ -170,7 +171,7 @@ export async function seedReview(db: Database) {
           ends: at(85, 17),
           capacity: first ? 110 : 60,
           features: first
-            ? ["groups", "surveys", "scores", "community", "cards"]
+            ? ["groups", "surveys", "scores", "community", "cards", "circles"]
             : ["community", "cards"],
           coordinator: grant("programme"),
         });
@@ -689,6 +690,53 @@ async function completeLogs(tx: import("../policy.js").Tx, cohort: string) {
     await f.save(tx, false);
   }
   await seedLessons(tx, f);
+  if (cohort === "c1" && !f.get("seed", "conversation-1")) {
+    const co = meta(f);
+    if (!co.features.includes("circles"))
+      f.set("cohort", "main", { ...co, features: [...co.features, "circles"] });
+    if (!(await tx.careMessage.count({ where: { enrollmentId: "c1-e1" } }))) {
+      for (const [n, text] of [
+        "สวัสดีครับ พรุ่งนี้มีแผนที่จุดลงทะเบียนไหมครับ",
+        "สวัสดีค่ะ คุณ Chen จุดลงทะเบียนอยู่ชั้น 2 ค่ะ ใช้ลิงก์แผนที่ในกำหนดการได้เลยนะคะ",
+        "ขอบคุณครับ ถ้ามาถึงก่อนเริ่มงานสักครึ่งชั่วโมง เข้าพื้นที่ได้เลยไหมครับ",
+      ].entries()) {
+        const date = new Date(Date.now() - (25 - n * 7) * 60000);
+        await tx.careMessage.create({
+          data: {
+            enrollmentId: "c1-e1",
+            text,
+            author: n === 1 ? "staff" : "member",
+            authorName: n === 1 ? "พิมพ์ชนก วงศ์เจริญ" : "Chen Wei",
+            authorGrantId: n === 1 ? "c1-rm" : null,
+            createdAt: date,
+            staffReadAt: n === 0 ? date : null,
+          },
+        });
+      }
+    }
+    for (const [index, g] of (
+      await tx.publishedGroup.findMany({
+        where: { cohortId: cohort },
+        orderBy: { name: "asc" },
+      })
+    ).entries()) {
+      const id = "class." + g.groupId;
+      if (index < 9 && !f.get("room", id))
+        f.set("room", id, {
+          id,
+          kind: "class",
+          group: g.groupId,
+          name: g.name,
+          people: [],
+          invites: [],
+          revision: 1,
+          manager: index % 2 ? "c1-rm2" : "c1-rm",
+          backup: "c1-programme",
+        });
+    }
+    f.set("seed", "conversation-1", true);
+    await f.save(tx);
+  }
   if (f.get("seed", "examples-v2")) return;
   if (cohort === "c1") {
     const person = "c1-e5",

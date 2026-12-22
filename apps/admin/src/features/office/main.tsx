@@ -6,6 +6,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/noto-sans-thai";
 import "./office.css";
 import "./operations.css";
+import "./pages/report.css";
 import App from "./App";
 const theme = createTheme({
   fontFamily: "'Inter Variable','Noto Sans Thai Variable',sans-serif",

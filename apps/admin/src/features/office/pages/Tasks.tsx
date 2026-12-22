@@ -323,6 +323,23 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
                 </Button>
               ) : (
                 <>
+                  {d.chat?.threads.some(
+                    (t) => t.person === r.person && !t.restricted,
+                  ) && (
+                    <Button
+                      icon={MessagesSquare}
+                      onClick={() =>
+                        go({
+                          view: "chats",
+                          id: "rm." + r.person,
+                          from: "tasks",
+                          owner: r.id,
+                        })
+                      }
+                    >
+                      แชตกับสมาชิก
+                    </Button>
+                  )}
                   {r.contact && (
                     <a className="btn" href={"tel:" + r.contact}>
                       <Phone size={15} />

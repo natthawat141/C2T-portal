@@ -131,7 +131,9 @@ function Side({ hide }: { hide: () => void }) {
             {d.context.pages
               .filter((k) => links[k][2] === group)
               .map((k) => {
-                const [text, Icon] = links[k];
+                const [name, Icon] = links[k];
+                const text =
+                  k === "chats" && d.context.role === "M" ? "แชตของฉัน" : name;
                 return (
                   <button
                     className={"nav-row" + (q.view === k ? " current" : "")}

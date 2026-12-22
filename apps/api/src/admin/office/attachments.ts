@@ -48,17 +48,25 @@ export async function readCaseFile(c: Ctx, id: string) {
       >`SELECT caseId,public,fileName,mime FROM OfficeFile WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
-  const t = found(
-    await c.tx.supportRequest.findFirst({
-      where: { id: row.caseId, enrollment: { cohortId: c.cohort } },
-      include: { enrollment: true },
-    }),
-  );
-  const meta = found(c.f.get<CaseMeta>("case", row.caseId));
-  check(
-    caseAccess(c.a, meta, t, t.enrollment, c.f).canOpen &&
-      (c.a.role !== "M" || !!row.public),
-  );
+  if (row.caseId.startsWith("post.")) {
+    const { checkRoomFile } = await import("./rooms.js");
+    await checkRoomFile(c, row.caseId.slice(5));
+  } else if (row.caseId.startsWith("direct.")) {
+    const { checkDirectFile } = await import("./direct.js");
+    await checkDirectFile(c, row.caseId.slice(7));
+  } else {
+    const t = found(
+      await c.tx.supportRequest.findFirst({
+        where: { id: row.caseId, enrollment: { cohortId: c.cohort } },
+        include: { enrollment: true },
+      }),
+    );
+    const meta = found(c.f.get<CaseMeta>("case", row.caseId));
+    check(
+      caseAccess(c.a, meta, t, t.enrollment, c.f).canOpen &&
+        (c.a.role !== "M" || !!row.public),
+    );
+  }
   const body = found(
     (
       await c.tx.$queryRaw<

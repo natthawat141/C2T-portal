@@ -42,7 +42,8 @@ export function Cohorts() {
     ["groups", "กลุ่มและแชตกลุ่ม"],
     ["surveys", "แบบสำรวจ"],
     ["scores", "ผลคะแนน"],
-    ["community", "ชุมชน"],
+    ["community", "ชุมชนและห้องหลัก"],
+    ["circles", "กลุ่มย่อยที่สมาชิกสร้าง"],
     ["cards", "บัตรผู้เรียน"],
   ];
   const active = (r: Course) => r.id === cfg.id;

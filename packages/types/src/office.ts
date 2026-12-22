@@ -1,9 +1,12 @@
+import type { ChatData } from "./office-chat.js";
+export type * from "./office-chat.js";
 import type { TaskRow, Insight, Poll } from "./operations.js";
 export type * from "./operations.js";
 /** Contract for the C2T workbench. All rows are projected by the server for ONE active grant. */
 export type OfficeRole =
   "X" | "P" | "D" | "S" | "L" | "R" | "H" | "C" | "E" | "B" | "V" | "Y" | "M";
 export type PageKey =
+  | "chats"
   | "tasks"
   | "work"
   | "queue"
@@ -418,6 +421,7 @@ export type TeamLoad = {
   waiting: number;
 };
 export type OfficeData = {
+  chat?: ChatData;
   tasks: TaskRow[];
   insights?: Insight;
   overall?: {

@@ -76,6 +76,7 @@ export type Env = {
   ) => Promise<CommandResponse | null>;
   busy: boolean;
   reload: () => void;
+  refreshQuietly: () => void;
   edit: (e: Edit) => void;
   switchContext: (c: OfficeContext) => void;
   switchProfile: (id: string) => void;

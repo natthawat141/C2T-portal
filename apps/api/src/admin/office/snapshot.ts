@@ -1,3 +1,5 @@
+import { directThreads } from "./direct.js";
+import { directory, roomSnapshot, roomMetrics } from "./rooms.js";
 import { validGrant } from "../policy.js";
 import { taskViews } from "./follow-ups.js";
 import { readPolls, visiblePolls } from "./polls.js";
@@ -1172,6 +1174,13 @@ export async function project(
       loaded,
     );
     data.metrics = metrics;
+  }
+  if (can("chats") || (data.insights && is("X", "D", "P", "L", "V"))) {
+    const dir = await directory(c);
+    if (can("chats"))
+      data.chat = roomSnapshot(c, dir, await directThreads(c, people));
+    if (data.insights && is("X", "D", "P", "L", "V"))
+      data.insights.community = roomMetrics(c, dir);
   }
   return data;
 }

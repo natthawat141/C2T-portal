@@ -1,3 +1,4 @@
+import { Discussion } from "./Chat";
 import { useState, useEffect } from "react";
 import { Checkbox, Popover, TextInput } from "@mantine/core";
 import {
@@ -447,7 +448,8 @@ function Contact({
   nextName: string;
 }) {
   const { d, can, run, busy, go } = useOffice();
-  const { createCase, callAssign, note, need, simple } = useActions();
+  const { createCase, callAssign, need, simple } = useActions();
+  const chat = d.chat?.threads.find((t) => t.person === m.id);
   const [tab, setTab] = useState("call");
   const calling = !!i.working?.mine;
   const occupied = !!i.working && !calling;
@@ -577,12 +579,10 @@ function Contact({
                 }
               />
             )}
-            {can("member.message") && !m.paused && (
-              <IconButton
-                icon={MessageCircle}
-                title="ส่งข้อความ"
-                onClick={() => note(m, true)}
-              />
+            {chat && (
+              <Button icon={MessageCircle} onClick={() => setTab("chat")}>
+                แชตกับสมาชิก
+              </Button>
             )}
             <Actions
               items={[
@@ -621,7 +621,13 @@ function Contact({
           active={tab}
           onChange={setTab}
           tabs={[
-            { id: "call", label: "บันทึกการติดต่อ", icon: Phone },
+            { id: "call", label: "บันทึกผลโทร", icon: Phone },
+            chat && {
+              id: "chat",
+              label: "แชต",
+              count: chat.unread,
+              icon: MessageCircle,
+            },
             {
               id: "history",
               label: "ประวัติ",
@@ -636,294 +642,309 @@ function Contact({
             },
           ]}
         />
-        <div className="scroll-page">
-          <div className="call-form">
-            <div className="inline-detail">
-              {label(m.language)} · {m.hours} (ไทย)
-              {m.assigned ? " · RM " + m.assigned : ""}
-            </div>
-            {tab === "call" && (
-              <>
-                {calling && (
-                  <div className="inline-warning">
-                    <Phone size={15} />
-                    กำลังจำลองการโทร · จองงานถึง {time(i.working?.until)} น. ·
-                    ไม่มีการโทรออกจริง
-                  </div>
-                )}
-                {last && (
-                  <div className="last-contact">
-                    <div className="section-head">
-                      <h3>ติดต่อล่าสุด</h3>
-                      <small>
-                        {last.by} · {when(last.at)}
-                      </small>
+        {tab === "chat" && chat ? (
+          <Discussion embedded={!chat.restricted} thread={chat} key={chat.id} />
+        ) : (
+          <div className="scroll-page">
+            <div className="call-form">
+              <div className="inline-detail">
+                {label(m.language)} · {m.hours} (ไทย)
+                {m.assigned ? " · RM " + m.assigned : ""}
+              </div>
+              {tab === "call" && (
+                <>
+                  {calling && (
+                    <div className="inline-warning">
+                      <Phone size={15} />
+                      กำลังจำลองการโทร · จองงานถึง {time(i.working?.until)} น. ·
+                      ไม่มีการโทรออกจริง
                     </div>
-                    <p>{last.text}</p>
-                  </div>
-                )}
-                {i.delivery === "failed" && (
-                  <div className="inline-warning">
-                    <AlertCircle size={16} />
-                    ส่งคำเชิญไม่ถึง ตรวจช่องทางก่อนติดต่อ
-                  </div>
-                )}
-                {changed && (
-                  <div className="inline-warning">
-                    <AlertCircle size={16} />
-                    ข้อมูลเปลี่ยนแล้ว คำตอบล่าสุดคือ{" "}
-                    {answered ? label(i.rsvp) : "ยังไม่ตอบ"}{" "}
-                    ร่างเดิมจะเก็บเป็นประวัติเท่านั้น
-                  </div>
-                )}
-                {occupied && (
-                  <div className="inline-warning">
-                    กำลังติดตามโดย {i.working?.by} ถึง {time(i.working?.until)} น.{" "}
-                    <Button onClick={onNext}>คนถัดไป</Button>
-                  </div>
-                )}
-                {!occupied && !allowed && !changed && (
-                  <Empty
-                    title={
-                      answered
-                        ? "สมาชิกตอบแล้ว · " + label(i.rsvp)
-                        : !i.owner
-                          ? "ยังไม่มีผู้รับผิดชอบ"
-                          : "พักการติดตาม"
-                    }
-                    hint={
-                      answered
-                        ? "ไม่ต้องโทรตามซ้ำ คำตอบนี้ยังไม่ใช่การเช็กชื่อ"
-                        : undefined
-                    }
-                    action={
-                      can("contact.resume") && m.paused ? (
-                        <Button
-                          onClick={() =>
-                            simple(
-                              "contact.resume",
-                              {
-                                title: "กลับมาติดต่อ " + m.name,
-                                fields: [
-                                  {
-                                    key: "reason",
-                                    label: "อ้างอิงการอนุญาต",
-                                    type: "textarea",
-                                  },
-                                  {
-                                    key: "confirmed",
-                                    label: "สมาชิกแจ้งว่าให้ติดต่อได้อีกครั้งแล้ว",
-                                    type: "check",
-                                  },
-                                ],
-                                submit: "ส่งให้ตรวจคิว",
-                              },
-                              { person: m.id },
-                            )
-                          }
-                        >
-                          พิจารณาเปิดการติดต่อ
-                        </Button>
-                      ) : assignable && !i.owner ? (
-                        <Button onClick={() => callAssign([i], () => {})}>
-                          มอบหมายการโทร
-                        </Button>
-                      ) : (
-                        <Button
-                          onClick={() =>
-                            go({ view: "queue", event: i.event, filter: "due" })
-                          }
-                        >
-                          กลับคิวติดตาม
-                        </Button>
-                      )
-                    }
-                  />
-                )}
-                {(allowed || changed) && (
-                  <>
-                    {!changed && (
-                      <>
-                        <fieldset>
-                          <legend>ผลการติดต่อ</legend>
-                          <div className="choice-row">
-                            {(
-                              [
-                                ["reached", "รับสาย", Phone],
-                                ["unavailable", "ไม่รับสาย", PhoneOff],
-                                ["retry", "ขอให้โทรกลับ", CalendarClock],
-                                ["chat", "ตอบทางข้อความ", MessageCircle],
-                              ] as const
-                            ).map(([id, name, Icon]) => (
-                              <button
-                                key={id}
-                                type="button"
-                                aria-pressed={v.outcome === id}
-                                onClick={() =>
-                                  update({
-                                    outcome: id,
-                                    next: "",
-                                    rsvp: "pending",
-                                    review: false,
-                                  })
-                                }
-                              >
-                                <Icon size={15} />
-                                {name}
-                              </button>
-                            ))}
-                            <Actions
-                              items={[
+                  )}
+                  {last && (
+                    <div className="last-contact">
+                      <div className="section-head">
+                        <h3>ติดต่อล่าสุด</h3>
+                        <small>
+                          {last.by} · {when(last.at)}
+                        </small>
+                      </div>
+                      <p>{last.text}</p>
+                    </div>
+                  )}
+                  {i.delivery === "failed" && (
+                    <div className="inline-warning">
+                      <AlertCircle size={16} />
+                      ส่งคำเชิญไม่ถึง ตรวจช่องทางก่อนติดต่อ
+                    </div>
+                  )}
+                  {changed && (
+                    <div className="inline-warning">
+                      <AlertCircle size={16} />
+                      ข้อมูลเปลี่ยนแล้ว คำตอบล่าสุดคือ{" "}
+                      {answered ? label(i.rsvp) : "ยังไม่ตอบ"}{" "}
+                      ร่างเดิมจะเก็บเป็นประวัติเท่านั้น
+                    </div>
+                  )}
+                  {occupied && (
+                    <div className="inline-warning">
+                      กำลังติดตามโดย {i.working?.by} ถึง {time(i.working?.until)}{" "}
+                      น. <Button onClick={onNext}>คนถัดไป</Button>
+                    </div>
+                  )}
+                  {!occupied && !allowed && !changed && (
+                    <Empty
+                      title={
+                        answered
+                          ? "สมาชิกตอบแล้ว · " + label(i.rsvp)
+                          : !i.owner
+                            ? "ยังไม่มีผู้รับผิดชอบ"
+                            : "พักการติดตาม"
+                      }
+                      hint={
+                        answered
+                          ? "ไม่ต้องโทรตามซ้ำ คำตอบนี้ยังไม่ใช่การเช็กชื่อ"
+                          : undefined
+                      }
+                      action={
+                        can("contact.resume") && m.paused ? (
+                          <Button
+                            onClick={() =>
+                              simple(
+                                "contact.resume",
                                 {
-                                  label: "เบอร์ไม่ถูกต้อง",
-                                  run: () =>
-                                    update({
-                                      outcome: "wrong",
-                                      review: true,
-                                      rsvp: "pending",
-                                      next: "",
-                                    }),
+                                  title: "กลับมาติดต่อ " + m.name,
+                                  fields: [
+                                    {
+                                      key: "reason",
+                                      label: "อ้างอิงการอนุญาต",
+                                      type: "textarea",
+                                    },
+                                    {
+                                      key: "confirmed",
+                                      label: "สมาชิกแจ้งว่าให้ติดต่อได้อีกครั้งแล้ว",
+                                      type: "check",
+                                    },
+                                  ],
+                                  submit: "ส่งให้ตรวจคิว",
                                 },
-                                {
-                                  label: "ขอหยุดติดต่อ",
-                                  run: () =>
-                                    update({
-                                      outcome: "declined",
-                                      rsvp: "pending",
-                                      next: "",
-                                      review: false,
-                                    }),
-                                },
-                              ]}
-                              trigger={
-                                <button
-                                  aria-pressed={["wrong", "declined"].includes(
-                                    v.outcome,
-                                  )}
-                                >
-                                  {v.outcome === "wrong"
-                                    ? "เบอร์ผิด"
-                                    : v.outcome === "declined"
-                                      ? "งดติดต่อ"
-                                      : "อื่น ๆ"}
-                                  <ChevronDown size={14} />
-                                </button>
-                              }
-                            />
-                          </div>
-                        </fieldset>
-                        {answeredCall && (
+                                { person: m.id },
+                              )
+                            }
+                          >
+                            พิจารณาเปิดการติดต่อ
+                          </Button>
+                        ) : assignable && !i.owner ? (
+                          <Button onClick={() => callAssign([i], () => {})}>
+                            มอบหมายการโทร
+                          </Button>
+                        ) : (
+                          <Button
+                            onClick={() =>
+                              go({
+                                view: "queue",
+                                event: i.event,
+                                filter: "due",
+                              })
+                            }
+                          >
+                            กลับคิวติดตาม
+                          </Button>
+                        )
+                      }
+                    />
+                  )}
+                  {(allowed || changed) && (
+                    <>
+                      {!changed && (
+                        <>
                           <fieldset>
-                            <legend>คำตอบเข้าร่วม</legend>
+                            <legend>ผลการติดต่อ</legend>
                             <div className="choice-row">
-                              {[
-                                ["yes", "เข้าร่วม"],
-                                ["no", "ไม่เข้าร่วม"],
-                                ["pending", "ยังไม่ตัดสินใจ"],
-                              ].map(([id, name]) => (
+                              {(
+                                [
+                                  ["reached", "รับสาย", Phone],
+                                  ["unavailable", "ไม่รับสาย", PhoneOff],
+                                  ["retry", "ขอให้โทรกลับ", CalendarClock],
+                                  [
+                                    "chat",
+                                    "สมาชิกตอบทางข้อความแล้ว",
+                                    MessageCircle,
+                                  ],
+                                ] as const
+                              ).map(([id, name, Icon]) => (
                                 <button
                                   key={id}
-                                  aria-pressed={v.rsvp === id}
+                                  type="button"
+                                  aria-pressed={v.outcome === id}
                                   onClick={() =>
-                                    update({ rsvp: id, review: false })
+                                    update({
+                                      outcome: id,
+                                      next: "",
+                                      rsvp: "pending",
+                                      review: false,
+                                    })
                                   }
                                 >
+                                  <Icon size={15} />
                                   {name}
                                 </button>
                               ))}
+                              <Actions
+                                items={[
+                                  {
+                                    label: "เบอร์ไม่ถูกต้อง",
+                                    run: () =>
+                                      update({
+                                        outcome: "wrong",
+                                        review: true,
+                                        rsvp: "pending",
+                                        next: "",
+                                      }),
+                                  },
+                                  {
+                                    label: "ขอหยุดติดต่อ",
+                                    run: () =>
+                                      update({
+                                        outcome: "declined",
+                                        rsvp: "pending",
+                                        next: "",
+                                        review: false,
+                                      }),
+                                  },
+                                ]}
+                                trigger={
+                                  <button
+                                    aria-pressed={[
+                                      "wrong",
+                                      "declined",
+                                    ].includes(v.outcome)}
+                                  >
+                                    {v.outcome === "wrong"
+                                      ? "เบอร์ผิด"
+                                      : v.outcome === "declined"
+                                        ? "งดติดต่อ"
+                                        : "อื่น ๆ"}
+                                    <ChevronDown size={14} />
+                                  </button>
+                                }
+                              />
                             </div>
                           </fieldset>
-                        )}
-                        {needsNext && (
-                          <div className="retry-row">
-                            <TextInput
-                              type="datetime-local"
-                              label="โทรอีกครั้ง (เวลาไทย)"
-                              value={dateInput(v.next)}
-                              disabled={v.review}
-                              onChange={(e) =>
-                                update({ next: fromInput(e.target.value) })
-                              }
-                            />
-                            <Button
-                              disabled={v.review}
-                              onClick={() => update({ next: future(1) })}
-                            >
-                              อีก 1 ชม.
-                            </Button>
-                            <Checkbox
-                              checked={v.review}
-                              label="ให้หัวหน้าตรวจ"
-                              onChange={(e) =>
-                                update({ review: e.target.checked })
-                              }
-                            />
-                          </div>
-                        )}
-                      </>
-                    )}
-                    <label className="notes-field">
-                      บันทึกภายใน
-                      <textarea
-                        rows={4}
-                        maxLength={2000}
-                        placeholder="สรุปสิ่งที่คุย สิ่งที่รับปาก และเรื่องที่ต้องทำต่อ…"
-                        value={v.note}
-                        onChange={(e) => update({ note: e.target.value })}
-                      />
-                    </label>
-                    <div className="row">
-                      <small>สมาชิกและ BD ไม่เห็นข้อความนี้</small>
-                      <div className="space" />
-                      {draft.saved && (
-                        <button
-                          className="text-link"
-                          onClick={() => {
-                            draft.reset();
-                            onDraft();
-                          }}
-                        >
-                          ล้างร่าง
-                        </button>
+                          {answeredCall && (
+                            <fieldset>
+                              <legend>คำตอบเข้าร่วม</legend>
+                              <div className="choice-row">
+                                {[
+                                  ["yes", "เข้าร่วม"],
+                                  ["no", "ไม่เข้าร่วม"],
+                                  ["pending", "ยังไม่ตัดสินใจ"],
+                                ].map(([id, name]) => (
+                                  <button
+                                    key={id}
+                                    aria-pressed={v.rsvp === id}
+                                    onClick={() =>
+                                      update({ rsvp: id, review: false })
+                                    }
+                                  >
+                                    {name}
+                                  </button>
+                                ))}
+                              </div>
+                            </fieldset>
+                          )}
+                          {needsNext && (
+                            <div className="retry-row">
+                              <TextInput
+                                type="datetime-local"
+                                label="โทรอีกครั้ง (เวลาไทย)"
+                                value={dateInput(v.next)}
+                                disabled={v.review}
+                                onChange={(e) =>
+                                  update({ next: fromInput(e.target.value) })
+                                }
+                              />
+                              <Button
+                                disabled={v.review}
+                                onClick={() => update({ next: future(1) })}
+                              >
+                                อีก 1 ชม.
+                              </Button>
+                              <Checkbox
+                                checked={v.review}
+                                label="ให้หัวหน้าตรวจ"
+                                onChange={(e) =>
+                                  update({ review: e.target.checked })
+                                }
+                              />
+                            </div>
+                          )}
+                        </>
                       )}
-                    </div>
-                    {error && (
-                      <div className="error" role="alert">
-                        {error}
+                      <label className="notes-field">
+                        บันทึกภายใน
+                        <textarea
+                          rows={4}
+                          maxLength={2000}
+                          placeholder="สรุปสิ่งที่คุย สิ่งที่รับปาก และเรื่องที่ต้องทำต่อ…"
+                          value={v.note}
+                          onChange={(e) => update({ note: e.target.value })}
+                        />
+                      </label>
+                      <div className="row">
+                        <small>สมาชิกและ BD ไม่เห็นข้อความนี้</small>
+                        <div className="space" />
+                        {draft.saved && (
+                          <button
+                            className="text-link"
+                            onClick={() => {
+                              draft.reset();
+                              onDraft();
+                            }}
+                          >
+                            ล้างร่าง
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            {tab === "history" && <Activity items={list} />}
-            {tab === "cases" && (
-              <>
-                <div className="section-head">
-                  <h2>เคสของ {m.name}</h2>
-                  {can("case.create") && (
-                    <Button onClick={() => createCase(m.id)}>เปิดเคสใหม่</Button>
+                      {error && (
+                        <div className="error" role="alert">
+                          {error}
+                        </div>
+                      )}
+                    </>
                   )}
-                </div>
-                {d.cases
-                  .filter((t) => t.person === m.id)
-                  .map((t) => (
-                    <button
-                      className="line-row"
-                      key={t.id}
-                      onClick={() => go({ view: "cases", id: t.id })}
-                    >
-                      <span>{t.subject}</span>
-                      <Badge value={t.state} />
-                    </button>
-                  ))}
-                {!d.cases.some((t) => t.person === m.id) && (
-                  <Empty title="ยังไม่มีเคสในความรับผิดชอบ" />
-                )}
-              </>
-            )}
+                </>
+              )}
+              {tab === "history" && <Activity items={list} />}
+              {tab === "cases" && (
+                <>
+                  <div className="section-head">
+                    <h2>เคสของ {m.name}</h2>
+                    {can("case.create") && (
+                      <Button onClick={() => createCase(m.id)}>
+                        เปิดเคสใหม่
+                      </Button>
+                    )}
+                  </div>
+                  {d.cases
+                    .filter((t) => t.person === m.id)
+                    .map((t) => (
+                      <button
+                        className="line-row"
+                        key={t.id}
+                        onClick={() => go({ view: "cases", id: t.id })}
+                      >
+                        <span>{t.subject}</span>
+                        <Badge value={t.state} />
+                      </button>
+                    ))}
+                  {!d.cases.some((t) => t.person === m.id) && (
+                    <Empty title="ยังไม่มีเคสในความรับผิดชอบ" />
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {tab === "call" && (allowed || changed) && (
           <div className="contact-actions">
             <small>

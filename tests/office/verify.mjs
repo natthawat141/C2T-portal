@@ -1,3 +1,4 @@
+import { chatChecks } from "./chat.mjs";
 import { strict as assert } from "node:assert";
 import { sandbox } from "./sandbox.mjs";
 await sandbox(async (role) => {
@@ -91,4 +92,5 @@ await sandbox(async (role) => {
   console.log(
     "OK · restricted totals, drill-through, assignment, stale work, scope and completion",
   );
+  await chatChecks(role);
 });
