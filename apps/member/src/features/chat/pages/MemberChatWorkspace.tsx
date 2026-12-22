@@ -92,6 +92,7 @@ function ChatInbox({
   inbox,
   selectedThreadId,
   drafts,
+  outbox,
   retry,
   onOpenConversation,
   onUpdate,
@@ -99,6 +100,7 @@ function ChatInbox({
   inbox: InboxState;
   selectedThreadId?: string;
   drafts: Record<string, ChatDraft>;
+  outbox: Record<string, OutgoingMessage[]>;
   retry: () => void;
   onOpenConversation: (thread: ChatThread) => void;
   onUpdate: (thread: ChatThread) => void;
@@ -265,6 +267,9 @@ function ChatInbox({
             >
               <ThreadLink
                 thread={thread}
+                pending={outbox[thread.id]
+                  ?.filter((entry) => entry.state !== "sent")
+                  .at(-1)}
                 draft={drafts[thread.id]}
                 selected={thread.id === selectedThreadId}
               />
@@ -317,10 +322,12 @@ function ChatInbox({
 function ThreadLink({
   thread,
   draft,
+  pending,
   selected,
 }: {
   thread: ChatThread;
   draft?: ChatDraft;
+  pending?: OutgoingMessage;
   selected: boolean;
 }) {
   const { language } = useI18n();
@@ -353,7 +360,22 @@ function ThreadLink({
       )}
     >
       <ConversationPreview thread={thread} inbox>
-        {draftPreview ? (
+        {pending ? (
+          <>
+            <span
+              className={cn(
+                "font-semibold",
+                pending.state === "failed"
+                  ? "text-cuw-red-text"
+                  : "text-cuw-secondary",
+              )}
+            >
+              {pending.state === "failed" ? copy.failedLabel : copy.sending}{" "}
+              ·{" "}
+            </span>
+            {getQuoteText(pending.message, copy)}
+          </>
+        ) : draftPreview ? (
           <>
             <span className="font-semibold text-cuw-red-text">
               {copy.draft} ·{" "}
@@ -582,6 +604,9 @@ export function MemberChatWorkspace({
     function store(entry: OutgoingMessage) {
       setOutbox((current) => {
         const room = current[id] ?? [];
+        // A poll may already have confirmed a request whose response was lost.
+        if (entry.state !== "sending" && !room.some((item) => item.key === key))
+          return current;
         return {
           ...current,
           [id]: room.some((item) => item.key === key)
@@ -695,6 +720,7 @@ export function MemberChatWorkspace({
             inbox={inbox.status === "ready" ? { ...inbox, threads } : inbox}
             selectedThreadId={activeThread?.id}
             drafts={drafts}
+            outbox={outbox}
             retry={retryInbox}
             onOpenConversation={openConversation}
             onUpdate={updateThread}
@@ -714,6 +740,18 @@ export function MemberChatWorkspace({
             onRead={markThreadRead}
             onSend={() => sendMessage(activeThread.id)}
             onRetry={(message) => dispatchMessage(activeThread.id, message)}
+            onRemoveOutgoing={(keys) => {
+              setOutbox((current) => {
+                const room = current[activeThread.id];
+                if (!room?.some((entry) => keys.has(entry.key))) return current;
+                return {
+                  ...current,
+                  [activeThread.id]: room.filter(
+                    (entry) => !keys.has(entry.key),
+                  ),
+                };
+              });
+            }}
             onUpdate={updateThread}
             onMetadata={() => setInboxRequest((current) => current + 1)}
           />

@@ -17,6 +17,7 @@ export type VisibilityOption = "members_only" | "hidden";
 export type OnboardingStep = "basic" | "work" | "interests" | "review";
 
 export interface MemberProfile {
+  enrollmentId?: string;
   memberId: string;
   registeredName: string;
   displayName?: string;

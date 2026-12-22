@@ -42,20 +42,27 @@ export default function MemberPortalLayout() {
     if (/^\/(events|programme\/(documents|attendance))(\/|$)/.test(pathname))
       return <Navigate to="/programme" replace />;
   }
+  const profile = session.profile;
+  const scope = profile
+    ? JSON.stringify([
+        profile.memberId,
+        profile.enrollmentId ?? profile.cohortLabel,
+      ])
+    : "";
   return (
     <MemberUIProvider>
       <KonstaProvider theme="ios" materialTouchRipple={false}>
-        <MemberScope key={session.profile?.memberId} />
+        <MemberScope key={scope} scope={scope} />
       </KonstaProvider>
     </MemberUIProvider>
   );
 }
 
-function MemberScope() {
+function MemberScope({ scope }: { scope: string }) {
   const membership = useGroupResource();
   return (
     <MemberGroupContext.Provider value={membership}>
-      <ChatDraftProvider>
+      <ChatDraftProvider scope={scope}>
         <MemberShell />
       </ChatDraftProvider>
     </MemberGroupContext.Provider>

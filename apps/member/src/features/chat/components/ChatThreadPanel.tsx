@@ -69,6 +69,7 @@ interface ChatThreadPanelProps {
   onRead: (id: string, through: string) => void;
   onSend: () => void;
   onRetry: (outgoing: OutgoingMessage) => void;
+  onRemoveOutgoing: (keys: Set<string>) => void;
   onUpdate: (thread: ChatThread) => void;
   onMetadata: () => void;
 }
@@ -135,6 +136,7 @@ export function ChatThreadPanel({
   onRead,
   onSend,
   onRetry,
+  onRemoveOutgoing,
   onUpdate,
   onMetadata,
 }: ChatThreadPanelProps) {
@@ -192,6 +194,17 @@ export function ChatThreadPanel({
         return { ...entry, message: { ...message, replyTo: undefined } };
       return entry;
     });
+  const removeConfirmed = useEffectEvent(onRemoveOutgoing);
+  useEffect(() => {
+    if (!outgoing.length || history.status !== "ready") return;
+    const confirmed = new Set(
+      history.items.flatMap((item) =>
+        item.clientMessageId ? [item.clientMessageId] : [],
+      ),
+    );
+    if (outgoing.some((entry) => confirmed.has(entry.key)))
+      removeConfirmed(confirmed);
+  }, [history, outgoing]);
   const items = messages
     .filter((entry) => entry.state === "sent")
     .map((entry) => entry.message);
@@ -679,6 +692,28 @@ export function ChatThreadPanel({
                       setDeleting(message);
                     }}
                     onRetry={onRetry}
+                    onDiscard={(entry) =>
+                      onRemoveOutgoing(new Set([entry.key]))
+                    }
+                    onRestore={
+                      !editing &&
+                      !draft.text &&
+                      !draft.attachment &&
+                      !draft.reply &&
+                      !draft.stickerId
+                        ? (entry) => {
+                            onDraft({
+                              text: entry.message.text,
+                              stickerId: entry.message.stickerId,
+                            });
+                            onRemoveOutgoing(new Set([entry.key]));
+                            scrollArea.current
+                              ?.closest(".chat-room")
+                              ?.querySelector("textarea")
+                              ?.focus();
+                          }
+                        : undefined
+                    }
                   />
                 </Fragment>
               );

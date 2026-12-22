@@ -1,14 +1,16 @@
-import { createContext, useState } from "react";
-import type { ChatDraft, OutgoingMessage } from "./chatDraft";
+import { createContext, useLayoutEffect, useState } from "react";
+import { recoverChat, saveChat } from "./recovery";
 
-export function useComposerState() {
-  const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
-  const [outbox, setOutbox] = useState<Record<string, OutgoingMessage[]>>({});
+export function useComposerState(scope: string) {
+  const [restored] = useState(() => recoverChat(scope));
+  const [drafts, setDrafts] = useState(restored.drafts);
+  const [outbox, setOutbox] = useState(restored.outbox);
+  useLayoutEffect(() => {
+    saveChat(scope, { drafts, outbox });
+  }, [scope, drafts, outbox]);
   return { drafts, setDrafts, outbox, setOutbox };
 }
 
-// Returning to a class or Home must not discard an unsent draft or a failed send.
-// This provider lives only for the signed-in member, with no writes to storage.
 export const ChatDraftContext = createContext<ReturnType<
   typeof useComposerState
 > | null>(null);

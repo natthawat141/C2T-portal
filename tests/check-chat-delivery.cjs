@@ -88,6 +88,57 @@ module.exports = async function checkDelivery(
     await jump.tap();
     await until(async () => (await unread()) === 0);
     await screenshot(page, "room-caught-up");
+    const uploads = [];
+    const failed = "พรุ่งนี้เจอกันที่ชั้นไหนครับ";
+    const field = room.locator("textarea");
+    await page.route("**/chat/threads/rm-concierge/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      uploads.push(route.request().postDataJSON().clientMessageId);
+      if (uploads.length === 1)
+        return route.fulfill({ status: 503, json: { title: "Offline" } });
+      return route.continue();
+    });
+    const retry = room.getByRole("button", { name: "Retry send" });
+    await field.fill(failed);
+    await room.getByRole("button", { name: "Send message", exact: true }).tap();
+    await retry.waitFor();
+    await screenshot(page, "room-unsent");
+    await field.fill("My next draft");
+    await page.goto("/chats");
+    await link.getByText(/Not sent/).waitFor();
+    await screenshot(page, "inbox-unsent");
+    await page.reload();
+    await link.getByText(/Not sent/).waitFor();
+    await link.tap();
+    await retry.waitFor();
+    assert.equal(await field.inputValue(), "My next draft");
+    assert.equal(
+      await room.getByRole("button", { name: "Edit draft" }).count(),
+      0,
+    );
+    assert.equal(uploads.length, 1);
+    await retry.tap();
+    await retry.waitFor({ state: "hidden" });
+    assert.equal(uploads.length, 2);
+    assert.equal(uploads[1], uploads[0]);
+    await page.reload();
+    await log.getByText(failed, { exact: true }).waitFor();
+    assert.equal(await log.getByText(failed, { exact: true }).count(), 1);
+    assert.equal(await field.inputValue(), "My next draft");
+    await page.goto("/chats/cohort-01");
+    await field.waitFor();
+    assert.equal(await field.inputValue(), "");
+    await page.goto("/account/settings");
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sign out", exact: true })
+      .click();
+    await page.waitForURL("**/login");
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem("c2t.chat.unsent.v1")),
+      null,
+    );
   } finally {
     await context.close();
   }

@@ -25,6 +25,9 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
   DialogDescription,
@@ -78,6 +81,8 @@ interface ChatMessageRowProps {
   onEdit: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage, local: boolean) => void;
   onRetry: (entry: OutgoingMessage) => void;
+  onDiscard: (entry: OutgoingMessage) => void;
+  onRestore?: (entry: OutgoingMessage) => void;
 }
 
 function highlight(text: string, term?: string) {
@@ -102,6 +107,8 @@ export function ChatMessageRow({
   onEdit,
   onDelete,
   onRetry,
+  onDiscard,
+  onRestore,
 }: ChatMessageRowProps) {
   const { language, t } = useI18n();
   const copy = memberChatCopy[language];
@@ -206,6 +213,8 @@ export function ChatMessageRow({
             className={cn(
               "message-bubble w-fit min-w-0 max-w-full rounded-[22px] px-4 py-2.5 text-start text-base leading-[1.52] text-cuw-navy shadow-[0_1px_2px_#172c480a]",
               mine ? "bg-cuw-blue text-white" : "bg-white",
+              state === "failed" &&
+                "bg-cuw-surface text-cuw-navy ring-1 ring-inset ring-cuw-red-text/40",
               canAct &&
                 "[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none",
               menu.open && "ring-2 ring-cuw-blue/35",
@@ -494,14 +503,60 @@ export function ChatMessageRow({
           </p>
         )}
         {entry.state === "failed" && (
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-1.5"
-            onClick={() => onRetry(entry)}
-          >
-            {copy.sendAgain}
-          </Button>
+          <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
+            {onRestore &&
+              !entry.input.attachmentId &&
+              !entry.input.replyToId && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-11 text-cuw-blue"
+                  onClick={() => onRestore(entry)}
+                >
+                  {copy.restore}
+                </Button>
+              )}
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => onRetry(entry)}
+            >
+              {copy.sendAgain}
+            </Button>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-11 text-cuw-secondary"
+                  aria-label={copy.discardFailed}
+                >
+                  <Trash2 size={17} aria-hidden />
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{copy.discardFailed}</DialogTitle>
+                  <DialogDescription>{copy.discardBody}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <Button variant="outline" type="button">
+                      {copy.cancel}
+                    </Button>
+                  </DialogClose>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => onDiscard(entry)}
+                  >
+                    {copy.discardFailed}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
         )}
       </div>
     </li>

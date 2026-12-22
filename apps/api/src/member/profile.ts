@@ -117,6 +117,7 @@ export function publicIdentity(row: Registration) {
     tierLabel,
     avatarUrl,
     memberId: row.memberId,
+    enrollmentId: row.id,
   };
 }
 export function draftOf(row: Registration) {

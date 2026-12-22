@@ -16,6 +16,7 @@ import {
 } from "@/api";
 import { AppearanceProvider } from "@/appearance/AppearanceProvider";
 import { startPortalRead } from "@/api/startPortalRead";
+import { clearChatRecovery } from "@/features/chat/public";
 import { isLocalDemo } from "@/api/portal";
 import { useLocation, useNavigate, type Path } from "react-router";
 import {
@@ -139,6 +140,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
+    if (!verified || session.status !== "approved") clearChatRecovery();
     try {
       if (!verified && contact) {
         sessionStorage.setItem(
@@ -151,7 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // OTP entry remains usable in the current page with storage disabled.
     }
-  }, [ready, contact, contactMasked, verified, resendAt]);
+  }, [ready, contact, contactMasked, verified, resendAt, session.status]);
 
   useEffect(() => {
     const memberId = session.profile?.memberId;
@@ -165,6 +167,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           : null,
       );
       setSession(emptySession);
+      clearChatRecovery();
       setRestoreStatus("expired");
     };
     window.addEventListener("c2t-session-expired", expire, { once: true });
