@@ -790,14 +790,29 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
           ? new Date(Date.now() + 30 * 86400000).toISOString()
           : "",
       });
-      if (!consent && n.deal) {
+      if (n.deal) {
         const old = found(f.get<DealMeta>("deal", n.deal));
-        f.set("deal", n.deal, {
+        check(old.need === n.id);
+        const row = found(
+          await tx.businessDeal.findFirst({
+            where: { id: n.deal, enrollmentId: n.person },
+          }),
+        );
+        fresh(
+          !["won", "lost", "withdrawn"].includes(old.stage ?? row.stage),
+          "ดีลนี้ปิดแล้ว",
+        );
+        f.set<DealMeta>("deal", n.deal, {
           ...old,
-          contactAllowed: false,
+          contactAllowed: consent,
           partner: "",
           partnerUntil: "",
-          stage: "withdrawn",
+          partnerNote: "",
+          stage: consent ? old.stage : "withdrawn",
+        });
+        await tx.businessDeal.update({
+          where: { id: row.id },
+          data: { version: { increment: 1 } },
         });
       }
       addHistory(
@@ -812,7 +827,44 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     if (key === "need.update") {
       fresh(n.status !== "closed" && n.status !== "withdrawn", "คำขอนี้ปิดแล้ว");
       const next = p.one("status", ["contacted", "consent", "closed"]);
-      fresh(!n.deal, "เรื่องนี้ส่งต่อแล้ว");
+      if (n.deal) {
+        fresh(
+          next === "consent" &&
+            n.status === "referred" &&
+            n.consent &&
+            !!n.shared &&
+            !!n.until &&
+            Date.parse(n.until) <= Date.now(),
+          "เรื่องนี้ส่งต่อแล้วหรือกำลังรออนุญาต",
+        );
+        const current = found(f.get<DealMeta>("deal", n.deal));
+        const row = found(
+          await tx.businessDeal.findFirst({
+            where: { id: n.deal, enrollmentId: n.person },
+          }),
+        );
+        check(
+          current.need === n.id &&
+            current.description === n.shared &&
+            p.text("text", 1200) === n.shared,
+          "ต้องใช้ขอบเขตเดิมของดีลนี้",
+        );
+        fresh(
+          !["won", "lost", "withdrawn"].includes(current.stage ?? row.stage),
+          "ดีลนี้ปิดแล้ว",
+        );
+        f.set<DealMeta>("deal", row.id, {
+          ...current,
+          contactAllowed: false,
+          partner: "",
+          partnerUntil: "",
+          partnerNote: "",
+        });
+        await tx.businessDeal.update({
+          where: { id: row.id },
+          data: { version: { increment: 1 } },
+        });
+      }
       const text = p.text("text", 1200);
       markRequest(
         f,
@@ -828,6 +880,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         status: next,
         shared: next === "consent" ? text : n.shared,
         consent: false,
+        consentBy: "",
+        until: "",
       });
       addHistory(c, n.person, "need", text, { topic: n.id });
       if (next === "consent")
@@ -902,7 +956,6 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     }),
   );
   check(publicDeal(a, m, row.ownerId, assignedTo(a, f, person)));
-  fresh(row.version === p.num("version", 1, 100000));
   check(
     need.consent &&
       m.contactAllowed &&
@@ -910,6 +963,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       Date.parse(need.until) > Date.now(),
     "การอนุญาตสิ้นสุดแล้ว โปรดให้ RM ขออนุญาตอีกครั้ง",
   );
+  fresh(row.version === p.num("version", 1, 100000));
   const stage = m.stage ?? row.stage;
   fresh(!["won", "lost", "withdrawn"].includes(stage), "ดีลนี้ปิดแล้ว");
   const note = p.text("text", 900);

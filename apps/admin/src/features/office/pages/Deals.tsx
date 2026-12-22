@@ -169,6 +169,29 @@ export function Needs() {
   const n = record,
     m = byId(d.people, n.person),
     linked = byId(d.deals, n.deal);
+  const expired =
+    ["ready", "referred"].includes(n.status) &&
+    !!n.consent &&
+    !!n.until &&
+    Date.parse(n.until) <= Date.parse(d.now);
+  const renew = () =>
+    simple(
+      "need.update",
+      {
+        title: "ขอต่ออายุการอนุญาต",
+        note: (
+          <>
+            <p>ให้สมาชิกตรวจและยืนยันขอบเขตเดิมอีกครั้ง สิทธิ์ของคู่ค้าภายนอกจะไม่ต่ออายุด้วย</p>
+            <DetailLine name="สมาชิก" value={m?.name} />
+            <DetailLine name="หัวข้อ" value={n.subject} />
+            <DetailLine name="สรุปที่สมาชิกจะได้รับ" value={n.shared} />
+          </>
+        ),
+        fields: [],
+        submit: "ส่งให้สมาชิกตรวจ",
+      },
+      { id: n.id, status: "consent", text: n.shared },
+    );
   const nextOwners = d.staff.filter(
     (s) =>
       s.role === "R" &&
@@ -229,7 +252,11 @@ export function Needs() {
         <Badge value={n.status}>
           {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
         </Badge>
-        {n.deal ? (
+        {expired && can("need.update") ? (
+          <Button kind="primary" onClick={renew}>
+            ขอต่ออายุการอนุญาต
+          </Button>
+        ) : n.deal ? (
           <Button
             kind="primary"
             onClick={() => go({ view: "deals", id: n.deal })}
@@ -265,7 +292,11 @@ export function Needs() {
               <DetailLine
                 name="อนุญาตให้ส่งต่อ"
                 value={
-                  n.consent ? "อนุญาตถึง " + dateTime(n.until) : "ยังไม่ได้รับอนุญาต"
+                  expired
+                    ? "หมดอายุเมื่อ " + dateTime(n.until)
+                    : n.consent
+                      ? "อนุญาตถึง " + dateTime(n.until)
+                      : "ยังไม่ได้รับอนุญาต"
                 }
               />
               <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
@@ -524,6 +555,11 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     .filter((x) => x.role === "B")
     .map((x) => ({ value: x.account, label: x.name }));
   const fixed = { id: t.id, version: t.version };
+  const req = byId(d.needs, t.need);
+  const blocked =
+    !closed &&
+    !!req &&
+    (!req.consent || !req.until || Date.parse(req.until) <= Date.parse(d.now));
   const accept = t.stage === "new" || (!t.owner && can("deal.work"));
   const due: Field = {
     key: "due",
@@ -687,7 +723,12 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             รายงานผล
           </Button>
         )}
-        {can("deal.work") && !closed && t.stage !== "returned" && (
+        {blocked && (
+          <Button onClick={() => go({ view: "needs", id: t.need })}>
+            {req?.status === "consent" ? "รอสมาชิกยืนยัน" : "เปิดคำขอที่หมดอายุ"}
+          </Button>
+        )}
+        {!blocked && can("deal.work") && !closed && t.stage !== "returned" && (
           <Button
             kind="primary"
             icon={accept ? UserRoundCheck : Plus}
@@ -696,36 +737,40 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             {accept ? "รับดีล" : "อัปเดตดีล"}
           </Button>
         )}
-        {can("deal.more") && t.stage === "returned" && (
+        {!blocked && can("deal.more") && t.stage === "returned" && (
           <Button kind="primary" onClick={() => action("more")}>
             ตอบคำถาม BD
           </Button>
         )}
-        {can("deal.work") && !closed && !accept && t.stage !== "returned" && (
-          <Actions
-            trigger={
-              <button className="iconbtn" aria-label="จัดการดีล">
-                <Ellipsis size={17} />
-              </button>
-            }
-            items={[
-              {
-                label: "ขอข้อมูลเพิ่มจาก RM",
-                icon: CornerUpLeft,
-                run: () => action("returned"),
-              },
-              { label: "เปลี่ยนผู้รับผิดชอบ", icon: ArrowLeftRight, run: transfer },
-              can("deal.partner") &&
-                d.staff.some((s) => s.role === "Y") && {
-                  label: "ส่งงานให้คู่ค้า",
-                  icon: Handshake,
-                  run: external,
+        {!blocked &&
+          can("deal.work") &&
+          !closed &&
+          !accept &&
+          t.stage !== "returned" && (
+            <Actions
+              trigger={
+                <button className="iconbtn" aria-label="จัดการดีล">
+                  <Ellipsis size={17} />
+                </button>
+              }
+              items={[
+                {
+                  label: "ขอข้อมูลเพิ่มจาก RM",
+                  icon: CornerUpLeft,
+                  run: () => action("returned"),
                 },
-              { label: "ปิดดีลสำเร็จ", icon: Check, run: () => action("won") },
-              { label: "ปิดไม่สำเร็จ", run: () => action("lost"), danger: true },
-            ]}
-          />
-        )}
+                { label: "เปลี่ยนผู้รับผิดชอบ", icon: ArrowLeftRight, run: transfer },
+                can("deal.partner") &&
+                  d.staff.some((s) => s.role === "Y") && {
+                    label: "ส่งงานให้คู่ค้า",
+                    icon: Handshake,
+                    run: external,
+                  },
+                { label: "ปิดดีลสำเร็จ", icon: Check, run: () => action("won") },
+                { label: "ปิดไม่สำเร็จ", run: () => action("lost"), danger: true },
+              ]}
+            />
+          )}
       </Header>
       <div className="detail">
         <div className="detail-main">

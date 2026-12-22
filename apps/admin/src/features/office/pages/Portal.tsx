@@ -417,6 +417,12 @@ export function Portal() {
                         ไม่อนุญาต
                       </Button>
                     </div>
+                  ) : n.status === "closed" ? (
+                    <small>ปิดคำขอแล้ว</small>
+                  ) : n.consent &&
+                    n.until &&
+                    Date.parse(n.until) <= Date.parse(d.now) ? (
+                    <small>หมดอายุการอนุญาตเมื่อ {dateTime(n.until)} น.</small>
                   ) : n.consent && n.until ? (
                     <div className="row wrap">
                       <small>อนุญาตถึง {dateTime(n.until)} น.</small>

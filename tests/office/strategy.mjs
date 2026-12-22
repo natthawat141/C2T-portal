@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
-export async function strategyChecks(role) {
+import { basename, join } from "node:path";
+export async function strategyChecks(role, dir) {
   const { waves } =
     await import("../../apps/api/.local/office-build/src/admin/office/insights.js");
   const p = {
@@ -97,6 +98,7 @@ export async function strategyChecks(role) {
   const execData = await exec.get();
   assert(execData.insights.journey.channels.every((x) => x.people >= 5));
   assert(!JSON.stringify(execData).includes("คุยเรื่องค้าชายแดน"));
+  assert(execData.insights.journey.waiting.every((x) => !x.records));
   assert(!(await exec.get()).deals.length);
   const next = await member.cmd("member.feedback", {
     subject: "เปลี่ยนใจภายหลัง",
@@ -111,6 +113,35 @@ export async function strategyChecks(role) {
   const d = await rm.cmd("need.refer", { id: next.id, due });
   const copy = (await bd.get()).deals.find((x) => x.id === d.id);
   assert(copy);
+  assert(basename(dir).startsWith("c2t-workspace-"));
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(join(dir, ".local/office-review.db"));
+  try {
+    const x = db
+      .prepare(
+        "UPDATE OfficeFact SET body=json_set(body, '$.until', ?) WHERE kind='need' AND item=? AND scope='c1'",
+      )
+      .run(new Date(Date.now() - 1000).toISOString(), next.id);
+    assert.equal(x.changes, 1);
+  } finally {
+    db.close();
+  }
+  assert(!(await bd.get()).deals.find((x) => x.id === d.id));
+  const renew = { id: next.id, status: "consent", text: "ส่งเพื่อนัดหมาย" };
+  await rm.cmd("need.update", { ...renew, text: "ส่งมากกว่าเดิม" }, 403);
+  await rm.cmd("need.update", renew);
+  assert(!(await bd.get()).deals.find((x) => x.id === d.id));
+  await member.cmd("member.consent", { id: next.id, consent: true });
+  assert(
+    (await bd.get()).deals.some(
+      (x) => x.id === d.id && x.version > copy.version,
+    ),
+  );
+  await bd.cmd(
+    "deal.work",
+    { id: d.id, version: copy.version, text: "รับแล้ว", stage: "contacted", due },
+    409,
+  );
   await member.cmd("member.consent", { id: next.id, consent: false });
   assert(!(await bd.get()).deals.find((x) => x.id === d.id));
   await bd.cmd(

@@ -102,7 +102,7 @@ await sandbox(async (role, dir) => {
   await timeChecks(role);
   await surveyChecks(role);
   await gradeChecks(role);
-  await strategyChecks(role);
+  await strategyChecks(role, dir);
   await lessonChecks(role);
   await handoffChecks(role, dir);
 });
