@@ -128,8 +128,10 @@ export type Answer = {
 export type Question = {
   id: string;
   title: string;
-  type: "text" | "short" | "date" | "single" | "multiple" | "rating";
+  type:
+    "text" | "short" | "date" | "datetime" | "single" | "multiple" | "rating";
   translations?: { en: string; zh: string };
+  optionLabels?: { en: string[]; zh: string[] };
   condition?: { id: string; value: string };
   required: boolean;
   options: string[];
@@ -153,6 +155,8 @@ export type Poll = {
   credit?: number;
   purpose?: string;
   publishedAt?: string;
+  plannedCount?: number;
+  edits?: { at: string; actor: string; change: string }[];
   lastReminder?: string;
   owner?: string;
   submitted?: boolean;

@@ -101,8 +101,12 @@ export async function readPolls(
     };
   });
   const all = f.list<Response>("pollAnswer");
+  const items = f.list<Round>("poll");
+  for (const r of items) {
+    if (!r.publishedAt) r.plannedCount = (await audience(tx, f, r)).length;
+  }
   return [
-    ...f.list<Round>("poll").map((r) => {
+    ...items.map((r) => {
       const answers = all
         .filter((x) => x.round === r.id)
         .map(({ person, text, at, callback, values }) => ({
@@ -176,6 +180,8 @@ export function visiblePolls(
             : r.completed,
         improvement: full ? r.improvement : undefined,
         owner: member ? undefined : r.owner,
+        edits: full ? r.edits : undefined,
+        plannedCount: full ? r.plannedCount : undefined,
         group: member ? undefined : r.group,
       },
     ];
@@ -192,6 +198,7 @@ function questions(p: Input) {
       "multiple",
       "rating",
       "date",
+      "datetime",
     ]);
     const choices = ["multiple", "single"].includes(type)
       ? q
@@ -226,7 +233,26 @@ function questions(p: Input) {
         "คำถามเงื่อนไขต้องอ้างตัวเลือกในข้อก่อนหน้า",
       );
     }
+    const translated = (key: string) => {
+      const items = q
+        .text(key, 3000, true)
+        .split("\n")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      assert(
+        !items.length ||
+          (items.length === choices.length &&
+            items.every((t) => t.length <= 140) &&
+            new Set(items).size === items.length),
+        "กรอกคำแปลตัวเลือกให้ครบตามลำดับ และไม่ซ้ำกัน",
+      );
+      return items;
+    };
     qs.push({
+      optionLabels: {
+        en: translated("choicesEn"),
+        zh: translated("choicesZh"),
+      },
       id,
       type,
       title: q.text("title", 500),
@@ -278,6 +304,16 @@ function validateAnswers(r: Round, p: Input) {
       assert(
         v.every((x) => /^[1-5]$/.test(x)),
         "กรุณาให้คะแนน 1–5",
+      );
+    if (q.type === "datetime")
+      assert(
+        v.every(
+          (x) =>
+            /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) &&
+            Number.isFinite(Date.parse(x + "Z")) &&
+            new Date(x + "Z").toISOString().startsWith(x),
+        ),
+        "ตรวจวันและเวลาอีกครั้ง",
       );
     if (q.type === "date")
       assert(
@@ -358,6 +394,18 @@ async function openRound(tx: Tx, f: Facts, r: Round) {
     eligible,
     recipients: eligible.length,
     publishedAt: r.publishedAt || now(),
+    edits: [
+      ...(r.edits || []),
+      {
+        at: now(),
+        actor: "",
+        change:
+          (r.publishedAt ? "รับคำตอบต่อ" : "เปิดรับและตรึงรายชื่อ") +
+          " · " +
+          eligible.length +
+          " คน",
+      },
+    ],
     status: "open",
     version: r.version + 1,
   });
@@ -427,6 +475,23 @@ export async function polls(
       question: qs[0]!.title,
       version: (prev?.version || 0) + 1,
       owner: a.grant,
+      edits: [
+        ...(prev?.edits || []),
+        {
+          at: now(),
+          actor: a.name,
+          change:
+            (prev ? "ปรับร่าง" : "สร้างร่าง") +
+            " · " +
+            {
+              all: "ทั้งรุ่น",
+              invited: "ตามคำเชิญ",
+              present: "ผู้มาจริง",
+              group: "เฉพาะกลุ่ม",
+            }[target] +
+            (target === "group" ? " " + p.id("group") : ""),
+        },
+      ],
       title: p.text("title", 160),
       purpose: p.text("purpose", 500),
       deadline,
@@ -442,6 +507,12 @@ export async function polls(
       answers: [],
       callback: 0,
     };
+    if (item.group)
+      check(
+        !!(await tx.publishedGroupMembership.findFirst({
+          where: { cohortId: cohort, groupId: item.group },
+        })),
+      );
     f.set("poll", id, item);
     return { id, message: "บันทึกร่างแล้ว ตรวจผู้รับก่อนเปิดแบบ" };
   }
@@ -483,6 +554,8 @@ export async function polls(
         id: need,
         subject: r.title,
         description: p.text("request", 1000),
+        memberRequest: p.text("request", 1000),
+        round: id,
         person: a.id,
         owner: person.rmGrantId || "",
         at: now(),
@@ -527,7 +600,10 @@ export async function polls(
               n.type === "survey-reminder" &&
               n.ref === id &&
               n.person === e.id &&
-              n.at.slice(0, 10) === now().slice(0, 10),
+              new Date(Date.parse(n.at) + 7 * 3600000)
+                .toISOString()
+                .slice(0, 10) ===
+                new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10),
           )
       )
         continue;
@@ -542,6 +618,7 @@ export async function polls(
       );
       count++;
     }
+    if (r && count) f.set("poll", id, { ...r, lastReminder: now() });
     return {
       id,
       count,
@@ -601,6 +678,21 @@ export async function polls(
       assert(deadline > row.deadline, "วันปิดใหม่ต้องอยู่หลังวันปิดเดิม");
     f.set("poll", id, {
       ...row,
+      edits: [
+        ...(row.edits || []),
+        {
+          at: now(),
+          actor: a.name,
+          change:
+            {
+              extend: "เปลี่ยนวันปิดรับ",
+              scheduled: "ตั้งเวลาเปิดรับ",
+              paused: "พักรับ",
+              draft: "ยกเลิกเวลาเปิด",
+              closed: "ปิดรับ",
+            }[status] + (status === "extend" ? " " + deadline : ""),
+        },
+      ],
       status: status === "extend" ? "paused" : status,
       deadline,
       version: row.version + 1,

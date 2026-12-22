@@ -1,3 +1,4 @@
+import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
 import { useState } from "react";
 import {
@@ -486,6 +487,11 @@ function MemberProfile({ person: m }: { person: Person }) {
                 icon: ClipboardList,
                 count: needs.length,
               },
+              d.surveys.length > 0 && {
+                id: "surveys",
+                label: "แบบสำรวจ",
+                icon: ClipboardList,
+              },
               {
                 id: "schedule",
                 label: "นัดหมาย",
@@ -541,6 +547,7 @@ function MemberProfile({ person: m }: { person: Person }) {
                   />
                 </>
               )}
+              {tab === "surveys" && <SurveyHistory person={m.id} />}
               {tab === "schedule" && (
                 <>
                   {invites.map((i) => (

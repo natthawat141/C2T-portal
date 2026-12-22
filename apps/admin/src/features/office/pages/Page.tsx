@@ -23,7 +23,7 @@ const Notices = lazy(() =>
   import("./Communication").then((module) => ({ default: module.Notices })),
 );
 const Surveys = lazy(() =>
-  import("./Communication").then((module) => ({ default: module.Surveys })),
+  import("./Surveys").then((module) => ({ default: module.Surveys })),
 );
 const Community = lazy(() =>
   import("./Communication").then((module) => ({ default: module.Community })),

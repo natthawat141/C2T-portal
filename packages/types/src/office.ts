@@ -246,6 +246,8 @@ export type CaseItem = {
   type: string;
 };
 export type Need = {
+  memberRequest?: string;
+  round?: string;
   id: string;
   person: string;
   subject: string;

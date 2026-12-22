@@ -1,3 +1,4 @@
+import { MySurveys } from "./Questions";
 import { saveCalendar } from "../lib/calendar";
 import { AttendanceCode } from "../components/AttendanceCode";
 import {
@@ -315,6 +316,7 @@ export function Portal() {
                               ? "needs"
                               : [
                                     "survey",
+                                    "survey-reminder",
                                     "attendance",
                                     "score",
                                     "review",
@@ -399,6 +401,7 @@ export function Portal() {
                     <h3>{n.subject}</h3>
                     <Badge value={n.status} />
                   </div>
+                  {n.memberRequest && <p>คำขอของคุณ · {n.memberRequest}</p>}
                   <p>{n.shared || "ทีมดูแลจะติดต่อกลับตามช่องทางที่คุณระบุไว้"}</p>
                   {n.status === "consent" ? (
                     <div className="row wrap">
@@ -428,56 +431,7 @@ export function Portal() {
 
           {active === "learning" && (
             <>
-              {d.surveys.length > 0 && <h2>แบบสำรวจ</h2>}
-              {d.surveys.map((s) => (
-                <section key={s.id}>
-                  <div className="section-head">
-                    <h3>{s.title}</h3>
-                    <small>ปิดรับ {dateTime(s.deadline)} น.</small>
-                  </div>
-                  <p>{s.question}</p>
-                  {s.completed ? (
-                    <Badge value="done">ตอบแล้ว</Badge>
-                  ) : s.status === "open" &&
-                    Date.parse(s.deadline) > Date.now() ? (
-                    <Button
-                      kind="primary"
-                      onClick={() =>
-                        simple(
-                          "member.survey",
-                          {
-                            title: s.title,
-                            fields: [
-                              { ...contactText, label: s.question, max: 2500 },
-                              {
-                                key: "callback",
-                                label: "ให้ RM ติดต่อกลับ",
-                                type: "check",
-                                optional: true,
-                              },
-                              {
-                                key: "request",
-                                label: "เรื่องที่ต้องการให้ RM ช่วย",
-                                max: 1000,
-                                type: "textarea",
-                                when: (v) => !!v.callback,
-                                hint: "RM จะได้รับเฉพาะเรื่องนี้",
-                              },
-                            ],
-                            initial: { callback: false },
-                            submit: "ส่งคำตอบ",
-                          },
-                          { event: s.event },
-                        )
-                      }
-                    >
-                      ตอบแบบสำรวจ
-                    </Button>
-                  ) : (
-                    <Badge value={s.status === "open" ? "closed" : s.status} />
-                  )}
-                </section>
-              ))}
+              <MySurveys />
               <h2>ประวัติการเรียน</h2>
               {d.invites
                 .filter(
