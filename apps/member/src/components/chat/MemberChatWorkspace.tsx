@@ -32,7 +32,7 @@ import {
   type ChatThread,
   type SendChatMessageInput,
 } from "@/api/portal";
-import art from "@/assets/art/c2t-bridge.webp";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { ResponsiveOverlay } from "@/components/common/ResponsiveOverlay";
 import { AppButton } from "@/shared/ui/AppButton";
 import { LoadingPreview } from "@/shared/ui/LoadingPreview";
@@ -377,14 +377,14 @@ function ChatOpening({
 }) {
   const { language } = useI18n();
   const copy = memberChatCopy[language];
-  const modern = useAppearance() === "modern";
+  const art = useMemberArt("bridge");
   return (
     <section className="relative hidden min-w-0 items-center justify-center overflow-hidden bg-cuw-surface p-8 lg:flex">
-      {!modern && (
+      {art && (
         <>
           <img
             alt=""
-            src={art}
+            {...art}
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full object-cover object-right opacity-40"
           />
           <div
@@ -394,7 +394,7 @@ function ChatOpening({
         </>
       )}
       <div className="relative max-w-sm text-center">
-        {modern && (
+        {!art && (
           <MessagesSquare
             aria-hidden
             size={56}

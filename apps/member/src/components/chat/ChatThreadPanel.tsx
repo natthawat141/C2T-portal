@@ -1,5 +1,5 @@
 import type { PhotoSelection } from "@/components/common/photoCrop";
-import { useAppearance } from "@/appearance/useAppearance";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { careRoomReference } from "./careRoom";
 import { previewText } from "./previewText";
 import { ScheduleBack } from "@/pages/member/ScheduleLink";
@@ -30,7 +30,6 @@ import {
   type ChatMessage,
   type ChatThread,
 } from "@/api/portal";
-import bridge from "@/assets/art/c2t-bridge.webp";
 import { ChatAvatar } from "./ChatAvatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,7 +142,7 @@ export function ChatThreadPanel({
   onMetadata,
 }: ChatThreadPanelProps) {
   const { language, t } = useI18n();
-  const modern = useAppearance() === "modern";
+  const art = useMemberArt("bridge");
   const copy = memberChatCopy[language];
   const [history, setHistory] = useState<MessageHistory>(pendingHistory);
   const [request, setRequest] = useState(0);
@@ -583,9 +582,9 @@ export function ChatThreadPanel({
       )}
 
       <div className="chat-history relative isolate min-h-0 flex-1 overflow-hidden bg-[#eff4fa]">
-        {!modern && (
+        {art && (
           <img
-            src={bridge}
+            {...art}
             alt=""
             className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[60%] w-full object-cover object-bottom opacity-[0.18] mix-blend-multiply sm:object-contain"
           />

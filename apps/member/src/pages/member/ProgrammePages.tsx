@@ -1,7 +1,6 @@
-import { useAppearance } from "@/appearance/useAppearance";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { sqliteMode } from "@/api/portal";
 import { programmeText } from "./programmePreviewText";
-import sessionArt from "@c2t/brand/c2t-roundtable.webp";
 import { HomeCalendarAction } from "./HomeCalendarAction";
 import { Fragment, useCallback } from "react";
 import {
@@ -309,7 +308,7 @@ export function ProgrammeDocumentsPage() {
 }
 
 export function ProgrammeSessionPage() {
-  const modern = useAppearance() === "modern";
+  const art = useMemberArt("roundtable");
   const { sessionId } = useParams<{ sessionId: string }>();
   const { language } = useI18n();
   const copy = memberCopy[language];
@@ -337,10 +336,10 @@ export function ProgrammeSessionPage() {
         {(session) => (
           <>
             <header className="rounded-2xl bg-white p-4 sm:p-6">
-              {!modern && (
+              {art && (
                 <img
                   alt=""
-                  src={sessionArt}
+                  {...art}
                   className="-mx-4 -mt-4 mb-4 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover object-[75%_62%] sm:-mx-6 sm:-mt-6 sm:h-48 sm:w-[calc(100%+3rem)]"
                 />
               )}

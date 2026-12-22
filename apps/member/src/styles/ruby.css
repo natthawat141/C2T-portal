@@ -1,11 +1,3 @@
-/* The chooser previews the same silk detail while another theme is active. */
-:root {
-  --ruby-banner:
-    url("./ruby-silk.svg") right center / min(78%, 29rem) 100% no-repeat,
-    radial-gradient(ellipse at 86% 95%, #c42e34 0%, transparent 64%),
-    linear-gradient(118deg, #650d26, #99132d 67%, #750a21);
-}
-
 html[data-member-theme="ruby"] {
   --feature-color: #80122a;
   --ruby-gold: #ffe3a7;
@@ -20,8 +12,71 @@ html[data-member-theme="ruby"] {
   --member-chat-hover: #f4dadd;
 
   .home-hero[data-featured] {
-    background: var(--ruby-banner);
+    background: white;
     box-shadow: 0 5px 14px -8px #5d0a2859;
+  }
+  .home-hero[data-featured] .home-inset {
+    background:
+      radial-gradient(ellipse at 86% 95%, #b42632, transparent 64%),
+      linear-gradient(118deg, #650d26, #99132d 67%, #750a21);
+  }
+  .home-hero .home-art {
+    height: clamp(7.25rem, 37vw, 14rem);
+    object-position: 60% 59%;
+    mask-image: none;
+    border-bottom: 2px solid #edc17f;
+  }
+  .home-hero[data-featured] .home-lead {
+    padding-block: clamp(0.875rem, 3.6vw, 1.5rem);
+    row-gap: 0.625rem;
+  }
+
+  @media (min-width: 48rem) {
+    .home-hero .home-art {
+      height: 100%;
+      width: 46%;
+      object-position: 65% 62%;
+      border: 0;
+      border-left: 2px solid #edc17f;
+    }
+    .home-hero[data-featured] .home-inset::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: url("./ruby-silk.svg") right bottom / 54% 68% no-repeat;
+      opacity: 0.3;
+    }
+    .home-hero .home-inset {
+      padding-inline: clamp(1.25rem, 2.75vw, 2.5rem);
+    }
+    .home-hero .home-art + .home-inset {
+      width: 54%;
+      margin: 0;
+    }
+    .home-hero[data-featured] .home-lead {
+      grid-template-columns: minmax(0, 1fr) auto;
+      min-height: min(24vw, 19rem);
+      align-content: center;
+      row-gap: 1rem;
+    }
+    .home-hero .agenda-date {
+      grid-area: 1 / 2;
+      width: 3.5rem;
+      padding: 0;
+      align-self: start;
+    }
+    .home-hero .home-title {
+      grid-area: 1 / 1;
+    }
+    .home-hero .home-place,
+    .home-hero .home-attendance,
+    .home-hero .home-appointment-actions {
+      grid-area: auto / 1 / auto / -1;
+    }
+    .home-hero .home-appointment-actions {
+      max-width: 18rem;
+    }
   }
   .home-hero .agenda-date,
   .home-hero .home-place svg {
@@ -45,6 +100,69 @@ html[data-member-theme="ruby"] {
     background: #eac179;
   }
 
+  .programme-scenery {
+    position: absolute;
+    inset: calc(1.125rem + env(safe-area-inset-top)) 0 auto auto;
+    z-index: -1;
+    width: min(100%, 30rem);
+    height: 6.75rem;
+    pointer-events: none;
+    object-fit: cover;
+    object-position: right 50%;
+    mask-image:
+      linear-gradient(transparent 12%, #0002 28%, black 62%, transparent 99%),
+      linear-gradient(to right, transparent, black 9%, black 94%, transparent);
+    mask-composite: intersect;
+  }
+  .programme-scenery.river {
+    object-position: center 56%;
+    opacity: 0.8;
+  }
+  .programme-scenery ~ .programme-heading {
+    align-items: start;
+    min-height: 7rem;
+  }
+  @media (min-width: 48rem) {
+    .programme-scenery {
+      width: min(49%, 25rem);
+      top: 0;
+      right: max(18%, 10.5rem);
+      height: 7.5rem;
+      object-position: center 42%;
+      mask-image:
+        linear-gradient(transparent, black 25%, black 77%, transparent),
+        linear-gradient(
+          to right,
+          transparent,
+          black 23%,
+          black 78%,
+          transparent
+        );
+    }
+    .programme-scenery ~ .programme-heading {
+      align-items: center;
+    }
+    .programme-scenery ~ .programme-heading > div:first-child {
+      max-width: 43%;
+    }
+  }
+  .programme-detail header > img {
+    height: clamp(7.25rem, 36vw, 15rem);
+    object-position: center 59%;
+  }
+  .event-body .event-cover {
+    margin: calc(-1 * var(--agenda-inset));
+    margin-bottom: var(--agenda-inset);
+    aspect-ratio: auto;
+    height: clamp(7.5rem, 33vw, 13rem);
+    border-radius: 1.125rem 1.125rem 0 0;
+  }
+  .event-cover > div {
+    display: none;
+  }
+  .event-cover img {
+    object-position: center 55%;
+  }
   .programme-header .member-segments .k-button:not([aria-current]) {
     color: var(--ink-secondary);
   }
@@ -55,8 +173,28 @@ html[data-member-theme="ruby"] {
   .inbox-filters button[aria-pressed="true"] {
     color: var(--brand-accent);
   }
-  .home-feedback .home-symbol,
-  .team-mark {
+  .team-cover > img {
+    position: static;
+    height: clamp(6.5rem, 29vw, 12rem);
+    object-position: center 48%;
+  }
+  .team-cover > div {
+    padding-top: 0.75rem;
+  }
+  .chat-history {
+    background: #f7f2ee;
+  }
+  .chat-history .message-bubble.bg-white {
+    background: var(--surface-card);
+  }
+  .chat-history > img {
+    height: auto;
+    max-height: 65%;
+    object-fit: contain;
+    object-position: center bottom;
+    opacity: 0.24;
+  }
+  .home-feedback .home-symbol {
     color: var(--ruby-bronze);
     background: var(--ruby-cream);
   }

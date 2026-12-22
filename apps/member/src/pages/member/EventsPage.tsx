@@ -20,8 +20,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { communityApi, type MemberEvent } from "@/api/community";
-import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
-import riverCover from "@/assets/art/sino-thai-welcome-arrival.png";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
@@ -38,11 +37,13 @@ import { useProgrammeResource } from "./useProgrammeResource";
 function EventCover({ event }: { event: MemberEvent }) {
   const { language } = useI18n();
   const isRiver = event.coverStyle === "river";
+  const art = useMemberArt(isRiver ? "arrival" : "skyline");
+  if (!art) return null;
 
   return (
-    <div className="relative isolate overflow-hidden rounded-xl bg-cuw-blue-soft aspect-[2/1] md:aspect-[5/4]">
+    <div className="event-cover relative isolate overflow-hidden rounded-xl bg-cuw-blue-soft aspect-[2/1] md:aspect-[5/4]">
       <img
-        src={isRiver ? riverCover : cityCover}
+        {...art}
         alt=""
         className={cn(
           "absolute inset-0 size-full object-cover",
@@ -457,6 +458,7 @@ export function EventDetailPage() {
             {!modern && <EventCover event={event} />}
             <div className="min-w-0 space-y-5">
               <header className="space-y-3">
+                {modern && <EventCover event={event} />}
                 <h1 className="text-[clamp(1.62rem,5vw,2.45rem)] leading-[1.2] font-semibold tracking-[-0.04em] text-cuw-navy [overflow-wrap:anywhere]">
                   {event.title}
                 </h1>

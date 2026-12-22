@@ -34,7 +34,7 @@ import { Link, useOutletContext } from "react-router";
 import type { MemberGroup } from "@/api/community";
 import type { ChatThread, ProgrammeSession } from "@/api/portal";
 import type { Language } from "@/api/types";
-import roundtableArt from "@c2t/brand/c2t-roundtable.webp";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { ConversationPreview } from "@/components/chat/ConversationPreview";
 import { chatPath } from "@/components/chat/chatDraft";
 import { Button } from "@/components/ui/button";
@@ -491,7 +491,7 @@ export function HomePage() {
   const community = communityCopy[language];
   const { group, seenGroup } = useMemberGroup();
   const desktop = useIsDesktop();
-  const modern = useAppearance() === "modern";
+  const art = useMemberArt("roundtable");
   const {
     sessions,
     invitations,
@@ -540,9 +540,9 @@ export function HomePage() {
         aria-busy={loading}
         data-featured={featured && !loading ? "" : undefined}
       >
-        {!modern && featured && (
+        {art && featured && (
           <img
-            src={roundtableArt}
+            {...art}
             alt=""
             fetchPriority="high"
             className="home-art pointer-events-none"

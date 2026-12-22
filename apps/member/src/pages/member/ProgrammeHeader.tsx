@@ -3,7 +3,7 @@ import { sqliteMode } from "@/api/portal";
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 import { CalendarDays, Ticket, GraduationCap } from "lucide-react";
-import skylineArt from "@/assets/art/sino-thai-skyline-hero.png";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
@@ -25,6 +25,7 @@ export function ProgrammeHeader({
   const { pathname, search } = useLocation();
   const learning = programmeCopy[language].learning;
   const events = pathname.startsWith("/events");
+  const art = useMemberArt(events && modern ? "arrival" : "skyline");
   const detail = pathname.startsWith("/programme/");
   const studying = !events && new URLSearchParams(search).has("learning");
   const links = [
@@ -49,10 +50,17 @@ export function ProgrammeHeader({
   ];
   return (
     <header className="programme-header relative isolate -mx-4 -mt-5 overflow-hidden bg-white px-4 sm:-mx-7 sm:-mt-8 sm:px-7 lg:mx-0 lg:mt-0 lg:rounded-2xl lg:pb-5 max-lg:pt-[env(safe-area-inset-top)]">
-      {!modern && (
+      {art && modern && !detail && (
+        <img
+          {...art}
+          alt=""
+          className={events ? "programme-scenery river" : "programme-scenery"}
+        />
+      )}
+      {art && !modern && (
         <>
           <img
-            src={skylineArt}
+            {...art}
             alt=""
             className="pointer-events-none max-lg:hidden absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-[right_55%] opacity-60 sm:w-4/5 lg:w-3/5"
           />

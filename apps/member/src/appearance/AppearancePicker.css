@@ -142,8 +142,13 @@
   background: #f7f2ed;
 }
 [data-preview="ruby"] .preview-feature {
-  background: var(--ruby-banner);
+  background:
+    linear-gradient(90deg, #82132a 32%, transparent 69%),
+    url("../assets/art/ruby/preview-ruby.webp") right 62% / cover;
   color: #ffe4ac;
+}
+[data-preview="ruby"] .preview-feature > span {
+  display: none;
 }
 [data-preview="ruby"] .preview-contact i:nth-child(2) {
   background: #bf9456;

@@ -1,4 +1,4 @@
-import { useAppearance } from "@/appearance/useAppearance";
+import { useMemberArt } from "@/appearance/useMemberArt";
 import { sqliteMode } from "@/api/portal";
 import { PublishedGroupChat } from "./PublishedGroupChat";
 import { useMemberGroup } from "./useMemberGroup";
@@ -20,7 +20,6 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import groupArt from "@/assets/art/garden.webp";
 import { PersonAvatar } from "@/components/chat/ChatAvatar";
 import { communityApi, type MemberGroup } from "@/api/community";
 import { useI18n } from "@/i18n";
@@ -404,7 +403,7 @@ function Overview({ group }: { group: MemberGroup }) {
   const labels = groupCopy[language];
   const ranked =
     group.rankingStatus === "published" && group.leaderboard.length > 0;
-  const modern = useAppearance() === "modern";
+  const art = useMemberArt("garden");
   const longName = [...group.title].length > 10;
   const links = sqliteMode
     ? [
@@ -435,15 +434,15 @@ function Overview({ group }: { group: MemberGroup }) {
   return (
     <>
       <section className="team-cover isolate relative overflow-hidden lg:rounded-3xl lg:mx-6 lg:mt-5">
-        {!modern && (
+        {art && (
           <img
-            src={groupArt}
+            {...art}
             alt=""
             className="absolute inset-0 -z-20 size-full object-cover object-[center_61%]"
           />
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 pt-[clamp(4rem,18vw,8rem)] text-white sm:px-6">
-          {modern && (
+          {!art && (
             <span className="team-mark" aria-hidden>
               <UsersRound size={26} />
             </span>

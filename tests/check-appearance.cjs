@@ -1,5 +1,13 @@
 const assert = require("node:assert/strict");
 
+async function checkRubyArt(image, scene) {
+  await image.waitFor();
+  assert.equal(await image.getAttribute("alt"), "");
+  await image.evaluate((img) => img.decode());
+  assert.ok((await image.getAttribute("src")).includes(scene + "-ruby"));
+  return image.boundingBox();
+}
+
 // Check the hit areas, not only the glyphs. A badge must never move a tab.
 async function checkDock({ page, id }, theme) {
   await page.goto("/home");
@@ -190,11 +198,14 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
     await chat.goto("/chats/rm-concierge");
     const draft = chat.locator("main textarea").first();
     await draft.fill("Unsent message");
+    const backdrop = chat.locator(".chat-history > img");
+    assert.equal(await backdrop.count(), 0);
     await page
       .locator("label")
       .filter({ has: choice(redGold) })
       .click();
     await active(chat, "ruby");
+    await checkRubyArt(backdrop, "bridge");
     assert.equal(await draft.inputValue(), "Unsent message");
     await page.reload();
     await active(page, "ruby");
@@ -204,12 +215,50 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
     await page.goto("/home");
     const hero = page.locator(".home-hero[data-featured]");
     await hero.waitFor();
-    assert.equal(await hero.locator(".home-art").count(), 0);
+    const heroImage = hero.locator(".home-art");
+    const rubyPicture = await checkRubyArt(heroImage, "roundtable");
+    const imageURL = await heroImage.evaluate((img) => img.currentSrc);
+    const rubyTitle = await hero.locator("h1").boundingBox();
+    assert.ok(rubyTitle.y >= rubyPicture.y + rubyPicture.height);
+    assert.ok(await hero.locator(".agenda-date").isVisible());
     assert.match(
-      await hero.evaluate((el) => getComputedStyle(el).backgroundImage),
+      await hero
+        .locator(".home-inset")
+        .evaluate((el) => getComputedStyle(el).backgroundImage),
       /gradient/,
     );
     await screenshot(page, "home-ruby");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The image and text can reflow on different frames during a resize.
+    await page.waitForFunction(() => {
+      const card = document.querySelector(".home-hero[data-featured]");
+      const art = card?.querySelector(".home-art")?.getBoundingClientRect();
+      const info = card?.querySelector(".home-lead")?.getBoundingClientRect();
+      return art?.width && info?.width && info.right <= art.left + 1;
+    });
+    await screenshot(page, "home-ruby-wide");
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [route, selector, scene] of [
+      ["/programme", ".programme-scenery", "skyline"],
+      ["/events", ".programme-scenery", "arrival"],
+      ["/group", ".team-cover img", "garden"],
+    ]) {
+      await page.goto(route);
+      await checkRubyArt(page.locator(selector), scene);
+      await screenshot(page, scene + "-ruby");
+    }
+    // Block only the image request, not the Vite module that provides its URL.
+    await page.route(imageURL, (route) => route.abort());
+    const failed = page.waitForEvent(
+      "requestfailed",
+      (request) => request.url() === imageURL,
+    );
+    await page.goto("/home");
+    await failed;
+    await heroImage.waitFor({ state: "detached" });
+    await hero.locator(".home-appointment-actions .member-action").click();
+    await page.waitForURL(/\/(programme\/sessions|events)\//);
+    await page.unroute(imageURL);
     await page.goto("/account/settings");
     await page
       .locator("label")
@@ -217,6 +266,7 @@ module.exports = async function checkAppearance(browser, member, screenshot) {
       .click();
     await active(page, "classic");
     await active(chat, "classic");
+    await chat.locator('.chat-history > img[src*="c2t-bridge"]').waitFor();
     assert.equal(await draft.inputValue(), "Unsent message");
     await chat.close();
     await screenshot(page, "appearance-classic");
