@@ -23,6 +23,22 @@ globalThis.fetch = async (url, options) => {
     );
   if (question === "ทดสอบตัดการเชื่อมต่อ") throw new Error("hidden-body");
   if (question === "ทดสอบไม่มีข้อความ") return Response.json({ choices: [] });
+  if (messages[0].content.includes("แยกข้อมูลกิจกรรม")) {
+    const payload = JSON.parse(messages[1].content);
+    assert.deepEqual(Object.keys(payload).sort(), ["question", "today"]);
+    const fields = question.includes("QA-unsafe")
+      ? { title: "forged", action: "event.publish", id: "foreign" }
+      : {
+          title: "QA Dinner",
+          venue: "River Room",
+          starts: "2031-01-15T18:00",
+          ends: "2031-01-15T20:00",
+          type: "network",
+        };
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(fields) } }],
+    });
+  }
   const team = Object.hasOwn(totals, "ภาระงานของทีม");
   return Response.json({
     choices: [

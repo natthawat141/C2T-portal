@@ -12,6 +12,8 @@ import {
   CornerUpLeft,
   Ellipsis,
   FilePenLine,
+  MessagesSquare,
+  ClipboardList,
   Headset,
   LockKeyhole,
   Plus,
@@ -462,6 +464,19 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
             </MantineActionIcon>
           }
           items={[
+            t.canOpen &&
+              can("internal.send") && {
+                label: "คุยกับทีมเรื่องนี้",
+                icon: MessagesSquare,
+                run: () => go({ view: "team", tab: "chat", from: t.id }),
+              },
+            t.canOpen &&
+              can("internal.create") &&
+              !resolved && {
+                label: "มอบงานภายในทีม",
+                icon: ClipboardList,
+                run: () => go({ view: "team", tab: "board", from: t.id }),
+              },
             can("case.transfer") &&
               !resolved &&
               !t.offered && {

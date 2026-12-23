@@ -1,3 +1,4 @@
+import { staffRequest } from "./assistant-requests.js";
 import type {
   AssistantResult,
   OfficeContext,
@@ -29,7 +30,6 @@ const catalog = {
   grades: ["สรุปผลคะแนน", "เกรด คะแนน ผลการเรียน grades scores"],
   staff: ["บัญชีเจ้าหน้าที่", "เจ้าหน้าที่ ระบบ บัญชีผู้ใช้ staff accounts"],
   chat_summary: ["สรุปแชตที่เลือก", "สรุปแชต คุยเรื่องอะไร conversation summary"],
-  reply_draft: ["ร่างคำตอบให้สมาชิก", "ช่วยตอบแชต เขียนข้อความ draft reply"],
   my_scope: ["สิทธิ์ของฉัน", "ทำอะไรได้บ้าง หน้าที่ สิทธิ์ permissions access"],
 } as const;
 export type Action = keyof typeof catalog;
@@ -56,8 +56,6 @@ export function toolsFor(a: OfficeContext) {
       (a.role === "R" && a.actions.includes("chat.read")))
   ) {
     names.push("chat_summary");
-    if (a.role === "R" && a.actions.includes("chat.send"))
-      names.push("reply_draft");
   }
   names.push("my_scope");
   return names.map((name) => ({ name, title: catalog[name][0] }));
@@ -103,8 +101,12 @@ export async function assist(
   const a = c.a;
   const available = toolsFor(a);
   check(available.length);
+  if (tool === "ask_workspace" && input.question) {
+    const request = staffRequest(input.question, d);
+    if (request) return request;
+  }
   const action = tool === "ask_workspace" ? match(input.question || "") : tool;
-  const roomAction = action === "chat_summary" || action === "reply_draft";
+  const roomAction = action === "chat_summary";
   if (
     !action ||
     !available.some((t) => t.name === action) ||
@@ -142,7 +144,6 @@ export async function assist(
     const recent = posts.filter((m) => !m.system && m.text.trim()).slice(-12);
     if (!recent.length) return summary("ยังไม่มีข้อความให้สรุปในห้องนี้");
     const last = recent.at(-1)!;
-    const member = recent.filter((m) => !m.staff).at(-1);
     const staff = recent.filter((m) => m.staff).at(-1);
     const replies = recent.slice(staff ? recent.indexOf(staff) + 1 : 0);
     const selection =
@@ -175,17 +176,6 @@ export async function assist(
       })),
     );
     result.method = "extractive";
-    if (action === "reply_draft" && member && !t.readOnly && !last.staff) {
-      result.basedOn = posts.at(-1)?.id;
-      const topic =
-        subjects.filter((s) => s !== "ขอให้โทรกลับ").join("และ") || "ที่แจ้งมา";
-      result.draft = /[一-鿿]/u.test(member.text)
-        ? "您好，感谢您的消息。请稍候，我会先为您核实相关信息。"
-        : /[a-z]{3}/i.test(member.text) && !/[ก-๙]/.test(member.text)
-          ? "Thank you for your message. Let me check the details for you."
-          : "ขอบคุณที่แจ้งนะคะ ขอเวลาตรวจสอบเรื่อง" + topic + " ให้ก่อนนะคะ";
-    } else if (action === "reply_draft")
-      result.summary += "\nไม่มีคำถามใหม่ให้ร่างคำตอบ";
     return result;
   }
   await c.tx.staffAction.create({

@@ -1,4 +1,4 @@
-import { Assistant, type InsertDraft } from "./Assistant";
+import { Assistant } from "./Assistant";
 import { CaseFile } from "./CaseFile";
 import {
   useState,
@@ -270,9 +270,7 @@ export function Header({
   aside,
   crumb,
   global = false,
-  insertDraft,
 }: {
-  insertDraft?: InsertDraft;
   global?: boolean;
   children?: ReactNode;
   back?: Query;
@@ -344,7 +342,7 @@ export function Header({
           {aside}
           {children}
         </div>
-        <Assistant insert={insertDraft} />
+        <Assistant />
       </header>
       <div data-tour-start="" />
     </>

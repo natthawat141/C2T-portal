@@ -22,6 +22,9 @@ import {
 type Recipient = AudienceRow & { batches: number[] };
 export function Publish({ meeting: e }: { meeting: Meeting }) {
   const { d, session, edit, run, go, busy } = useOffice();
+  const proposal = d.assistantDrafts.some(
+    (r) => r.kind === "event" && r.event === e.id,
+  );
   const [other, choose] = useState<string[]>([]);
   const [excluded, exclude] = useState(new Set<string>());
   const [term, search] = useState("");
@@ -99,7 +102,7 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
   function confirm() {
     if (!preview || missingScope || !picked.length) return;
     edit({
-      title: "ยืนยันส่งคำเชิญ",
+      title: proposal ? "อนุมัติร่างกิจกรรมและส่งคำเชิญ" : "ยืนยันส่งคำเชิญ",
       size: 485,
       note: (
         <>
@@ -130,7 +133,10 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
           {e.remindAt && <p>เตือนผู้ที่ยังไม่ตอบ {dateTime(e.remindAt)} น.</p>}
         </>
       ),
-      submit: "เผยแพร่และส่ง " + picked.length + " คน",
+      submit:
+        (proposal ? "อนุมัติและเผยแพร่ให้ " : "เผยแพร่และส่ง ") +
+        picked.length +
+        " คน",
       save: async () => {
         const result = await run("event.publish", {
           event: e.id,

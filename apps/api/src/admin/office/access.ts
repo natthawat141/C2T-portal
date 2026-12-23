@@ -161,6 +161,18 @@ export const policies: Record<OfficeRole, Policy> = {
       " room.create room.invite room.leave room.helper room.transfer poll.respond member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
   ),
 };
+// Only operational staff in this cohort can participate. Task assignment
+// follows the existing supervisor permission, regardless of other grants.
+for (const role of ["X", "L", "H", "R", "C", "P", "B"] as const) {
+  const policy = policies[role];
+  policy.pages.splice(1, 0, "team");
+  policy.actions.push("internal.send", "internal.read", "internal.move");
+  if (policy.actions.includes("task.assign"))
+    policy.actions.push("internal.create");
+  if (policy.actions.includes("event.save")) policy.actions.push("draft.save");
+  if (policy.actions.includes("attendance.open"))
+    policy.actions.push("draft.approve");
+}
 export const matrix = Object.entries(policies).map(([role, p]) => ({
   role: role as OfficeRole,
   ...p,
@@ -275,6 +287,6 @@ export function allow(actor: OfficeContext, action: string) {
 /** Academic corrections require a deliberate reopen. Member care, appeals and
  * replacing a lost certificate are independent of the teaching calendar. */
 export const academicWrite = (action: string) =>
-  /^(event|group|score|team|grade|attendance|survey|poll)\.|^member\.(rsvp|checkin|survey|add|review|move)$/.test(
+  /^(draft|event|group|score|team|grade|attendance|survey|poll)\.|^member\.(rsvp|checkin|survey|add|review|move)$/.test(
     action,
   );

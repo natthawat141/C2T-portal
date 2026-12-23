@@ -1,6 +1,7 @@
 import type { OfficeData, PageKey } from "@c2t/types/office";
 import {
   Inbox,
+  Columns3,
   ListTodo,
   Users,
   Headset,
@@ -28,6 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 export const links: Record<PageKey, [string, LucideIcon, string]> = {
+  team: ["แชตและบอร์ดงาน", Columns3, "ทีมภายใน"],
   chats: ["แชตสมาชิก", MessagesSquare, "ดูแลสมาชิก"],
   tasks: ["งานติดตาม", ListTodo, "ดูแลสมาชิก"],
   work: ["วันนี้", Inbox, "งานประจำรุ่น"],
@@ -57,6 +59,7 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
 };
 export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   return {
+    team: (d.team?.unread ?? 0) + (d.team?.waiting ?? 0),
     chats: d.chat?.threads.reduce(
       (n, r) => n + r.unread + Number(!!r.invited),
       0,
@@ -73,6 +76,12 @@ export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   };
 }
 export const actionLabels: Record<string, string> = {
+  "internal.send": "ส่งข้อความภายในทีม",
+  "internal.read": "อ่านแชตภายในของตน",
+  "internal.create": "มอบหมายงานในทีม",
+  "internal.move": "อัปเดตสถานะงานในทีม",
+  "draft.save": "บันทึกร่างจาก Ask AI",
+  "draft.approve": "อนุมัติเปิดรอบเช็กชื่อ",
   "chat.send": "ส่งข้อความในห้องดูแล",
   "chat.read": "อ่านแชตสมาชิกตามสิทธิ์",
   "chat.inspect": "ตรวจอ่านแชต RM โดยไม่รับช่วง",

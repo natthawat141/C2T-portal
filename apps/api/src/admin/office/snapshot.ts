@@ -1,3 +1,5 @@
+import { projectTeam } from "./team.js";
+import { assistantDrafts } from "./assistant-drafts.js";
 import { gradebook } from "./gradebook.js";
 import { directThreads } from "./direct.js";
 import { directory, roomSnapshot, roomMetrics } from "./rooms.js";
@@ -42,21 +44,8 @@ import {
 import { academicWrite, matrix, catalogue } from "./access.js";
 import type { Tx } from "../policy.js";
 
-export type CaseMeta = {
-  type: string;
-  priority: string;
-  updated: string;
-  parent?: string;
-  contact?: string;
-  initiator?: string;
-  waiting?: "member" | "team" | "staff";
-  offered?: string;
-  due?: string;
-  takeover?: string;
-  takeoverUntil?: string;
-  previous?: string;
-  event?: string;
-};
+import { caseAccess, type CaseMeta } from "./case-access.js";
+export { caseAccess, type CaseMeta } from "./case-access.js";
 export type DealMeta = {
   need: string;
   description: string;
@@ -114,43 +103,6 @@ function activeCall(c: Ctx, i: Invite) {
         },
       }
     : {};
-}
-export function caseAccess(
-  a: OfficeContext,
-  info: CaseMeta,
-  row: { ownerGrantId: string | null; language: string },
-  e: { rmGrantId: string | null; team: string; id: string },
-  f: Facts,
-) {
-  const actualOwner = info.takeover || row.ownerGrantId;
-  const owned = !!actualOwner && actualOwner === a.grant;
-  const central =
-    a.role === "C" &&
-    row.language === a.language &&
-    e.team === a.team &&
-    info.type === "general";
-  const lead = a.role === "H" && e.team === a.team;
-  const rm = a.role === "R" && assignedTo(a, f, e);
-  const member = a.role === "M" && a.id === e.id;
-  const full = ["X", "L"].includes(a.role);
-  const toMe = info.offered === a.grant && (central || rm || lead || full);
-  const canOpen =
-    full ||
-    member ||
-    (owned && (central || lead || rm)) ||
-    (rm && info.type === "private" && !actualOwner && !info.offered);
-  const canTake = !actualOwner && !info.offered && (central || full || lead);
-  const canAnswer =
-    canOpen &&
-    !member &&
-    (owned || (!info.takeover && (a.role === "L" || (rm && !actualOwner))));
-  return {
-    show: canOpen || canTake || lead || toMe,
-    canOpen,
-    canTake,
-    canAnswer,
-    toMe,
-  };
 }
 export function publicDeal(
   a: OfficeContext,
@@ -358,6 +310,7 @@ export async function project(
     teams: [],
     history: [],
     cases: [],
+    assistantDrafts: [],
     needs: [],
     deals: [],
     notices: [],
@@ -545,6 +498,8 @@ export async function project(
         e.state !== "draft" &&
         f.get("invite", keyFor(e.id, a.id))),
   );
+  if (a.actions.includes("draft.save"))
+    data.assistantDrafts = assistantDrafts(c, data.meetings, selected.count);
   const attendance = await tx.classAttendance.findMany({
     where: { sessionId: { in: sessionIds } },
   });
@@ -662,6 +617,7 @@ export async function project(
     data.cases.sort((x, y) => y.updated.localeCompare(x.updated));
   }
   const needs = f.list<Need>("need").sort(byTime);
+  if (can("team")) data.team = await projectTeam(c, data.cases);
   if (can("needs") || memberRole)
     data.needs = needs
       .filter(

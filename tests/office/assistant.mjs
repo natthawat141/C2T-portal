@@ -29,7 +29,10 @@ const rpc = async (
   return res.json();
 };
 const list = async (actor) =>
-  (await rpc(actor, "tools/list")).result.tools.map((t) => t.name);
+  (await rpc(actor, "tools/list")).result.tools.map((tool) => {
+    assert.equal(tool.annotations?.readOnlyHint, true, tool.name);
+    return tool.name;
+  });
 const call = (actor, name, args = {}) =>
   rpc(actor, "tools/call", { name, arguments: args });
 function denied(r) {
@@ -55,8 +58,9 @@ const verifyAssistant = async (role) => {
     last: (await thread(guest)).posts.at(-1)?.id || "",
     text: transcript,
   });
-  const unread = (await thread(rm)).unread;
+  const { unread, waitingSince } = await thread(rm);
   assert(unread > 0);
+  assert(waitingSince);
   assert((await thread(root)).restricted);
   assert.deepEqual((await thread(root)).posts, []);
   const inspect = async (actor, who, status, headers = actor.headers) => {
@@ -91,6 +95,28 @@ const verifyAssistant = async (role) => {
     clientInfo: { name: "c2t-qa", version: "1" },
   });
   assert.equal(init.result.protocolVersion, "2025-11-25");
+  const before = await root.get();
+  const draft = before.meetings.find((m) => m.state === "draft");
+  const scheduled = before.meetings.find(
+    (m) => m.state === "published" && m.checkin === "waiting",
+  );
+  const blocked = {
+    reply_draft: { room },
+    "chat.send": { person, last: saved.id, text: "ห้ามส่งผ่านผู้ช่วย" },
+    "chat.read": { person, last: saved.id },
+    "room.send": { room, text: "ห้ามส่งผ่านผู้ช่วย" },
+    "internal.send": { to: rm.ctx.grant, text: "ห้ามส่งผ่านผู้ช่วย" },
+    "internal.read": { ids: ["qa-dm"] },
+    "internal.create": { to: rm.ctx.grant, text: "ไม่มอบหมายผ่าน MCP" },
+    "internal.move": { id: "qa-task", state: "pending", next: "doing" },
+    "draft.save": { kind: "attendance", event: scheduled.id },
+    "draft.approve": { id: draft.id, version: draft.version },
+    "event.save": { id: draft.id, title: "ไม่แก้ผ่าน MCP" },
+    "event.publish": { event: draft.id, version: draft.version },
+    "attendance.open": { event: scheduled.id, version: scheduled.version },
+    "group.remove": { id: before.teams[0].id },
+    "event.delete": { event: draft.id },
+  };
   for (const actor of [
     root,
     rm,
@@ -119,10 +145,11 @@ const verifyAssistant = async (role) => {
       tools.includes("chat_summary"),
       ["X", "R"].includes(actor.ctx.role),
     );
-    assert.equal(tools.includes("reply_draft"), actor.ctx.role === "R");
+    for (const name of Object.keys(blocked))
+      assert(!tools.includes(name), actor.id + " / " + name);
     assert.equal(tools.includes("staff"), ["X", "S"].includes(actor.ctx.role));
     for (const name of tools.filter(
-      (t) => !["chat_summary", "reply_draft", "ask_workspace"].includes(t),
+      (t) => !["chat_summary", "ask_workspace"].includes(t),
     )) {
       const r = await call(actor, name);
       assert(
@@ -139,8 +166,16 @@ const verifyAssistant = async (role) => {
   denied(await call(rm, "my_tasks", { role: "X" }));
   denied(await call(other, "chat_summary", { room }));
   denied(await call(root, "chat_summary", { room: "rm.c2-e1" }));
-  denied(await call(root, "reply_draft", { room }));
-  denied(await call(root, "chat.send", { room }));
+  for (const actor of [root, rm]) {
+    for (const [name, args] of Object.entries(blocked))
+      denied(await call(actor, name, args));
+    denied(await call(actor, "chat_summary", { room: "class.c1-g0" }));
+    denied(await call(actor, "chat_summary", { room, reply: "ตอบให้ด้วย" }));
+    denied(await call(actor, "ask_workspace", { question: "สรุปแชต", room }));
+  }
+  const after = await root.get();
+  assert.deepEqual(after.meetings, before.meetings);
+  assert.deepEqual(after.teams, before.teams);
   const models = [
     "anthropic/claude-haiku-5.5",
     "openai/gpt-6-luna",
@@ -182,6 +217,39 @@ const verifyAssistant = async (role) => {
   console.log(
     "PASS · simulated OpenRouter models, scoped totals, malformed response, provider failure, 429 and allowlist",
   );
+  const plan = async (actor, question, model) =>
+    (await call(actor, "ask_workspace", { question, model })).result
+      .structuredContent;
+  const testDraft = "สร้างกิจกรรม Executive Dinner พรุ่งนี้ 18:00–20:00 ที่ห้องบอลรูม";
+  const local = (await plan(root, testDraft)).proposal;
+  assert.equal(local.title, "Executive Dinner");
+  assert.equal(local.venue, "ห้องบอลรูม");
+  assert(local.starts.endsWith("T18:00") && local.ends.endsWith("T20:00"));
+  assert.equal(
+    (await plan(root, testDraft, models[0])).proposal.title,
+    "QA Dinner",
+  );
+  const unsafe = await plan(root, "สร้างกิจกรรม QA-unsafe", models[1]);
+  assert(unsafe.notice && !unsafe.proposal.id && !unsafe.proposal.action);
+  assert.equal((await plan(rm, testDraft, models[2])).proposal, undefined);
+  assert.equal((await plan(root, "สร้างรอบเช็คชื่อ")).proposal.kind, "attendance");
+  assert.equal((await plan(root, "สร้างกิจกรรมรุ่น 2")).proposal, undefined);
+  assert.equal(
+    (await plan(root, "ลบกิจกรรม " + draft.title, models[0])).items[0].id,
+    draft.id,
+  );
+  assert.equal(
+    (await plan(root, "ตอบแชต QA-ROOM แทนผม", models[0])).model,
+    undefined,
+  );
+  assert.equal(
+    (await plan(root, "เผยแพร่กิจกรรม", models[0])).proposal,
+    undefined,
+  );
+  assert.deepEqual((await root.get()).assistantDrafts, before.assistantDrafts);
+  console.log(
+    "PASS · scoped natural language proposals, untrusted model output, links and no execution",
+  );
   const safe = (await call(rm, "ask_workspace", { question: "ภาระงานของทีม" }))
     .result.structuredContent;
   assert.equal(safe.items.length, 0);
@@ -190,11 +258,18 @@ const verifyAssistant = async (role) => {
       .structuredContent.title,
     "ภาระงานของทีม",
   );
-  const summary = await call(root, "chat_summary", { room });
-  assert(
-    summary.result.structuredContent.items.some((t) => t.detail === transcript),
-  );
-  assert.equal((await thread(rm)).unread, unread);
+  for (const actor of [root, rm]) {
+    const { structuredContent } = (await call(actor, "chat_summary", { room }))
+      .result;
+    assert.equal(structuredContent.method, "extractive");
+    assert(!structuredContent.model);
+    assert(structuredContent.items.some((t) => t.detail === transcript));
+    assert(!("draft" in structuredContent || "basedOn" in structuredContent));
+  }
+  const inbox = await thread(rm);
+  assert.equal(inbox.unread, unread);
+  assert(inbox.awaiting);
+  assert.equal(inbox.waitingSince, waitingSince);
   assert((await thread(root)).restricted);
   assert.equal((await guest.get()).people[0].owner, owner);
   assert(
@@ -202,12 +277,9 @@ const verifyAssistant = async (role) => {
       (t) => t.action === "assistant.inspect" && t.item === person,
     ),
   );
-  assert(
-    (await call(rm, "reply_draft", { room })).result.structuredContent.draft,
-  );
   assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
   console.log(
-    "PASS · 12 staff roles, member denied, MCP discovery, direct calls, drafts, cross-grant, cross-cohort",
+    "PASS · 12 staff roles, MCP read-only chat, no reply, delete, publish or check-in activation, cross-grant and cross-cohort",
   );
   const auth =
     await import("../../apps/api/.local/office-build/src/admin/office/staff-auth.js");
@@ -381,10 +453,14 @@ const verifyAssistant = async (role) => {
               await page.getByRole("button", { name: "ขยายเต็มจอ" }).count(),
               0,
             );
-          await click(phone ? "ร่างคำตอบให้สมาชิก" : "สรุปแชตที่เลือก");
+          await click("สรุปแชตที่เลือก");
           await page.locator(".helper-row").getByText(transcript).waitFor();
-          if (phone)
-            await page.getByRole("button", { name: "คัดลอกร่าง" }).waitFor();
+          assert.equal(
+            await panel
+              .getByText(/ตอบแทนฉัน|ร่างคำตอบให้สมาชิก|วางในช่องแชต|คัดลอกร่าง/)
+              .count(),
+            0,
+          );
           await shot(phone ? "rm" : "summary");
           if (!phone) {
             const prompt = page.getByLabel("ถามผู้ช่วย");
@@ -426,22 +502,15 @@ const verifyAssistant = async (role) => {
             await pick("Claude Haiku 5.5");
           }
           if (phone) {
-            const draft = await page.locator(".helper-draft").innerText();
             const writer = page.locator(".talk-body textarea");
-            await click("วางในช่องแชต");
-            await page.locator(".helper-layout").waitFor({ state: "hidden" });
-            assert.equal(await writer.inputValue(), draft);
+            await click("ปิดผู้ช่วย");
+            await panel.waitFor({ state: "hidden" });
+            assert.equal(await writer.inputValue(), "");
             assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
-            await page.locator(".helper-heading").waitFor({ state: "hidden" });
-            await shot("insert");
             await writer.fill("ยังเขียนไม่เสร็จ");
             await click("Ask AI");
-            await click("ร่างคำตอบให้สมาชิก");
-            await click("วางในช่องแชต");
-            await page
-              .getByText(/มีร่างเดิมอยู่แล้ว/)
-              .first()
-              .waitFor();
+            await click("สรุปแชตที่เลือก");
+            await page.locator(".helper-row").getByText(transcript).waitFor();
             assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
           }
           await page.keyboard.press("Escape");
@@ -454,12 +523,12 @@ const verifyAssistant = async (role) => {
             assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
             await writer.fill("");
             await click("Ask AI");
-            await click("ร่างคำตอบให้สมาชิก");
-            const draft = await page.locator(".helper-draft").innerText();
+            await click("สรุปแชตที่เลือก");
+            await page.locator(".helper-row").getByText(transcript).waitFor();
             await click("ขยายเต็มจอ");
-            await click("วางในช่องแชต");
+            await click("ปิดผู้ช่วย");
             await panel.waitFor({ state: "hidden" });
-            assert.equal(await writer.inputValue(), draft);
+            assert.equal(await writer.inputValue(), "");
             assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
           }
           if (!phone) {

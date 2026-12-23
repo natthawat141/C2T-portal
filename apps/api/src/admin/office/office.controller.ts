@@ -1,3 +1,9 @@
+import { teamCommand } from "./team.js";
+import {
+  draftCommand,
+  allowDraft,
+  checkDraftAudience,
+} from "./assistant-drafts.js";
 import { progress, tourSummary } from "../../tour-progress.js";
 import { directCommand, reviewConversation } from "./direct.js";
 import { roomCommand } from "./rooms.js";
@@ -95,12 +101,17 @@ const txOptions = { timeout: 30000, maxWait: 8000 };
 async function write(c: Ctx, action: string, p: Input) {
   if (meta(c.f).state === "alumni" && academicWrite(action))
     assert(false, "รุ่นนี้จบแล้ว เปิดรุ่นอีกครั้งก่อนแก้ข้อมูลหลักสูตร");
+  if (action.startsWith("internal.")) return teamCommand(c, action, p);
+  if (action.startsWith("draft.")) return draftCommand(c, action, p);
   if (action.startsWith("room.")) return roomCommand(c, action, p);
   if (action.startsWith("chat.") || action === "member.message")
     return directCommand(c, action, p);
   if (action.startsWith("poll.")) return polls(c, action, p);
   if (action.startsWith("task.")) return followUps(c, action, p);
-  if (action === "event.publish") return publishAcross(c, p);
+  if (action === "event.publish") {
+    checkDraftAudience(c, p);
+    return publishAcross(c, p);
+  }
   if (
     action === "event.change" ||
     action === "event.finish" ||
@@ -579,7 +590,11 @@ export class OfficeController {
           const result = await assist(c, data, name, args);
           return {
             result,
-            totals: args.model ? await assistantTotals(c, data) : undefined,
+            totals: args.model
+              ? result.localOnly
+                ? {}
+                : await assistantTotals(c, data)
+              : undefined,
           };
         }, txOptions),
       raw,
@@ -654,6 +669,7 @@ export class OfficeController {
         const { c } = await context(tx, r, cohort, grant, request);
         actor = c.a;
         allow(c.a, action);
+        if (action.startsWith("draft.")) allowDraft(c.a, action, data);
         const digestKey = digest(JSON.stringify([c.a.id, c.a.grant, request]));
         const bodyKey = digest(JSON.stringify([action, data.raw]));
         const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
@@ -666,6 +682,10 @@ export class OfficeController {
         }
         if (
           ![
+            "internal.send",
+            "internal.read",
+            "internal.create",
+            "internal.move",
             "chat.read",
             "chat.send",
             "room.read",
@@ -721,6 +741,7 @@ export class OfficeController {
               entityId: result.id ?? cohort,
               permission: c.a.role,
               reason:
+                !action.startsWith("internal.") &&
                 typeof data.raw.reason === "string"
                   ? data.raw.reason.substring(0, 500)
                   : null,
@@ -733,6 +754,10 @@ export class OfficeController {
             "call.begin",
             "call.end",
             "chat.send",
+            "internal.send",
+            "internal.read",
+            "internal.create",
+            "internal.move",
             "chat.read",
             "room.send",
             "room.read",

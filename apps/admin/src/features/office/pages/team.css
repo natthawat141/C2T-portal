@@ -1,0 +1,167 @@
+.team-chat,
+.team-board,
+.team-directory,
+.team-thread,
+.team-no-target,
+.team-log {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.team-chat {
+  display: grid;
+  grid-template-columns: clamp(238px, 26vw, 335px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.team-directory {
+  border-right: 1px solid var(--line);
+}
+.team-search,
+.team-target,
+.team-case {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.team-search .searchbox {
+  width: 100%;
+}
+.team-target,
+.team-contact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.team-contact {
+  width: 100%;
+  padding: 12px 16px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+.team-contact:hover {
+  background: var(--side);
+}
+.team-contact[aria-current="true"] {
+  border-left-color: var(--ink);
+  background: var(--wash);
+}
+.team-identity {
+  min-width: 0;
+  flex: 1;
+}
+.team-body {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.team-back {
+  display: none;
+}
+.team-roster,
+.team-log,
+.team-thread,
+.team-board,
+.team-columns > section {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.team-log {
+  gap: 14px;
+  padding: 18px;
+}
+.team-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  align-self: flex-start;
+  max-width: min(88%, 550px);
+}
+.team-item.team-sent {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.team-note {
+  max-width: 100%;
+  padding: 9px 13px;
+  background: var(--wash);
+  border-radius: 12px 12px 12px 2px;
+}
+.team-sent .team-note {
+  background: #e9f2fc;
+  border-radius: 12px 12px 2px 12px;
+}
+.team-compose {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.team-compose .compact-select {
+  max-width: 220px;
+}
+.team-columns {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  background: var(--side);
+}
+.team-columns > section {
+  padding: 14px;
+  border-right: 1px solid var(--line);
+}
+.team-columns > section:last-child {
+  border-right: 0;
+}
+.team-job {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.team-item .team-job {
+  width: min(330px, 100%);
+  min-width: min(230px, 100%);
+}
+@media (max-width: 950px) {
+  .team-columns {
+    display: block;
+    overflow: auto;
+  }
+  .team-columns > section {
+    border-right: 0;
+  }
+}
+@media (max-width: 760px) {
+  .team-chat {
+    display: flex;
+  }
+  .team-open .team-directory,
+  .team-no-target {
+    display: none;
+  }
+  .team-directory {
+    border-right: none;
+  }
+  .team-back {
+    display: flex;
+  }
+  .team-target,
+  .team-compose,
+  .team-case,
+  .team-log {
+    padding: 10px;
+  }
+  .team-target {
+    gap: 7px;
+  }
+  .team-case {
+    padding-block: 6px;
+  }
+  .team-compose .compact-select {
+    width: 100%;
+  }
+}

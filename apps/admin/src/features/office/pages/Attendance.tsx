@@ -7,7 +7,7 @@ import type { Invite } from "@c2t/types/office";
 import {
   useOffice,
   byId,
-  day,
+  dateTime,
   time,
   label,
   picks,
@@ -98,23 +98,38 @@ export function Attendance() {
       done,
     );
   };
+  const proposal = d.assistantDrafts.find(
+    (r) => r.kind === "attendance" && r.event === event,
+  );
   function setOpen() {
     simple(
-      open ? "attendance.end" : "attendance.open",
+      proposal ? "draft.approve" : open ? "attendance.end" : "attendance.open",
       {
         title: open ? "ปิดรอบเช็กชื่อ" : closed ? "เปิดเช็กชื่ออีกครั้ง" : "เปิดรอบเช็กชื่อ",
         note:
+          (proposal
+            ? "ร่างโดย " + proposal.by + " · ผู้ได้รับเชิญ " + items.length + " คน\n"
+            : "") +
           meeting!.title +
           " · " +
-          day(meeting!.starts) +
+          dateTime(meeting!.starts) +
+          " น. · " +
+          meeting!.venue +
           " · ยังไม่เช็ก " +
           items.filter((i) => !i.attendance).length +
           " คน" +
           (open ? "\nคนที่ยังไม่เช็กจะคงสถานะเดิมไว้" : ""),
         fields: closed ? [reason] : [],
-        submit: open ? "ปิดรอบ" : "เปิดรอบ",
+        submit: proposal ? "อนุมัติและเปิดรอบ" : open ? "ปิดรอบ" : "เปิดรอบ",
       },
-      { event },
+      proposal
+        ? {
+            kind: "attendance",
+            id: proposal.id,
+            revision: proposal.revision,
+            confirm: true,
+          }
+        : { event },
     );
   }
   const editable =
@@ -137,7 +152,13 @@ export function Attendance() {
             kind="primary"
             onClick={setOpen}
           >
-            {open ? "ปิดรอบ" : closed ? "เปิดอีกครั้ง" : "เปิดเช็กชื่อ"}
+            {proposal
+              ? "ตรวจร่างเช็กชื่อ"
+              : open
+                ? "ปิดรอบ"
+                : closed
+                  ? "เปิดอีกครั้ง"
+                  : "เปิดเช็กชื่อ"}
           </Button>
         ) : (
           <Badge value={meeting.checkin} />

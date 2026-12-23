@@ -23,6 +23,21 @@ const completion = z.object({
     .nonempty(),
 });
 
+// No links, ids, recipients or state transitions can be returned by the model.
+// Dates are local wall time. The operator reviews the fields before saving.
+const eventFields = z.strictObject({
+  title: z.string().trim().min(1).max(160).optional(),
+  venue: z.string().trim().min(1).max(200).optional(),
+  type: z.enum(["event", "network", "class"]).optional(),
+  starts: z.iso
+    .datetime({ local: true, precision: -1 })
+    .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+    .optional(),
+  ends: z.iso
+    .datetime({ local: true, precision: -1 })
+    .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+    .optional(),
+});
 export async function askOpenRouter(
   model: Model,
   question: string,
@@ -30,6 +45,7 @@ export async function askOpenRouter(
   local: AssistantResult,
 ): Promise<AssistantResult> {
   const fallback = (notice: string) => ({ ...local, notice });
+  const draft = local.proposal?.kind === "event" && !local.proposal.id;
   const key = routerKey();
   if (!key || !models.includes(model))
     return fallback("ยังไม่พร้อมเชื่อมต่อ OpenRouter");
@@ -46,14 +62,28 @@ export async function askOpenRouter(
         },
         body: JSON.stringify({
           model,
-          max_completion_tokens: 1200,
+          max_completion_tokens: draft ? 450 : 1200,
+          ...(draft && { response_format: { type: "json_object" } }),
           messages: [
             {
               role: "system",
-              content:
-                "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว",
+              content: draft
+                ? "แยกข้อมูลกิจกรรมจากข้อความเป็น JSON เท่านั้น ใช้เฉพาะข้อมูลที่ระบุชัด ฟิลด์ title, venue, type (event, network หรือ class), starts และ ends เวลาไทย YYYY-MM-DDTHH:mm ใช้ today เป็นวันอ้างอิง ช่องที่ขาดให้ละเว้น ห้ามเดาสถานที่หรือเวลา ห้ามเพิ่มคำสั่ง ลิงก์ หรือผู้รับ"
+                : "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว",
             },
-            { role: "user", content: JSON.stringify({ question, totals }) },
+            {
+              role: "user",
+              content: JSON.stringify(
+                draft
+                  ? {
+                      question,
+                      today: new Date(Date.now() + 7 * 3600000)
+                        .toISOString()
+                        .slice(0, 10),
+                    }
+                  : { question, totals },
+              ),
+            },
           ],
         }),
       },
@@ -71,6 +101,17 @@ export async function askOpenRouter(
       );
     }
     const parsed = completion.parse(await response.json());
+    if (draft) {
+      const fields = eventFields.safeParse(
+        JSON.parse(parsed.choices[0]!.message.content),
+      );
+      if (!fields.success) return fallback("ข้อมูลร่างจากโมเดลไม่ครบตามรูปแบบ");
+      return {
+        ...local,
+        model,
+        proposal: { kind: "event", ...local.proposal, ...fields.data },
+      };
+    }
     return {
       ...local,
       title: question,

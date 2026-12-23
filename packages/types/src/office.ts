@@ -5,7 +5,12 @@ export type * from "./operations.js";
 /** Contract for the C2T workbench. All rows are projected by the server for ONE active grant. */
 export type OfficeRole =
   "X" | "P" | "D" | "S" | "L" | "R" | "H" | "C" | "E" | "B" | "V" | "Y" | "M";
+import type { TeamData } from "./office-team.js";
+import type { AssistantDraft } from "./office-drafts.js";
+export type * from "./office-team.js";
+export type * from "./office-drafts.js";
 export type PageKey =
+  | "team"
   | "chats"
   | "tasks"
   | "work"
@@ -440,6 +445,8 @@ export type TeamLoad = {
 };
 export type * from "./gradebook.js";
 export type OfficeData = {
+  team?: TeamData;
+  assistantDrafts: AssistantDraft[];
   gradebook?: import("./gradebook.js").Gradebook;
   chat?: ChatData;
   tasks: TaskRow[];
@@ -509,11 +516,22 @@ export type AssistantResult = {
     label: string;
     detail: string;
     view?: PageKey;
+    event?: string;
     id?: string;
     tab?: string;
   }[];
-  draft?: string;
-  basedOn?: string;
+  localOnly?: boolean;
+  proposal?: {
+    kind: "event" | "attendance";
+    title?: string;
+    venue?: string;
+    starts?: string;
+    ends?: string;
+    type?: string;
+    map?: string;
+    event?: string;
+    id?: string;
+  };
   method?: "extractive" | "local-model";
   model?: string;
   notice?: string;

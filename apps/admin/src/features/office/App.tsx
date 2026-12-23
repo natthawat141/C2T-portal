@@ -209,7 +209,13 @@ export default function App() {
   }
   async function run(action: string, body: object, version?: number) {
     if (!d || lock.current || !d.context.actions.includes(action)) return null;
-    const key = JSON.stringify([d.context.grant, action, body]);
+    const key = JSON.stringify([
+      d.context.id,
+      d.context.cohort,
+      d.context.grant,
+      action,
+      body,
+    ]);
     const request = attempt.current[key] ?? crypto.randomUUID();
     attempt.current[key] = request;
     setBusy(true);
@@ -354,6 +360,7 @@ export default function App() {
       const { d, q, editor, reload } = latest.current;
       const fast = [
         "work",
+        "team",
         "chats",
         "tasks",
         "queue",
