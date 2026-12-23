@@ -374,12 +374,19 @@ export async function project(
   };
   await accessDetails(c, data);
   if (is("S")) return data;
+  const enrolled = new Map<string, string[]>();
   if (is("P", "D", "X", "V", "L")) {
     const ids = courses.map((row) => row.id);
     const enrollments = await tx.enrollment.findMany({
       where: { cohortId: { in: ids }, status: "approved" },
-      select: { memberId: true },
+      select: { memberId: true, cohortId: true },
     });
+    if (is("X", "P", "L"))
+      for (const entry of enrollments) {
+        const previous = enrolled.get(entry.memberId) || [];
+        previous.push(entry.cohortId);
+        enrolled.set(entry.memberId, previous);
+      }
     const published = await tx.programmeSession.findMany({
       where: { cohortId: { in: ids }, publishedAt: { not: null } },
       select: { id: true },
@@ -462,6 +469,7 @@ export async function project(
       return {
         id: m.id,
         memberId: restricted ? "" : m.memberId,
+        enrolledCohorts: enrolled.get(m.memberId),
         code: restricted ? "" : (p.code ?? m.memberId),
         student: fmtStudent(m.studentNumber, course.number),
         name: m.member.displayName,

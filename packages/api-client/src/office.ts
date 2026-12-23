@@ -1,4 +1,6 @@
 import type {
+  DeskScope,
+  PersonalTask,
   AttendancePreview,
   PublicationPreview,
   AccessProfile,
@@ -76,6 +78,12 @@ export const api = {
       "cohorts/" + c.cohort + "/roll/preview",
       c.grant,
       { event, code },
+    ),
+  desk: () => request<DeskScope[]>("desk"),
+  personal: (c: OfficeContext) =>
+    request<PersonalTask[]>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/personal",
+      c.grant,
     ),
   accounts: () => request<AccessProfile[]>("accounts"),
   me: () => request<WorkSession>("session"),

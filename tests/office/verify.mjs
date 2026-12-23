@@ -56,7 +56,51 @@ await sandbox(async (role, dir) => {
   const ref = { id: task.id, revision: task.version };
   await rm.cmd("task.accept", ref);
   await rm.cmd("task.accept", ref, 409);
+  const before = (await rm.get()).tasks.find((x) => x.id === task.id);
+  const scopeList = await (await rm.client.get("desk")).json();
+  assert(scopeList.some((row) => row.grant === rm.ctx.grant));
+  assert(
+    scopeList.every(
+      (row) => row.count === undefined && row.capacity === undefined,
+    ),
+  );
+  const queue = await (
+    await rm.client.get(rm.path + "/personal", { headers: rm.headers })
+  ).json();
+  assert(queue.some((row) => row.id === task.id));
+  assert(
+    queue.every((row) => !row.contact && !row.instructions && !row.history),
+  );
+  assert.equal(
+    (
+      await executive.client.get(executive.path + "/personal", {
+        headers: executive.headers,
+      })
+    ).status(),
+    403,
+  );
+  const ping = {
+    id: task.id,
+    revision: before.version,
+    reason: "ขอทราบความคืบหน้า",
+  };
+  await rm.cmd("task.remind", ping, 403);
+  await lead.cmd("task.remind", ping);
+  const asked = (await rm.get()).tasks.find((x) => x.id === task.id);
+  assert.equal(asked.history.at(-1).action, "ขอความคืบหน้า");
+  await lead.cmd("task.remind", { ...ping, revision: asked.version }, 409);
+  await rm.cmd("task.progress", {
+    ...ping,
+    revision: asked.version,
+    reason: "กำลังตรวจสอบเวลา",
+  });
   const t = (await rm.get()).tasks.find((x) => x.id === task.id);
+  assert.equal(t.history.at(-1).reason, "กำลังตรวจสอบเวลา");
+  assert.equal(t.due, before.due);
+  assert.equal(t.accepted, before.accepted);
+  console.log(
+    "OK · desk projection, personal tasks, private progress and duplicate reminder guard",
+  );
   assert(t.contact && t.state === "active");
   const other = d.staff.find(
     (s) => s.role === "R" && s.id !== t.owner && s.team === t.team,

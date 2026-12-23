@@ -72,6 +72,19 @@ export type Course = {
   maxBonus: number;
   coordinator: string;
 };
+export type DeskScope = Pick<
+  Course,
+  "id" | "label" | "number" | "state" | "starts" | "ends"
+> & {
+  grant: string;
+  count?: number;
+  capacity?: number;
+  events?: number;
+};
+export type PersonalTask = Pick<
+  TaskRow,
+  "id" | "name" | "subject" | "due" | "state" | "offeredToMe" | "waitingFor"
+>;
 export type StaffChoice = {
   validTo?: string;
   validFrom?: string;
@@ -85,6 +98,7 @@ export type StaffChoice = {
   language: string;
 };
 export type Person = {
+  enrolledCohorts?: string[];
   id: string;
   memberId: string;
   code: string;

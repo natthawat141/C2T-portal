@@ -136,6 +136,9 @@ function taskStats(tasks: FollowUp[], time: number) {
     .map((j) =>
       Math.max(0, (Date.parse(j.accepted!) - Date.parse(j.created)) / 60000),
     );
+  const late = due.filter(
+    (j) => j.state === "done" && j.ended && j.ended > j.firstDue,
+  );
   const result: Dimension[] = [
     {
       id: "onTime",
@@ -144,6 +147,14 @@ function taskStats(tasks: FollowUp[], time: number) {
       total: due.length,
       unit: "งาน",
       note: "รวมงานเลยกำหนดที่ยังไม่ปิด ตัดงานยกเลิกออก",
+    },
+    { id: "lateFinish", name: "ปิดล่าช้า", value: late.length, unit: "งาน" },
+    {
+      id: "dueOpen",
+      name: "เลยกำหนดเดิมและยังไม่ปิด",
+      value: due.filter((j) => !finished(j)).length,
+      unit: "งาน",
+      note: "รวมงานที่เลื่อนนัดแล้ว",
     },
     {
       id: "waiting",

@@ -40,7 +40,7 @@ const programme =
 const care =
   "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
 const manage =
-  "task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
+  "task.remind task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
 const scores =
   "score.policy score.lesson score.prepare team.propose team.confirm score.save score.publish score.revise grade.certify review.decide team.save team.release";
 const auth =
@@ -93,20 +93,20 @@ export const policies: Record<OfficeRole, Policy> = {
   R: definition(
     "Relationship Manager",
     "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
-    "queue tasks members chats cases history needs deals schedule alumni",
+    "work queue tasks members chats cases history needs deals schedule alumni",
     room +
       " " +
       direct +
       " " +
       care +
-      " task.accept task.close task.defer task.return",
+      " task.progress task.accept task.close task.defer task.return",
   ),
   C: definition(
     "Service Center",
     "เห็นคิวกลางตามภาษา เปิดเนื้อหาเมื่อรับเรื่อง และโทรเฉพาะงานที่มอบหมาย",
-    "cases tasks queue chats history schedule",
+    "work cases tasks queue chats history schedule",
     room +
-      " case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message task.accept task.close task.defer task.return",
+      " case.claim case.accept case.decline case.reply case.close case.reopen case.split case.escalate call.log call.defer call.message task.progress task.accept task.close task.defer task.return",
   ),
   P: definition(
     "Programme Admin",

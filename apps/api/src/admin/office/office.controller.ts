@@ -1,6 +1,11 @@
 import { directCommand } from "./direct.js";
 import { roomCommand } from "./rooms.js";
-import { followUps, stopFollowUps, reconcileRequests } from "./follow-ups.js";
+import {
+  visibleTasks,
+  followUps,
+  stopFollowUps,
+  reconcileRequests,
+} from "./follow-ups.js";
 import { polls, launchPolls } from "./polls.js";
 import {
   Body,
@@ -43,7 +48,7 @@ import {
   policies,
 } from "./access.js";
 import { profiles } from "./review.seed.js";
-import { project } from "./snapshot.js";
+import { describe, project } from "./snapshot.js";
 import { issueRoll, inspectRoll, confirmRoll } from "./roll.js";
 import { programme, deliverDue } from "./programme.js";
 import { care } from "./care.js";
@@ -311,6 +316,79 @@ export class OfficeController {
       txOptions,
     );
   }
+  @Get("desk")
+  async desk(@Req() req: Request) {
+    return this.db.$transaction(async (tx) => {
+      const me = await workSession(
+        tx,
+        await Facts.load(tx, "system"),
+        await resolveIdentity(tx, token(req)),
+      );
+      const rows = [];
+      for (const scope of me.contexts) {
+        const {
+          id,
+          label,
+          number,
+          state,
+          starts,
+          ends,
+          count,
+          capacity,
+          events,
+        } = await describe(tx, await Facts.load(tx, scope.cohort));
+        rows.push({
+          id,
+          grant: scope.grant,
+          label,
+          number,
+          state,
+          starts,
+          ends,
+          ...(["P", "D", "X", "V", "L"].includes(scope.role)
+            ? { count, capacity, events }
+            : {}),
+        });
+      }
+      return rows.sort(
+        (a, b) =>
+          Number(a.state === "alumni") - Number(b.state === "alumni") ||
+          a.number - b.number,
+      );
+    }, txOptions);
+  }
+  @Get("cohorts/:cohort/personal")
+  async personal(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      check(c.a.role === "R" && c.a.pages.includes("tasks"));
+      const members = await tx.enrollment.findMany({
+        where: { cohortId: cohort },
+        select: {
+          id: true,
+          team: true,
+          status: true,
+          rmGrantId: true,
+          member: { select: { displayName: true, contact: true } },
+        },
+      });
+      return visibleTasks(c, new Map(members.map((m) => [m.id, m])))
+        .filter((t) => !["done", "cancelled"].includes(t.state))
+        .map(({ id, name, subject, state, due, offeredToMe, waitingFor }) => ({
+          id,
+          name,
+          subject,
+          state,
+          due,
+          offeredToMe,
+          waitingFor,
+        }));
+    }, txOptions);
+  }
   @Post("logout")
   async exit(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await expire(this.db, req);
@@ -427,6 +505,8 @@ export class OfficeController {
             "case.reply",
             "member.note",
             "member.message",
+            "task.progress",
+            "task.remind",
             "task.assign",
             "task.close",
             "task.accept",

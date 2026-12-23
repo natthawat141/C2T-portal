@@ -92,13 +92,16 @@ export function taskViews(
   d: OfficeData,
 ) {
   if (!c.a.pages.includes("tasks")) return;
-  const rows: TaskRow[] = [];
   const scores = loadByOwner(c.f);
   d.staff = d.staff.map((s) => ({
     ...s,
     activeLoad: scores.get(s.id) || 0,
     shift: c.f.get<StaffChoice["shift"]>("shift", s.id),
   }));
+  d.tasks = visibleTasks(c, members);
+}
+export function visibleTasks(c: Ctx, members: Map<string, MemberRef>) {
+  const rows: TaskRow[] = [];
   for (const job of c.f.list<FollowUp>("follow")) {
     const m = members.get(job.person);
     if (!m) continue;
@@ -131,7 +134,7 @@ export function taskViews(
         canContact && job.state !== "pending" ? m.member.contact || "" : "",
     });
   }
-  d.tasks = rows.sort(
+  return rows.sort(
     (u, v) =>
       Number(finished(u)) - Number(finished(v)) || u.due.localeCompare(v.due),
   );
@@ -515,11 +518,26 @@ export async function followUps(
     return update("เปิดงานอีกครั้ง", {
       state: "returned",
       owner: "",
+      accepted: undefined,
       ended: undefined,
       due: p.date("due", false, true),
     });
   }
   fresh(!finished(job), "งานนี้ปิดแล้ว");
+  if (action === "task.remind") {
+    check(lead);
+    fresh(
+      !!job.owner &&
+        job.state !== "returned" &&
+        c.staff.some((s) => s.id === job.owner && eligible(s, m, c.f)),
+      "งานนี้ต้องจัดผู้รับผิดชอบก่อน",
+    );
+    fresh(
+      job.history.at(-1)?.action !== "ขอความคืบหน้า",
+      "ส่งคำขอไปแล้ว รอผู้รับงานอัปเดต",
+    );
+    return update("ขอความคืบหน้า", {});
+  }
   if (action === "task.cancel") {
     check(lead);
     return update("ยกเลิกงาน", { state: "cancelled", ended: now() });
@@ -536,6 +554,7 @@ export async function followUps(
     );
     const due = p.date("due", false, true);
     assert(willing(c.f, owner, due), "ผู้รับอยู่นอกช่วงรับงานหรือสิทธิ์หมดก่อนครบกำหนด");
+    fresh(!job.offered, "มีผู้รอรับช่วงแล้ว");
     if (job.owner && job.accepted)
       return update("ขอโอนให้ " + owner.name, {
         offered: owner.id,
@@ -579,6 +598,7 @@ export async function followUps(
     return update("รับงาน", { state: "active", accepted: now() });
   }
   fresh(["active", "waiting"].includes(job.state), "กรุณารับงานก่อน");
+  if (action === "task.progress") return update("บันทึกความคืบหน้า", {});
   const defer = action === "task.defer";
   check(defer || action === "task.close");
   const next = defer ? p.date("due", false, true) : "";
