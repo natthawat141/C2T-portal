@@ -91,6 +91,8 @@ export function createSupportMockMiddleware({ resolveMembership }) {
         subject.length > 120 ||
         !description ||
         description.length > 3000 ||
+        (input?.language !== undefined &&
+          !["th", "en", "zh"].includes(input.language)) ||
         !categories.has(input?.category)
       ) {
         return problem(response, 422, "invalid_support_request");
@@ -100,6 +102,7 @@ export function createSupportMockMiddleware({ resolveMembership }) {
         id,
         reference: `CUW-${id.slice(0, 8).toUpperCase()}`,
         category: input.category,
+        language: input.language ?? "th",
         subject,
         description,
         status: "received",

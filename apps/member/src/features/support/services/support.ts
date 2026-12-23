@@ -4,6 +4,7 @@ export type SupportCategory = "programme" | "account" | "membership" | "other";
 
 export interface SupportInput {
   language?: string;
+  clientRequestId?: string;
   category: SupportCategory;
   subject: string;
   description: string;
@@ -22,6 +23,8 @@ export interface SupportRequest extends SupportInput {
 interface SupportList {
   items: SupportRequest[];
   canManage: boolean;
+  serviceLanguage?: string;
+  rmRoomId?: string;
 }
 const path = "/support/requests";
 
@@ -36,13 +39,13 @@ export const supportApi = {
       body: JSON.stringify(input),
     });
   },
-  followUp(id: string, text: string) {
+  followUp(id: string, text: string, clientMessageId: string) {
     return apiRequest<SupportRequest>(
       `${path}/${encodeURIComponent(id)}/messages`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, clientMessageId }),
       },
     );
   },

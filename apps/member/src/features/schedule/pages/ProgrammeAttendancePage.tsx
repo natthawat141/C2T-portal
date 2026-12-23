@@ -20,20 +20,26 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
   const label = {
     present: copy.attended,
     absent: copy.absent,
+    late: { th: "มาสาย", en: "Late", zh: "迟到" }[language],
+    excused: { th: "ลาได้รับอนุญาต", en: "Excused", zh: "已请假" }[language],
+    pending: { th: "รอตรวจสอบ", en: "Pending review", zh: "待核实" }[language],
+    upcoming: { th: "ยังไม่ถึงเวลา", en: "Upcoming", zh: "未开始" }[language],
   };
   if (!history.length)
     return <p className="text-base text-cuw-secondary">{copy.noAttendance}</p>;
   return (
     <>
-      <dl className="mb-2 grid grid-cols-2 gap-2 rounded-2xl bg-cuw-blue-soft p-3 text-center text-cuw-blue">
-        {(["present", "absent"] as const).map((status) => (
-          <div key={status}>
-            <dt className="text-sm text-cuw-secondary">{label[status]}</dt>
-            <dd className="mt-1 text-lg font-semibold text-cuw-navy tabular-nums">
-              {history.filter((record) => record.status === status).length}
-            </dd>
-          </div>
-        ))}
+      <dl className="mb-2 grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-2xl bg-cuw-blue-soft p-3 text-center text-cuw-blue">
+        {(["present", "late", "absent", "excused", "pending"] as const).map(
+          (status) => (
+            <div key={status}>
+              <dt className="text-sm text-cuw-secondary">{label[status]}</dt>
+              <dd className="mt-1 text-lg font-semibold text-cuw-navy tabular-nums">
+                {history.filter((record) => record.status === status).length}
+              </dd>
+            </div>
+          ),
+        )}
       </dl>
       <ul className="divide-y divide-cuw-line">
         {history.map((record) => (
@@ -64,10 +70,12 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
                       "rounded-full px-2 py-1 text-sm font-medium",
                       record.status === "present"
                         ? "bg-cuw-green-soft text-cuw-green"
-                        : "bg-cuw-red-soft text-cuw-red-text",
+                        : record.status === "absent"
+                          ? "bg-cuw-red-soft text-cuw-red-text"
+                          : "bg-cuw-blue-soft text-cuw-blue",
                     )}
                   >
-                    {record.status === "present" ? label.present : label.absent}
+                    {label[record.status] ?? label.pending}
                   </span>
                 </div>
               </div>
@@ -80,6 +88,18 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
           </li>
         ))}
       </ul>
+      <ScheduleLink
+        className="member-row mt-3 inline-flex min-h-11 items-center text-cuw-blue"
+        to="/support"
+      >
+        {
+          {
+            th: "ขอให้ทีมงานตรวจสอบการเข้าเรียน",
+            en: "Ask the team to check attendance",
+            zh: "请工作人员核实出勤记录",
+          }[language]
+        }
+      </ScheduleLink>
     </>
   );
 }

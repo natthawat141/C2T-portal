@@ -3,13 +3,12 @@ import { useAppearance } from "@/appearance/useAppearance";
 import { useContext } from "react";
 import { memberChatCopy } from "@/i18n/memberChat";
 import { useSession } from "@/state/session";
-import { sqliteMode } from "@/api/portal";
+import { capabilities } from "@/api/capabilities";
 import {
   programmeText,
   invitationNotice,
   SessionDate,
   appointmentPath,
-  byStartTime,
   getAgenda,
   isRequiredPending,
   useMemberAgenda,
@@ -160,7 +159,9 @@ function appointmentPrompt(
   }
   if (!("rsvp" in item))
     return {
-      action: sqliteMode ? memberCopy[language].sessionDetails : home.prepare,
+      action: capabilities.connected
+        ? memberCopy[language].sessionDetails
+        : home.prepare,
       status: null,
     };
   const notice = invitationNotice(item, language, now);
@@ -327,18 +328,14 @@ function MemberCare() {
   return (
     <ScheduleLink
       className="home-care"
-      to={sqliteMode ? "/support" : room ? chatPath(room.id) : "/chats"}
+      to={room ? chatPath(room.id) : "/chats"}
     >
       {room ? (
         <ConversationPreview thread={room}>{preview}</ConversationPreview>
       ) : (
         <>
           <MessageCircle aria-hidden className="home-symbol" />
-          <span>
-            {sqliteMode
-              ? memberCopy[language].openHelpCenter
-              : communityCopy[language].chats}
-          </span>
+          <span>{communityCopy[language].chats}</span>
         </>
       )}
     </ScheduleLink>
@@ -479,7 +476,7 @@ function MobileShortcuts({ group }: { group: MemberGroup | null }) {
       Icon: CalendarDays,
     },
     ...(group ? [{ href: "/group", label: copy.group, Icon: UsersRound }] : []),
-    sqliteMode
+    capabilities.connected
       ? { href: "/account/card", label: copy.memberCard, Icon: IdCard }
       : { href: "/events", label: copy.events, Icon: Ticket },
     { href: "/members", label: copy.members, Icon: ContactRound },
@@ -535,21 +532,13 @@ export function HomePage() {
     group.rankingStatus === "pending" &&
     group.id !== seenGroup &&
     reflections.length === 0;
-  // A partial list cannot establish the next appointment. Keep the known
-  // rows available below the retry action without promoting a later visit.
-  const featured = failed ? undefined : (next ?? pending[0]);
+  const featured = next ?? pending[0];
   const incomplete = failed && (sessions.length > 0 || invitations.length > 0);
   const hasHistory = [...sessions, ...invitations].some(
     (item) => Date.parse(item.endsAt) <= now,
   );
   // The featured appointment may itself be the first invitation.
-  const remaining = failed
-    ? next
-      ? [next, ...later].sort(byStartTime)
-      : later
-    : next
-      ? later
-      : later.slice(1);
+  const remaining = next ? later : later.slice(1);
   const upcoming = remaining.slice(0, 3);
   const required = remaining.find(
     (item) => isRequiredPending(item) && Date.parse(item.startsAt) > now,
@@ -678,7 +667,7 @@ export function HomePage() {
           {!desktop && <MobileShortcuts group={firstLook ? null : group} />}
         </div>
         {(loading ||
-          (featured && (!sqliteMode || desktop)) ||
+          (featured && (!capabilities.connected || desktop)) ||
           hasHistory ||
           upcoming.length > 0) && (
           <div className="home-schedule">
@@ -699,11 +688,13 @@ export function HomePage() {
                   )}
                 </div>
                 <div className="home-next-list">
-                  {sqliteMode && !upcoming.length && !hasHistory && (
-                    <p className="py-3 text-cuw-secondary">
-                      {session.profile?.cohortLabel}
-                    </p>
-                  )}
+                  {capabilities.connected &&
+                    !upcoming.length &&
+                    !hasHistory && (
+                      <p className="py-3 text-cuw-secondary">
+                        {session.profile?.cohortLabel}
+                      </p>
+                    )}
                   {upcoming.map((item) => (
                     <AppointmentRow
                       key={appointmentPath(item)}
@@ -723,7 +714,7 @@ export function HomePage() {
                         </span>
                         <ChevronRight size={18} aria-hidden />
                       </ScheduleLink>
-                      {!sqliteMode && (
+                      {!capabilities.connected && (
                         <ScheduleLink
                           to="/programme?learning=1"
                           className="home-row"
@@ -751,56 +742,48 @@ export function HomePage() {
             )}
           </div>
         )}
-        {!sqliteMode ? (
-          <div className="home-services">
-            {desktop && group && <Team group={group} />}
-            <div className="home-shortcuts">
+        <div className="home-services">
+          {desktop && group && (!capabilities.connected || !firstLook) && (
+            <Team group={group} />
+          )}
+          <div className="home-shortcuts">
+            {(!capabilities.connected || desktop) && (
               <ScheduleLink to="/account/card">
                 <IdCard aria-hidden size={20} />
                 {community.memberCard}
               </ScheduleLink>
-              {!desktop && (
-                <>
-                  <ScheduleLink
-                    to={officeMode ? "/office/surveys" : "/programme/documents"}
-                  >
-                    <FolderOpen aria-hidden size={20} />
-                    {officeMode
-                      ? { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language]
-                      : community.documents}
-                  </ScheduleLink>
-                  <ScheduleLink to="/programme/attendance">
-                    <ClipboardCheck aria-hidden size={20} />
-                    {community.attendance}
-                  </ScheduleLink>
-                </>
-              )}
-              <ScheduleLink to="/support">
-                <CircleHelp aria-hidden size={20} />
-                {memberCopy[language].openHelpCenter}
-              </ScheduleLink>
-            </div>
-            {desktop && (
-              <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />
             )}
+            {desktop && capabilities.connected && (
+              <ScheduleLink to="/members">
+                <ContactRound aria-hidden size={20} />
+                {community.members}
+              </ScheduleLink>
+            )}
+            {!desktop && !capabilities.connected && (
+              <ScheduleLink
+                to={officeMode ? "/office/surveys" : "/programme/documents"}
+              >
+                <FolderOpen aria-hidden size={20} />
+                {officeMode
+                  ? { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language]
+                  : community.documents}
+              </ScheduleLink>
+            )}
+            {(!desktop || capabilities.connected) && (
+              <ScheduleLink to="/programme/attendance">
+                <ClipboardCheck aria-hidden size={20} />
+                {community.attendance}
+              </ScheduleLink>
+            )}
+            <ScheduleLink to="/support">
+              <CircleHelp aria-hidden size={20} />
+              {memberCopy[language].openHelpCenter}
+            </ScheduleLink>
           </div>
-        ) : (
-          desktop && (
-            <div className="home-services">
-              {group && !firstLook && <Team group={group} />}
-              <div className="home-shortcuts">
-                <ScheduleLink to="/account/card">
-                  <IdCard aria-hidden size={20} />
-                  {community.memberCard}
-                </ScheduleLink>
-                <ScheduleLink to="/members">
-                  <ContactRound aria-hidden size={20} />
-                  {community.members}
-                </ScheduleLink>
-              </div>
-            </div>
-          )
-        )}
+          {desktop && !capabilities.connected && (
+            <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />
+          )}
+        </div>
       </section>
     </div>
   );

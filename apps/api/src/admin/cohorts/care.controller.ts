@@ -32,6 +32,12 @@ import { allows, current, record, requireRight, type Tx } from "../policy.js";
 
 const pageSize = 30;
 const reply = z.strictObject({
+  followUp: z
+    .strictObject({
+      subject: z.string().trim().min(1).max(240),
+      dueAt: z.iso.datetime(),
+    })
+    .optional(),
   text: z.string().trim().min(1).max(3000),
   clientMessageId: z.uuid(),
   expectedLatest: z.union([z.literal(""), z.uuid()]),
@@ -119,10 +125,14 @@ async function ownRoom(
 }
 
 const quote = {
+  commitment: {
+    select: { subject: true, dueAt: true, completedAt: true, outcome: true },
+  },
   replyTo: { select: { enrollmentId: true, authorName: true, text: true } },
 } as const;
 function staffPost(
   row: CareMessage & {
+    commitment?: CarePost<Date>["commitment"] | null;
     replyTo?: { enrollmentId: string; authorName: string; text: string } | null;
   },
   viewer: string,
@@ -130,6 +140,7 @@ function staffPost(
   const ref = row.replyTo;
   return {
     id: row.id,
+    commitment: row.commitment ?? undefined,
     author:
       row.author === "member"
         ? "member"
@@ -182,6 +193,25 @@ export class AdminCareController {
         orderBy: { studentNumber: "asc" },
       });
       const agents = await agentsInCohort(tx, cohortId);
+      const tasks = new Map<string, NonNullable<CareRoom<Date>["followUps"]>>();
+      const open = await tx.careCommitment.findMany({
+        where: {
+          completedAt: null,
+          message: { enrollment: whereRoom(grants, cohortId) },
+        },
+        select: {
+          message: { select: { enrollmentId: true } },
+          messageId: true,
+          subject: true,
+          dueAt: true,
+        },
+        orderBy: { dueAt: "asc" },
+      });
+      for (const { message, ...task } of open) {
+        const list = tasks.get(message.enrollmentId) ?? [];
+        list.push(task);
+        tasks.set(message.enrollmentId, list);
+      }
       return rows.map((row): CareRoom<Date> => {
         const { owner, primary, temporary } = routing(row, agents);
         const proof = {
@@ -208,6 +238,7 @@ export class AdminCareController {
           waiting: last?.author === "member",
           updatedAt: last?.createdAt ?? null,
           ...(mine && {
+            followUps: tasks.get(row.id) ?? [],
             unread: row._count.careMessages,
             preview: last?.text.slice(0, 160),
           }),
@@ -294,7 +325,10 @@ export class AdminCareController {
     @Param("id") enrollmentId: string,
     @Body() body: unknown,
   ) {
-    const { text, clientMessageId, expectedLatest } = parse(reply, body);
+    const { text, clientMessageId, expectedLatest, followUp } = parse(
+      reply,
+      body,
+    );
     return this.db.$transaction(async (tx) => {
       const { owner, actor } = await ownRoom(
         tx,
@@ -304,6 +338,7 @@ export class AdminCareController {
         "SUP04",
       );
       const old = await tx.careMessage.findUnique({
+        include: quote,
         where: {
           enrollmentId_author_clientMessageId: {
             enrollmentId,
@@ -313,7 +348,13 @@ export class AdminCareController {
         },
       });
       if (old) {
-        if (old.authorGrantId !== actor.id || old.text !== text)
+        if (
+          old.authorGrantId !== actor.id ||
+          old.text !== text ||
+          old.commitment?.subject !== followUp?.subject ||
+          old.commitment?.dueAt.getTime() !==
+            (followUp ? Date.parse(followUp.dueAt) : undefined)
+        )
           throw new ConflictException();
         return staffPost(old, actor.id);
       }
@@ -323,8 +364,20 @@ export class AdminCareController {
         select: { id: true },
       });
       if ((last?.id ?? "") !== expectedLatest) throw new ConflictException();
+      if (followUp && Date.parse(followUp.dueAt) <= Date.now())
+        throw new ConflictException();
       const sent = await tx.careMessage.create({
+        include: quote,
         data: {
+          commitment: followUp
+            ? {
+                create: {
+                  subject: followUp.subject,
+                  dueAt: new Date(followUp.dueAt),
+                  promisedBy: actor.id,
+                },
+              }
+            : undefined,
           enrollmentId,
           author: "staff",
           authorName: owner.name,
@@ -336,6 +389,39 @@ export class AdminCareController {
       });
       await record(tx, actor, "SUP04", "care.replied", sent.id);
       return staffPost(sent, actor.id);
+    });
+  }
+
+  @Patch(":id/follow-up")
+  @StaffNeeds(["SUP04"])
+  async complete(
+    @StaffId() staff: string,
+    @Param("cohortId") cohortId: string,
+    @Param("id") enrollmentId: string,
+    @Body() body: unknown,
+  ) {
+    const { messageId, outcome } = parse(
+      z.strictObject({
+        messageId: z.uuid(),
+        outcome: z.string().trim().min(1).max(500),
+      }),
+      body,
+    );
+    return this.db.$transaction(async (tx) => {
+      const { actor } = await ownRoom(
+        tx,
+        staff,
+        cohortId,
+        enrollmentId,
+        "SUP04",
+      );
+      const result = await tx.careCommitment.updateMany({
+        where: { messageId, completedAt: null, message: { enrollmentId } },
+        data: { completedAt: new Date(), completedBy: actor.id, outcome },
+      });
+      if (result.count !== 1) throw new ConflictException();
+      await record(tx, actor, "SUP04", "care.followUpCompleted", messageId);
+      return { messageId };
     });
   }
 

@@ -369,6 +369,12 @@ function useEventActions() {
       },
     });
   }
+  const recorded = (e: Meeting) =>
+    e.checkin !== "waiting" ||
+    Date.parse(e.starts) <= Date.now() ||
+    d.invites.some((i) => i.event === e.id && !!i.attendance) ||
+    d.marks.some((m) => m.event === e.id) ||
+    d.surveys.some((s) => s.event === e.id && s.completed > 0);
   function change(e: Meeting, cancel = false) {
     const active = d.meetings
       .filter(
@@ -474,9 +480,12 @@ function useEventActions() {
       fields,
       danger: cancel,
       validate: (v) =>
-        !cancel && Date.parse(String(v.ends)) <= Date.parse(String(v.starts))
-          ? "เวลาจบต้องอยู่หลังเวลาเริ่ม"
-          : undefined,
+        scope(v).some(recorded)
+          ? "มีนัดที่เริ่มแล้วหรือมีบันทึกผล กรุณาเลือกเฉพาะนัดที่ยังไม่เริ่ม"
+          : !cancel &&
+              Date.parse(String(v.ends)) <= Date.parse(String(v.starts))
+            ? "เวลาจบต้องอยู่หลังเวลาเริ่ม"
+            : undefined,
       review: (v) => (
         <>
           <h3>กระทบ {scope(v).length} นัด</h3>
@@ -491,6 +500,15 @@ function useEventActions() {
                   รุ่นนี้เชิญ {row.rows.length} คน · ตอบรับแล้ว{" "}
                   {row.rows.filter((i) => i.rsvp === "yes").length} คน
                   {row.e.shared ? " · มีผู้รับรุ่นอื่นด้วย" : ""}
+                </p>
+                <p>
+                  บันทึกเช็กชื่อ {row.rows.filter((i) => !!i.attendance).length} ·
+                  ตอบแบบสำรวจ{" "}
+                  {d.surveys
+                    .filter((s) => s.event === row.e.id)
+                    .reduce((sum, s) => sum + s.completed, 0)}{" "}
+                  · บันทึกคะแนน{" "}
+                  {d.marks.filter((m) => m.event === row.e.id).length}
                 </p>
               </div>
             </div>
@@ -530,7 +548,7 @@ function useEventActions() {
     can("event.change") &&
       !e.mirror &&
       e.state === "published" && {
-        disabled: e.checkin === "open",
+        disabled: recorded(e),
         label: "เปลี่ยนนัด",
         icon: CalendarDays,
         run: () => change(e),
@@ -558,7 +576,7 @@ function useEventActions() {
     can("event.change") &&
       !e.mirror &&
       e.state === "published" && {
-        disabled: e.checkin === "open",
+        disabled: recorded(e),
         label: "ยกเลิกกิจกรรม",
         icon: X,
         danger: true,

@@ -125,8 +125,11 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
   await page.route("**/api/v1/programme/sessions", (route) =>
     route.fulfill({ json: lessons }),
   );
+  let failEvents = false;
   await page.route("**/api/v1/community/events", (route) =>
-    route.fulfill({ json: activities }),
+    route.fulfill(
+      failEvents ? { status: 503, json: {} } : { json: activities },
+    ),
   );
   await page.goto("/home");
   await title(required.title).waitFor();
@@ -218,7 +221,12 @@ module.exports = async function checkAgenda({ page, context }, screenshot) {
   activities = [
     { ...required, startsAt: at(240), endsAt: at(242), rsvp: null },
   ];
+  failEvents = true;
   await page.goto("/home");
+  await title("Class 1").waitFor();
+  await main.getByText(/Only some appointments loaded/).waitFor();
+  failEvents = false;
+  await main.getByRole("button", { name: "Try again" }).click();
   await title("Class 1").waitFor();
   await link("/events/" + required.id)
     .getByText("Required · Confirm attendance")

@@ -23,6 +23,10 @@ const screens = {
     scopes: { L: "จัดการและมอบหมาย", P: operate, D: read, H: team, R: mine },
   },
   calls: { title: "โทรตามผู้เรียน", scopes: { L: "ทั้งรุ่น", R: mine } },
+  conversations: {
+    title: "แชตกับสมาชิก",
+    scopes: { R: mine, H: team, L: "ทั้งรุ่น" },
+  },
   tickets: {
     title: "คำขอช่วยเหลือ",
     scopes: { L: "ทั้งรุ่น", H: team, C: "คิวภาษา", R: mine },

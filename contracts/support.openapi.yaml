@@ -38,6 +38,35 @@ paths:
         "403":
           { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
         "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
+  /support/requests/{requestId}/messages:
+    post:
+      operationId: followUpSupportRequest
+      summary: Add to an open support conversation in the current enrollment
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 3000 }
+                clientMessageId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Updated conversation, including an identical retried message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportRequest" }
+        "409":
+          description: Closed or changed request, or retry with a different message
+        "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
   /support/requests/{requestId}:
     patch:
       operationId: updateSupportRequestStatus
@@ -75,12 +104,13 @@ components:
       type: object
       required: [category, subject, description]
       properties:
+        clientRequestId: { type: string, format: uuid }
         category: { enum: [programme, account, membership, other] }
         language:
           type: string
           enum: [th, zh, en]
           default: th
-          description: Language queue for support in the connected SQLite portal
+          description: Member-selected reply queue. Old clients default to Thai.
         subject: { type: string, minLength: 1, maxLength: 120 }
         description: { type: string, minLength: 1, maxLength: 3000 }
     SupportRequest:
@@ -93,10 +123,22 @@ components:
             reference: { type: string }
             createdAt: { type: string, format: date-time }
             status: { $ref: "#/components/schemas/RequestStatus" }
+            resolvedAt: { type: [string, "null"], format: date-time, readOnly: true }
+            messages:
+              type: array
+              readOnly: true
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  author: { type: string }
+                  authorName: { type: [string, "null"] }
+                  text: { type: string }
+                  createdAt: { type: string, format: date-time }
             answer:
               type: [string, "null"]
               readOnly: true
-              description: Staff reply shown to the requesting learner after resolution in SQLite mode
+              description: Staff reply shown to the requesting learner after resolution in the connected portal
             senderName:
               type: string
               description: Sender display name in staff responses

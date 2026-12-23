@@ -1,7 +1,10 @@
+import type { SessionImpact } from "@c2t/types";
 import type { Role } from "@c2t/permissions";
 import type { AccessStatus, Cohort } from "@c2t/types";
 
 export type Deal = {
+  brief?: import("@c2t/types/office").DealBrief;
+  paused?: boolean;
   id: string;
   topic: string;
   displayName: string;
@@ -16,7 +19,18 @@ export type Deal = {
   createdAt: string;
   owner: string | null;
   mine: boolean;
-  history: { action: string; occurredAt: string }[];
+  history: {
+    action: string;
+    occurredAt: string;
+    who?: string;
+    previousOwner?: string;
+    owner?: string;
+    stage?: string;
+    previousStage?: string;
+    outcome?: string | null;
+    nextStep?: string | null;
+    nextAt?: string | null;
+  }[];
 };
 
 type CallOutcome = "confirmed" | "unavailable" | "retry";
@@ -56,6 +70,7 @@ export type Person = {
   status: Exclude<AccessStatus, "not_invited">;
 };
 export type Meeting = {
+  impact?: SessionImpact;
   id: string;
   title: string;
   description: string;
@@ -65,6 +80,7 @@ export type Meeting = {
   publishedAt: string | null;
 };
 type Ticket = {
+  resolvedAt?: string | null;
   answer?: string;
   messages?: { id: string; author: string; text: string; createdAt: string }[];
   id: string;
@@ -92,7 +108,7 @@ export type Detail = Cohort &
     members: Person[];
     sessions: Meeting[];
     requests: Ticket[];
-    resolved: Ticket[];
+    resolvedCount: number;
     history: { id: string; action: string; occurredAt: string }[];
     roles: Role[];
     rmOptions: {

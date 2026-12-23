@@ -354,6 +354,12 @@ async function check() {
       "มาสาย",
     );
     await expectText(manager, "Test Member · มาสาย");
+    await member.goto(base + "programme/attendance");
+    await expectText(
+      member.getByRole("link", { name: /Executive Roundtable/ }),
+      "มาสาย",
+    );
+    await capture(member, "attendance-history");
     await navigate(manager, "กลุ่มผู้เรียน");
     await button(manager, "หยุดแสดงกลุ่ม");
     await button(manager, "ยืนยันหยุดแสดงกลุ่ม");
@@ -407,6 +413,11 @@ async function check() {
     await member.locator(".home-feedback a").click();
     await member.getByText("เขียนความคิดเห็นเพิ่มเติม").click();
     await member.locator("#reflection-learning").fill("Useful discussion");
+    const callback = member.getByRole("switch", { name: "ขอให้ RM ติดต่อกลับ" });
+    assert.equal(await callback.isChecked(), false);
+    await callback.click();
+    await member.getByText(/โดยไม่ส่งความคิดเห็นหรือคะแนน/).waitFor();
+    await callback.click();
     await button(member, "ส่งแบบประเมิน");
     await expectText(member, "ส่งแบบประเมินแล้ว");
     assert.equal(await reflection(), "submitted");
@@ -439,6 +450,8 @@ async function check() {
     await capture(assignee, "call-narrow");
     await button(assignee, "ส่งต่อ BD");
     await fill(assignee, "topic", "Meeting in Shanghai");
+    await assignee.getByRole("combobox", { name: /ช่องทางที่สมาชิกอนุญาต/ }).click();
+    await assignee.getByRole("option", { name: "โทรศัพท์" }).click();
     await assignee.getByRole("checkbox").check();
     await button(assignee, "ยืนยันส่งต่อ");
     await expectText(assignee, "ส่งเรื่องใหม่ให้ BD");
@@ -448,6 +461,41 @@ async function check() {
       await assignee.getByRole("button", { name: "ให้คะแนน" }).count(),
       0,
     );
+    await member.goto(base + "chats/rm-concierge");
+    const composer = member.locator(".chat-composer");
+    await composer.locator("textarea").fill("Which entrance is open?");
+    assert.equal(await composer.locator('input[type="file"]').count(), 0);
+    await composer.locator('button[type="submit"]').click();
+    await member
+      .getByText("Which entrance is open?", { exact: true })
+      .filter({ visible: true })
+      .last()
+      .waitFor();
+    await assignee.goto(base + "admin?view=conversations&cohort=" + branch.id);
+    await assignee.getByRole("button", { name: /Test Member/ }).click();
+    await assignee
+      .getByText("Which entrance is open?", { exact: true })
+      .filter({ visible: true })
+      .last()
+      .waitFor();
+    await capture(assignee, "rm-chat-narrow");
+    await assignee.setViewportSize({ width: 1280, height: 850 });
+    await assignee.getByLabel("ตอบ Test Member").fill("Please use gate A");
+    await button(assignee, "ส่งข้อความ");
+    await assignee
+      .getByText("Please use gate A", { exact: true })
+      .filter({ visible: true })
+      .last()
+      .waitFor();
+    await capture(assignee, "rm-chat");
+    await member.reload();
+    await member
+      .getByText("Please use gate A", { exact: true })
+      .filter({ visible: true })
+      .last()
+      .waitFor();
+    await capture(member, "member-rm-chat");
+    console.log("Member to RM and back verified in separate browser sessions");
     await assignee.close();
     const pipeline = await signIn("bd", 1080);
     await expectText(pipeline, "Meeting in Shanghai");
@@ -460,6 +508,13 @@ async function check() {
     await pipeline.reload();
     await expectText(pipeline.getByRole("table"), "Follow up next week");
     await capture(pipeline, "bd-work");
+    await button(pipeline, "อัปเดตดีล");
+    await fill(pipeline, "nextStep", "Reconfirm next appointment");
+    await button(pipeline, "บันทึกดีล");
+    await pipeline.getByRole("dialog").waitFor({ state: "hidden" });
+    await pipeline.reload();
+    await expectText(pipeline.getByRole("table"), "Reconfirm next appointment");
+    await expectText(pipeline.getByRole("table"), "รอติดต่อ");
     await pipeline.close();
     console.log("Assignment, calls, BD handoff and director scoring verified");
     console.log("Unpublished class hidden and published class visible");
@@ -589,10 +644,12 @@ async function check() {
     await member.getByRole("button", { name: /ส่งคำขอใหม่/ }).waitFor();
     assert.equal(
       await member.locator('main a[href="/chats/rm-concierge"]').count(),
-      0,
+      1,
     );
     await capture(member, "member-help");
     await member.getByRole("button", { name: /ส่งคำขอใหม่/ }).click();
+    await member.locator("#support-language").click();
+    await member.getByRole("option", { name: "ไทย", exact: true }).click();
     await member.locator("#support-subject").fill("Schedule question");
     await member.locator("#support-description").fill("Where is the meeting?");
     await member.locator('button[type="submit"]').first().click();
@@ -620,15 +677,35 @@ async function check() {
     await button(care, "ตอบและปิดเรื่อง");
     await fill(care, "answer", "Meet in Bangkok");
     await fill(care, "reason", "answered");
+    // Member follows up while the owner has a closure draft open.
+    const extra = "Please include the room.";
+    await member.getByLabel("ข้อความติดตามเรื่อง").fill(extra);
+    await button(member, "ส่งข้อความเพิ่มเติม");
+    await expectText(member, extra);
+    const review = care.getByRole("button", { name: "ตรวจข้อความใหม่แล้ว" });
+    if (!(await review.isVisible())) await button(care, "ยืนยันตอบและปิดเรื่อง");
+    await review.waitFor();
+    assert.equal(
+      await care.locator('[name="answer"]').inputValue(),
+      "Meet in Bangkok",
+    );
+    assert.ok(
+      await care.getByRole("button", { name: "ยืนยันตอบและปิดเรื่อง" }).isDisabled(),
+    );
+    await review.click();
+    await fill(care, "answer", "Meet in Bangkok, Room A");
     await button(care, "ยืนยันตอบและปิดเรื่อง");
     await expectText(care, "ไม่มีคำขอที่ต้องดูแล");
     await button(care, /ปิดแล้ว/);
-    await expectText(care, "Meet in Bangkok");
+    await care.getByLabel("ค้นหาคำขอ").fill(extra);
+    await expectText(care, "Meet in Bangkok, Room A");
     await care.close();
     await member.reload();
     await expectText(member, "Schedule question");
     await member.getByRole("button", { name: /Meet in Bangkok/ }).click();
-    await member.getByText("Meet in Bangkok", { exact: true }).waitFor();
+    await member
+      .getByText("Meet in Bangkok, Room A", { exact: true })
+      .waitFor();
     assert.equal(await member.getByLabel("ข้อความติดตามเรื่อง").count(), 0);
     await capture(member, "member-help-resolved");
     assert.equal(

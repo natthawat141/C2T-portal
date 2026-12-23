@@ -16,9 +16,16 @@ export function mask(value: string) {
 }
 type Scope = "member" | "admin";
 
+function otpSecret() {
+  const key = process.env.C2T_OTP_SECRET;
+  if (!key && process.env.NODE_ENV !== "production") return randomBytes(32);
+  if (!key || Buffer.byteLength(key.trim()) < 32)
+    throw new Error("C2T_OTP_SECRET requires at least 32 bytes");
+  return Buffer.from(key);
+}
 @Injectable()
 export class OtpService {
-  private readonly secret = randomBytes(32);
+  private readonly secret = otpSecret();
   constructor(private readonly db: Database) {}
   private digest(key: string, code: string) {
     return createHmac("sha256", this.secret)

@@ -84,3 +84,53 @@ test("OTP delivery is fail closed and provider failures remove challenge", async
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Production origin and OTP secret are explicit, and a different instance can verify once", async () => {
+  const { publicOrigin } = await import("../src/application.js");
+  const env = { ...process.env };
+  try {
+    let saved = "";
+    const tx = {
+      otpChallenge: {
+        findUnique: async () => null,
+        upsert: async ({ create }: { create: { digest: string } }) => {
+          saved = create.digest;
+        },
+        deleteMany: async ({ where }: { where: { digest?: string } }) => {
+          if (saved && saved === where.digest) {
+            saved = "";
+            return { count: 1 };
+          }
+          return { count: 0 };
+        },
+        updateMany: async () => ({ count: 0 }),
+      },
+    };
+    const db = {
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    } as unknown as Database;
+    process.env.NODE_ENV = "production";
+    delete process.env.C2T_OTP_SECRET;
+    delete process.env.C2T_PUBLIC_ORIGIN;
+    assert.throws(() => new OtpService(db));
+    assert.throws(() => publicOrigin());
+    process.env.C2T_PUBLIC_ORIGIN = "http://portal.example.org";
+    assert.throws(() => publicOrigin());
+    process.env.C2T_PUBLIC_ORIGIN = "https://portal.example.org";
+    assert.equal(publicOrigin(), "https://portal.example.org");
+    process.env.C2T_OTP_SECRET = "test-only-shared-otp-secret-123456789";
+    const verifier = new OtpService(db);
+    process.env.NODE_ENV = "development";
+    process.env.C2T_OTP_DELIVERY = "local";
+    const contact = "test@c2t.test";
+    const { localCode: code } = await new OtpService(db).request(
+      "admin",
+      { contact },
+      {} as Response,
+    );
+    assert.equal(await verifier.verify("admin", { contact, code }), contact);
+    assert.equal(await verifier.verify("admin", { contact, code }), null);
+  } finally {
+    process.env = env;
+  }
+});

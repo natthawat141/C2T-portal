@@ -24,11 +24,16 @@ import {
   profileSchema,
   cardNumber,
 } from "./profile.js";
+import { readAttendance } from "./attendance-history.js";
 import { parse } from "../validation.js";
 
 @Controller("community")
 export class MemberController {
   constructor(private readonly db: Database) {}
+  @Get("attendance")
+  attendance(@CurrentAccess() access: Access) {
+    return this.db.$transaction((tx) => readAttendance(tx, access));
+  }
   @Get("profile")
   async get(@CurrentAccess() { enrollmentId }: Access) {
     return profileOf(await registration(this.db, enrollmentId));

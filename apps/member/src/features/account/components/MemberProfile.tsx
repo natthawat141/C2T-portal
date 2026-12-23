@@ -1,9 +1,10 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import { profileChoices, detailChoices } from "@/shared/profileAudiences";
 import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { ProfileLinks, SocialAudience } from "./ProfileLinks";
 import { ScheduleLink } from "@/components/layout/ScheduleLink";
-import { isLocalDemo, sqliteMode } from "@/api/portal";
+import { isLocalDemo } from "@/api/portal";
 import { AppearanceShortcut } from "@/appearance/AppearancePicker";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
 import { alertLabels } from "@/i18n/notifications";
@@ -114,9 +115,9 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
               className="shrink-0 text-cuw-green"
               aria-label={account.verified}
             />
-            {!sqliteMode && memberCopy[language].cohort + " "}
+            {!capabilities.connected && memberCopy[language].cohort + " "}
             {profile.cohortLabel}
-            {(!sqliteMode || profile.tierLabel !== "C2T") &&
+            {(!capabilities.connected || profile.tierLabel !== "C2T") &&
               " · " + profile.tierLabel}
             <ChevronRight size={16} className="group-open:rotate-90" />
           </summary>
@@ -195,7 +196,8 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             .filter(
               (item) =>
                 (!officeMode || item.href !== "/account#profile-visibility") &&
-                (!sqliteMode || item.href !== "/account/settings#alerts"),
+                (!capabilities.connected ||
+                  item.href !== "/account/settings#alerts"),
             )
             .map(({ href, label, Icon, value }) => (
               <Link

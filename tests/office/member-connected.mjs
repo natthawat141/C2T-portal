@@ -163,6 +163,46 @@ await sandbox(async (role) => {
     assert.equal(direct.posts.filter((p) => p.text === question).length, 1);
     assert.equal(direct.posts.filter((p) => p.text === answer).length, 1);
     assert(!direct.posts.some((p) => p.text === received));
+    const handler = await role("rm");
+    const { id: need } = await guest.cmd("member.feedback", {
+      subject: "ขอให้ช่วยหาคู่ค้า",
+      description: "ข้อความเฉพาะผู้ดูแล",
+    });
+    await handler.cmd("need.update", {
+      id: need,
+      status: "contacted",
+      text: "ติดต่อสมาชิกแล้ว",
+    });
+    await handler.cmd("need.update", {
+      id: need,
+      status: "consent",
+      text: "แนะนำคู่ค้าจัดแสดงสินค้า",
+    });
+    await member.goto(new URL("/updates", memberAddress).href);
+    const permission = member
+      .locator("article")
+      .filter({ hasText: "ขอให้ช่วยหาคู่ค้า" });
+    await permission
+      .getByRole("button", { name: "Allow referral", exact: true })
+      .click();
+    const withdraw = permission.getByRole("button", {
+      name: "Withdraw permission",
+      exact: true,
+    });
+    await withdraw.waitFor();
+    assert.equal(
+      (await guest.get()).needs.find((n) => n.id === need)?.consent,
+      true,
+    );
+    await shot(member, "business-consent");
+    await withdraw.click();
+    await permission.waitFor({ state: "hidden" });
+    assert.ok(
+      !(await guest.get()).needs.some((n) => n.id === need && n.consent),
+    );
+    console.log(
+      "PASS · member sees scoped referral, grants and withdraws permission in the member app",
+    );
     assert.deepEqual(problems, []);
     console.log(
       "PASS · staff-created class room, member access only after publication, replies persisted and no cross-room leak",

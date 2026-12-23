@@ -207,7 +207,13 @@ export function pipeline(
   const needs = f.list<Need>("need");
   const deals = rows.map((row) => {
     const m = f.get<DealMeta>("deal", row.id);
-    return { ...row, stage: m?.stage ?? row.stage, meta: m };
+    // The unassigned queue is visible to BD for claiming work, but the
+    // financials from a previous owner's notes must not affect its totals.
+    return {
+      ...row,
+      stage: m?.stage ?? row.stage,
+      meta: scope === "B" && !row.ownerId ? undefined : m,
+    };
   });
   const unique = (xs: string[]) => new Set(xs).size;
   const active = deals.filter(
@@ -215,7 +221,7 @@ export function pipeline(
   );
   const settled = deals.filter((x) => ["won", "lost"].includes(x.stage));
   const won = deals.filter((x) => x.stage === "won");
-  const incoming = deals.filter((x) => x.stage === "new");
+  const incoming = deals.filter((x) => x.stage === "new" && !x.ownerId);
   const business: Dimension[] = [];
   if (showRequests) {
     const callbacks = needs.filter((n) => n.callback);
@@ -649,7 +655,7 @@ export async function insights(
   }
   const allowedDeals =
     a.role === "B"
-      ? deals.filter((t) => d.deals.some((x) => x.id === t.id))
+      ? deals.filter((t) => d.deals.some((x) => !x.paused && x.id === t.id))
       : deals;
   const publicPolls = waves(validPolls);
   if (a.role === "D") publicPolls.forEach((p) => (p.callback = 0));

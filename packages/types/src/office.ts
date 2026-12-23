@@ -283,7 +283,23 @@ export type Need = {
   until?: string;
   consentBy?: string;
 };
+export type DealBrief = Partial<
+  Record<
+    | "company"
+    | "industry"
+    | "location"
+    | "opportunity"
+    | "budget"
+    | "currency"
+    | "timeframe"
+    | "decisionMaker"
+    | "requirement",
+    string
+  >
+>;
 export type Deal = {
+  brief?: DealBrief;
+  paused?: boolean;
   id: string;
   person: string;
   name: string;

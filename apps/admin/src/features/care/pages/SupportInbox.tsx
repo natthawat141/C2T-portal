@@ -1,8 +1,18 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@c2t/api-client";
+import { AdminDate } from "@/components/ui/AdminDate";
 import { AdminSelect } from "@/components/ui/AdminSelect";
 import { useState } from "react";
-import { Button, Group, TextInput, UnstyledButton } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Pagination,
+  TextInput,
+  UnstyledButton,
+} from "@mantine/core";
 
-import { useMediaQuery } from "@mantine/hooks";
+import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import {
   ArrowRightLeft,
   CheckCheck,
@@ -23,6 +33,7 @@ import "./inbox.css";
 type Ticket = Detail["requests"][number];
 type InboxProps = {
   data: Detail;
+  scope: string[];
   busy: boolean;
   patch: (to: string, body: unknown) => void;
   show: (editor?: undefined, dialog?: Dialog) => void;
@@ -77,7 +88,10 @@ function TicketDetails({
   patch,
   show,
   onClaim,
-}: Omit<InboxProps, "data"> & { ticket: Ticket; onClaim: () => void }) {
+}: Omit<InboxProps, "data" | "scope"> & {
+  ticket: Ticket;
+  onClaim: () => void;
+}) {
   const path = "/requests/" + t.id;
   const newCase = t.status === "received";
   const closed = t.status === "resolved";
@@ -105,6 +119,15 @@ function TicketDetails({
           <time dateTime={t.createdAt}>
             {dates.format(new Date(t.createdAt))}
           </time>
+          {t.resolvedAt && (
+            <>
+              {" "}
+              · ปิดเมื่อ{" "}
+              <time dateTime={t.resolvedAt}>
+                {dates.format(new Date(t.resolvedAt))}
+              </time>
+            </>
+          )}
         </p>
       </header>
       {owned ? (
@@ -166,7 +189,10 @@ function TicketDetails({
                   title: "ตอบและรอติดตาม",
                   target: t.subject!,
                   path,
-                  body: { status: "reply" },
+                  body: {
+                    status: "reply",
+                    expectedLatest: t.messages?.at(-1)?.id ?? "",
+                  },
                   answer: true,
                 })
               }
@@ -183,7 +209,10 @@ function TicketDetails({
                   title: "ตอบและปิดเรื่อง",
                   target: t.subject!,
                   path,
-                  body: { status: "resolved" },
+                  body: {
+                    status: "resolved",
+                    expectedLatest: t.messages?.at(-1)?.id ?? "",
+                  },
                   answer: true,
                 })
               }
@@ -212,7 +241,7 @@ function TicketDetails({
   );
 }
 
-export function SupportInbox({ data, busy, patch, show }: InboxProps) {
+export function SupportInbox({ data, scope, busy, patch, show }: InboxProps) {
   const compact = useMediaQuery("(max-width: 760px)");
   const [params] = useSearchParams();
   const [tab, switchTab] = useState<Tab>(
@@ -222,7 +251,53 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
   const [category, chooseCategory] = useState("");
   const [language, chooseLanguage] = useState("");
   const [selected, select] = useState<string>();
+  const [openedOn, setOpened] = useState("");
+  const [resolvedOn, setResolved] = useState("");
+  const [page, setPage] = useState(1);
   const keyword = query.trim().toLowerCase();
+  const [term] = useDebouncedValue(keyword, 250);
+  const size = 30;
+  const archive = useQuery({
+    queryKey: [
+      "cohorts",
+      ...scope,
+      data.id,
+      "tickets",
+      term,
+      category,
+      language,
+      openedOn,
+      resolvedOn,
+      page,
+    ],
+    enabled: tab === "resolved" && keyword === term,
+    gcTime: 0,
+    refetchInterval: 20000,
+    retry: false,
+    queryFn: ({ signal }) => {
+      const search = new URLSearchParams({
+        status: "resolved",
+        search: term,
+        offset: String((page - 1) * size),
+        limit: String(size),
+        ...(category && { category }),
+        ...(language && { language }),
+        ...(openedOn && { openedOn }),
+        ...(resolvedOn && { resolvedOn }),
+      });
+      return apiRequest<{ items: Ticket[]; total: number }>(
+        "/admin/cohorts/" +
+          encodeURIComponent(data.id) +
+          "/requests?" +
+          search.toString(),
+        { signal },
+      );
+    },
+  });
+  const closed = tab === "resolved";
+  const loading = closed && (keyword !== term || archive.isPending);
+  const total = !loading && !archive.isError ? archive.data?.total : undefined;
+  const pages = Math.ceil((total ?? 0) / size);
   const filter = (t: Ticket) =>
     (!category || t.category === category) &&
     (!language || t.language === language) &&
@@ -232,7 +307,13 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
       languageOf(t),
       ...(t.status === "received"
         ? []
-        : [t.name, t.subject, t.description, t.answer]),
+        : [
+            t.name,
+            t.subject,
+            t.description,
+            t.answer,
+            ...(t.messages ?? []).map((m) => m.text),
+          ]),
     ]
       .join(" ")
       .toLowerCase()
@@ -242,11 +323,16 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
     open,
     received: open.filter((t) => t.status === "received"),
     in_progress: open.filter((t) => t.status === "in_progress"),
-    resolved: (data.resolved ?? []).filter(filter),
+    resolved: loading || archive.isError ? [] : (archive.data?.items ?? []),
   };
   const rows = queue[tab];
   const active = rows.find((t) => t.id === selected) ?? rows[0];
-  const filtered = !!(category || language || keyword);
+  const filtered = !!(
+    category ||
+    language ||
+    keyword ||
+    (closed && (openedOn || resolvedOn))
+  );
   const details = active && (
     <TicketDetails
       ticket={active}
@@ -269,10 +355,18 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
             aria-pressed={tab === key}
             onClick={() => {
               switchTab(key);
+              setPage(1);
               select(undefined);
             }}
           >
-            {tabs[key]} <span>{queue[key].length}</span>
+            {tabs[key]}{" "}
+            {key !== "resolved" ? (
+              <span>{queue[key].length}</span>
+            ) : closed ? (
+              <span>{total ?? "…"}</span>
+            ) : !filtered ? (
+              <span>{data.resolvedCount}</span>
+            ) : null}
           </UnstyledButton>
         ))}
       </div>
@@ -283,28 +377,87 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
           leftSection={<Search size={16} aria-hidden />}
           placeholder="ค้นหาเลขเรื่อง ชื่อ หรือข้อความ"
           value={query}
-          onChange={(e) => search(e.currentTarget.value)}
+          maxLength={200}
+          onChange={(e) => {
+            setPage(1);
+            search(e.currentTarget.value);
+          }}
         />
         <AdminSelect
           aria-label="หมวดคำขอ"
           value={category}
           data={options({ "": "ทุกหมวด", ...categories })}
-          onChange={(nextValue) => chooseCategory(nextValue)}
+          onChange={(nextValue) => {
+            setPage(1);
+            chooseCategory(nextValue);
+          }}
         />
         <AdminSelect
           aria-label="ภาษาคำขอ"
           value={language}
           data={options({ "": "ทุกภาษา", ...languages })}
-          onChange={(nextValue) => chooseLanguage(nextValue)}
+          onChange={(nextValue) => {
+            setPage(1);
+            chooseLanguage(nextValue);
+          }}
         />
       </div>
+      {closed && (
+        <Group gap="xs" mt="xs">
+          <AdminDate
+            aria-label="วันที่เปิดเรื่อง"
+            placeholder="วันที่เปิดเรื่อง"
+            value={openedOn}
+            onChange={(v) => {
+              setPage(1);
+              setOpened(v);
+            }}
+          />
+          <AdminDate
+            aria-label="วันที่ปิดเรื่อง"
+            placeholder="วันที่ปิดเรื่อง"
+            value={resolvedOn}
+            onChange={(v) => {
+              setPage(1);
+              setResolved(v);
+            }}
+          />
+        </Group>
+      )}
       <div className="inbox-count" role="status">
-        <b>{rows.length} เรื่อง</b>
-        {tab === "resolved"
-          ? "เฉพาะเรื่องที่คุณตอบ สูงสุด 100 เรื่อง เรียงตามวันส่งล่าสุด"
-          : "เรียงตามวันส่ง เก่าที่สุดก่อน"}
+        {loading ? (
+          "กำลังค้นหาเรื่องที่ปิดแล้ว…"
+        ) : closed && archive.isError ? null : (
+          <>
+            <b>{closed ? total : rows.length} เรื่อง</b>
+            {closed
+              ? "เฉพาะเรื่องที่คุณรับผิดชอบ เรียงตามวันที่ปิดล่าสุด (เวลาไทย)"
+              : "เรียงตามวันส่ง เก่าที่สุดก่อน"}
+            {closed && pages > 1 && (
+              <Pagination
+                size="xs"
+                total={pages}
+                value={page}
+                onChange={(next) => {
+                  select(undefined);
+                  setPage(next);
+                }}
+              />
+            )}
+          </>
+        )}
       </div>
-      {active ? (
+      {loading ? null : closed && archive.isError ? (
+        <Alert color="red" title="โหลดประวัติคำขอไม่สำเร็จ">
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => void archive.refetch()}
+          >
+            ลองอีกครั้ง
+          </Button>
+        </Alert>
+      ) : active ? (
         <div className="inbox-desk">
           <div className="inbox-list" role="group" aria-label="รายการคำขอ">
             {rows.map((t) => {
@@ -334,7 +487,9 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
                       <span className="inbox-age">
                         <Clock3 size={13} aria-hidden />
                         {t.status === "resolved"
-                          ? dates.format(new Date(t.createdAt))
+                          ? t.resolvedAt
+                            ? "ปิด " + dates.format(new Date(t.resolvedAt))
+                            : "ส่ง " + dates.format(new Date(t.createdAt))
                           : age(t)}
                       </span>
                     </span>
@@ -370,6 +525,9 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
               variant="default"
               size="xs"
               onClick={() => {
+                setPage(1);
+                setOpened("");
+                setResolved("");
                 search("");
                 chooseCategory("");
                 chooseLanguage("");

@@ -1,3 +1,4 @@
+import { BriefSummary, DealBriefFields } from "@/components/ui/DealBriefFields";
 import { AdminSelect } from "@/components/ui/AdminSelect";
 import { AdminDate } from "@/components/ui/AdminDate";
 import { useSearchParams } from "react-router";
@@ -53,6 +54,7 @@ const order = Object.keys(stages) as Stage[];
 const closed = (stage: Stage) => stage === "won" || stage === "lost";
 const activities: Record<string, string> = {
   "deal.referred": "ทีมดูแลส่งต่อให้ BD",
+  "deal.updated": "อัปเดตข้อมูลและนัดติดตาม",
   "deal.new": "รับดีลไว้ติดตาม",
   "deal.claimed": "รับดีลไว้ติดตาม",
   "deal.transfer": "เปลี่ยนผู้รับผิดชอบ",
@@ -63,8 +65,8 @@ const activities: Record<string, string> = {
 };
 
 type Patch =
-  | { stage: Stage; nextStep: string; nextAt?: string }
-  | { stage: "transfer"; ownerId: string };
+  | { stage: Stage; brief?: Deal["brief"]; nextStep: string; nextAt?: string }
+  | { stage: "transfer"; ownerId: string; reason?: string };
 type ViewProps = { rows: Deal[]; open: (d: Deal) => void };
 const ownerName = (d: Deal) => (d.mine ? "ฉัน" : (d.owner ?? "ยังไม่มีผู้ดูแล"));
 const stamp = (date: string) => dates.format(new Date(date));
@@ -79,6 +81,7 @@ function Status({ stage }: { stage: Stage }) {
   );
 }
 function Contact({ contact }: { contact: string }) {
+  if (!contact) return null;
   const email = contact.includes("@");
   return (
     <MantineAnchor
@@ -211,10 +214,10 @@ function DealDrawer({
 }) {
   const cache = useQueryClient();
   const [version, setVersion] = useState(deal.version);
-  const [stage, setStage] = useState<Stage>(
-    deal.stage === "new" && deal.owner ? "contacted" : deal.stage,
-  );
+  const [stage, setStage] = useState<Stage>(deal.stage);
   const [note, setNote] = useState("");
+  const [brief, setBrief] = useState<Deal["brief"]>();
+  const [reason, setReason] = useState("");
   const [ownerId, setOwnerId] = useState("");
   const [action, setAction] = useState<"edit" | "transfer">(
     deal.canEdit ? "edit" : "transfer",
@@ -232,7 +235,7 @@ function DealDrawer({
       done(
         patch.stage === "transfer"
           ? "ส่งต่อดีลแล้ว"
-          : patch.stage === "new"
+          : !deal.owner
             ? "รับดีลไว้ติดตามแล้ว"
             : "บันทึกดีลแล้ว · " + stages[patch.stage].label,
       );
@@ -248,7 +251,14 @@ function DealDrawer({
   const history = deal.history ?? [];
   function requestClose() {
     if (save.isPending) return;
-    if (note.trim() || ownerId) setDiscard(true);
+    if (
+      note.trim() ||
+      ownerId ||
+      brief ||
+      reason.trim() ||
+      stage !== deal.stage
+    )
+      setDiscard(true);
     else close();
   }
   return (
@@ -282,6 +292,13 @@ function DealDrawer({
             {deal.displayName}
             <br />
             <Contact contact={deal.contact} />
+            {!deal.paused && !deal.mine && (
+              <Text size="sm" c="dimmed">
+                {!deal.owner
+                  ? "รับดีลเพื่อดูช่องทางติดต่อและประวัติ"
+                  : "ผู้รับผิดชอบดีลเท่านั้นที่ดูช่องทางติดต่อและประวัติได้"}
+              </Text>
+            )}
           </dd>
           <dt>ผู้รับผิดชอบ</dt>
           <dd>{ownerName(deal)}</dd>
@@ -292,7 +309,12 @@ function DealDrawer({
             </>
           )}
         </dl>
-        {stale ? (
+        <BriefSummary value={deal.brief} />
+        {deal.paused ? (
+          <Alert color="orange">
+            พักการติดตามระหว่างพักสิทธิ์การเรียน ระบบเก็บข้อมูลเดิมไว้
+          </Alert>
+        ) : stale ? (
           <Alert color="orange">
             ข้อมูลมีการเปลี่ยนแปลง ตรวจสอบรายละเอียดล่าสุดด้านบนก่อนทำต่อ
             <Button
@@ -301,9 +323,9 @@ function DealDrawer({
               mt="xs"
               onClick={() => {
                 setVersion(deal.version);
-                setStage(
-                  deal.stage === "new" && deal.owner ? "contacted" : deal.stage,
-                );
+                setBrief(undefined);
+                setReason("");
+                setStage(deal.stage);
                 setAction(deal.canEdit ? "edit" : "transfer");
                 setOwnerId("");
                 save.reset();
@@ -322,12 +344,17 @@ function DealDrawer({
                   deal.canTransfer &&
                   candidates.some((c) => c.id === ownerId)
                 )
-                  save.mutate({ stage: "transfer", ownerId });
+                  save.mutate({
+                    stage: "transfer",
+                    ownerId,
+                    reason: reason.trim() || undefined,
+                  });
               } else if (deal.canEdit && note.trim().length >= 2) {
                 const nextAt = new FormData(e.currentTarget).get("nextAt");
                 save.mutate({
                   stage,
                   nextStep: note.trim(),
+                  brief,
                   nextAt: nextAt ? bangkok(nextAt) : undefined,
                 });
               }
@@ -348,40 +375,56 @@ function DealDrawer({
                 />
               )}
               {transfer ? (
-                <AdminSelect
-                  name="ownerId"
-                  label="ผู้รับผิดชอบคนใหม่"
-                  required
-                  data={[
-                    { value: "", label: "เลือกผู้ดูแล" },
-                    ...candidates.map((c) => ({
-                      label: c.contact,
-                      value: c.id,
-                    })),
-                  ]}
-                  value={ownerId}
-                  onChange={(nextValue) => setOwnerId(nextValue)}
-                  disabled={!candidates.length || save.isPending}
-                  description={
-                    candidates.length
-                      ? "ผู้ดูแลคนใหม่จะเป็นคนอัปเดตดีลนี้ต่อ"
-                      : "ยังไม่มีเจ้าหน้าที่ BD คนอื่นที่รับดีลในรุ่นนี้ได้"
-                  }
-                />
+                <>
+                  {" "}
+                  <AdminSelect
+                    name="ownerId"
+                    label="ผู้รับผิดชอบคนใหม่"
+                    required
+                    data={[
+                      { value: "", label: "เลือกผู้ดูแล" },
+                      ...candidates.map((c) => ({
+                        label: c.contact,
+                        value: c.id,
+                      })),
+                    ]}
+                    value={ownerId}
+                    onChange={(nextValue) => setOwnerId(nextValue)}
+                    disabled={!candidates.length || save.isPending}
+                    description={
+                      candidates.length
+                        ? "ผู้ดูแลคนใหม่จะเป็นคนอัปเดตดีลนี้ต่อ"
+                        : "ยังไม่มีเจ้าหน้าที่ BD คนอื่นที่รับดีลในรุ่นนี้ได้"
+                    }
+                  />
+                  <Textarea
+                    label="เหตุผลที่ส่งต่อ"
+                    minLength={2}
+                    maxLength={250}
+                    value={reason}
+                    onChange={(e) => setReason(e.currentTarget.value)}
+                  />
+                </>
               ) : (
                 <>
                   <AdminSelect
                     name="stage"
                     label="สถานะที่จะบันทึก"
                     value={stage}
-                    disabled={save.isPending}
+                    disabled={save.isPending || !deal.owner}
                     data={order
-                      .filter((s) => s !== "new" || !deal.owner)
+                      .filter((s) =>
+                        !deal.owner
+                          ? s === deal.stage
+                          : s !== "new" || deal.stage === "new",
+                      )
                       .map((s) => ({
                         value: s,
                         label:
                           s === "new"
-                            ? "รับไว้ติดตาม · ยังไม่ได้ติดต่อ"
+                            ? deal.owner
+                              ? "ยังไม่ได้ติดต่อ"
+                              : "รับไว้ติดตาม · ยังไม่ได้ติดต่อ"
                             : stages[s].label,
                       }))}
                     onChange={(nextValue) => {
@@ -423,6 +466,12 @@ function DealDrawer({
                     disabled={save.isPending}
                     description="ระบุ 2–250 ตัวอักษร"
                   />
+                  {deal.owner && (
+                    <DealBriefFields
+                      value={brief ?? deal.brief ?? {}}
+                      onChange={setBrief}
+                    />
+                  )}
                   {closed(stage) && (
                     <Alert color="orange">เมื่อปิดดีลแล้วจะไม่สามารถแก้ไขได้อีก</Alert>
                   )}
@@ -436,7 +485,8 @@ function DealDrawer({
                 disabled={
                   transfer
                     ? !candidates.some((c) => c.id === ownerId)
-                    : note.trim().length < 2
+                    : note.trim().length < 2 ||
+                      (!!brief?.budget && !brief.currency)
                 }
                 color={!transfer && stage === "lost" ? "red" : undefined}
               >
@@ -460,7 +510,25 @@ function DealDrawer({
           <ol>
             {history.map((item, i) => (
               <li key={item.occurredAt + i}>
-                <span>{activities[item.action] ?? "อัปเดตดีล"}</span>
+                <Stack gap={2}>
+                  <span>
+                    {activities[item.action] ?? "อัปเดตดีล"}
+                    {item.who && " · " + item.who}
+                  </span>
+                  {item.owner && item.previousOwner !== item.owner && (
+                    <Text size="xs">
+                      {item.previousOwner
+                        ? item.previousOwner + " → "
+                        : "ผู้รับผิดชอบ · "}
+                      {item.owner}
+                    </Text>
+                  )}
+                  {item.outcome && <Text size="sm">{item.outcome}</Text>}
+                  {item.nextStep && <Text size="sm">{item.nextStep}</Text>}
+                  {item.nextAt && (
+                    <Text size="xs">นัด {stamp(item.nextAt)}</Text>
+                  )}
+                </Stack>
                 <time dateTime={item.occurredAt}>{stamp(item.occurredAt)}</time>
               </li>
             ))}
@@ -523,7 +591,16 @@ export function Deals({ data }: { data: Detail }) {
     (d) =>
       (!owner ||
         owner === (d.mine ? "mine" : d.owner ? "others" : "unassigned")) &&
-      [d.id, d.topic, d.displayName, d.contact, d.owner, d.nextStep]
+      [
+        d.id,
+        d.topic,
+        d.displayName,
+        d.contact,
+        d.owner,
+        d.nextStep,
+        d.brief?.company,
+        d.brief?.industry,
+      ]
         .join(" ")
         .toLowerCase()
         .includes(q),

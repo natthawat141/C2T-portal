@@ -1,6 +1,7 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import { AppearancePicker } from "@/appearance/AppearancePicker";
-import { sqliteMode, chatApi, type ChatThread } from "@/api/portal";
+import { chatApi, type ChatThread } from "@/api/portal";
 import { ScheduleBack } from "@/components/layout/ScheduleLink";
 import { useMemberGroup, visibleRooms } from "@/state/useMemberGroup";
 import { alertLabels } from "@/i18n/notifications";
@@ -252,7 +253,7 @@ export default function SettingsPage() {
           <LuxuryLanguageSwitcher rowLabel={community.language} />
         </div>
       </CommunityPanel>
-      {!sqliteMode && (
+      {!capabilities.connected && (
         <CommunityPanel label={copy.alerts}>
           <AlertSettings />
           <h2 className="flex items-center gap-2 text-lg font-semibold">

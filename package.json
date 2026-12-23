@@ -1,6 +1,6 @@
 {
   "name": "cuw-portal",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -40,7 +40,9 @@
     "review:mobile": "node scripts/review-mobile.mjs",
     "review:admin": "node tests/check-admin.cjs",
     "test:browser": "node tests/check-flow.cjs && node tests/check-expanded.cjs",
-    "test:apps": "node tests/check-apps.mjs"
+    "test:apps": "node tests/check-apps.mjs",
+    "test:built-connected": "node tests/check-built-connected.mjs",
+    "test:postgres-schema": "node scripts/postgres-prepare.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

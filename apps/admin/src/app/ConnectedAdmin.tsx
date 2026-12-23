@@ -40,6 +40,7 @@ import { SessionDesk } from "@/features/sessions/pages/SessionDesk";
 import { Deals } from "@/features/deals/pages/Deals";
 import { StaffLogin } from "@/features/auth/pages/StaffLogin";
 import { Rounds } from "@/features/assessment/pages/Rounds";
+import { CareInbox } from "@/features/care/pages/CareInbox";
 import { SupportInbox } from "@/features/care/pages/SupportInbox";
 import { Overview, Reports } from "@/features/overview/pages/WorkBoard";
 import { Classroom } from "@/features/classroom/pages/Classroom";
@@ -100,7 +101,7 @@ function Console({ staff }: { staff: Staff }) {
     queryKey: ["cohorts", staff.id, id, staff.grants.map((g) => g.id).sort()],
     queryFn: ({ signal }) => apiRequest<Detail>("/admin" + path, { signal }),
     enabled: !!id,
-    refetchInterval: 20000,
+    refetchInterval: requested === "conversations" ? false : 20000,
     gcTime: 0,
   });
   const data = detail.isError || cohorts.isError ? undefined : detail.data;
@@ -122,7 +123,9 @@ function Console({ staff }: { staff: Staff }) {
     const item: MenuItem = { page };
     if (page === "tickets") item.count = data.requests.length;
     if (page === "deals")
-      item.count = data.deals.filter((d) => d.stage === "new").length;
+      item.count = data.deals.filter(
+        (d) => d.stage === "new" && !d.owner && !d.paused,
+      ).length;
     if (page === "reviews") item.count = data.reviews.length;
     if (page === "members" && has("R") && !has("L", "H", "D", "P"))
       item.label = "ผู้เรียนของฉัน";
@@ -267,6 +270,25 @@ function Console({ staff }: { staff: Staff }) {
     }
   }, [cache, error]);
 
+  const answering = dialog?.answer;
+  const heldTicket = answering
+    ? data?.requests.find(
+        (t) =>
+          dialog.path === "/requests/" + t.id &&
+          t.subject &&
+          t.status === "in_progress",
+      )
+    : undefined;
+  const thread = heldTicket?.messages ?? [];
+  const latest = thread.at(-1)?.id ?? "";
+  const changed =
+    answering && heldTicket && latest !== dialog.body.expectedLatest;
+  const newMessages = changed
+    ? thread.slice(
+        thread.findIndex((m) => m.id === dialog.body.expectedLatest) + 1,
+      )
+    : [];
+  const blocked = Boolean(answering && (!heldTicket || changed));
   const warning = error ? <Alert color="red">{message(error)}</Alert> : null;
   return (
     <StaffShell
@@ -369,8 +391,21 @@ function Console({ staff }: { staff: Staff }) {
               />
             )}
             {data && active === "rounds" && <Rounds data={data} />}
+            {id && active === "conversations" && (
+              <CareInbox
+                key={[
+                  staff.id,
+                  id,
+                  ...staff.grants.map((g) => g.id).sort(),
+                ].join("|")}
+                cohort={id}
+                staff={staff.id}
+              />
+            )}
             {data && active === "tickets" && (
               <SupportInbox
+                key={id}
+                scope={[staff.id, ...staff.grants.map((g) => g.id).sort()]}
                 data={data}
                 busy={write.isPending}
                 patch={patch}
@@ -705,6 +740,7 @@ function Console({ staff }: { staff: Staff }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (blocked || write.isPending) return;
               const body = {
                 ...dialog.body,
                 ...Object.fromEntries(new FormData(e.currentTarget)),
@@ -738,8 +774,48 @@ function Console({ staff }: { staff: Staff }) {
                 maxLength={300}
                 required
               />
-              {warning}
-              <Button type="submit" loading={write.isPending}>
+              {answering && !heldTicket ? (
+                <Alert color="red">
+                  ตรวจสอบสิทธิ์รับผิดชอบเรื่องนี้ไม่ได้ กรุณากลับไปตรวจสถานะในกล่องบริการ
+                </Alert>
+              ) : changed ? (
+                <Alert color="orange" title="มีข้อความใหม่ กรุณาอ่านก่อนส่งคำตอบ">
+                  <Stack gap="xs">
+                    {newMessages.map((m) => (
+                      <Text
+                        key={m.id}
+                        size="sm"
+                        style={{
+                          whiteSpace: "pre-wrap",
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {m.author === "member" ? "ผู้เรียน" : "ทีมดูแล"} · {m.text}
+                      </Text>
+                    ))}
+                    <Button
+                      variant="default"
+                      type="button"
+                      onClick={() => {
+                        write.reset();
+                        confirm({
+                          ...dialog,
+                          body: { ...dialog.body, expectedLatest: latest },
+                        });
+                      }}
+                    >
+                      ตรวจข้อความใหม่แล้ว
+                    </Button>
+                  </Stack>
+                </Alert>
+              ) : (
+                warning
+              )}
+              <Button
+                type="submit"
+                disabled={blocked}
+                loading={write.isPending}
+              >
                 {dialog.request ? "ส่งให้พิจารณา" : "ยืนยัน" + dialog.title}
               </Button>
             </Stack>

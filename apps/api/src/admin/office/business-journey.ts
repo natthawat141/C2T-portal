@@ -21,6 +21,7 @@ export function markRequest(f: Facts, id: string, key: Mark) {
   });
 }
 type Deal = {
+  ownerId?: string | null;
   id: string;
   enrollmentId: string;
   stage: string;
@@ -107,7 +108,8 @@ export function journeys(
         pickedUp: group.filter(
           (r) =>
             r.previous.accepted ||
-            (r.deal && !["new", "withdrawn"].includes(r.deal.stage)),
+            (r.deal &&
+              (r.deal.ownerId || !["new", "withdrawn"].includes(r.deal.stage))),
         ).length,
         won: group.filter((r) => r.deal?.stage === "won").length,
         lost: group.filter((r) => r.deal?.stage === "lost").length,
@@ -184,7 +186,10 @@ export function journeys(
     "pickup",
     "BD ยังไม่รับเรื่อง",
     series.filter(
-      (r) => r.deal?.stage === "new" && Date.parse(r.n.until || "") > time,
+      (r) =>
+        r.deal?.stage === "new" &&
+        !r.deal.ownerId &&
+        Date.parse(r.n.until || "") > time,
     ),
     (r) => r.referred,
   );

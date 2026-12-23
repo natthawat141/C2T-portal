@@ -603,7 +603,12 @@ test("Operations isolate assigned support, referrals and published class results
   await call(front.cookie, at + "/calls", "POST", answer, 201);
   await call(lead.cookie, at + "/calls", "POST", answer, 409);
   assert.equal((await read(lead.cookie)).calls[0].outcome, "confirmed");
-  const deal = { enrollmentId: u, topic: "Intro to exporter", agreed: true };
+  const deal = {
+    enrollmentId: u,
+    topic: "Intro to exporter",
+    agreed: true,
+    agreedVia: "call",
+  };
   await call(
     front.cookie,
     at + "/deals",
@@ -611,9 +616,22 @@ test("Operations isolate assigned support, referrals and published class results
     { ...deal, agreed: false },
     422,
   );
+  await call(
+    front.cookie,
+    at + "/deals",
+    "POST",
+    { ...deal, agreedVia: undefined },
+    422,
+  );
   const referral = await (
     await call(front.cookie, at + "/deals", "POST", deal, 201)
   ).json();
+  const receipt = await db.staffAction.findFirstOrThrow({
+    where: { action: "deal.referred", entityId: referral.id },
+  });
+  assert.equal(receipt.administratorId, front.id);
+  assert.equal(JSON.parse(receipt.reason!).via, "call");
+  assert.ok(!receipt.reason!.includes(deal.topic));
   const duplicate = await (
     await call(front.cookie, at + "/deals", "POST", deal, 409)
   ).json();
@@ -627,15 +645,24 @@ test("Operations isolate assigned support, referrals and published class results
   assert.ok(!("nextStep" in limitedReferral));
   const work = await read(bd.cookie);
   assert.equal(work.deals.length, 1);
-  assert.equal(work.deals[0].contact, "followup@c2t.test");
+  assert.equal(work.deals[0].contact, "");
+  assert.equal(work.deals[0].canEdit, true);
+  assert.equal(work.deals[0].topic, deal.topic);
   for (const k of ["members", "requests", "sessions", "calls", "marks"])
     assert.deepEqual(work[k], []);
   const progress = {
     version: 1,
-    stage: "contacted",
+    stage: "new",
     nextStep: "Next meeting",
     nextAt: new Date(Date.now() + 600000).toISOString(),
   };
+  await call(
+    bd.cookie,
+    at + "/deals/" + referral.id,
+    "PATCH",
+    { ...progress, stage: "contacted" },
+    409,
+  );
   await call(bd.cookie, at + "/deals/" + referral.id, "PATCH", progress);
   assert.equal(
     (await read(front.cookie)).referrals.find(
@@ -655,7 +682,15 @@ test("Operations isolate assigned support, referrals and published class results
   await call(partner.cookie, one, "PATCH", transfer, 403);
   await call(bd.cookie, one, "PATCH", { ...transfer, ownerId: front.id }, 403);
   await call(bd.cookie, one, "PATCH", transfer);
+  const released = (await read(bd.cookie)).deals[0];
+  assert.equal(released.contact, "");
+  assert.equal(released.nextStep, null);
+  assert.equal(released.nextAt, null);
+  assert.deepEqual(released.history, []);
+  assert.equal(released.canEdit, false);
   const board = await read(partner.cookie);
+  assert.equal(board.deals[0].contact, "followup@c2t.test");
+  assert.equal(board.deals[0].nextStep, progress.nextStep);
   assert.equal(board.deals[0].mine, true);
   assert.equal(board.deals[0].history[0].action, "deal.transferred");
   assert.equal(board.dealOwners.length, 2);
@@ -704,6 +739,68 @@ test("Operations isolate assigned support, referrals and published class results
       .mine,
     true,
   );
+  const another = at + "/deals/" + fresh.id;
+  const latest = async () =>
+    (await read(bd.cookie)).deals.find(
+      (d: { id: string }) => d.id === fresh.id,
+    );
+  const details = {
+    company: "Market Lab",
+    budget: "45000000000",
+    currency: "CNY",
+  };
+  await call(
+    bd.cookie,
+    another,
+    "PATCH",
+    { ...claim, version: 3, brief: { budget: "30" } },
+    422,
+  );
+  await call(bd.cookie, another, "PATCH", {
+    ...claim,
+    version: 3,
+    brief: details,
+  });
+  const moved = await latest();
+  assert.equal(moved.stage, "new");
+  assert.equal(moved.version, 4);
+  assert.equal(moved.brief.budget, details.budget);
+  assert.equal(moved.history[0].action, "deal.updated");
+  assert.equal(moved.history[1].action, "deal.transferred");
+  assert.ok(moved.history[1].previousOwner);
+  await db.enrollment.update({
+    where: { id: u },
+    data: { status: "suspended" },
+  });
+  try {
+    const paused = await latest();
+    assert.equal(paused.paused, true);
+    assert.equal(paused.contact, "");
+    assert.equal(paused.brief, undefined);
+    assert.deepEqual(paused.history, []);
+    await call(bd.cookie, another, "PATCH", { ...claim, version: 4 }, 409);
+  } finally {
+    await db.enrollment.update({
+      where: { id: u },
+      data: { status: "approved" },
+    });
+  }
+  assert.equal((await latest()).brief.company, details.company);
+  await call(bd.cookie, another, "PATCH", {
+    ...claim,
+    version: 4,
+    stage: "contacted",
+  });
+  assert.equal((await latest()).stage, "contacted");
+  const isolated = await db.businessDeal.create({
+    data: { enrollmentId: u, topic: "Office only" },
+  });
+  assert(
+    !(await read(bd.cookie)).deals.some(
+      (d: { id: string }) => d.id === isolated.id,
+    ),
+  );
+  await call(bd.cookie, at + "/deals/" + isolated.id, "PATCH", claim, 409);
   await call(tech.cookie, at, "GET", undefined, 403);
   const mark = { ...values, points: 0, publish: false };
   await call(front.cookie, at + "/marks", "POST", mark, 403);
@@ -954,18 +1051,32 @@ test("RM chat keeps one member timeline and protects the owner, team and enrolme
   );
   assert.equal((await desk(rm.cookie)).unread, 0);
   const reference = randomUUID();
+  const promise = {
+    text: "East gate",
+    expectedLatest: staffLog.items.at(-1).id,
+    clientMessageId: reference,
+    followUp: {
+      subject: "Private: check pass",
+      dueAt: new Date(Date.now() + 3600000).toISOString(),
+    },
+  };
   const reply = await (
-    await answer(rm.cookie, "East gate", staffLog.items.at(-1).id, reference)
+    await call(rm.cookie, adminRoom + "/messages", "POST", promise, 201)
   ).json();
+  assert.equal((await desk(rm.cookie)).followUps.length, 1);
+  assert.equal((await desk(lead.cookie)).followUps, undefined);
+  assert.ok(!JSON.stringify(await history()).includes("Private:"));
+  await answer(
+    rm.cookie,
+    "East gate",
+    staffLog.items.at(-1).id,
+    reference,
+    409,
+  );
   assert.equal(
     (
       await (
-        await answer(
-          rm.cookie,
-          "East gate",
-          staffLog.items.at(-1).id,
-          reference,
-        )
+        await call(rm.cookie, adminRoom + "/messages", "POST", promise, 201)
       ).json()
     ).id,
     reply.id,
@@ -999,6 +1110,13 @@ test("RM chat keeps one member timeline and protects the owner, team and enrolme
   );
   await call(rm.cookie, adminRoom + "/messages", "GET", undefined, 403);
   await answer(rm.cookie, "Late reply", followUp.id, randomUUID(), 403);
+  const closeTask = { messageId: reply.id, outcome: "Pass confirmed" };
+  assert.equal((await desk(next.cookie)).followUps.length, 1);
+  await call(rm.cookie, adminRoom + "/follow-up", "PATCH", closeTask, 403);
+  await call(next.cookie, adminRoom + "/follow-up", "PATCH", closeTask, 200);
+  await call(next.cookie, adminRoom + "/follow-up", "PATCH", closeTask, 409);
+  assert.deepEqual((await desk(next.cookie)).followUps, []);
+  assert.ok(!JSON.stringify(await history()).includes("Pass confirmed"));
   assert.equal((await inspect(next.cookie)).items.at(-2).text, followUp.text);
   assert.equal((await inbox()).careContact, "Liu");
   const seen = await history();
@@ -1098,8 +1216,8 @@ test("Staff can publish only within the target cohort and must accept a request 
   const body = {
     venue: "Room A",
     title: "Course",
-    startsAt: "2027-01-02T09:00:00+07:00",
-    endsAt: "2027-01-02T12:00:00+07:00",
+    startsAt: new Date(Date.now() + 86400000).toISOString(),
+    endsAt: new Date(Date.now() + 97200000).toISOString(),
   };
   await call(
     staff,
@@ -1124,15 +1242,25 @@ test("Staff can publish only within the target cohort and must accept a request 
   await call(staff, session, "PATCH", { published: false }, 403);
   await change(a, "unpublish", id);
   await call(member, "/programme/sessions/" + id, "GET", undefined, 404);
-  const ticket = await (
-    await call(
-      member,
-      "/support/requests",
-      "POST",
-      { subject: "Help", description: "Schedule", category: "programme" },
-      201,
-    )
-  ).json();
+  const input = {
+    subject: "Help",
+    description: "Schedule",
+    category: "programme",
+    language: "en",
+    clientRequestId: randomUUID(),
+  };
+  const newRequest = async () =>
+    (await call(member, "/support/requests", "POST", input, 201)).json();
+  const ticket = await newRequest();
+  assert.equal(ticket.language, "en");
+  assert.equal((await newRequest()).id, ticket.id);
+  await call(
+    member,
+    "/support/requests",
+    "POST",
+    { ...input, language: "th" },
+    409,
+  );
   const path = "/requests/" + ticket.id;
   await call(
     staff,
@@ -1148,18 +1276,36 @@ test("Staff can publish only within the target cohort and must accept a request 
     { status: "resolved", answer: "Handled", reason: "done" },
     403,
   );
+  await call(
+    staff,
+    root + "/" + a + path,
+    "PATCH",
+    { status: "in_progress" },
+    403,
+  );
+  const handler = await grant(staffId, "C", a, { team: "main", queue: "en" });
   await call(staff, root + "/" + a + path, "PATCH", { status: "in_progress" });
   await call(staff, root + "/" + a + path, "PATCH", {
     status: "reply",
+    expectedLatest: "",
     answer: "Please clarify",
     reason: "await member",
   });
+  const held = (await (await call(member, "/support/requests")).json())
+    .items[0];
+  const replyPath = "/support/requests/" + ticket.id + "/messages";
+  const follow = { text: "Additional details", clientMessageId: randomUUID() };
+  await call(member, replyPath, "POST", follow, 201);
+  await call(member, replyPath, "POST", follow, 201);
+  await call(member, replyPath, "POST", { ...follow, text: "Different" }, 409);
+  const close = { status: "resolved", answer: "Handled", reason: "done" };
+  await call(staff, root + "/" + a + path, "PATCH", close, 409);
   await call(
-    member,
-    "/support/requests/" + ticket.id + "/messages",
-    "POST",
-    { text: "Additional details" },
-    201,
+    staff,
+    root + "/" + a + path,
+    "PATCH",
+    { ...close, expectedLatest: held.messages.at(-1).id },
+    409,
   );
   const conversation = (await (await call(member, "/support/requests")).json())
     .items[0];
@@ -1169,13 +1315,64 @@ test("Staff can publish only within the target cohort and must accept a request 
   );
   assert.equal(conversation.status, "in_progress");
   await call(staff, root + "/" + a + path, "PATCH", {
-    status: "resolved",
-    answer: "Handled",
-    reason: "done",
+    ...close,
+    expectedLatest: conversation.messages.at(-1).id,
   });
+  await call(member, replyPath, "POST", follow, 201);
+  await call(member, replyPath, "POST", { text: "Too late" }, 409);
+  const archive =
+    "/requests?status=resolved&search=Additional%20details&language=en";
+  const closed = await (await call(staff, root + "/" + a + archive)).json();
+  assert.equal(closed.total, 1);
+  assert.equal(closed.items[0].reference, ticket.reference);
+  assert.ok(closed.items[0].resolvedAt);
+  assert.equal(
+    (await (await call(staff, root + "/" + b + archive)).json()).total,
+    0,
+  );
   assert.equal(
     (await (await call(member, "/support/requests")).json()).items[0].answer,
     "Handled",
+  );
+  const teammate = await actor("service-reader");
+  await grant(teammate.id, "C", a, { team: "main", queue: "en" });
+  assert.equal(
+    (await (await call(teammate.cookie, root + "/" + a + archive)).json())
+      .total,
+    0,
+  );
+  const { enrollmentId } = await db.supportRequest.findUniqueOrThrow({
+    where: { id: ticket.id },
+  });
+  await db.supportRequest.createMany({
+    data: Array.from({ length: 101 }, (_, i) => ({
+      reference: "HISTORY-" + i,
+      enrollmentId,
+      ownerGrantId: handler.id,
+      category: "programme" as const,
+      language: "en",
+      subject: "Archive",
+      description: "Archived note",
+      status: "resolved" as const,
+      createdAt: new Date(Date.now() - 200000 + i),
+      resolvedAt: new Date(Date.now() - 100000 + i),
+    })),
+  });
+  await db.supportRequest.update({
+    where: { id: ticket.id },
+    data: { createdAt: new Date(0) },
+  });
+  const list = root + "/" + a + "/requests?status=resolved&limit=1";
+  const first = await (await call(staff, list)).json();
+  assert.equal(first.total, 102);
+  assert.equal(first.items[0].reference, ticket.reference);
+  assert.equal(
+    (await (await call(staff, list + "&offset=101")).json()).items[0].reference,
+    "HISTORY-0",
+  );
+  assert.equal(
+    (await (await call(staff, list + "&search=HISTORY-0")).json()).total,
+    1,
   );
   await call(staff, "/admin/session", "DELETE", undefined, 204);
   await call(staff, root, "GET", undefined, 401);

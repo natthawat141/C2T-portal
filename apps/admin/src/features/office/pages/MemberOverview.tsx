@@ -140,6 +140,12 @@ export function MemberOverview({
       !["closed", "withdrawn", "referred"].includes(c.status),
   );
   const deals = d.deals.filter((t) => t.person === m.id);
+  const openDeals = deals.filter(
+    (t) => !["lost", "won", "withdrawn"].includes(t.stage),
+  );
+  const latestContact = d.history
+    .filter((h) => h.person === m.id && ["call", "message"].includes(h.type))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
   const latest = d.history
     .filter((h) => h.person === m.id)
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -219,25 +225,45 @@ export function MemberOverview({
             {needs.length} เรื่อง →
           </UnstyledButton>
         )}
-        {d.context.pages.includes("deals") &&
-          deals.map((t) => (
+      </section>
+      {d.context.pages.includes("deals") && deals.length > 0 && (
+        <section>
+          <h2>
+            โอกาสธุรกิจ · เปิดอยู่ {openDeals.length} จาก {deals.length} ดีล
+          </h2>
+          {deals.map((t) => (
             <UnstyledButton
               key={t.id}
               className="line-row"
               onClick={() => go({ view: "deals", id: t.id })}
             >
-              <span>{t.topic}</span>
-              <Badge value={t.stage} />
+              <span>
+                {t.topic} · {t.assigned || "รอ BD รับเรื่อง"}
+                {t.due && (
+                  <small>
+                    ติดตาม {dateTime(t.due)} · {t.next}
+                  </small>
+                )}
+              </span>
+              <Badge
+                value={t.owner && t.stage === "new" ? "ยังไม่ได้ติดต่อ" : t.stage}
+              />
             </UnstyledButton>
           ))}
-      </section>
+        </section>
+      )}
       <section>
         <div className="section-head">
-          <h2>ติดต่อล่าสุด</h2>
+          <h2>ความเคลื่อนไหวล่าสุด</h2>
           {can("member.note") && (
             <Button onClick={() => note(m)}>เพิ่มบันทึก</Button>
           )}
         </div>
+        {latestContact && (
+          <p>
+            ติดต่อล่าสุด {dateTime(latestContact.at)} · {latestContact.by}
+          </p>
+        )}
         <Activity items={latest} empty="ยังไม่มีประวัติการติดต่อในรุ่นนี้" />
         {latest.length > 0 && (
           <MantineAnchor

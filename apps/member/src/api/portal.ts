@@ -1,8 +1,9 @@
+import type { CallbackTopic, Language } from "@c2t/types";
+import { capabilities } from "./capabilities";
 import {
   apiRequest as defaultRequest,
   PortalApiError,
   request,
-  sqliteMode,
 } from "@c2t/api-client";
 import { officeMode, officeRequest } from "./officeSession";
 export const apiRequest: typeof defaultRequest = officeMode
@@ -47,6 +48,8 @@ export interface ProgrammeReflection {
   learning: string;
   support: string;
   contactRequested: boolean;
+  contactLanguage?: Language;
+  callbackTopic?: CallbackTopic;
   status: "draft" | "submitted";
 }
 
@@ -66,6 +69,7 @@ export interface ChatReply {
 }
 
 export interface ChatMessage {
+  notice?: string | null;
   id: string;
   clientMessageId?: string;
   authorId?: string;
@@ -90,6 +94,7 @@ export interface ChatMessagePage {
 }
 
 export interface SendChatMessageInput {
+  language?: "en" | "zh" | "th";
   clientMessageId: string;
   text?: string;
   stickerId?: string;
@@ -171,7 +176,7 @@ export const programmeApi = {
   },
 
   listDocuments(signal?: AbortSignal) {
-    if (sqliteMode) return Promise.resolve<ProgrammeDocument[]>([]);
+    if (capabilities.connected) return Promise.resolve<ProgrammeDocument[]>([]);
     return apiRequest<ProgrammeDocument[]>("/programme/documents", {
       signal,
     }).then(previewSchedule);
@@ -189,7 +194,6 @@ export const programmeApi = {
 
 export const chatApi = {
   listThreads(signal?: AbortSignal) {
-    if (sqliteMode) return Promise.resolve<ChatThread[]>([]);
     return apiRequest<ChatThread[]>("/chat/threads", { signal }).then(
       previewThreads,
     );

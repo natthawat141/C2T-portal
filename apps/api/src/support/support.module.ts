@@ -14,9 +14,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CurrentAccess, type Access } from "../access/session.guard.js";
 import { Database, DatabaseModule } from "../database/database.module.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { SupportCategory } from "../generated/prisma/enums.js";
 
 const input = z.strictObject({
+  clientRequestId: z.uuid().optional(),
   category: z.enum(SupportCategory),
   language: z.enum(["th", "zh", "en"]).default("th"),
   subject: z.string().trim().min(1).max(120),
@@ -27,6 +29,8 @@ const fields = {
   reference: true,
   createdAt: true,
   category: true,
+  language: true,
+  resolvedAt: true,
   subject: true,
   description: true,
   status: true,
@@ -64,26 +68,53 @@ class SupportController {
     @Body() body: unknown,
   ) {
     const parsed = z
-      .strictObject({ text: z.string().trim().min(1).max(3000) })
+      .strictObject({
+        text: z.string().trim().min(1).max(3000),
+        clientMessageId: z.uuid().optional(),
+      })
       .safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException();
+    const { text, clientMessageId } = parsed.data;
     return this.db.$transaction(async (tx) => {
       const item = await tx.supportRequest.findFirst({
         where: { id, enrollmentId },
-        select: { status: true },
+        select: { status: true, revision: true },
       });
       if (!item) throw new NotFoundException();
+      // Replaying a successful follow-up returns the same ticket even after it closes.
+      if (clientMessageId) {
+        const old = await tx.supportMessage.findUnique({
+          where: {
+            requestId_clientMessageId: { requestId: id, clientMessageId },
+          },
+          select: { text: true, author: true },
+        });
+        if (old) {
+          if (old.author !== "member" || old.text !== text)
+            throw new ConflictException();
+          return tx.supportRequest.findUniqueOrThrow({
+            where: { id },
+            select: fields,
+          });
+        }
+      }
       if (item.status === "resolved") throw new ConflictException();
       const updated = await tx.supportRequest.updateMany({
-        where: { id, enrollmentId, status: item.status },
-        data: { status: item.status },
+        where: {
+          id,
+          enrollmentId,
+          status: item.status,
+          revision: item.revision,
+        },
+        data: { revision: { increment: 1 } },
       });
       if (!updated.count) throw new ConflictException();
       await tx.supportMessage.create({
         data: {
           requestId: id,
           author: "member",
-          text: parsed.data.text,
+          text,
+          clientMessageId,
           createdAt: new Date(),
         },
       });
@@ -95,18 +126,48 @@ class SupportController {
   }
 
   @Post()
-  create(@CurrentAccess() { enrollmentId }: Access, @Body() body: unknown) {
+  async create(
+    @CurrentAccess() { enrollmentId }: Access,
+    @Body() body: unknown,
+  ) {
     const parsed = input.safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException();
-    return this.db.supportRequest.create({
-      data: {
-        ...parsed.data,
-        enrollmentId,
-        reference:
-          "C2T-" + randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase(),
-      },
-      select: fields,
-    });
+    const { clientRequestId } = parsed.data;
+    try {
+      return await this.db.supportRequest.create({
+        data: {
+          ...parsed.data,
+          enrollmentId,
+          reference:
+            "C2T-" +
+            randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase(),
+        },
+        select: fields,
+      });
+    } catch (error) {
+      if (
+        !clientRequestId ||
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== "P2002"
+      )
+        throw error;
+      const original = await this.db.supportRequest.findUnique({
+        where: {
+          enrollmentId_clientRequestId: { enrollmentId, clientRequestId },
+        },
+        select: fields,
+      });
+      const incoming = parsed.data;
+      if (
+        !original ||
+        original.category !== incoming.category ||
+        original.language !== incoming.language ||
+        original.subject !== incoming.subject ||
+        original.description !== incoming.description
+      )
+        throw new ConflictException();
+      return original;
+    }
   }
 }
 

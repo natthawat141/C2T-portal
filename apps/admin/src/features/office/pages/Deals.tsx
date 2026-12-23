@@ -1,3 +1,4 @@
+import { BriefSummary, DealBriefFields } from "@/components/ui/DealBriefFields";
 import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { useAssignment } from "../lib/assign";
 import { useState } from "react";
@@ -399,8 +400,16 @@ export function Needs() {
     </>
   );
 }
+const stageFor = (t: Deal) =>
+  t.paused
+    ? "พักการติดตาม"
+    : t.owner && t.stage === "new"
+      ? "ยังไม่ได้ติดต่อ"
+      : t.stage;
 const stages = [
   "new",
+  "ยังไม่ได้ติดต่อ",
+  "พักการติดตาม",
   "contacted",
   "negotiating",
   "returned",
@@ -416,8 +425,13 @@ export function Deals() {
   const board = q.tab === "board";
   const partner = d.context.role === "Y";
   if (record) return <DealDetail deal={record} />;
+  const shownStages = stages.filter(
+    (s) =>
+      !["พักการติดตาม", "ยังไม่ได้ติดต่อ", "withdrawn"].includes(s) ||
+      d.deals.some((t) => stageFor(t) === s),
+  );
   const rows = d.deals.filter((r) =>
-    [r.name, r.topic, r.next]
+    [r.name, r.topic, r.next, r.brief?.company, r.brief?.industry]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -452,38 +466,34 @@ export function Deals() {
             <small>{rows.length} ดีล</small>
           </div>
           <div className="pipeline">
-            {stages
-              .filter(
-                (s) => s !== "withdrawn" || rows.some((x) => x.stage === s),
-              )
-              .map((stage) => {
-                const deals = rows.filter((x) => x.stage === stage);
-                return (
-                  <section key={stage}>
-                    <div className="section-head">
-                      <Badge value={stage} />
-                      <small>{deals.length}</small>
-                    </div>
-                    {deals.map((t) => (
-                      <UnstyledButton
-                        onClick={() => patch({ id: t.id })}
-                        key={t.id}
-                      >
-                        <strong>{t.topic}</strong>
-                        <p>{t.name}</p>
-                        <div className="row">
-                          <small>
-                            {t.due ? "นัด " + dateTime(t.due) : when(t.updated)}
-                          </small>
-                          <div className="space" />
-                          {t.assigned && <Avatar name={t.assigned} size={21} />}
-                        </div>
-                      </UnstyledButton>
-                    ))}
-                    {!deals.length && <div className="lane-empty">ไม่มีดีล</div>}
-                  </section>
-                );
-              })}
+            {shownStages.map((stage) => {
+              const deals = rows.filter((x) => stageFor(x) === stage);
+              return (
+                <section key={stage}>
+                  <div className="section-head">
+                    <Badge value={stage} />
+                    <small>{deals.length}</small>
+                  </div>
+                  {deals.map((t) => (
+                    <UnstyledButton
+                      onClick={() => patch({ id: t.id })}
+                      key={t.id}
+                    >
+                      <strong>{t.topic}</strong>
+                      <p>{t.name}</p>
+                      <div className="row">
+                        <small>
+                          {t.due ? "นัด " + dateTime(t.due) : when(t.updated)}
+                        </small>
+                        <div className="space" />
+                        {t.assigned && <Avatar name={t.assigned} size={21} />}
+                      </div>
+                    </UnstyledButton>
+                  ))}
+                  {!deals.length && <div className="lane-empty">ไม่มีดีล</div>}
+                </section>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -513,8 +523,8 @@ export function Deals() {
               id: "stage",
               name: "ขั้นตอน",
               width: 130,
-              value: (r) => label(r.stage),
-              cell: (r) => <Badge value={r.stage} />,
+              value: (r) => label(stageFor(r)),
+              cell: (r) => <Badge value={stageFor(r)} />,
             },
             ...(!partner
               ? [
@@ -563,10 +573,10 @@ export function Deals() {
                 Date.parse(r.due) < Date.now() &&
                 !["won", "lost", "withdrawn"].includes(r.stage),
             },
-            ...stages.map((id) => ({
+            ...shownStages.map((id) => ({
               id,
               name: label(id),
-              match: (r: Deal) => r.stage === id,
+              match: (r: Deal) => stageFor(r) === id,
             })),
           ]}
           onOpen={(r) => go({ ...q, id: r.id })}
@@ -587,10 +597,13 @@ function DealDetail({ deal: t }: { deal: Deal }) {
   const fixed = { id: t.id, version: t.version };
   const req = byId(d.needs, t.need);
   const blocked =
-    !closed &&
-    !!req &&
-    (!req.consent || !req.until || Date.parse(req.until) <= Date.parse(d.now));
-  const accept = t.stage === "new" || (!t.owner && can("deal.work"));
+    t.paused ||
+    (!closed &&
+      !!req &&
+      (!req.consent ||
+        !req.until ||
+        Date.parse(req.until) <= Date.parse(d.now)));
+  const accept = !t.owner && can("deal.work");
   const due: Field = {
     key: "due",
     label: "กำหนดติดตาม (เวลาไทย)",
@@ -621,7 +634,10 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         key: "stage",
         type: "select",
         label: "ขั้นตอน",
-        options: picks(["contacted", "negotiating"]),
+        options: [
+          ...(t.stage === "new" ? [{ value: "new", label: "ยังไม่ได้ติดต่อ" }] : []),
+          ...picks(["contacted", "negotiating"]),
+        ],
       });
     fields.push({
       ...contactText,
@@ -669,14 +685,28 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         ]),
       });
     if (!end) fields.push(due);
+    if (next === "progress")
+      fields.push({
+        key: "brief",
+        type: "custom",
+        label: "รายละเอียดโอกาสธุรกิจ",
+        optional: true,
+        render: (v, set) => (
+          <DealBriefFields
+            value={(v.brief ?? {}) as NonNullable<Deal["brief"]>}
+            onChange={(value) => set("brief", value)}
+          />
+        ),
+      });
     simple(
       more ? "deal.more" : "deal.work",
       {
         title,
         note: t.topic,
         initial: {
-          due: future(24),
+          due: t.due && Date.parse(t.due) > Date.now() ? t.due : future(24),
           stage: next === "progress" ? t.stage : next,
+          ...(next === "progress" ? { brief: t.brief, value: t.value } : {}),
         },
         fields,
         submit: title,
@@ -734,7 +764,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
   return (
     <>
       <Header title={t.topic} back={{ ...q, id: undefined }}>
-        <Badge value={t.stage} />
+        <Badge value={stageFor(t)} />
         {partner && (
           <Button
             kind="primary"
@@ -753,7 +783,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             รายงานผล
           </Button>
         )}
-        {blocked && (
+        {blocked && !t.paused && (
           <Button onClick={() => go({ view: "needs", id: t.need })}>
             {req?.status === "consent" ? "รอสมาชิกยืนยัน" : "เปิดคำขอที่หมดอายุ"}
           </Button>
@@ -762,7 +792,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
           <Button
             kind="primary"
             icon={accept ? UserRoundCheck : Plus}
-            onClick={() => action(accept ? "contacted" : "progress")}
+            onClick={() => action(accept ? t.stage : "progress")}
           >
             {accept ? "รับดีล" : "อัปเดตดีล"}
           </Button>
@@ -823,10 +853,18 @@ function DealDetail({ deal: t }: { deal: Deal }) {
                   <p>{t.next}</p>
                 </div>
               )}
+              <BriefSummary value={t.brief} />
               <div className="section-head spaced">
                 <h2>ประวัติดีล</h2>
               </div>
-              <Activity items={t.history} empty="ยังไม่มีการบันทึกความคืบหน้า" />
+              <Activity
+                items={t.history}
+                empty={
+                  accept && !blocked && !closed
+                    ? "รับดีลเพื่อดูประวัติการติดตาม"
+                    : "ยังไม่มีการบันทึกความคืบหน้า"
+                }
+              />
             </div>
           </div>
         </div>
@@ -835,7 +873,15 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             <section>
               <h3>ข้อมูลที่ได้รับอนุญาต</h3>
               <Name value={t.name} size={31} />
-              <DetailLine name="ติดต่อ" value={t.contact || "ไม่ได้เปิดเผย"} />
+              <DetailLine
+                name="ติดต่อ"
+                value={
+                  t.contact ||
+                  (accept && !blocked && !closed
+                    ? "รับดีลเพื่อดูช่องทางติดต่อ"
+                    : "ไม่ได้เปิดเผย")
+                }
+              />
               {t.person && d.context.pages.includes("members") && (
                 <Button onClick={() => go({ view: "members", id: t.person })}>
                   ดูสมาชิก

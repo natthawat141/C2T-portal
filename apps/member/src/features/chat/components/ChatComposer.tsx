@@ -1,3 +1,4 @@
+import { capabilities } from "@/api/capabilities";
 import {
   useEffect,
   useState,
@@ -254,7 +255,7 @@ export function ChatComposer({
         </>
       )}
       <div className="mx-auto flex max-w-[70rem] items-end gap-2 max-[359px]:gap-1 sm:gap-3">
-        {!editing && (
+        {capabilities.richChat && !editing && (
           <div className="shrink-0 pb-0.5">
             {selection && (
               <PhotoCropDialog
@@ -382,7 +383,7 @@ export function ChatComposer({
               composing.current = false;
             }}
           />
-          {!editing && (
+          {capabilities.richChat && !editing && (
             <ComposerPicker
               title={copy.stickers}
               description="ChinThai Essentials"

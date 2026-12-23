@@ -1,5 +1,5 @@
 import { useAppearance } from "@/appearance/useAppearance";
-import { sqliteMode } from "@/api/portal";
+import { capabilities } from "@/api/capabilities";
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 import { CalendarDays, Ticket, GraduationCap } from "lucide-react";
@@ -26,27 +26,41 @@ export function ProgrammeHeader({
   const learning = programmeCopy[language].learning;
   const events = pathname.startsWith("/events");
   const art = useMemberArt(events && modern ? "arrival" : "skyline");
-  const detail = pathname.startsWith("/programme/");
+  const attendance = pathname === "/programme/attendance";
+  const detail =
+    pathname.startsWith("/programme/") &&
+    !(attendance && capabilities.connected);
   const studying = !events && new URLSearchParams(search).has("learning");
   const links = [
     {
       href: "/programme",
       label: { en: "Agenda", th: "นัดหมาย", zh: "日程" }[language],
       Icon: CalendarDays,
-      active: !events && !studying,
+      active: capabilities.connected ? !attendance : !events && !studying,
     },
-    {
-      href: "/events",
-      label: communityCopy[language].events,
-      Icon: Ticket,
-      active: events,
-    },
-    {
-      href: "/programme?learning=1",
-      label: learning,
-      Icon: GraduationCap,
-      active: studying,
-    },
+    ...(capabilities.connected
+      ? [
+          {
+            href: "/programme/attendance",
+            label: communityCopy[language].attendance,
+            Icon: GraduationCap,
+            active: attendance,
+          },
+        ]
+      : [
+          {
+            href: "/events",
+            label: communityCopy[language].events,
+            Icon: Ticket,
+            active: events,
+          },
+          {
+            href: "/programme?learning=1",
+            label: learning,
+            Icon: GraduationCap,
+            active: studying,
+          },
+        ]),
   ];
   return (
     <header className="programme-header relative isolate -mx-4 -mt-5 overflow-hidden bg-white px-4 sm:-mx-7 sm:-mt-8 sm:px-7 lg:mx-0 lg:mt-0 lg:rounded-2xl lg:pb-5 max-lg:pt-[env(safe-area-inset-top)]">
@@ -68,7 +82,14 @@ export function ProgrammeHeader({
         </>
       )}
       {detail && (
-        <ScheduleBack fallback="/programme?learning=1" label={learning} />
+        <ScheduleBack
+          fallback={
+            capabilities.connected ? "/programme" : "/programme?learning=1"
+          }
+          label={
+            capabilities.connected ? memberCopy[language].programme : learning
+          }
+        />
       )}
       <div className="programme-heading flex flex-wrap min-h-14 items-center justify-between gap-2 pb-3 pt-2 sm:min-h-16 lg:py-5">
         <div className="min-w-0">
@@ -81,7 +102,7 @@ export function ProgrammeHeader({
         </div>
         {action}
       </div>
-      {!detail && !sqliteMode && (
+      {!detail && (
         <div className="px-0.5 pb-3 [&_.member-segments_.k-button]:[font-size:min(1rem,5.3vw)]!">
           <SectionNav label={memberCopy[language].programme} links={links} />
         </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, MessageCircle } from "lucide-react";
-import { sqliteMode } from "@/api/portal";
+import { capabilities } from "@/api/capabilities";
 import type { SupportRequest } from "../services/support";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ export function RequestThread({
           );
         })}
         {!resolved &&
-          (sqliteMode ? (
+          (capabilities.ticketThread ? (
             <form
               className="mt-3 grid gap-2"
               onSubmit={(event) => {

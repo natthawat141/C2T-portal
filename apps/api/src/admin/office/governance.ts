@@ -1,3 +1,4 @@
+import { trackDeal } from "../deal-record.js";
 import { releaseFollowUps } from "./follow-ups.js";
 import type { CommandResponse, Invite, Need } from "@c2t/types/office";
 import {
@@ -19,7 +20,7 @@ import { validGrant } from "../policy.js";
 
 /** An unavailable staff grant never leaves an active case out of the lead's queue. */
 type Handoff = Pick<Ctx, "tx" | "f" | "cohort" | "request"> & {
-  a: { name: string };
+  a: { name: string; id?: string };
 };
 async function transferOpenWork(c: Handoff, grant: string, cohort: string) {
   const { tx } = c;
@@ -94,15 +95,39 @@ async function transferOpenWork(c: Handoff, grant: string, cohort: string) {
     data: { ownerGrantId: null, status: "received" },
   });
   const owner = await tx.staffGrant.findUnique({ where: { id: grant } });
-  if (owner?.role === "B")
-    await tx.businessDeal.updateMany({
+  if (owner?.role === "B") {
+    const affected = await tx.businessDeal.findMany({
       where: {
+        officeManaged: true,
         ownerId: owner.administratorId,
         enrollment: { cohortId: cohort },
         stage: { notIn: ["won", "lost"] },
       },
-      data: { ownerId: null, version: { increment: 1 } },
     });
+    for (const deal of affected) {
+      if (f.get<{ stage?: string }>("deal", deal.id)?.stage === "withdrawn")
+        continue;
+      const saved = await tx.businessDeal.update({
+        where: { id: deal.id, version: deal.version },
+        data: { ownerId: null, version: { increment: 1 } },
+      });
+      await trackDeal(
+        tx,
+        c.a.id ?? "system",
+        "deal.released",
+        deal,
+        saved,
+        "ผู้ดูแลเดิมหมดสิทธิ์",
+      );
+      addHistory(
+        { ...c, f },
+        deal.enrollmentId,
+        "deal",
+        "ผู้ดูแลเดิมหมดสิทธิ์ · รอ BD รับช่วง",
+        { deal: deal.id },
+      );
+    }
+  }
   if (f !== c.f) await f.save(tx);
 }
 export async function clearExpiredAssignments(

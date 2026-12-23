@@ -1,3 +1,5 @@
+import { careNotice } from "@c2t/types";
+import { capabilities } from "@/api/capabilities";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -154,7 +156,15 @@ export function ChatMessageRow({
         dir="auto"
         className="mt-4 text-center text-sm leading-5 text-cuw-secondary"
       >
-        {highlight(message.text, match)}
+        {highlight(
+          careNotice(
+            message.notice,
+            message.senderName,
+            language,
+            message.text,
+          ),
+          match,
+        )}
       </li>
     );
   }
@@ -329,30 +339,34 @@ export function ChatMessageRow({
                 <p dir="auto" className="sr-only">
                   {getQuoteText(message, copy)}
                 </p>
-                <div
-                  className="flex items-center gap-0.5 px-1 py-1"
-                  aria-label={copy.react}
-                >
-                  {reactions.map((emoji) => (
-                    <DropdownMenuItem
-                      key={emoji}
-                      aria-label={`${copy.react} ${emoji}`}
-                      className={cn(
-                        "min-h-11 flex-1 justify-center px-1 text-xl motion-safe:transition-transform motion-safe:active:scale-95",
-                        groupedReactions.some(
-                          (item) => item.emoji === emoji && item.reacted,
-                        ) && "bg-cuw-blue-soft",
-                      )}
-                      onSelect={() => {
-                        menu.setOpen(false);
-                        onReact(message, emoji);
-                      }}
+                {capabilities.memberChat && (
+                  <>
+                    <div
+                      className="flex items-center gap-0.5 px-1 py-1"
+                      aria-label={copy.react}
                     >
-                      {emoji}
-                    </DropdownMenuItem>
-                  ))}
-                </div>
-                <DropdownMenuSeparator />
+                      {reactions.map((emoji) => (
+                        <DropdownMenuItem
+                          key={emoji}
+                          aria-label={`${copy.react} ${emoji}`}
+                          className={cn(
+                            "min-h-11 flex-1 justify-center px-1 text-xl motion-safe:transition-transform motion-safe:active:scale-95",
+                            groupedReactions.some(
+                              (item) => item.emoji === emoji && item.reacted,
+                            ) && "bg-cuw-blue-soft",
+                          )}
+                          onSelect={() => {
+                            menu.setOpen(false);
+                            onReact(message, emoji);
+                          }}
+                        >
+                          {emoji}
+                        </DropdownMenuItem>
+                      ))}
+                    </div>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 <DropdownMenuItem
                   onSelect={() => {
                     focusComposer.current = true;
@@ -382,7 +396,7 @@ export function ChatMessageRow({
                       : copy.translate}
                   </DropdownMenuItem>
                 )}
-                {mine && (
+                {capabilities.memberChat && mine && (
                   <>
                     <DropdownMenuItem
                       onSelect={() => {
@@ -408,19 +422,21 @@ export function ChatMessageRow({
                     </DropdownMenuItem>
                   </>
                 )}
-                <DropdownMenuItem
-                  variant="destructive"
-                  aria-label={copy.hide}
-                  onSelect={() => onDelete(message, true)}
-                >
-                  <Trash2 aria-hidden="true" />
-                  <span>
-                    {copy.hide}
-                    <span className="block text-xs text-cuw-secondary">
-                      {copy.hideHint}
+                {capabilities.memberChat && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    aria-label={copy.hide}
+                    onSelect={() => onDelete(message, true)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    <span>
+                      {copy.hide}
+                      <span className="block text-xs text-cuw-secondary">
+                        {copy.hideHint}
+                      </span>
                     </span>
-                  </span>
-                </DropdownMenuItem>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -433,7 +449,7 @@ export function ChatMessageRow({
               <button
                 key={emoji}
                 type="button"
-                disabled={!canAct || working}
+                disabled={!capabilities.memberChat || !canAct || working}
                 aria-pressed={reacted}
                 aria-label={`${copy.react} ${emoji}, ${count}`}
                 className={cn(

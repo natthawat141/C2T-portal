@@ -89,6 +89,10 @@ export async function strategyChecks(role, dir) {
   const inbound = await referral();
   assert(inbound && inbound.description === "คุยเรื่องค้าชายแดน");
   assert.equal(inbound.stage, "new");
+  assert.equal(inbound.contact, "");
+  assert.deepEqual(inbound.history, []);
+  assert.equal(inbound.next, "");
+  assert.equal(inbound.due, due);
   const snapshot = await root.get();
   const before = snapshot.insights.journey.channels.find(
     (x) => x.name === "สมาชิกแจ้งเอง",
@@ -98,10 +102,36 @@ export async function strategyChecks(role, dir) {
     id: result.id,
     version: inbound.version,
     text: "รับแล้ว",
-    stage: "contacted",
+    stage: "new",
     due,
   });
+  const received = await referral();
+  assert(received.owner);
+  assert(received.contact);
+  assert.equal(received.stage, "new");
+  await bd.cmd("deal.work", {
+    id: result.id,
+    version: received.version,
+    text: "เลื่อนนัดติดตาม",
+    stage: "new",
+    due,
+    brief: {
+      company: "Private trading",
+      budget: "5500000000",
+      currency: "CNY",
+    },
+  });
   const contact = await referral();
+  assert.equal(contact.stage, "new");
+  assert.equal(contact.brief.budget, "5500000000");
+  assert.equal(
+    (await root.get()).deals.find((t) => t.id === result.id).brief.company,
+    "Private trading",
+  );
+  assert.equal(
+    (await rm.get()).deals.find((t) => t.id === result.id)?.brief,
+    undefined,
+  );
   await bd.cmd("deal.work", {
     id: result.id,
     version: contact.version,
@@ -143,6 +173,28 @@ export async function strategyChecks(role, dir) {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(join(dir, ".local/office-review.db"));
   try {
+    const assign = db.prepare(
+      "UPDATE BusinessDeal SET ownerId=? WHERE id=? AND officeManaged=1",
+    );
+    // Simulate a released deal with a previous owner's notes in this disposable fixture.
+    assert.equal(assign.run(null, result.id).changes, 1);
+    const unassigned = await referral();
+    assert.equal(unassigned.contact, "");
+    assert.equal(unassigned.next, "");
+    assert.equal(unassigned.value, undefined);
+    assert.equal(unassigned.income, undefined);
+    assert.equal(unassigned.brief, undefined);
+    assert.deepEqual(unassigned.history, []);
+    assert.equal(assign.run(received.owner, result.id).changes, 1);
+
+    const changeNeed = db.prepare(
+      "UPDATE OfficeFact SET body=json_set(body, '$.until', ?, '$.person', ?) WHERE kind='need' AND item=? AND scope='c1'",
+    );
+    changeNeed.run(null, member.id, next.id);
+    assert(!(await bd.get()).deals.some((x) => x.id === d.id));
+    changeNeed.run(due, "unrelated-enrollment", next.id);
+    assert(!(await bd.get()).deals.some((x) => x.id === d.id));
+    changeNeed.run(due, member.id, next.id);
     const x = db
       .prepare(
         "UPDATE OfficeFact SET body=json_set(body, '$.until', ?) WHERE kind='need' AND item=? AND scope='c1'",

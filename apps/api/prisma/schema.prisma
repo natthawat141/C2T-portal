@@ -38,37 +38,37 @@ enum AccessStatus {
 }
 
 model Enrollment {
-  firstConnections MemberConnection[] @relation("FirstConnection")
+  firstConnections  MemberConnection[] @relation("FirstConnection")
   secondConnections MemberConnection[] @relation("SecondConnection")
-  id            String            @id @default(uuid())
-  memberId      String
-  cohortId      String
-  status        AccessStatus      @default(pending)
-  member        Member            @relation(fields: [memberId], references: [id])
-  cohort        Cohort            @relation(fields: [cohortId], references: [id])
-  createdAt     DateTime?
-  completedAt   DateTime?
-  studentNumber Int?
-  draft         Json?
-  logins        LoginSession[]
-  requests      SupportRequest[]
-  careMessages  CareMessage[]
-  careReadThrough Int           @default(0)
-  careCoverGrantId String?
-  careCoverUntil DateTime?
-  careLanguage String?
-  careCover StaffGrant? @relation("CareCover",fields:[careCoverGrantId],references:[id],onDelete:SetNull)
-  careMuted     Boolean          @default(false)
-  carePinned    Boolean          @default(true)
-  calls         SupportCall[]
-  marks         ClassMark[]
-  deals         BusinessDeal[]
-  placement     ClassPlacement?
-  reflections   ReflectionReply[]
-  attendance    ClassAttendance[]
-  rmGrantId     String?
-  rmGrant       StaffGrant?       @relation(fields: [rmGrantId], references: [id], onDelete: SetNull)
-  team          String            @default("main")
+  id                String             @id @default(uuid())
+  memberId          String
+  cohortId          String
+  status            AccessStatus       @default(pending)
+  member            Member             @relation(fields: [memberId], references: [id])
+  cohort            Cohort             @relation(fields: [cohortId], references: [id])
+  createdAt         DateTime?
+  completedAt       DateTime?
+  studentNumber     Int?
+  draft             Json?
+  logins            LoginSession[]
+  requests          SupportRequest[]
+  careMessages      CareMessage[]
+  careReadThrough   Int                @default(0)
+  careCoverGrantId  String?
+  careCoverUntil    DateTime?
+  careLanguage      String?
+  careCover         StaffGrant?        @relation("CareCover", fields: [careCoverGrantId], references: [id], onDelete: SetNull)
+  careMuted         Boolean            @default(false)
+  carePinned        Boolean            @default(true)
+  calls             SupportCall[]
+  marks             ClassMark[]
+  deals             BusinessDeal[]
+  placement         ClassPlacement?
+  reflections       ReflectionReply[]
+  attendance        ClassAttendance[]
+  rmGrantId         String?
+  rmGrant           StaffGrant?        @relation(fields: [rmGrantId], references: [id], onDelete: SetNull)
+  team              String             @default("main")
 
   @@unique([memberId, cohortId])
   @@unique([cohortId, studentNumber])
@@ -118,21 +118,26 @@ enum SupportCategory {
 }
 
 model SupportRequest {
-  id           String           @id @default(uuid())
-  reference    String           @unique
-  enrollmentId String
-  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id])
-  category     SupportCategory
-  language     String           @default("th")
-  ownerGrantId String?
-  ownerGrant   StaffGrant?      @relation(fields: [ownerGrantId], references: [id], onDelete: SetNull)
-  answer       String?
-  messages     SupportMessage[]
-  subject      String
-  description  String
-  status       RequestStatus    @default(received)
-  createdAt    DateTime         @default(now())
+  clientRequestId String?
+  revision        Int              @default(0)
+  resolvedAt      DateTime?
+  id              String           @id @default(uuid())
+  reference       String           @unique
+  enrollmentId    String
+  enrollment      Enrollment       @relation(fields: [enrollmentId], references: [id])
+  category        SupportCategory
+  language        String           @default("th")
+  ownerGrantId    String?
+  ownerGrant      StaffGrant?      @relation(fields: [ownerGrantId], references: [id], onDelete: SetNull)
+  answer          String?
+  messages        SupportMessage[]
+  subject         String
+  description     String
+  status          RequestStatus    @default(received)
+  createdAt       DateTime         @default(now())
 
+  @@unique([enrollmentId, clientRequestId])
+  @@index([status, resolvedAt, id])
   @@index([ownerGrantId])
   @@index([enrollmentId, createdAt])
 }
@@ -140,10 +145,10 @@ model SupportRequest {
 // A conversation has its own timeline. Formal support tickets never receive chat content.
 // The internal ordering key never leaves the service.
 model CareMessage {
-  seq             Int            @id @default(autoincrement())
-  id              String         @unique @default(uuid())
+  seq             Int             @id @default(autoincrement())
+  id              String          @unique @default(uuid())
   enrollmentId    String
-  enrollment      Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  enrollment      Enrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   staffReadAt     DateTime?
   coverUntil      DateTime?
   clientMessageId String?
@@ -153,9 +158,10 @@ model CareMessage {
   text            String
   notice          String?
   replyToId       String?
-  replyTo         CareMessage?   @relation("CareQuote", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies         CareMessage[]  @relation("CareQuote")
-  createdAt       DateTime       @default(now())
+  replyTo         CareMessage?    @relation("CareQuote", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         CareMessage[]   @relation("CareQuote")
+  commitment      CareCommitment?
+  createdAt       DateTime        @default(now())
 
   @@unique([enrollmentId, author, clientMessageId])
   @@index([enrollmentId, seq])
@@ -163,35 +169,38 @@ model CareMessage {
 }
 
 model SupportMessage {
-  id        String         @id @default(uuid())
-  requestId String
-  request   SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  author    String
-  authorName String?
-  authorGrantId String?
-  text      String
-  createdAt DateTime       @default(now())
+  clientMessageId String?
+  id              String         @id @default(uuid())
+  requestId       String
+  request         SupportRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author          String
+  authorName      String?
+  authorGrantId   String?
+  text            String
+  createdAt       DateTime       @default(now())
 
+  @@unique([requestId, clientMessageId])
   @@index([requestId, createdAt])
 }
 
 model StaffIdentity {
-  issuer String
-  subject String
+  issuer          String
+  subject         String
   administratorId String
-  administrator Administrator @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+  administrator   Administrator @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+
   @@id([issuer, subject])
   @@index([administratorId])
 }
 
 model Administrator {
-  identities StaffIdentity[]
+  identities  StaffIdentity[]
   displayName String?
-  id       String         @id @default(uuid())
-  contact  String         @unique
-  enabled  Boolean        @default(true)
-  sessions AdminSession[]
-  grants   StaffGrant[]
+  id          String          @id @default(uuid())
+  contact     String          @unique
+  enabled     Boolean         @default(true)
+  sessions    AdminSession[]
+  grants      StaffGrant[]
 }
 
 model AdminSession {
@@ -271,7 +280,7 @@ model StaffGrant {
   updatedAt       DateTime         @updatedAt
   learners        Enrollment[]
   cases           SupportRequest[]
-  careCovers      Enrollment[] @relation("CareCover")
+  careCovers      Enrollment[]     @relation("CareCover")
 
   @@index([administratorId, state, cohortId])
   @@index([cohortId, role, state])
@@ -339,18 +348,62 @@ enum DealStage {
   lost
 }
 
+// One deal can have a private brief. A customer budget is distinct from
+// C2T's revenue and never enters the THB income rollup.
+model DealBrief {
+  dealId        String       @id
+  deal          BusinessDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  company       String?
+  industry      String?
+  opportunity   String?
+  location      String?
+  timeframe     String?
+  budget        BigInt?
+  currency      String?
+  decisionMaker String?
+  requirement   String?
+
+  @@index([opportunity, industry])
+}
+
+// A revision is unique even if several actions land in the same millisecond.
+// Keep actor and owner identifiers as historical snapshots when staff leave.
+model DealActivity {
+  dealId        String
+  deal          BusinessDeal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  revision      Int
+  actorId       String
+  kind          String
+  previousStage String?
+  stage         String
+  previousOwner String?
+  ownerId       String?
+  outcome       String?
+  nextStep      String?
+  nextAt        DateTime?
+  occurredAt    DateTime     @default(now())
+
+  @@id([dealId, revision])
+  @@index([actorId, occurredAt])
+}
+
 model BusinessDeal {
-  id           String     @id @default(uuid())
-  enrollmentId String
-  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
-  topic        String
-  stage        DealStage  @default(new)
-  ownerId      String?
-  nextStep     String?
-  nextAt       DateTime?
-  version      Int        @default(1)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  // Only explicit legacy referrals may use the legacy API. Office consent
+  // and partner access are checked by the Office command/snapshot paths.
+  officeManaged Boolean        @default(true)
+  brief         DealBrief?
+  activities    DealActivity[]
+  id            String         @id @default(uuid())
+  enrollmentId  String
+  enrollment    Enrollment     @relation(fields: [enrollmentId], references: [id])
+  topic         String
+  stage         DealStage      @default(new)
+  ownerId       String?
+  nextStep      String?
+  nextAt        DateTime?
+  version       Int            @default(1)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([enrollmentId])
 }
@@ -511,12 +564,12 @@ model PortalQr {
 }
 
 model MemberConnection {
-  firstId String
+  firstId  String
   secondId String
-  first Enrollment @relation("FirstConnection",fields:[firstId],references:[id],onDelete:Cascade)
-  second Enrollment @relation("SecondConnection",fields:[secondId],references:[id],onDelete:Cascade)
-  actorId String
-  state String
+  first    Enrollment @relation("FirstConnection", fields: [firstId], references: [id], onDelete: Cascade)
+  second   Enrollment @relation("SecondConnection", fields: [secondId], references: [id], onDelete: Cascade)
+  actorId  String
+  state    String
 
   @@id([firstId, secondId])
   @@index([secondId])
@@ -535,4 +588,19 @@ model TourProgress {
 
   @@id([surface, cohort, actor, role, topic])
   @@index([cohort, surface, topic])
+}
+
+// One promise per outgoing reply. The current room owner inherits open work;
+// the original and completing grants remain historical facts.
+model CareCommitment {
+  messageId   String      @id
+  message     CareMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  promisedBy  String
+  subject     String
+  dueAt       DateTime
+  completedAt DateTime?
+  completedBy String?
+  outcome     String?
+
+  @@index([completedAt, dueAt])
 }

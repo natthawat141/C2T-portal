@@ -1,3 +1,4 @@
+import { sessionImpacts } from "../session-impact.js";
 import {
   Body,
   Controller,
@@ -34,6 +35,8 @@ async function snapshot(
   if (kind === "unpublish") {
     const s = await tx.programmeSession.findFirst({ where: { cohortId, id } });
     if (!s?.publishedAt) throw new ConflictException();
+    const impact = (await sessionImpacts(tx, cohortId, [id])).get(id);
+    if (!impact || impact.locked) throw new ConflictException();
     return JSON.stringify([
       s.publishedAt,
       s.title,
@@ -41,6 +44,7 @@ async function snapshot(
       s.endsAt,
       s.venue,
       s.description,
+      impact,
     ]);
   }
   const e = await tx.enrollment.findFirst({
@@ -149,10 +153,19 @@ export class ReviewsController {
           });
         await record(tx, g, "MEM09", "access." + status, r.entityId);
       } else if (session && decision === "approve") {
-        await tx.programmeSession.update({
-          where: { id: r.entityId },
+        const hidden = await tx.programmeSession.updateMany({
+          where: {
+            id: r.entityId,
+            cohortId,
+            publishedAt: { not: null },
+            startsAt: { gt: new Date() },
+            attendance: { none: {} },
+            marks: { none: {} },
+            round: null,
+          },
           data: { publishedAt: null },
         });
+        if (hidden.count !== 1) throw new ConflictException();
         await record(tx, g, code, "session.hidden", r.entityId);
       }
       await tx.changeReview.update({

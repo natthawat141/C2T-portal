@@ -135,7 +135,17 @@ test("Members own their drafts and submissions. Pausing and closure remove pendi
   await api("L", path, 409, { action: "resume", version: 1 });
   await api("L", path, 201, { action: "resume", version: 2 });
   assert.equal((await api("one", form, 200)).learning, answer.learning);
-  const submitted = { ...answer, status: "submitted" };
+  const callback = {
+    ...answer,
+    contactRequested: true,
+    contactLanguage: "zh",
+    callbackTopic: "visit",
+  };
+  await api("one", form, 422, { ...answer, contactRequested: true });
+  await api("one", form, 422, { ...callback, contactRequested: false });
+  await api("one", form, 200, callback);
+  assert.equal((await api("one", "/support/requests", 200)).items.length, 0);
+  const submitted = { ...callback, status: "submitted" };
   await api("one", form, 200, submitted);
   const summary = await api("D", admin, 200);
   assert.equal(summary.eligible, 2);
@@ -152,6 +162,12 @@ test("Members own their drafts and submissions. Pausing and closure remove pendi
   await api("L", path, 201, { action: "close", version: 3 });
   await api("L", path, 409, { action: "resume", version: 4 });
   await api("one", form, 200, submitted);
+  const tickets = (await api("one", "/support/requests", 200)).items;
+  assert.equal(tickets.length, 1);
+  assert.equal(tickets[0].language, "zh");
+  assert.equal(tickets[0].subject, "安排企业参访");
+  assert.ok(!JSON.stringify(tickets).includes(answer.learning));
+  assert.deepEqual((await api("two", "/support/requests", 200)).items, []);
   await api("one", form, 409, answer);
   await api("two", form, 409, submitted);
   const sessions = await api("one", list, 200);
@@ -251,6 +267,7 @@ test("Only closed rounds with five numeric votes release an aggregate", async ()
       rating: i + 1,
       status: "submitted",
     });
+  assert.equal((await api("rate0", "/support/requests", 200)).items.length, 0);
   const report = async () =>
     (await api("D", admin, 200)).rounds.find(
       (r: { sessionId: string }) => r.sessionId === sessionId,
@@ -260,4 +277,72 @@ test("Only closed rounds with five numeric votes release an aggregate", async ()
   const result = await report();
   assert.deepEqual(result.ratings, { count: 5, average: 3 });
   assert.ok(!JSON.stringify(result).includes(answer.learning));
+});
+
+test("Attendance preserves statuses, the register and cohort scope, and an approval cannot hide a later check-in", async () => {
+  const sessionId = "withdraw-requested";
+  const now = Date.now();
+  await db.programmeSession.create({
+    data: {
+      id: sessionId,
+      cohortId: "first",
+      title: "Upcoming",
+      venue: "test",
+      description: "test",
+      publishedAt: new Date(now - 5000),
+      startsAt: new Date(now + 300000),
+      endsAt: new Date(now + 3900000),
+    },
+  });
+  const reviews = "/admin/cohorts/first/reviews";
+  const request = {
+    kind: "unpublish",
+    entityId: sessionId,
+    reason: "change venue",
+  };
+  await api("P", reviews, 409, { ...request, entityId: "prior" });
+  const proposal = await api("P", reviews, 201, request);
+  const history = async (who: string) =>
+    (await api(who, "/community/attendance", 200)) as {
+      sessionId: string;
+      status: string;
+    }[];
+  const status = async () =>
+    (await history("two")).find((s) => s.sessionId === sessionId)?.status;
+  assert.equal(await status(), "upcoming");
+  assert.equal(await db.sessionRoster.count({ where: { sessionId } }), 0);
+  await db.sessionRoster.create({
+    data: { sessionId, enrollmentIds: JSON.stringify(["two"]) },
+  });
+  const memberRows = await history("two");
+  assert.ok(
+    !memberRows.some(
+      (s) => s.sessionId === "private" || s.sessionId === "other",
+    ),
+  );
+  assert.equal(
+    memberRows.find((s) => s.sessionId === "prior")?.status,
+    "pending",
+  );
+  assert.ok(!(await history("late")).some((s) => s.sessionId === sessionId));
+  for (const value of ["present", "absent", "excused", "late"] as const) {
+    const enrollmentId = "two";
+    await db.classAttendance.upsert({
+      where: { enrollmentId_sessionId: { enrollmentId, sessionId } },
+      create: { enrollmentId, sessionId, status: value },
+      update: { status: value },
+    });
+    assert.equal(await status(), value);
+  }
+  const response = await fetch(url + reviews + "/" + proposal.id, {
+    method: "PATCH",
+    headers: {
+      cookie: "c2t-admin-session=D",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ decision: "approve" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal(await status(), "late");
+  await api("two", list + "/" + sessionId, 200);
 });

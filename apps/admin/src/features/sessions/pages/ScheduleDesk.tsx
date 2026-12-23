@@ -23,6 +23,25 @@ import { destination } from "@/shared/menuPolicy";
 
 type Meeting = Detail["sessions"][number];
 
+function Impact({ session }: { session: Meeting }) {
+  const impact = session.impact;
+  if (!impact) return null;
+  return (
+    <>
+      <Text size="sm" c="dimmed" mt={4}>
+        มีสิทธิ์ {impact.eligible} คน · ยืนยัน {impact.confirmed} · บันทึกเข้าเรียน{" "}
+        {impact.attendance} · ส่งแบบประเมิน {impact.replies} · บันทึกคะแนน{" "}
+        {impact.marks}
+      </Text>
+      {impact.locked && (
+        <Text size="sm" c="dimmed">
+          เก็บประวัติการเรียนไว้ คาบที่เริ่มแล้วหรือมีบันทึกผลจะหยุดเผยแพร่ไม่ได้
+        </Text>
+      )}
+    </>
+  );
+}
+
 export function ScheduleDesk({
   data,
   ops,
@@ -192,9 +211,16 @@ export function ScheduleDesk({
                   />{" "}
                   {m.venue}
                 </Text>
+                <Impact session={m} />
               </div>
               <Badge variant="light" color={m.publishedAt ? "teal" : "orange"}>
-                {m.publishedAt ? "เผยแพร่แล้ว" : "ฉบับร่าง"}
+                {m.impact?.stage === "completed"
+                  ? "จบแล้ว"
+                  : m.impact?.stage === "active"
+                    ? "กำลังเรียน"
+                    : m.publishedAt
+                      ? "เผยแพร่แล้ว"
+                      : "ฉบับร่าง"}
               </Badge>
               {ops && (
                 <Group gap={4}>
@@ -208,7 +234,7 @@ export function ScheduleDesk({
                   ) : (
                     <Button
                       variant={m.publishedAt ? "subtle" : "filled"}
-                      disabled={busy}
+                      disabled={busy || m.impact?.locked}
                       onClick={() => publish(m)}
                     >
                       {m.publishedAt ? "ขอหยุดเผยแพร่" : "เผยแพร่"}
@@ -236,6 +262,7 @@ export function ScheduleDesk({
             <Text style={{ whiteSpace: "pre-wrap" }}>
               {record.description || "ยังไม่ได้เพิ่มรายละเอียด"}
             </Text>
+            <Impact session={record} />
             {record.publishedAt && (
               <Group>
                 {data.roles.some((r) => ["L", "R"].includes(r)) &&

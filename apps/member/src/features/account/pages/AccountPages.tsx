@@ -1,10 +1,11 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import { ContactFields } from "@/components/profile/ContactFields";
 import { useContactValidation } from "@/hooks/useContactValidation";
 import { socialUrl, type SocialLink } from "@c2t/types/social-links";
 import { SocialLinkEditor } from "../components/ProfileLinks";
 import { socialCopy } from "@/i18n/social";
-import { sqliteMode, apiRequest } from "@/api/portal";
+import { apiRequest } from "@/api/portal";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { ScheduleBack } from "@/components/layout/ScheduleLink";
 import { useEffect, useState, type FormEvent } from "react";
@@ -477,7 +478,7 @@ function AccountView({ editing }: { editing: boolean }) {
             <ProfileDetails profile={profile} />
           ) : (
             <div className="member-profile pb-6 text-cuw-navy">
-              {(sqliteMode || officeMode) && <CohortPicker />}
+              {capabilities.cohortSwitch && <CohortPicker />}
               <ProfileOverview profile={profile} />
             </div>
           )

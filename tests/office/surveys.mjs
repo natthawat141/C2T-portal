@@ -6,7 +6,12 @@ export async function surveyChecks(role) {
     guest = await role("c1-e1"),
     g2 = await role("c1-e5");
   const base = await p.get(),
-    e = base.meetings.find((m) => m.state === "published" && !m.mirror);
+    e = base.meetings.find(
+      (m) =>
+        m.state === "published" &&
+        !m.mirror &&
+        !base.notices.some((n) => n.event === m.id && n.status === "failed"),
+    );
   const forms = async (u, id) =>
     (await u.get()).surveys.find((x) => x.id === id);
   const structure = {
@@ -96,6 +101,12 @@ export async function surveyChecks(role) {
   await guest.cmd("poll.respond", given, 201, 1, request);
   await guest.cmd("poll.respond", given, 201, 1, request);
   await guest.cmd("poll.respond", given, 409);
+  await p.cmd(
+    "event.change",
+    { event: e.id, cancel: true, reason: "ตรวจการรักษาคำตอบเดิม" },
+    400,
+  );
+  assert.equal((await forms(guest, id)).submitted, true);
   const expired = (await lead.get()).tasks.find(
     (t) => t.ref === id && t.person === guest.id,
   );

@@ -1,3 +1,6 @@
+import { sessionImpacts } from "../session-impact.js";
+import { ownedTickets } from "./ticket-history.js";
+import { readBrief } from "../deal-record.js";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { cardNumber } from "../../member/profile.js";
 import { allows, current, live, inRole, type Tx } from "../policy.js";
@@ -75,6 +78,14 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           orderBy: { startsAt: "asc" },
         })
       : [];
+  const impacts =
+    lead || inRole(gs, "P") || inRole(gs, "D")
+      ? await sessionImpacts(
+          tx,
+          cohortId,
+          sessions.filter((s) => s.publishedAt).map((s) => s.id),
+        )
+      : undefined;
   const openCaseCounts =
     lead || teams.length
       ? await tx.supportRequest.groupBy({
@@ -121,125 +132,74 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
     },
     orderBy: { createdAt: "asc" },
   });
-  const requests = await Promise.all(
-    queued.map(async ({ ownerGrantId, enrollment, ...item }) => {
-      const proof = {
-        cohortId,
-        team: enrollment.team,
-        queue: item.language,
-        ownerGrantId,
-        rmGrantId: enrollment.rmGrantId,
-      };
-      const mine =
-        item.status === "in_progress" &&
-        gs.some((g) => allows(g, "SUP03", proof));
-      const manage = gs.some((g) => allows(g, "SUP13", proof));
-      const details = mine
-        ? await tx.supportRequest.findUniqueOrThrow({
-            where: { id: item.id },
-            select: {
-              subject: true,
-              description: true,
-              messages: {
-                select: {
-                  id: true,
-                  author: true,
-                  authorName: true,
-                  text: true,
-                  createdAt: true,
-                },
-                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  const owners = ownedTickets(cases, cohortId);
+  // Fetch permitted threads together and recheck current ownership in SQL.
+  const active = queued
+    .filter((item) => item.status === "in_progress")
+    .map((item) => item.id);
+  const threads =
+    owners.length && active.length
+      ? await tx.supportRequest.findMany({
+          where: { id: { in: active }, status: "in_progress", OR: owners },
+          select: {
+            id: true,
+            ownerGrantId: true,
+            subject: true,
+            description: true,
+            messages: {
+              select: {
+                id: true,
+                author: true,
+                authorName: true,
+                text: true,
+                createdAt: true,
               },
-              enrollment: {
-                select: { member: { select: { displayName: true } } },
-              },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             },
-          })
-        : null;
-      return {
-        ...item,
-        expectedOwner: ownerGrantId ?? "",
-        canAssign:
-          manage &&
-          rmOptions.some(
-            (r) => r.id === enrollment.rmGrantId && r.id !== ownerGrantId,
-          ),
-        canTake: manage && !mine && item.status === "in_progress",
-        ...(details
-          ? {
-              subject: details.subject,
-              description: details.description,
-              messages: details.messages,
-              name: details.enrollment.member.displayName,
-            }
-          : {}),
-      };
-    }),
-  );
-  // Show replies only to the current holder of the original permission, in the same scope.
-  const closed = cases.length
-    ? await tx.supportRequest.findMany({
-        where: {
-          status: "resolved",
-          enrollment: { cohortId },
-          ownerGrantId: { in: cases.map((g) => g.id) },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        select: {
-          id: true,
-          reference: true,
-          ownerGrantId: true,
-          category: true,
-          language: true,
-          subject: true,
-          description: true,
-          answer: true,
-          messages: {
-            select: {
-              id: true,
-              author: true,
-              authorName: true,
-              text: true,
-              createdAt: true,
-            },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          },
-          status: true,
-          createdAt: true,
-          enrollment: {
-            select: {
-              team: true,
-              rmGrantId: true,
-              member: { select: { displayName: true } },
+            enrollment: {
+              select: { member: { select: { displayName: true } } },
             },
           },
-        },
+        })
+      : [];
+  const ownedById = new Map(threads.map((thread) => [thread.id, thread]));
+  const requests = queued.map(({ ownerGrantId, enrollment, ...item }) => {
+    const proof = {
+      cohortId,
+      team: enrollment.team,
+      queue: item.language,
+      ownerGrantId,
+      rmGrantId: enrollment.rmGrantId,
+    };
+    const mine =
+      item.status === "in_progress" &&
+      gs.some((g) => allows(g, "SUP03", proof));
+    const manage = gs.some((g) => allows(g, "SUP13", proof));
+    const details = mine ? ownedById.get(item.id) : undefined;
+    return {
+      ...item,
+      expectedOwner: ownerGrantId ?? "",
+      canAssign:
+        manage &&
+        rmOptions.some(
+          (r) => r.id === enrollment.rmGrantId && r.id !== ownerGrantId,
+        ),
+      canTake: manage && !mine && item.status === "in_progress",
+      ...(details && details.ownerGrantId === ownerGrantId
+        ? {
+            subject: details.subject,
+            description: details.description,
+            messages: details.messages,
+            name: details.enrollment.member.displayName,
+          }
+        : {}),
+    };
+  });
+  const resolvedCount = owners.length
+    ? await tx.supportRequest.count({
+        where: { status: "resolved", OR: owners },
       })
-    : [];
-  const resolved = closed.flatMap(({ ownerGrantId, enrollment, ...item }) =>
-    cases.some(
-      (g) =>
-        g.id === ownerGrantId &&
-        (g.role !== "R" || g.id === enrollment.rmGrantId) &&
-        allows(g, "SUP03", {
-          cohortId,
-          ownerGrantId,
-          team: enrollment.team,
-          rmGrantId: enrollment.rmGrantId,
-          queue: item.language,
-        }),
-    )
-      ? [
-          {
-            ...item,
-            name: enrollment.member.displayName,
-            canTake: false,
-            canAssign: false,
-          },
-        ]
-      : [],
-  );
+    : 0;
   const reviews = full
     ? await tx.changeReview.findMany({
         where: { cohortId, state: { in: ["requested", "approved"] } },
@@ -346,7 +306,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
   // members within their existing contact scope; deal terms stay with BD.
   const referrals = visible.length
     ? await tx.businessDeal.findMany({
-        where: { enrollmentId: { in: visible } },
+        where: { officeManaged: false, enrollmentId: { in: visible } },
         select: {
           id: true,
           enrollmentId: true,
@@ -371,12 +331,17 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
   );
   const deals = inRole(gs, "B")
     ? await tx.businessDeal.findMany({
-        where: { enrollment: { cohortId, status: "approved" } },
+        where: {
+          officeManaged: false,
+          enrollment: { cohortId, status: { in: ["approved", "suspended"] } },
+        },
         orderBy: { updatedAt: "desc" },
         select: {
           id: true,
           stage: true,
           topic: true,
+          brief: true,
+          activities: { orderBy: { revision: "desc" } },
           nextStep: true,
           nextAt: true,
           createdAt: true,
@@ -385,6 +350,7 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
           updatedAt: true,
           enrollment: {
             select: {
+              status: true,
               member: { select: { displayName: true, contact: true } },
             },
           },
@@ -456,18 +422,61 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         ).map((s) => s.sessionId)
       : [],
     marks,
-    deals: deals.map(({ enrollment, ownerId, ...deal }) => ({
-      ...deal,
-      ...enrollment.member,
-      canEdit: !ownerId || ownerId === staff,
-      mine: ownerId === staff,
-      owner: ownerId ? (byId.get(ownerId) ?? "ผู้ดูแลเดิมพ้นสิทธิ์") : null,
-      canTransfer:
-        !!ownerId &&
-        (ownerId === staff || !byId.has(ownerId)) &&
-        !["won", "lost"].includes(deal.stage),
-      history: timeline.get(deal.id) ?? [],
-    })),
+    deals: deals.map(({ enrollment, ownerId, brief, activities, ...deal }) => {
+      const paused = enrollment.status !== "approved";
+      const mine = ownerId === staff;
+      const canEdit = !paused && (!ownerId || mine);
+      const previous = timeline.get(deal.id) ?? [];
+      const changes = activities.map((a) => ({
+        action: a.kind,
+        occurredAt: a.occurredAt,
+        who:
+          byId.get(a.actorId) ??
+          (a.kind === "deal.referred" ? "ทีมดูแล" : "เจ้าหน้าที่เดิม"),
+        previousOwner: a.previousOwner
+          ? (byId.get(a.previousOwner) ?? "ผู้ดูแลเดิม")
+          : undefined,
+        owner: a.ownerId ? (byId.get(a.ownerId) ?? "ผู้ดูแลเดิม") : undefined,
+        stage: a.stage,
+        previousStage: a.previousStage,
+        outcome: a.outcome,
+        nextStep: a.nextStep,
+        nextAt: a.nextAt,
+      }));
+      return {
+        ...deal,
+        ...(paused
+          ? {
+              displayName: "พักสิทธิ์การเรียน",
+              contact: "",
+              topic: "พักการติดตาม · " + deal.id.slice(-8),
+              nextStep: null,
+              nextAt: null,
+            }
+          : mine
+            ? enrollment.member
+            : {
+                displayName: enrollment.member.displayName,
+                contact: "",
+                nextStep: null,
+                nextAt: null,
+              }),
+        paused,
+        brief: !paused && mine ? readBrief(brief) : undefined,
+        canEdit,
+        mine,
+        owner: ownerId ? (byId.get(ownerId) ?? "ผู้ดูแลเดิมพ้นสิทธิ์") : null,
+        canTransfer:
+          !paused &&
+          !!ownerId &&
+          (ownerId === staff || !byId.has(ownerId)) &&
+          !["won", "lost"].includes(deal.stage),
+        history:
+          !paused && mine
+            ? [...changes, ...previous.slice(changes.length)]
+            : [],
+      };
+    }),
     roles: [...new Set(gs.map((g) => g.role))],
     members: members.map(
       ({ member, id, status, studentNumber, team, rmGrantId }) => {
@@ -488,9 +497,11 @@ export async function workspace(tx: Tx, staff: string, cohortId: string) {
         };
       },
     ),
-    sessions,
+    sessions: impacts
+      ? sessions.map((s) => ({ ...s, impact: impacts.get(s.id) }))
+      : sessions,
     requests,
-    resolved,
+    resolvedCount,
     history: inRole(gs, "V") && gs.every((g) => g.role === "V") ? [] : history,
     rmOptions,
     summary,

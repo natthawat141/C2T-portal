@@ -1,5 +1,7 @@
 # C2T Portal
 
+[ผลตรวจ 0.5.0 และข้อจำกัด](INTEGRATION-AUDIT.md) · [เตรียม PostgreSQL](POSTGRES.md)
+
 The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.
 
 [Architecture and feature guide](ARCHITECTURE.md) · [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
@@ -27,6 +29,12 @@ Shared packages contain the [HTTP client](packages/api-client/), [data types](pa
 Run `npm run build` to build all three. Static hosts must serve Member from its own output at `/` and Admin from its own output at `/admin/`. Preserve query strings on redirects from `/admin`. Give each app its own index fallback after routing API requests. The two static builds require a configured API. Keep local OTP and fixtures on loopback. Production Admin contains neither the role picker nor the mock workspace. Run `npm run test:apps` after building to check both outputs in separate preview servers.
 
 Vite reads public environment settings from each app directory. Keep API secrets and SQLite files inside the API workspace or in the deployment environment. Existing local API data moved with the directory from `backend/.local` to `apps/api/.local`. Check any absolute paths in local launch scripts before using an existing database.
+
+## Connected release checks
+
+Build the member app, staff workspace and API with `npm run build`, then run `npm run test:built-connected` with Chromium or set `CHROME_PATH`. The test serves both production bundles against the local Nest API with a new, disposable SQLite database. It signs in with the test-only local provider, exercises attendance, sends a member message to an assigned RM, completes a private follow-up, and checks Thai, English and Chinese service queues. Run `npm run test:apps` separately for bundle separation and login boundaries. The Office review client and simulated accounts remain isolated.
+
+For a production process, set `C2T_PUBLIC_ORIGIN` to the exact public HTTPS origin without a path or trailing slash. Serve both apps and the API behind that origin. Provision `C2T_OTP_SECRET` with at least 32 random bytes from a secrets manager, shared across API processes. Rotation invalidates outstanding codes. Set the delivery provider and sender in the API environment. Do not use local OTP, a demo role picker or review credentials in production. The isolated PostgreSQL rehearsal can run these same built browser scenarios via a Nest test provider. See [PostgreSQL rehearsal](POSTGRES.md). The running API still expects a SQLite file. See [release gates](INTEGRATION-AUDIT.md) before planning a deployment.
 
 ## Member care acceptance scenarios
 

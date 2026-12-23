@@ -1,4 +1,5 @@
 const en = {
+  replyLanguage: "Reply language",
   general: "Classes and meeting points",
   form: "Course, membership or account help",
   resume: "Continue your request",
@@ -22,6 +23,7 @@ const en = {
     "There’s an unsent message to your RM. Open the conversation without adding a reference?",
 };
 const th: typeof en = {
+  replyLanguage: "ภาษาที่ต้องการรับคำตอบ",
   general: "ถามเรื่องเรียนหรือจุดนัดพบ",
   form: "เรื่องหลักสูตร สมาชิก หรือบัญชีผู้ใช้",
   resume: "เขียนคำขอต่อ",
@@ -44,6 +46,7 @@ const th: typeof en = {
   discardDraft: "มีข้อความรอส่งถึงทีมดูแลอยู่ เปิดแชตโดยไม่เพิ่มเลขอ้างอิงหรือไม่",
 };
 const zh: typeof en = {
+  replyLanguage: "回复语言",
   general: "咨询课程或集合地点",
   form: "课程、会员或账户问题",
   resume: "继续填写请求",

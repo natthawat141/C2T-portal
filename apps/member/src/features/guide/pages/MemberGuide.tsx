@@ -1,6 +1,6 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import { Guide, type Lesson } from "@c2t/guide";
-import { sqliteMode } from "@/api/portal";
 import { ScheduleBack } from "@/components/layout/ScheduleLink";
 import {
   useOpenDetail,
@@ -101,7 +101,7 @@ export default function MemberGuide() {
     t("เปิดตาราง", "Open schedule", "打开日程"),
     "map แผนที่ ห้องเรียน",
   );
-  if (!sqliteMode)
+  if (!capabilities.connected)
     add(
       "/events",
       learn,
@@ -225,7 +225,7 @@ export default function MemberGuide() {
     t("เปิดแบบประเมิน", "Open reflections", "打开反馈表"),
     "แบบสำรวจ แบบสอบถาม survey",
   );
-  if (!sqliteMode)
+  if (!capabilities.connected)
     add(
       "/programme/attendance",
       learn,
@@ -259,7 +259,7 @@ export default function MemberGuide() {
       ],
       t("เปิดประวัติการเข้าเรียน", "Open attendance", "查看出勤"),
     );
-  if (!sqliteMode)
+  if (!capabilities.connected)
     add(
       "/chats",
       care,

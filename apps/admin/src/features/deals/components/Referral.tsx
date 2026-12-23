@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  Select,
   Modal,
   Stack,
   Text,
@@ -65,12 +66,14 @@ export function Referral({ data, member }: { data: Detail; member: Member }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const input = new FormData(e.currentTarget);
             save.mutate({
               path: "deals",
               body: {
                 enrollmentId: member.id,
-                topic: new FormData(e.currentTarget).get("topic"),
-                agreed: true,
+                topic: input.get("topic"),
+                agreed: input.has("agreed"),
+                agreedVia: input.get("agreedVia"),
               },
             });
           }}
@@ -86,7 +89,21 @@ export function Referral({ data, member }: { data: Detail; member: Member }) {
               maxLength={200}
               label="หัวข้อที่ต้องการให้ BD ติดต่อ"
             />
+            <Select
+              required
+              label="ช่องทางที่สมาชิกอนุญาต"
+              name="agreedVia"
+              placeholder="เลือกช่องทาง"
+              allowDeselect={false}
+              data={[
+                { value: "call", label: "โทรศัพท์" },
+                { value: "chat", label: "แชต" },
+                { value: "in_person", label: "พบสมาชิก" },
+                { value: "email", label: "อีเมล" },
+              ]}
+            />
             <Checkbox
+              name="agreed"
               required
               label="ผู้เรียนตกลงให้ส่งชื่อ ช่องทางติดต่อ และหัวข้อนี้ให้ทีม BD ในรุ่นแล้ว"
             />

@@ -5,11 +5,13 @@ import {
   Post,
   Patch,
   Param,
+  Query,
   ConflictException,
   ForbiddenException,
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { ticketHistory } from "./ticket-history.js";
 import {
   SessionScope,
   StaffId,
@@ -400,6 +402,16 @@ export class AdminController {
       return { id, published };
     });
   }
+  @Get(":id/requests")
+  @StaffNeeds(["SUP03"])
+  history(
+    @StaffId() staff: string,
+    @Param("id") id: string,
+    @Query() query: unknown,
+  ) {
+    return this.db.$transaction((tx) => ticketHistory(tx, staff, id, query));
+  }
+
   @Patch(":id/requests/:request")
   @StaffNeeds(["SUP02", "SUP04", "SUP10", "SUP13"])
   handle(
@@ -446,6 +458,7 @@ export class AdminController {
         where: { id, enrollment: { cohortId } },
         select: {
           status: true,
+          revision: true,
           language: true,
           ownerGrantId: true,
           enrollment: { select: { team: true, rmGrantId: true } },
@@ -498,23 +511,31 @@ export class AdminController {
           (g.role === "R" && rmGrantId !== g.id)
         )
           throw new ForbiddenException();
-        if (input.expectedLatest !== undefined) {
-          const last = await tx.supportMessage.findFirst({
-            where: { requestId: id },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            select: { id: true },
-          });
-          if ((last?.id ?? "") !== input.expectedLatest)
-            throw new ConflictException();
-        }
+        // Check ownership before returning any conflict information.
+        if (input.expectedLatest === undefined) throw new ConflictException();
+        const last = await tx.supportMessage.findFirst({
+          where: { requestId: id },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { id: true },
+        });
+        if ((last?.id ?? "") !== input.expectedLatest)
+          throw new ConflictException();
       }
       const status = input.status === "resolved" ? "resolved" : "in_progress";
       const updated = await tx.supportRequest.updateMany({
-        where: { id, status: item.status, ownerGrantId: item.ownerGrantId },
+        where: {
+          id,
+          status: item.status,
+          ownerGrantId: item.ownerGrantId,
+          revision: item.revision,
+        },
         data: {
           status,
           ownerGrantId,
-          ...(input.status === "resolved" ? { answer: input.answer } : {}),
+          revision: { increment: 1 },
+          ...(input.status === "resolved"
+            ? { answer: input.answer, resolvedAt: new Date() }
+            : {}),
         },
       });
       if (!updated.count) throw new ConflictException();

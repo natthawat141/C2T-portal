@@ -34,6 +34,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  MessagesSquare,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -59,6 +60,7 @@ const pages = {
   marks: ["ให้คะแนน", GraduationCap],
   summary: ["ภาพรวมรุ่น", ChartColumn],
   calls: ["โทรตามผู้เรียน", PhoneCall],
+  conversations: ["แชตกับสมาชิก", MessagesSquare],
   tickets: ["คำขอช่วยเหลือ", Headset],
   members: ["ทะเบียนสมาชิก", ContactRound],
   sessions: ["ตารางเรียน", CalendarDays],
@@ -163,7 +165,7 @@ export function StaffShell({
     "rounds",
     "reports",
   ];
-  const business = ["calls", "tickets", "members", "deals"];
+  const business = ["conversations", "calls", "tickets", "members", "deals"];
   const category = work.filter(
     (m) => !course.includes(m.page) && !business.includes(m.page),
   );

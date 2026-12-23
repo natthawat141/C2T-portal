@@ -1,5 +1,6 @@
 import { useMemberArt } from "@/appearance/useMemberArt";
-import { sqliteMode, programmeApi } from "@/api/portal";
+import { capabilities } from "@/api/capabilities";
+import { programmeApi } from "@/api/portal";
 import { programmeText } from "../lib/programmePreviewText";
 import { HomeCalendarAction } from "../components/HomeCalendarAction";
 import { Fragment, useCallback } from "react";
@@ -147,7 +148,7 @@ export function ProgrammePage() {
   } = useMemberAgenda();
   const [params, setParams] = useSearchParams();
   useScheduleScroll(!loading);
-  const learning = !sqliteMode && params.has("learning");
+  const learning = !capabilities.connected && params.has("learning");
   const period = params.get("period");
   const filter = period === "all" || period === "past" ? period : "upcoming";
   const filters = [
@@ -203,7 +204,7 @@ export function ProgrammePage() {
           }
           className={
             "programme-list min-w-0 overflow-hidden bg-white lg:rounded-2xl lg:border lg:border-cuw-line" +
-            (sqliteMode ? " lg:col-span-2" : "")
+            (capabilities.connected ? " lg:col-span-2" : "")
           }
         >
           {failed && (
@@ -266,7 +267,7 @@ export function ProgrammePage() {
             </div>
           )}
         </section>
-        {!sqliteMode && (
+        {!capabilities.connected && (
           <div className={learning ? "" : "hidden lg:block"}>
             <Resources
               learning={learning}
@@ -382,7 +383,7 @@ export function ProgrammeSessionPage() {
                 </strong>
               </section>
             )}
-            {sqliteMode &&
+            {capabilities.connected &&
               session.points !== undefined &&
               Date.parse(session.endsAt) <= now && (
                 <ScoreAppeal sessionId={session.id} />
@@ -403,7 +404,7 @@ export function ProgrammeSessionPage() {
                 </p>
               </section>
             )}
-            {!sqliteMode && (
+            {!capabilities.connected && (
               <section
                 aria-labelledby="session-materials-title"
                 className="rounded-cuw-12 bg-white"
@@ -425,7 +426,7 @@ export function ProgrammeSessionPage() {
                 </ResourceBody>
               </section>
             )}
-            {!sqliteMode &&
+            {!capabilities.connected &&
               (session.questionSubmitted ||
                 Date.parse(session.startsAt) > now) && (
                 <ProgrammeFeedback id={session.id} kind="preClass" />
@@ -434,10 +435,8 @@ export function ProgrammeSessionPage() {
               <ProgrammeFeedback id={session.id} kind="feedback" />
             )}
             <Button asChild variant="link">
-              <ScheduleLink
-                to={sqliteMode ? "/support" : "/chats/rm-concierge"}
-              >
-                {sqliteMode ? copy.openHelpCenter : programmeCopy[language].rm}
+              <ScheduleLink to="/chats/rm-concierge">
+                {programmeCopy[language].rm}
               </ScheduleLink>
             </Button>
             {(session.reflectionStatus === "submitted" ||

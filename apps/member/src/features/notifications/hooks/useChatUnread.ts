@@ -2,12 +2,7 @@ import { useMemberGroup, visibleRooms } from "@/state/useMemberGroup";
 import { useCallback, useEffect, useState } from "react";
 import { enabled, useAlerts } from "./useAlerts";
 import { officeMode } from "@/api/officeSession";
-import {
-  sqliteMode,
-  chatApi,
-  PortalApiError,
-  type ChatThread,
-} from "@/api/portal";
+import { chatApi, PortalApiError, type ChatThread } from "@/api/portal";
 
 const refreshInterval = 4_000;
 
@@ -63,11 +58,7 @@ export function useChatUnread(pathname: string) {
           setStatus("failed");
         }
       } finally {
-        if (
-          !sqliteMode &&
-          !active.signal.aborted &&
-          document.visibilityState === "visible"
-        ) {
+        if (!active.signal.aborted && document.visibilityState === "visible") {
           timer = window.setTimeout(() => void refresh(), refreshInterval);
         }
       }

@@ -1,3 +1,4 @@
+import { trackDeal, writeBrief } from "../deal-record.js";
 import {
   Body,
   ConflictException,
@@ -45,13 +46,20 @@ const referral = z.strictObject({
   enrollmentId: id,
   topic: z.string().trim().min(3).max(200),
   agreed: z.literal(true),
+  agreedVia: z.enum(["call", "chat", "in_person", "email"]),
 });
 const update = z.discriminatedUnion("stage", [
-  z.strictObject({ version, stage: z.literal("transfer"), ownerId: id }),
+  z.strictObject({
+    version,
+    stage: z.literal("transfer"),
+    ownerId: id,
+    reason: z.string().trim().min(2).max(250).optional(),
+  }),
   z.strictObject({
     version,
     stage: z.enum(["new", "contacted", "negotiating", "won", "lost"]),
     nextStep: z.string().trim().min(2).max(250),
+    brief: z.unknown().optional(),
     nextAt: z.iso
       .datetime({ offset: true })
       .transform((v) => new Date(v))
@@ -186,11 +194,16 @@ export class OperationsController {
     @Param("id") cohortId: string,
     @Body() body: unknown,
   ) {
-    const { enrollmentId, topic } = parse(referral, body);
+    const { enrollmentId, topic, agreedVia } = parse(referral, body);
     return this.db.$transaction(async (tx) => {
       const grant = await actor(tx, staff, cohortId, enrollmentId, "BD01");
       const duplicate = await tx.businessDeal.findFirst({
-        where: { enrollmentId, topic, stage: { notIn: ["won", "lost"] } },
+        where: {
+          officeManaged: false,
+          enrollmentId,
+          topic,
+          stage: { notIn: ["won", "lost"] },
+        },
         select: { id: true },
       });
       if (duplicate)
@@ -199,11 +212,24 @@ export class OperationsController {
           reference: duplicate.id,
         });
       const deal = await tx.businessDeal.create({
-        data: { enrollmentId, topic },
-        select: { id: true },
+        data: { officeManaged: false, enrollmentId, topic },
       });
-      await record(tx, grant, "BD01", "deal.referred", deal.id);
-      return deal;
+      // Attested by staff, not an electronic signature by the member.
+      await record(
+        tx,
+        grant,
+        "BD01",
+        "deal.referred",
+        deal.id,
+        JSON.stringify({
+          evidence: "staff_attestation",
+          via: agreedVia,
+          scope: "cohort_bd_contact_v1",
+          fields: ["name", "contact", "topic"],
+        }),
+      );
+      await trackDeal(tx, staff, "deal.referred", null, deal);
+      return { id: deal.id };
     });
   }
   @Patch("deals/:deal")
@@ -221,13 +247,15 @@ export class OperationsController {
         cohortId,
       });
       const openDeal = {
+        officeManaged: false,
         id: dealId,
         enrollment: { cohortId, status: "approved" as const },
         version,
         stage: { notIn: ["won" as const, "lost" as const] },
       };
+      const deal = await tx.businessDeal.findFirst({ where: openDeal });
+      if (!deal) throw new ConflictException();
       if (input.stage === "transfer") {
-        const deal = await tx.businessDeal.findFirst({ where: openDeal });
         if (!deal?.ownerId || deal.ownerId === input.ownerId)
           throw new ConflictException();
         const eligible = (administratorId: string) =>
@@ -250,32 +278,45 @@ export class OperationsController {
           dealId,
           input.ownerId,
         );
+        await trackDeal(
+          tx,
+          staff,
+          "deal.transferred",
+          deal,
+          { ...deal, ownerId: input.ownerId, version: version + 1 },
+          input.reason,
+        );
         return { id: dealId };
       }
+      if (deal.ownerId && deal.ownerId !== staff) throw new ConflictException();
+      if (stage === "new" && deal.stage !== "new")
+        throw new ConflictException();
+      if (!deal.ownerId && stage !== deal.stage)
+        throw new ConflictException("กรุณารับดีลก่อน");
+      const change = {
+        stage: input.stage,
+        nextStep: input.nextStep,
+        nextAt:
+          stage === "won" || stage === "lost" ? null : (input.nextAt ?? null),
+        ownerId: staff,
+      };
       const changed = await tx.businessDeal.updateMany({
-        where: {
-          ...openDeal,
-          ...(stage === "new"
-            ? { ownerId: null, stage: "new" as const }
-            : { OR: [{ ownerId: null }, { ownerId: staff }] }),
-        },
-        data: {
-          stage: input.stage,
-          nextStep: input.nextStep,
-          nextAt:
-            stage === "won" || stage === "lost" ? null : (input.nextAt ?? null),
-          ownerId: staff,
-          version: { increment: 1 },
-        },
+        where: { ...openDeal, ownerId: deal.ownerId },
+        data: { ...change, version: { increment: 1 } },
       });
       if (!changed.count) throw new ConflictException();
-      await record(
-        tx,
-        grant,
-        "BD03",
-        stage === "new" ? "deal.claimed" : "deal." + stage,
-        dealId,
-      );
+      if (input.brief !== undefined) await writeBrief(tx, dealId, input.brief);
+      const action = !deal.ownerId
+        ? "deal.claimed"
+        : deal.stage === stage
+          ? "deal.updated"
+          : "deal." + stage;
+      await record(tx, grant, "BD03", action, dealId);
+      await trackDeal(tx, staff, action, deal, {
+        ...deal,
+        ...change,
+        version: version + 1,
+      });
       return { id: dealId };
     });
   }

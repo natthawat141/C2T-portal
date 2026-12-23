@@ -1,3 +1,4 @@
+import { trackDeal, writeBrief } from "../deal-record.js";
 import { markRequest } from "./business-journey.js";
 import { linkFromChat } from "./direct.js";
 import type { CommandResponse, Invite, Need, Notice } from "@c2t/types/office";
@@ -337,7 +338,10 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     const type = p.one("type", ["private", "general"]);
     const subject = p.text("subject", 160);
     const text = p.text("text", 3000);
-    const language = extra(f, person).language ?? "zh";
+    const language =
+      key === "member.ask" && p.has("language")
+        ? p.one("language", ["th", "en", "zh"])
+        : (extra(f, person).language ?? "zh");
     const priority = p.has("priority")
       ? p.one("priority", ["normal", "high"])
       : "normal";
@@ -549,7 +553,7 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   } else if (key === "case.reply" || key === "member.respond") {
     const member = key === "member.respond";
     check(member ? person === a.id : rights.canAnswer);
-    fresh(member || t.status !== "resolved", "เปิดเคสอีกครั้งก่อนตอบ");
+    fresh(t.status !== "resolved", "เปิดเคสอีกครั้งก่อนตอบ");
     const text = p.text("text", 3000);
     const visible = member || !p.bool("internal");
     const attachment = await storeCaseFile(c, id, p, visible);
@@ -564,6 +568,7 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         data: {
           status: t.ownerGrantId || info.takeover ? "in_progress" : "received",
           answer: member ? null : text,
+          revision: { increment: 1 },
         },
       });
       if (!member) pushNotice(f, person, "ticket", t.subject, text, "", id);
@@ -586,6 +591,8 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     await tx.supportRequest.update({
       where: { id },
       data: {
+        revision: { increment: 1 },
+        resolvedAt: closing ? new Date() : null,
         status: closing
           ? "resolved"
           : t.ownerGrantId || info.takeover
@@ -795,7 +802,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         check(old.need === n.id);
         const row = found(
           await tx.businessDeal.findFirst({
-            where: { id: n.deal, enrollmentId: n.person },
+            where: { id: n.deal, officeManaged: true, enrollmentId: n.person },
           }),
         );
         fresh(
@@ -840,7 +847,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         const current = found(f.get<DealMeta>("deal", n.deal));
         const row = found(
           await tx.businessDeal.findFirst({
-            where: { id: n.deal, enrollmentId: n.person },
+            where: { id: n.deal, officeManaged: true, enrollmentId: n.person },
           }),
         );
         check(
@@ -928,6 +935,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         nextAt: new Date(p.date("due", false, true)),
       },
     });
+    await trackDeal(tx, a.id, "deal.referred", null, deal);
     f.set<DealMeta>("deal", deal.id, {
       need: n.id,
       description: n.shared,
@@ -945,17 +953,19 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   const id = p.id();
   const row = found(
     await tx.businessDeal.findFirst({
-      where: { id, enrollment: { cohortId: cohort } },
+      where: { id, officeManaged: true, enrollment: { cohortId: cohort } },
     }),
   );
   const m = found(f.get<DealMeta>("deal", id));
   const need = found(f.get<Need>("need", m.need));
+  check(need.person === row.enrollmentId && need.deal === row.id);
   const person = found(
     await tx.enrollment.findFirst({
       where: { id: row.enrollmentId, cohortId: cohort },
     }),
   );
   check(publicDeal(a, m, row.ownerId, assignedTo(a, f, person)));
+  fresh(person.status === "approved", "พักการติดตามระหว่างพักสิทธิ์การเรียน");
   check(
     need.consent &&
       m.contactAllowed &&
@@ -969,7 +979,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   const note = p.text("text", 900);
   let updated = { ...m };
   const update: {
-    stage?: "contacted" | "negotiating" | "won" | "lost";
+    stage?: "new" | "contacted" | "negotiating" | "won" | "lost";
     ownerId?: string;
     nextAt?: Date | null;
     nextStep?: string;
@@ -1008,6 +1018,10 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     const owner = found(
       c.staff.find((s) => s.account === p.id("owner") && s.role === "B"),
     );
+    fresh(
+      !!row.ownerId && owner.account !== row.ownerId,
+      "กรุณาเลือกผู้รับผิดชอบใหม่",
+    );
     update.ownerId = owner.account;
     addHistory(c, person.id, "deal", "ส่งต่อให้ " + owner.name + " · " + note, {
       deal: id,
@@ -1015,7 +1029,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     });
   } else if (key === "deal.more") {
     check(assignedTo(a, f, person) && stage === "returned");
-    updated.stage = "contacted";
+    updated.stage = row.stage;
     update.nextStep = note;
     update.nextAt = new Date(p.date("due", false, true));
     addHistory(c, person.id, "deal", "ตอบข้อมูลที่ BD ขอ · " + note, {
@@ -1025,6 +1039,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   } else {
     check(key === "deal.work");
     const next = p.one("stage", [
+      "new",
       "contacted",
       "negotiating",
       "won",
@@ -1032,7 +1047,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       "returned",
     ]);
     fresh(stage !== "returned", "รอ RM ให้ข้อมูลเพิ่มเติมก่อน");
-    fresh(stage !== "new" || next === "contacted", "ต้องรับงานก่อนเปลี่ยนขั้นตอน");
+    fresh(!!row.ownerId || next === stage, "ต้องรับดีลก่อนเปลี่ยนขั้นตอน");
+    fresh(next !== "new" || stage === "new", "ไม่สามารถย้อนเป็นยังไม่ได้ติดต่อ");
     check(row.ownerId === a.id || a.role === "X" || !row.ownerId);
     if (!row.ownerId) {
       if (a.role === "X")
@@ -1041,7 +1057,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         ).account;
       else update.ownerId = a.id;
     }
-    if (stage === "new") markRequest(f, need.id, "accepted");
+    if (!row.ownerId) markRequest(f, need.id, "accepted");
+    if (p.has("brief")) await writeBrief(tx, id, p.raw.brief);
     const closed = ["lost", "won"].includes(next);
     if (!closed)
       check(
@@ -1069,7 +1086,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     updated.stage = next;
     update.nextAt = closed ? null : new Date(p.date("due", false, true));
     update.nextStep = note;
-    addHistory(c, person.id, "deal", note, {
+    addHistory(c, person.id, "deal", !row.ownerId ? "รับดีล · " + note : note, {
       deal: id,
       status: next,
       visible: true,
@@ -1088,10 +1105,18 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       );
     }
   }
-  await tx.businessDeal.update({
-    where: { id },
+  const saved = await tx.businessDeal.update({
+    where: { id, version: row.version },
     data: { ...update, version: { increment: 1 } },
   });
+  await trackDeal(
+    tx,
+    a.id,
+    key === "deal.work" && !row.ownerId ? "deal.claimed" : key,
+    row,
+    saved,
+    note,
+  );
   f.set("deal", id, updated);
   return { id, message: "บันทึกความคืบหน้าดีลแล้ว" };
 }

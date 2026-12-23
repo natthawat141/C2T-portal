@@ -75,7 +75,10 @@ export function useMemberAgenda() {
     sessions,
     invitations,
     now,
-    loading: !classes.result || !events.result || !membership.result,
+    loading:
+      sessions.length === 0 &&
+      invitations.length === 0 &&
+      (!classes.result || !events.result || !membership.result),
     failed: failedResources.length > 0,
     teamUnavailable: !!membership.result && "error" in membership.result,
     retryTeam: membership.retry,

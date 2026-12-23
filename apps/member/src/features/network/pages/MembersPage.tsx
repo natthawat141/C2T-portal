@@ -1,5 +1,5 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
-import { sqliteMode } from "@/api/portal";
 import { useMemberDetails } from "../hooks/useMemberDetails";
 import { socialCopy } from "@/i18n/social";
 import { useScheduleScroll } from "@/components/layout/ScheduleScroll";
@@ -79,7 +79,7 @@ export function MembersPage() {
             });
             return (
               <>
-                {sqliteMode && (
+                {capabilities.connected && (
                   <h1 className="mb-3 font-semibold text-xl">{copy.members}</h1>
                 )}
                 <div className="flex items-center gap-2 sm:gap-3">

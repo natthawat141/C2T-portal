@@ -1,3 +1,4 @@
+import { readBrief } from "../deal-record.js";
 import { projectTeam } from "./team.js";
 import { assistantDrafts } from "./assistant-drafts.js";
 import { gradebook } from "./gradebook.js";
@@ -631,7 +632,8 @@ export async function project(
           : n,
       );
   const deals = await tx.businessDeal.findMany({
-    where: { enrollment: { cohortId: cohort } },
+    include: { brief: is("X", "B") },
+    where: { officeManaged: true, enrollment: { cohortId: cohort } },
     orderBy: { updatedAt: "desc" },
   });
   if (can("deals"))
@@ -640,22 +642,52 @@ export async function project(
       if (!m || !publicDeal(a, m, t.ownerId, allowed.has(t.enrollmentId)))
         continue;
       const need = f.get<Need>("need", m.need);
+      if (!need || need.person !== t.enrollmentId || need.deal !== t.id)
+        continue;
       const contact = !!(
         m.contactAllowed &&
-        need?.consent &&
-        (!need.until || Date.parse(need.until) > Date.now())
+        need.consent &&
+        need.until &&
+        Date.parse(need.until) > Date.now()
       );
       const person = people.get(t.enrollmentId);
       const partner = is("Y");
       if ((partner || is("B")) && !contact) continue;
-      const privateDeal = is("B", "X");
-      const history = log.filter(
-        (h) =>
-          h.deal === t.id &&
-          (partner
-            ? h.type === "partner" && h.owner === a.id
-            : privateDeal || h.visible),
-      );
+      if (person?.status !== "approved") {
+        if (partner) continue;
+        data.deals.push({
+          id: t.id,
+          person: "",
+          name: "พักสิทธิ์การเรียน",
+          contact: "",
+          topic: "พักการติดตาม · " + t.id.slice(-8),
+          description: "จะติดตามต่อได้เมื่อสมาชิกกลับมาเรียนและยังอนุญาตให้ติดต่อ",
+          owner: t.ownerId ?? "",
+          assigned: findName(t.ownerId ?? ""),
+          stage: m.stage ?? t.stage,
+          next: "",
+          due: "",
+          updated: t.updatedAt.toISOString(),
+          version: t.version,
+          need: "",
+          history: [],
+          paused: true,
+        });
+        continue;
+      }
+      // Returned-to-queue deals may have a previous owner's financial notes.
+      // Show the shared referral until another BD explicitly takes ownership.
+      const queued = is("B") && !t.ownerId;
+      const privateDeal = is("X") || (is("B") && t.ownerId === a.id);
+      const history = queued
+        ? []
+        : log.filter(
+            (h) =>
+              h.deal === t.id &&
+              (partner
+                ? h.type === "partner" && h.owner === a.id
+                : privateDeal || h.visible),
+          );
       data.deals.push({
         id: t.id,
         person: partner || is("B") ? "" : t.enrollmentId,
@@ -664,20 +696,28 @@ export async function project(
           : !is("B") || contact
             ? (person?.member.displayName ?? "")
             : "ปิดข้อมูลติดต่อ",
-        contact: partner || !contact ? "" : (person?.member.contact ?? ""),
+        contact:
+          partner || queued || !contact ? "" : (person?.member.contact ?? ""),
         topic: partner ? "งานที่ได้รับมอบหมาย" : t.topic,
         description: partner ? (m.partnerNote ?? "") : m.description,
         owner: partner ? "" : (t.ownerId ?? ""),
         assigned: partner ? "" : findName(t.ownerId ?? ""),
         stage: m.stage ?? t.stage,
-        next: partner ? "" : (t.nextStep ?? ""),
-        due: partner ? "" : (t.nextAt?.toISOString() ?? ""),
+        next: partner || queued ? "" : (t.nextStep ?? ""),
+        due:
+          partner || (queued && t.version > 1)
+            ? ""
+            : (t.nextAt?.toISOString() ?? ""),
         updated: t.updatedAt.toISOString(),
         version: t.version,
         need: partner ? "" : m.need,
         history,
         ...(privateDeal
           ? {
+              brief:
+                contact && (is("X") || t.ownerId === a.id)
+                  ? readBrief(t.brief)
+                  : undefined,
               partner: m.partner,
               partnerUntil: m.partnerUntil,
               partnerNote: m.partnerNote,
@@ -1093,6 +1133,8 @@ export async function project(
       const rows = is("V")
         ? deals.map((t) => ({
             stage: f.get<DealMeta>("deal", t.id)?.stage ?? t.stage,
+            owner: t.ownerId,
+            paused: people.get(t.enrollmentId)?.status !== "approved",
             due: t.nextAt?.toISOString(),
           }))
         : data.deals;
@@ -1137,7 +1179,7 @@ export async function project(
       add(
         "ธุรกิจ",
         "รอรับเรื่อง",
-        rows.filter((t) => t.stage === "new").length,
+        rows.filter((t) => !t.paused && t.stage === "new" && !t.owner).length,
         rows.length,
         "deals",
         "new",

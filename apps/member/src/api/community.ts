@@ -1,3 +1,6 @@
+import { capabilities } from "./capabilities";
+import type { AttendanceRecord } from "@c2t/types";
+export type { AttendanceRecord } from "@c2t/types";
 import type { SocialLink } from "@c2t/types/social-links";
 import {
   previewGroup,
@@ -17,12 +20,7 @@ export type {
   FeedComment,
   MemberEvent,
 } from "../shared/models";
-import {
-  sqliteMode,
-  apiRequest,
-  PortalApiError,
-  type Feedback,
-} from "./portal";
+import { apiRequest, PortalApiError, type Feedback } from "./portal";
 import type { Language, VisibilityOption } from "./types";
 
 export type RelationshipAction =
@@ -85,13 +83,6 @@ export interface ActiveMembershipCard extends StudentCard {
 
 export type MembershipCard =
   ActiveMembershipCard | { status: "revoked" | "not_eligible" };
-
-export interface AttendanceRecord {
-  sessionId: string;
-  title: string;
-  startsAt: string;
-  status: "present" | "absent" | "upcoming";
-}
 
 export interface DirectoryMember {
   avatarUrl?: string;
@@ -161,7 +152,7 @@ export const communityApi = {
   saveFeedback: (id: string, input: Feedback) =>
     write<Feedback>(`/events/${encodeURIComponent(id)}/feedback`, "PUT", input),
   listEvents: (signal?: AbortSignal) =>
-    sqliteMode
+    capabilities.connected
       ? Promise.resolve<MemberEvent[]>([])
       : get<MemberEvent[]>("/events", signal).then(previewSchedule),
   getEvent: (id: string, signal?: AbortSignal) =>
@@ -174,7 +165,7 @@ export const communityApi = {
       version,
     }),
   listPosts: (signal?: AbortSignal) =>
-    sqliteMode
+    capabilities.connected
       ? Promise.resolve<FeedPost[]>([])
       : get<FeedPost[]>("/feed", signal),
   publishPost: (text: string, photo?: string, audience: Audience = "club") =>
@@ -214,11 +205,9 @@ export const communityApi = {
   getCard: (signal?: AbortSignal) =>
     get<MembershipCard>("/membership-card", signal),
   listAttendance: (signal?: AbortSignal) =>
-    sqliteMode
-      ? Promise.resolve<AttendanceRecord[]>([])
-      : get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
+    get<AttendanceRecord[]>("/attendance", signal).then(previewSchedule),
   getGroup: (signal?: AbortSignal) =>
-    sqliteMode
+    capabilities.connected
       ? get<MemberGroup | null>("/group", signal)
       : get<MemberGroup | null>("/group", signal).then(previewGroup),
   listMembers: (signal?: AbortSignal) =>

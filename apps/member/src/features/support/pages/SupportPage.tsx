@@ -1,4 +1,5 @@
-import { sqliteMode, type ChatThread } from "@/api/portal";
+import type { ChatThread } from "@/api/portal";
+import { capabilities } from "@/api/capabilities";
 import { SocialDialog } from "@/components/common/SocialDialog";
 import {
   useCallback,
@@ -63,6 +64,20 @@ export default function SupportPage() {
   const { language, t } = useI18n();
   const { concierge } = useOutletContext<{ concierge?: ChatThread }>();
   const room = concierge?.participant ? undefined : concierge;
+  const [officeRoom, setOfficeRoom] = useState<string>();
+  const roomId = capabilities.office ? officeRoom : (room?.id ?? rmId);
+  const [preference, setPreference] = useState<string>();
+  const [replyLanguage, setReplyLanguage] = useState<string>();
+  const retries = useRef(
+    new Map<string, { payload: string; request: string }>(),
+  );
+  function retryKey(thread: string, payload: string) {
+    const saved = retries.current.get(thread);
+    if (saved?.payload === payload) return saved.request;
+    const request = crypto.randomUUID();
+    retries.current.set(thread, { payload, request });
+    return request;
+  }
   const copy = supportCopy[language];
   const labels = serviceCopy[language];
   const [items, setItems] = useState<SupportRequest[]>([]);
@@ -127,6 +142,8 @@ export default function SupportPage() {
       try {
         const result = await supportApi.list(signal);
         if (signal.aborted) return;
+        setPreference(result.serviceLanguage);
+        setOfficeRoom(result.rmRoomId);
         setItems(result.items);
         setCanManage(result.canManage);
         setLoaded(true);
@@ -154,12 +171,17 @@ export default function SupportPage() {
     setSaving(true);
     setError(false);
     try {
-      const item = await supportApi.create({
+      const input = {
         category,
         subject: title.trim(),
         description: description.trim(),
-        ...(sqliteMode ? { language } : {}),
+        language: replyLanguage ?? preference ?? language,
+      };
+      const item = await supportApi.create({
+        ...input,
+        clientRequestId: retryKey("create", JSON.stringify(input)),
       });
+      retries.current.delete("create");
       setItems((previous) => [
         item,
         ...previous.filter((entry) => entry.id !== item.id),
@@ -201,7 +223,12 @@ export default function SupportPage() {
     setChanging(item.id);
     setFailedReply(undefined);
     try {
-      const updated = await supportApi.followUp(item.id, text);
+      const updated = await supportApi.followUp(
+        item.id,
+        text,
+        retryKey(item.id, text),
+      );
+      retries.current.delete(item.id);
       setItems((previous) =>
         previous.map((entry) => (entry.id === item.id ? updated : entry)),
       );
@@ -254,16 +281,8 @@ export default function SupportPage() {
       <header className="mb-4 flex items-center gap-1 -ml-2 max-sm:-mt-2 sm:gap-2">
         <ScheduleBack
           iconOnly
-          fallback={
-            fromSettings ? "/account/settings" : sqliteMode ? "/home" : "/chats"
-          }
-          label={
-            fromSettings
-              ? accountCopy[language].settings
-              : sqliteMode
-                ? t.common.back
-                : copy.back
-          }
+          fallback={fromSettings ? "/account/settings" : "/chats"}
+          label={fromSettings ? accountCopy[language].settings : copy.back}
         />
         <h1 className="m-0 text-2xl font-semibold leading-tight text-cuw-navy">
           {copy.title}
@@ -273,9 +292,7 @@ export default function SupportPage() {
       {!loaded && !stale && (
         <div role="status" className="mb-4 grid gap-3">
           <span className="sr-only">{copy.loading}</span>
-          {!sqliteMode && (
-            <Skeleton className="h-36 rounded-[20px] bg-white sm:h-24" />
-          )}
+          <Skeleton className="h-36 rounded-[20px] bg-white sm:h-24" />
           <Skeleton className="h-20 rounded-[20px] bg-white" />
         </div>
       )}
@@ -284,10 +301,10 @@ export default function SupportPage() {
           {labels.staff}
         </p>
       )}
-      {!canManage && !sqliteMode && (loaded || stale) && (
+      {!canManage && roomId && (loaded || stale) && (
         <ScheduleLink
           className="mb-3 flex flex-col gap-4 rounded-[20px] bg-white p-4 active:bg-cuw-blue-soft sm:flex-row sm:items-center sm:p-5"
-          to={chatPath(room?.id ?? rmId)}
+          to={chatPath(roomId)}
         >
           {room && (
             <span className="flex min-w-0 flex-1 items-center gap-3">
@@ -362,22 +379,38 @@ export default function SupportPage() {
           closeLabel={t.common.close}
           returnFocusRef={received ? receipt : trigger}
         >
-          <form onSubmit={send} className="grid min-w-0 gap-4">
-            <div className="grid min-w-0 gap-2 text-base font-medium">
-              <label htmlFor="support-category">{copy.category}</label>
-              <ChoiceSelect
-                id="support-category"
-                value={category}
-                disabled={saving}
-                onValueChange={setCategory}
-                options={categories.map((value) => ({
-                  value,
-                  label:
-                    value === "account"
-                      ? labels.account
-                      : copy.categories[value],
-                }))}
-              />
+          <form onSubmit={send} className="grid min-w-0 gap-3 sm:gap-4">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(7rem,0.72fr)] items-end gap-3">
+              <div className="grid min-w-0 gap-2 text-base font-medium">
+                <label htmlFor="support-category">{copy.category}</label>
+                <ChoiceSelect
+                  id="support-category"
+                  value={category}
+                  disabled={saving}
+                  onValueChange={setCategory}
+                  options={categories.map((value) => ({
+                    value,
+                    label:
+                      value === "account"
+                        ? labels.account
+                        : copy.categories[value],
+                  }))}
+                />
+              </div>
+              <div className="grid min-w-0 gap-2 text-base font-medium">
+                <label htmlFor="support-language">{labels.replyLanguage}</label>
+                <ChoiceSelect
+                  id="support-language"
+                  value={replyLanguage ?? preference ?? language}
+                  disabled={saving}
+                  onValueChange={setReplyLanguage}
+                  options={[
+                    { value: "th", label: "ไทย" },
+                    { value: "zh", label: "中文" },
+                    { value: "en", label: "English" },
+                  ]}
+                />
+              </div>
             </div>
             <label
               htmlFor="support-subject"
@@ -414,14 +447,17 @@ export default function SupportPage() {
                 {copy.error}
               </p>
             )}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={saving || !title.trim() || !description.trim()}
-            >
-              <Send className="size-[18px]" aria-hidden />
-              {saving ? copy.sending : copy.submit}
-            </Button>
+            <div className="sticky bottom-0 bg-white pt-1">
+              <Button
+                className="w-full"
+                type="submit"
+                size="lg"
+                disabled={saving || !title.trim() || !description.trim()}
+              >
+                <Send className="size-[18px]" aria-hidden />
+                {saving ? copy.sending : copy.submit}
+              </Button>
+            </div>
           </form>
         </ResponsiveOverlay>
       )}
@@ -508,7 +544,7 @@ export default function SupportPage() {
                 <RequestThread
                   key={item.id}
                   item={item}
-                  busy={busy || (!sqliteMode && dirty)}
+                  busy={busy || (!capabilities.ticketThread && dirty)}
                   failed={failedReply === item.id}
                   draft={followText[item.id] || ""}
                   setDraft={(text) =>

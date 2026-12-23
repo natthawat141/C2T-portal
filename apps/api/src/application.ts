@@ -79,10 +79,29 @@ class ProblemFilter implements ExceptionFilter {
   }
 }
 
+export function publicOrigin() {
+  const configured = process.env.C2T_PUBLIC_ORIGIN;
+  if (!configured && process.env.NODE_ENV !== "production") return;
+  if (
+    !configured ||
+    !configured.startsWith("https://") ||
+    new URL(configured).origin !== configured
+  )
+    throw new Error("C2T_PUBLIC_ORIGIN must be the exact HTTPS origin");
+  return configured;
+}
 export async function createApp() {
+  const allowedOrigin = publicOrigin();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ["warn", "error"],
   });
+  return configureApp(app, allowedOrigin);
+}
+
+export function configureApp(
+  app: NestExpressApplication,
+  allowedOrigin = publicOrigin(),
+) {
   app.useBodyParser("json", { limit: "256kb" });
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");
@@ -98,7 +117,7 @@ export async function createApp() {
     if (
       !["GET", "HEAD"].includes(req.method) &&
       (req.get("sec-fetch-site") === "cross-site" ||
-        (origin && origin !== "http://" + req.get("host")))
+        (origin && origin !== (allowedOrigin ?? "http://" + req.get("host"))))
     ) {
       return res.status(403).end();
     }

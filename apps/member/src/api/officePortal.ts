@@ -158,22 +158,23 @@ function events(data: OfficeData, me: Person): MemberEvent[] {
 }
 
 function attendance(data: OfficeData, me: Person): AttendanceRecord[] {
-  // A missing or excused check-in is not an absence.
-  return invitations(data, me).flatMap(({ meeting, invite }) =>
-    ["present", "late", "absent"].includes(invite.attendance)
-      ? [
-          {
-            sessionId: meeting.id,
-            title: meeting.title,
-            startsAt: meeting.starts,
-            status:
-              invite.attendance === "absent"
-                ? ("absent" as const)
-                : ("present" as const),
-          },
-        ]
-      : [],
-  );
+  return invitations(data, me).map(({ meeting, invite }) => {
+    const status = invite.attendance;
+    return {
+      sessionId: meeting.id,
+      title: meeting.title,
+      startsAt: meeting.starts,
+      status:
+        status === "present" ||
+        status === "late" ||
+        status === "absent" ||
+        status === "excused"
+          ? status
+          : Date.parse(meeting.starts) > Date.parse(data.now)
+            ? "upcoming"
+            : "pending",
+    };
+  });
 }
 
 function contact(p: RoomPerson): DirectoryMember {
@@ -370,7 +371,12 @@ function read(path: string, data: OfficeData, me: Person) {
     case "/community/feed":
       return posts(data, me);
     case "/support/requests":
-      return { items: tickets(data, me), canManage: false };
+      return {
+        items: tickets(data, me),
+        canManage: false,
+        serviceLanguage: me.language,
+        rmRoomId: data.chat?.threads.find((t) => t.kind === "direct")?.id,
+      };
   }
   const event = record(path, "/community/events/");
   if (event) return requireRecord(events(data, me).find((e) => e.id === event));
@@ -427,12 +433,18 @@ async function write(
     });
   }
   if (method === "POST" && path === "/support/requests") {
-    const result = await postOfficeMember(data, "member.ask", {
-      type: "general",
-      category: body.category,
-      subject: body.subject,
-      text: body.description,
-    });
+    const result = await postOfficeMember(
+      data,
+      "member.ask",
+      {
+        type: "general",
+        category: body.category,
+        subject: body.subject,
+        text: body.description,
+        language: body.language,
+      },
+      body.clientRequestId,
+    );
     const updated = await loadOfficeMember();
     return requireRecord(
       tickets(updated, self(updated)).find((x) => x.id === result.id),
@@ -443,7 +455,12 @@ async function write(
     record(path.slice(0, -9), "/support/requests/");
   if (method === "POST" && id) {
     requireRecord(tickets(data, me).find((t) => t.id === id));
-    await postOfficeMember(data, "member.respond", { id, text: body.text });
+    await postOfficeMember(
+      data,
+      "member.respond",
+      { id, text: body.text },
+      body.clientMessageId,
+    );
     const updated = await loadOfficeMember();
     return requireRecord(
       tickets(updated, self(updated)).find((x) => x.id === id),

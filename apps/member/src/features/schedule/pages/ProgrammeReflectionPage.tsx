@@ -1,3 +1,6 @@
+import { callbackLabels, callbackTopics } from "@c2t/types";
+import { capabilities } from "@/api/capabilities";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { scheduleCopy } from "../lib/ScheduleCopy";
@@ -8,7 +11,6 @@ import { useCallback, useState } from "react";
 import { Link, useSearchParams, useNavigate, useLocation } from "react-router";
 import {
   PortalApiError,
-  sqliteMode,
   programmeApi,
   type ProgrammeReflection,
   type ProgrammeSession,
@@ -79,10 +81,14 @@ function ReflectionForm({
   const second = ["support", "questions"] as const;
   const learning = !!(form.rating || first.some((k) => form[k]?.trim()));
   const needs = second.some((k) => form[k]?.trim());
-  const empty = !learning && !needs;
+  const asked = capabilities.connected && form.contactRequested;
+  const topic = form.callbackTopic ?? "other";
+  const empty = !learning && !needs && !asked;
   const dirty =
     !sent &&
-    ((form.rating ?? null) !== (saved?.rating ?? null) ||
+    (asked !== !!saved?.contactRequested ||
+      (asked && topic !== (saved?.callbackTopic ?? "other")) ||
+      (form.rating ?? null) !== (saved?.rating ?? null) ||
       [...first, ...second].some(
         (key) => (form[key] ?? "") !== (saved?.[key] ?? ""),
       ));
@@ -127,7 +133,9 @@ function ReflectionForm({
       const result = await programmeApi.saveReflection(session.id, {
         ...form,
         status,
-        contactRequested: false,
+        contactRequested: asked,
+        callbackTopic: asked ? topic : undefined,
+        contactLanguage: asked ? language : undefined,
       });
       if (status === "draft") {
         toast.success(copy.reflectionDraft);
@@ -194,12 +202,61 @@ function ReflectionForm({
               </label>
             ))}
           </details>
+          {capabilities.connected && (
+            <section className="space-y-2 border-t border-cuw-line pt-2">
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                <label htmlFor="reflection-callback" className="font-medium">
+                  {callbackLabels.other[language]}
+                </label>
+                <Switch
+                  id="reflection-callback"
+                  checked={asked}
+                  disabled={closed || notice === "changed"}
+                  onCheckedChange={(contactRequested) =>
+                    change({ contactRequested })
+                  }
+                />
+              </div>
+              {asked && (
+                <>
+                  <label htmlFor="reflection-topic" className="block">
+                    {
+                      {
+                        th: "เรื่องที่ต้องการให้ติดต่อ",
+                        en: "Reason for the call",
+                        zh: "联系事由",
+                      }[language]
+                    }
+                  </label>
+                  <ChoiceSelect
+                    id="reflection-topic"
+                    value={topic}
+                    disabled={closed || notice === "changed" || saving}
+                    onValueChange={(callbackTopic) => change({ callbackTopic })}
+                    options={callbackTopics.map((value) => ({
+                      value,
+                      label: callbackLabels[value][language],
+                    }))}
+                  />
+                  <p className="text-[15px] text-cuw-secondary">
+                    {
+                      {
+                        th: "เมื่อกดยืนยัน ระบบจะส่งชื่อของคุณ ชื่อคาบ ภาษาที่ใช้งานและเรื่องที่เลือกให้ RM และทีมบริการ โดยไม่ส่งความคิดเห็นหรือคะแนนที่ให้ไว้",
+                        en: "Confirming shares your name, session, current language and selected topic with your RM and service team. Your comments and rating stay private.",
+                        zh: "确认后，客户经理和服务团队将收到您的姓名、课程名称、当前语言和所选事由，不会收到评价内容或评分。",
+                      }[language]
+                    }
+                  </p>
+                </>
+              )}
+            </section>
+          )}
           <p className="text-[15px] text-cuw-secondary">
-            {sqliteMode
+            {capabilities.connected
               ? {
-                  th: "ระบบเก็บคำตอบของคุณไว้ในหลักสูตร หน้าจอทีมงานแสดงเฉพาะยอดส่งรวม",
-                  en: "Your answers are saved for the programme. Staff see submission counts only.",
-                  zh: "系统会保存您的回答，工作人员仅看到提交总数。",
+                  th: "รายงานของทีมงานแสดงยอดส่งและคะแนนเฉลี่ยแบบรวม โดยไม่แสดงความคิดเห็นรายคน",
+                  en: "Staff reports show submission counts and aggregate ratings. No individual comments are shown.",
+                  zh: "问卷报告仅显示提交总数和综合评分，不显示个人意见。",
                 }[language]
               : labels.answersTo}
           </p>
@@ -214,7 +271,15 @@ function ReflectionForm({
                 disabled={empty}
                 onClick={() => void save("submitted")}
               >
-                {saving ? copy.loading : copy.reflectionSend}
+                {saving
+                  ? copy.loading
+                  : asked
+                    ? {
+                        th: "ยืนยันส่งแบบประเมินและขอให้ติดต่อกลับ",
+                        en: "Submit and request a callback",
+                        zh: "确认提交并请求回电",
+                      }[language]
+                    : copy.reflectionSend}
               </Button>
               <Button
                 className="h-auto min-h-12 whitespace-normal"
@@ -245,6 +310,15 @@ function ReflectionForm({
         >
           {step === "success" ? copy.reflectionSent : t.answers}
         </h2>
+      )}
+      {sent && asked && form.callbackTopic && (
+        <ScheduleLink
+          className="flex min-h-12 items-center text-cuw-blue"
+          to="/support"
+        >
+          {{ th: "ติดตามคำขอ", en: "Track request", zh: "查看请求" }[language]} ·{" "}
+          {callbackLabels[form.callbackTopic][language]}
+        </ScheduleLink>
       )}
       {step === "answers" && (
         <>

@@ -1,3 +1,4 @@
+import { sessionImpacts } from "../session-impact.js";
 import { readPolls } from "./polls.js";
 import { stopFollowUps } from "./follow-ups.js";
 import {
@@ -25,6 +26,7 @@ import type {
   CommandResponse,
   Invite,
   Notice,
+  Poll,
   Review,
   Post,
 } from "@c2t/types/office";
@@ -952,8 +954,22 @@ async function manageEvent(
     return { id, message: "ปิดกิจกรรมและคิวติดตามแล้ว" };
   }
   const cancel = p.bool("cancel");
-  if (cancel) f.remove("paper", id);
   assert(m.checkin !== "open", "ปิดรอบเช็กชื่อก่อนเปลี่ยนกำหนดการ");
+  const impact = (await sessionImpacts(tx, e.cohortId, [id])).get(id);
+  const pollIds = new Set(
+    f
+      .list<Poll>("poll")
+      .filter((poll) => poll.event === id)
+      .map((poll) => poll.id),
+  );
+  const hasAnswers = f
+    .list<{ round: string }>("pollAnswer")
+    .some((answer) => pollIds.has(answer.round));
+  assert(
+    impact && !impact.locked && !hasAnswers && m.checkin !== "closed",
+    "กิจกรรมเริ่มแล้วหรือมีประวัติการเรียน ไม่สามารถเลื่อนหรือยกเลิกได้",
+  );
+  if (cancel) f.remove("paper", id);
   const reason = p.text("reason", 600);
   const reset = !cancel && m.respond !== false && p.bool("reset");
   const starts = cancel ? e.startsAt : new Date(p.date("starts")),

@@ -1,3 +1,4 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import type { ReactNode } from "react";
 import {
@@ -5,7 +6,7 @@ import {
   ProfileLinks,
   CardViewer,
 } from "@/features/account/public";
-import { sqliteMode, chatApi, PortalApiError } from "@/api/portal";
+import { chatApi, PortalApiError } from "@/api/portal";
 import {
   useOpenDetail,
   useScheduleScroll,
@@ -135,7 +136,7 @@ function RelationshipButtons({
                 </Button>
               </>
             )}
-            {!compact && member.canMessage && (
+            {capabilities.memberChat && !compact && member.canMessage && (
               <Button
                 variant={
                   state === "none" || state === "incoming"
@@ -197,7 +198,7 @@ function RelationshipButtons({
                   <Ban />
                   {t.block}
                 </Button>
-                {!sqliteMode && (
+                {capabilities.memberChat && (
                   <Button variant="outline" onClick={() => setDialog("report")}>
                     <Flag />
                     {t.reportMember}
@@ -396,7 +397,7 @@ function Profile({
               }
             />
           )}
-          {!officeMode && !sqliteMode && !blocked && !member.canMessage && (
+          {capabilities.memberChat && !blocked && !member.canMessage && (
             <p className="mt-2 text-sm text-cuw-secondary">{t.cross}</p>
           )}
           {!blocked && <ProfileLinks links={member.socialLinks} />}

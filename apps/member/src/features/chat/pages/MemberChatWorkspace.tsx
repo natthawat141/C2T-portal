@@ -1,3 +1,4 @@
+import { capabilities } from "@/api/capabilities";
 import { useVisualViewportHeight } from "../hooks/useVisualViewportHeight";
 import type { PhotoSelection } from "@/components/common/photoCrop";
 import { useAppearance } from "@/appearance/useAppearance";
@@ -98,7 +99,7 @@ function ChatInbox({
   const term = query.trim();
   const threads = inbox.status === "ready" ? inbox.threads : [];
   const staff = threads.some(isStaffRoom);
-  const canStart = threads.length > 0 && !staff;
+  const canStart = capabilities.memberChat && threads.length > 0 && !staff;
   const optionsTrigger = useRef<HTMLElement>(null);
   const [optionsId, setOptionsId] = useState<string>();
   const options = threads.find((room) => room.id === optionsId);
@@ -189,7 +190,7 @@ function ChatInbox({
           <InboxFilters
             filter={filter}
             onChange={setFilter}
-            hasCategories={!staff}
+            hasCategories={capabilities.memberChat && !staff}
           />
         )}
       </div>
@@ -654,6 +655,7 @@ export function MemberChatWorkspace({
     const key = crypto.randomUUID();
     const input: SendChatMessageInput = {
       clientMessageId: key,
+      ...(capabilities.connected && { language }),
       text: text || undefined,
       stickerId: draft.stickerId,
       attachmentId: attachment?.id,

@@ -1,3 +1,4 @@
+import { capabilities } from "@/api/capabilities";
 import { officeMode, memberGuide } from "@/api/officeSession";
 import {
   Tour,
@@ -5,7 +6,7 @@ import {
   type Transport,
   type Exercise,
 } from "@c2t/guide/tour";
-import { sendGuide, sqliteMode } from "@c2t/api-client";
+import { sendGuide } from "@c2t/api-client";
 import { useLocation, useNavigate } from "react-router";
 import { translateGuide } from "@/i18n/guide";
 import { useI18n } from "@/i18n";
@@ -46,19 +47,13 @@ export default function MemberTour({ scope }: { scope: string }) {
       ),
     },
     {
-      target: nav(sqliteMode ? "/support" : "/chats"),
+      target: nav("/chats"),
       title: rm,
-      text: sqliteMode
-        ? t(
-            "เปิดช่วยเหลือเพื่อถามทีมหลักสูตรและติดตามคำตอบ",
-            "Open Help for programme support and replies.",
-            "打开帮助联系课程团队并查看回复。",
-          )
-        : t(
-            "เปิดแชตแล้วเลือกห้องทีมดูแลเพื่อคุยกับ RM ตรวจผู้รับก่อนส่งเรื่องส่วนตัว",
-            "Open Chats and choose Member care to speak with your RM. Check the recipient before sending private details.",
-            "打开聊天，选择会员服务与客户经理沟通。发送私人信息前请确认收件人。",
-          ),
+      text: t(
+        "เปิดแชตแล้วเลือกห้องทีมดูแลเพื่อคุยกับ RM ตรวจผู้รับก่อนส่งเรื่องส่วนตัว",
+        "Open Chats and choose Member care to speak with your RM. Check the recipient before sending private details.",
+        "打开聊天，选择会员服务与客户经理沟通。发送私人信息前请确认收件人。",
+      ),
     },
     {
       target: nav("/account"),
@@ -90,9 +85,11 @@ export default function MemberTour({ scope }: { scope: string }) {
       hit: true,
     },
     {
-      target: sqliteMode ? top : 'main a[href="/programme?learning=1"]',
+      target: capabilities.connected
+        ? top
+        : 'main a[href="/programme?learning=1"]',
       title: learn,
-      text: sqliteMode
+      text: capabilities.connected
         ? t(
             "เปิดคาบที่เกี่ยวข้องเพื่อตรวจเวลาและแบบประเมินที่เปิดอยู่",
             "Open a session to check its time and available feedback.",

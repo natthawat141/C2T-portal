@@ -1,6 +1,7 @@
 import { apiRequest } from "@c2t/api-client";
 
-export type Status = "present" | "late" | "absent" | "excused";
+import type { AttendanceState } from "@c2t/types";
+export type Status = AttendanceState;
 export type LearnerGroup = { id: string; name: string; version: number };
 export type Placement = {
   enrollmentId: string;

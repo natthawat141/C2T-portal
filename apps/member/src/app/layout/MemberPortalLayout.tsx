@@ -1,5 +1,5 @@
+import { capabilities } from "@/api/capabilities";
 import { ScheduleLink } from "@/components/layout/ScheduleLink";
-import { sqliteMode } from "@/api/portal";
 import { useSession } from "@/state/session";
 import { ChatDraftProvider } from "@/features/chat/state/ChatDraftProvider";
 import { MemberGroupContext, useGroupResource } from "@/state/useMemberGroup";
@@ -34,13 +34,11 @@ import { useChatUnread } from "@/features/notifications/hooks/useChatUnread";
 export default function MemberPortalLayout() {
   const { session } = useSession();
   const { pathname } = useLocation();
-  if (sqliteMode) {
+  if (capabilities.connected) {
     // Old bookmarks must not open actions that require the preview-only services.
-    if (/^\/chats(\/|$)/.test(pathname))
-      return <Navigate to="/support" replace />;
     if (/^\/feed(\/|$)/.test(pathname))
       return <Navigate to="/members" replace />;
-    if (/^\/(events|programme\/(documents|attendance))(\/|$)/.test(pathname))
+    if (/^\/(events|programme\/documents)(\/|$)/.test(pathname))
       return <Navigate to="/programme" replace />;
   }
   const profile = session.profile;
@@ -115,18 +113,16 @@ function MemberShell({ scope }: { scope: string }) {
       active: /^\/(programme|events)(\/|$)/.test(pathname),
     },
     {
-      href: sqliteMode ? "/members" : "/feed",
-      label: sqliteMode ? community.members : community.community,
+      href: capabilities.connected ? "/members" : "/feed",
+      label: capabilities.connected ? community.members : community.community,
       icon: UsersRound,
       active: network,
     },
     {
-      href: sqliteMode ? "/support" : "/chats",
-      label: sqliteMode
-        ? { th: "ช่วยเหลือ", en: "Help", zh: "帮助" }[language]
-        : community.chats,
+      href: "/chats",
+      label: community.chats,
       icon: MessageCircle,
-      active: sqliteMode ? pathname === "/support" : isMessages,
+      active: isMessages,
     },
     {
       href: "/account",
@@ -289,7 +285,9 @@ function MemberShell({ scope }: { scope: string }) {
             </button>
           </p>
         )}
-        {network && !sqliteMode && <NetworkNav onSelect={onTabPress} />}
+        {network && !capabilities.connected && (
+          <NetworkNav onSelect={onTabPress} />
+        )}
         <Suspense
           fallback={
             <div className="mx-auto w-full max-w-4xl px-4 py-6">

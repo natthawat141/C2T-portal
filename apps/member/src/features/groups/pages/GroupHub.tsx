@@ -1,5 +1,5 @@
+import { capabilities } from "@/api/capabilities";
 import { useMemberArt } from "@/appearance/useMemberArt";
-import { sqliteMode } from "@/api/portal";
 import { PublishedGroupChat } from "../components/PublishedGroupChat";
 import { useMemberGroup } from "@/state/useMemberGroup";
 import { MemberAction } from "@/components/common/MemberAction";
@@ -414,7 +414,7 @@ function Overview({ group }: { group: MemberGroup }) {
     group.rankingStatus === "published" && group.leaderboard.length > 0;
   const art = useMemberArt("garden");
   const longName = [...group.title].length > 10;
-  const links = sqliteMode
+  const links = capabilities.connected
     ? [
         {
           to: "/programme",
@@ -481,7 +481,7 @@ function Overview({ group }: { group: MemberGroup }) {
           )}
         </div>
       </section>
-      {sqliteMode && !ranked && (
+      {capabilities.connected && !ranked && (
         <PublishedGroupChat key={group.id} groupId={group.id} />
       )}
       {ranked ? (
@@ -515,7 +515,7 @@ function Overview({ group }: { group: MemberGroup }) {
             <MemberList items={group.members} />
           ) : (
             <p className="text-cuw-secondary py-3">
-              {sqliteMode
+              {capabilities.connected
                 ? {
                     th: "ยังไม่มีเพื่อนร่วมกลุ่มที่เปิดให้ดูโปรไฟล์",
                     en: "No teammates have a visible profile yet.",
@@ -539,10 +539,10 @@ function Overview({ group }: { group: MemberGroup }) {
       >
         {ranked && <Standings group={group} />}
         <div className="min-w-0">
-          {sqliteMode && ranked && (
+          {capabilities.connected && ranked && (
             <PublishedGroupChat key={group.id} groupId={group.id} />
           )}
-          {!sqliteMode && <Activities ranked={ranked} />}
+          {!capabilities.connected && <Activities ranked={ranked} />}
           <Disclosure label={labels.others} icon={ClipboardList}>
             {links.map(({ to, icon: Icon, label }) => (
               <ScheduleLink
@@ -586,13 +586,8 @@ export function GroupPage() {
                   <MemberAction to="/home">
                     {memberCopy[language].home}
                   </MemberAction>
-                  <MemberAction
-                    secondary
-                    to={sqliteMode ? "/support" : "/chats/rm-concierge"}
-                  >
-                    {sqliteMode
-                      ? memberCopy[language].openHelpCenter
-                      : groupCopy[language].care}
+                  <MemberAction secondary to="/chats/rm-concierge">
+                    {groupCopy[language].care}
                   </MemberAction>
                 </div>
               </div>

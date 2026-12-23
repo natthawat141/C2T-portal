@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { callbackLabels, callbackTopics } from "@c2t/types";
+import { Prisma } from "../generated/prisma/client.js";
 import {
   Body,
   ConflictException,
@@ -182,8 +185,15 @@ const answer = z
     questions: field.default(""),
     rating: z.number().int().min(1).max(5).nullable().default(null),
     contactRequested: z.boolean(),
+    callbackTopic: z.enum(callbackTopics).optional(),
+    contactLanguage: z.enum(["th", "en", "zh"]).optional(),
     status: z.enum(["draft", "submitted"]),
   })
+  .refine((v) =>
+    v.contactRequested
+      ? !!(v.callbackTopic && v.contactLanguage)
+      : !(v.callbackTopic || v.contactLanguage),
+  )
   .refine(
     (v) =>
       v.status === "draft" ||
@@ -234,42 +244,93 @@ export class ReflectionController {
   ) {
     const input = parse(answer, body);
     const { enrollmentId, cohortId } = access;
-    const result = await this.db.$transaction(async (tx) => {
-      const round = await tx.reflectionRound.findFirst({
-        where: { sessionId, session: completed(cohortId) },
-        select: {
-          state: true,
-          closesAt: true,
-          eligibleIds: true,
-          replies: {
-            where: { enrollmentId },
-            select: { answers: true, status: true },
+    const result = await this.db
+      .$transaction(async (tx) => {
+        const round = await tx.reflectionRound.findFirst({
+          where: { sessionId, session: completed(cohortId) },
+          select: {
+            state: true,
+            closesAt: true,
+            eligibleIds: true,
+            session: { select: { title: true } },
+            replies: {
+              where: { enrollmentId },
+              select: { answers: true, status: true },
+            },
           },
-        },
-      });
-      if (
-        !round ||
-        !round.eligibleIds ||
-        !(JSON.parse(round.eligibleIds) as string[]).includes(
-          access.enrollmentId,
+        });
+        if (
+          !round ||
+          !round.eligibleIds ||
+          !(JSON.parse(round.eligibleIds) as string[]).includes(
+            access.enrollmentId,
+          )
         )
-      )
-        throw new NotFoundException();
-      const previous = round.replies[0];
-      if (previous?.status === "submitted")
-        return isDeepStrictEqual(previous.answers, input)
+          throw new NotFoundException();
+        const previous = round.replies[0];
+        if (previous?.status === "submitted")
+          return isDeepStrictEqual(previous.answers, input)
+            ? null
+            : "reflection_submitted";
+        if (round.state !== "open" || round.closesAt <= new Date())
+          return "reflection_closed";
+        const data = { answers: input, status: input.status };
+        if (previous) {
+          const saved = await tx.reflectionReply.updateMany({
+            where: { enrollmentId, sessionId, status: "draft" },
+            data,
+          });
+          if (!saved.count) return "reflection_submitted";
+        } else {
+          await tx.reflectionReply.create({
+            data: { ...data, enrollmentId, sessionId },
+          });
+        }
+        // The service queue must never receive the reflection text or rating.
+        if (
+          input.status === "submitted" &&
+          input.contactRequested &&
+          input.callbackTopic &&
+          input.contactLanguage
+        ) {
+          const language = input.contactLanguage;
+          const source = {
+            th: "ขอติดต่อกลับจากแบบประเมิน",
+            en: "Survey callback",
+            zh: "问卷回电请求",
+          }[language];
+          await tx.supportRequest.create({
+            data: {
+              enrollmentId,
+              category: "programme",
+              language,
+              reference:
+                "C2T-" +
+                randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase(),
+              clientRequestId: "reflection:" + sessionId,
+              subject: callbackLabels[input.callbackTopic][language],
+              description: source + " · " + round.session.title,
+            },
+          });
+        }
+        return null;
+      })
+      .catch(async (error: unknown) => {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== "P2002"
+        )
+          throw error;
+        // Two first submissions can race on the unique enrollment/session key.
+        const winner = await this.db.reflectionReply.findUnique({
+          where: { enrollmentId_sessionId: { enrollmentId, sessionId } },
+          select: { answers: true, status: true },
+        });
+        if (!winner) throw error;
+        return isDeepStrictEqual(winner.answers, input)
           ? null
           : "reflection_submitted";
-      if (round.state !== "open" || round.closesAt <= new Date())
-        return "reflection_closed";
-      const data = { answers: input, status: input.status };
-      await tx.reflectionReply.upsert({
-        where: { enrollmentId_sessionId: { enrollmentId, sessionId } },
-        create: { ...data, enrollmentId, sessionId },
-        update: data,
       });
-      return null;
-    });
     if (result)
       res
         .status(409)
