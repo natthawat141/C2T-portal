@@ -255,61 +255,65 @@ export function Header({
   const [base, Icon] = links[q.view];
   const scopes = session.contexts.filter((x) => x.role === d.context.role);
   return (
-    <header className="head">
-      <div className="bread">
-        {(compact || isMobile) && (
-          <IconButton
-            icon={PanelLeft}
-            title="เปิดเมนู"
-            onClick={isMobile ? menu : toggle}
-          />
-        )}
-        {back ? (
-          <>
-            <button className="crumb" onClick={() => go(back)}>
-              <ArrowLeft size={16} />
-              {links[back.view][0]}
-            </button>
-            <ChevronRight className="slash" size={14} />
-          </>
-        ) : (
-          <Icon size={17} className="section-icon" />
-        )}
-        <h1>{title ?? base}</h1>
-        {crumb}
-      </div>
-      <div className="head-tools">
-        {!global &&
-          (d.context.role !== "M" || scopes.length > 1) &&
-          (scopes.length === 1 ? (
-            <span className="cohort-picker scope-static">
-              <span>รุ่น {d.cohort.number}</span>
-              <span> · {d.cohort.label}</span>
-            </span>
-          ) : (
-            <Actions
-              items={scopes.map((c) => ({
-                label:
-                  "รุ่น " +
-                  d.courses.find((x) => x.id === c.cohort)?.number +
-                  " · " +
-                  d.courses.find((x) => x.id === c.cohort)?.label,
-                icon: c.grant === d.context.grant ? Check : undefined,
-                run: () => switchContext(c),
-              }))}
-              trigger={
-                <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
-                  <span>รุ่น {d.cohort.number}</span>
-                  <span> · {d.cohort.label}</span>
-                  <ChevronDown size={13} />
-                </button>
-              }
+    <>
+      <header className="head">
+        <div className="bread">
+          {(compact || isMobile) && (
+            <IconButton
+              icon={PanelLeft}
+              title="เปิดเมนู"
+              onClick={isMobile ? menu : toggle}
             />
-          ))}
-        {aside}
-        {children}
-      </div>
-    </header>
+          )}
+          {back ? (
+            <>
+              <button className="crumb" onClick={() => go(back)}>
+                <ArrowLeft size={16} />
+                {links[back.view][0]}
+              </button>
+              <ChevronRight className="slash" size={14} />
+            </>
+          ) : (
+            <Icon size={17} className="section-icon" />
+          )}
+          <h1>{title ?? base}</h1>
+          <span data-tour-dock="office" />
+          {crumb}
+        </div>
+        <div className="head-tools">
+          {!global &&
+            (d.context.role !== "M" || scopes.length > 1) &&
+            (scopes.length === 1 ? (
+              <span className="cohort-picker scope-static">
+                <span>รุ่น {d.cohort.number}</span>
+                <span> · {d.cohort.label}</span>
+              </span>
+            ) : (
+              <Actions
+                items={scopes.map((c) => ({
+                  label:
+                    "รุ่น " +
+                    d.courses.find((x) => x.id === c.cohort)?.number +
+                    " · " +
+                    d.courses.find((x) => x.id === c.cohort)?.label,
+                  icon: c.grant === d.context.grant ? Check : undefined,
+                  run: () => switchContext(c),
+                }))}
+                trigger={
+                  <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
+                    <span>รุ่น {d.cohort.number}</span>
+                    <span> · {d.cohort.label}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                }
+              />
+            ))}
+          {aside}
+          {children}
+        </div>
+      </header>
+      <div data-tour-start="" />
+    </>
   );
 }
 export function EventPick({
@@ -389,6 +393,7 @@ export function Tabs({
           t && (
             <button
               key={t.id}
+              data-tour-tab={t.id}
               className={t.id === active ? "selected" : ""}
               aria-pressed={active === t.id}
               onClick={() => onChange(t.id)}
@@ -649,7 +654,11 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
         ) : (
           <div className="edit-grid">
             {fields.map((f) => (
-              <div className={f.half ? "half" : "full"} key={f.key}>
+              <div
+                className={f.half ? "half" : "full"}
+                key={f.key}
+                data-tour-field={f.key}
+              >
                 <FieldControl
                   field={f}
                   v={v}

@@ -39,6 +39,7 @@ import {
   UserCog,
   X,
 } from "lucide-react";
+import { StaffTour } from "./StaffTour";
 import logo from "@c2t/brand/c2t-wordmark.svg";
 import { roleNames as names } from "@c2t/permissions";
 import type { Cohort, Staff } from "@c2t/types";
@@ -286,6 +287,7 @@ export function StaffShell({
               </span>
             )}
             <h1>{heading}</h1>
+            <span data-tour-dock="admin" />
           </div>
           <div className="staff-tools" data-has-cohort={!!cohort || undefined}>
             {cohort && (
@@ -380,6 +382,18 @@ export function StaffShell({
               : []),
           ]}
         />
+        <div data-tour-start="" />
+        {(cohort ||
+          staff.grants.some((g) => g.role === "S" && !g.cohortId)) && (
+          <StaffTour
+            user={staff.id}
+            cohort={cohort?.id ?? "global"}
+            active={active}
+            title={heading}
+            permissions={roles.join("-")}
+            small={!!small}
+          />
+        )}
         <main key={active} className="staff-main">
           {children}
         </main>

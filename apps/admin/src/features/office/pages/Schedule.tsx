@@ -654,7 +654,12 @@ export function Schedule() {
     <>
       <Header>
         {can("event.save") && d.cohort.state !== "alumni" && (
-          <Button kind="primary" icon={Plus} onClick={() => save()}>
+          <Button
+            data-tour-create=""
+            kind="primary"
+            icon={Plus}
+            onClick={() => save()}
+          >
             สร้างกิจกรรม
           </Button>
         )}

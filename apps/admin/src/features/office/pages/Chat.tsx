@@ -860,6 +860,7 @@ export function Discussion({
       )}
       <Name value={t.name} size={33} secondary={t.subtitle} />
       <span className="talk-grow" />
+      {!embedded && <span data-tour-dock="discussion" />}
       {!direct && !t.invited && (
         <IconButton
           title="ดูสมาชิกและผู้ดูแล"

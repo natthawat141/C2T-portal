@@ -55,6 +55,7 @@ export function Spotlight({
       started = performance.now(),
       missing = false;
     let focused = false;
+    let afterHit = 0;
     const prior = document.activeElement;
     function position() {
       const view = window.visualViewport;
@@ -146,7 +147,10 @@ export function Spotlight({
     function click(e: MouseEvent) {
       if (box.contains(e.target as Node)) return;
       if (hit && el?.contains(e.target as Node)) {
-        queueMicrotask(() => callbacks.current.onHit?.());
+        // Let React handle the actual click and finish positioning the selected
+        // tab before measuring or focusing the next target in a narrow strip.
+        if (!afterHit)
+          afterHit = requestAnimationFrame(() => callbacks.current.onHit?.());
         return;
       }
       e.preventDefault();
@@ -186,6 +190,7 @@ export function Spotlight({
     document.addEventListener("keydown", keydown, true);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(afterHit);
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", keydown, true);
       if (

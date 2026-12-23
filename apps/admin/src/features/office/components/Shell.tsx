@@ -18,6 +18,7 @@ import type { AccessProfile, PageKey } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
 import { Avatar, Empty, SearchBox } from "./Controls";
+const OfficeTour = lazy(() => import("./OfficeTour"));
 const OfficeGuide = lazy(() => import("./OfficeGuide"));
 function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
   const {
@@ -64,6 +65,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     return (
       <button
         key={k}
+        data-tour-nav={k}
         className={
           "nav-row" +
           (child ? " nav-child" : "") +
@@ -275,6 +277,9 @@ export function SidePanel({
   }
   return (
     <>
+      <Suspense fallback={null}>
+        <OfficeTour guide={openGuide} hidden={guide || opened} />
+      </Suspense>
       {guide && (
         <Suspense fallback={null}>
           <OfficeGuide close={() => showGuide(false)} />

@@ -49,6 +49,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { toast } from "sonner";
 import { Toaster } from "sonner";
 import logo from "@c2t/brand/c2t-wordmark.svg";
+import { DemoTour } from "@/components/layout/StaffTour";
 import staffPhoto from "@c2t/brand/rm-demo.jpg";
 import { provider } from "../services/provider";
 import {
@@ -337,6 +338,7 @@ function Workspace() {
           >
             <Menu size={22} />
           </ActionIcon>
+          <span data-tour-dock="demo" />
           <UnstyledButton
             className="op-finder"
             aria-label="ค้นหางานและผู้เรียน"
@@ -362,6 +364,8 @@ function Workspace() {
       </AppShell.Header>
       <AppShell.Main>
         <div className="op-main">
+          <DemoTour cohort={id} page={view} title={route.label} />
+          <div data-tour-start="" />
           {focused ? (
             <Button
               variant="subtle"

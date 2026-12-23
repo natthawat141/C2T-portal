@@ -246,7 +246,11 @@ export function Tasks() {
               right: true,
               width: mid ? 80 : 90,
               cell: (r) => (
-                <Button kind="flat" onClick={() => patch({ id: r.id })}>
+                <Button
+                  data-tour-task=""
+                  kind="flat"
+                  onClick={() => patch({ id: r.id })}
+                >
                   {(r.mine && r.state === "pending") || r.offeredToMe
                     ? "ดูและรับ"
                     : "เปิดงาน"}

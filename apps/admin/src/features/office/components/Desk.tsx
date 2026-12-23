@@ -18,6 +18,7 @@ import type {
 import { api } from "../services/http";
 import { type Query, fullDate, dateTime, label } from "../lib/context";
 import { Badge } from "./Controls";
+import { Tour } from "@c2t/guide/tour";
 import "./desk.css";
 
 type Props = {
@@ -113,6 +114,7 @@ export function Desk({
         <strong>C2T Workspace</strong>
         <span className="space" />
         <span>{session.name}</span>
+        <span data-tour-dock="desk" />
         <button
           className="iconbtn"
           onClick={logout}
@@ -123,6 +125,33 @@ export function Desk({
         </button>
       </header>
       <section>
+        <Tour
+          auto={false}
+          scope={"desk-" + session.user}
+          page={queue ? "queue" : "desk"}
+          title="เลือกพื้นที่ทำงาน"
+          welcome="ค้นหาชื่อรุ่น แล้วตรวจวันเริ่มก่อนเปิดงาน"
+          here={[
+            {
+              title: "ค้นหาก่อน",
+              target: ".desk-tools input",
+              text: "พิมพ์ชื่อรุ่นหรือชื่องานที่ต้องการ",
+            },
+          ]}
+          intro={[
+            {
+              title: "ค้นหา",
+              target: ".desk-tools input",
+              text: "ค้นหาด้วยชื่อรุ่นหรือชื่องาน",
+            },
+            {
+              title: "ตรวจรุ่นก่อนเปิด",
+              target: ".desk-rows button:first-child, .desk-tools",
+              text: "ตรวจชื่อรุ่น ช่วงวันที่และบทบาทของคุณ เลือกแถวที่ตรงกับงานเพื่อเข้าไปจัดการ",
+            },
+          ]}
+          contact="หากไม่พบรุ่นที่รับผิดชอบ ให้ติดต่อหัวหน้าทีมเพื่อตรวจสิทธิ์"
+        />
         <h1>{queue ? "งานของฉันทุกรุ่น" : "เลือกรุ่นที่ต้องการจัดการ"}</h1>
         <p>
           {queue
@@ -134,7 +163,7 @@ export function Desk({
           <ol>
             <li>ค้นหาชื่อรุ่นแล้วตรวจชื่อหลักสูตร วันเริ่ม และบทบาทก่อนเลือกแถว</li>
             <li>
-              เปิดเมนูด้านซ้าย เลือก “คู่มือการใช้งาน” เพื่อดูวิธีทำงานตามสิทธิ์และลองตอบคำถาม
+              กด ? เพื่อให้ระบบชี้ตำแหน่งบนหน้าจอ หรือเปิด “คู่มือการใช้งาน” ในเมนูเพื่ออ่านขั้นตอน
             </li>
             <li>
               หากต้องเปลี่ยนรุ่น ให้กดชื่อรุ่นที่แถบเมนูแล้วเลือกใหม่ ถ้าไม่พบรุ่นที่ดูแล ให้แจ้งผู้ดูแลสิทธิ์
