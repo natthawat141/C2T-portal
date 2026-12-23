@@ -33,6 +33,7 @@ import {
   type MemberOperation,
 } from "./service";
 
+const InboxTour = lazy(() => import("./InboxTour"));
 const InboxGuide = lazy(() => import("./InboxGuide"));
 function NewCircle({
   data,
@@ -165,6 +166,7 @@ function InboxItem({
   return (
     <button
       className="club-row"
+      data-room-kind={t.kind}
       aria-current={selected ? "page" : undefined}
       onClick={open}
     >
@@ -303,6 +305,7 @@ export function OfficeInbox() {
               {data.cohort.label}
             </small>
           </div>
+          <span data-tour-dock="inbox" />
           <select
             value={language}
             aria-label={l.lang}
@@ -333,6 +336,7 @@ export function OfficeInbox() {
             </button>
           )}
         </header>
+        <div data-tour-start="" />
         <div className="club-find">
           <Search size={17} />
           <input
@@ -429,6 +433,15 @@ export function OfficeInbox() {
           )}
         </section>
       )}
+      <Suspense fallback={null}>
+        <InboxTour
+          data={data}
+          room={!!active}
+          select={select}
+          guide={() => showGuide(true)}
+          hidden={guide || newGroup}
+        />
+      </Suspense>
       {guide && (
         <Suspense fallback={null}>
           <InboxGuide

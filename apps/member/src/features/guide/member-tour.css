@@ -1,0 +1,32 @@
+.tour-mobile-help {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .tour-mobile-help[data-tour-dock] {
+    display: flex;
+  }
+  .tour-mobile-help:not(:empty) {
+    position: fixed;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    right: 12px;
+    z-index: 24;
+    border: 1px solid #d8e0e9;
+    background: white;
+    border-radius: 50%;
+    box-shadow: 0 2px 7px #12345914;
+  }
+  .tour-mobile-help button.tutor-trigger {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+  }
+  body:has(
+      input:focus,
+      textarea:focus,
+      [role="dialog"]:not(.tutor-box),
+      dialog[open]
+    )
+    .tour-mobile-help {
+    visibility: hidden;
+  }
+}

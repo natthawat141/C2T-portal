@@ -261,6 +261,7 @@ export function MemberConversation({
                   ) + (t.managerName ? l.managed + t.managerName : "")}
           </small>
         </div>
+        <span data-tour-dock="room" />
         {!direct && !t.invited && (
           <button
             className="club-icon"

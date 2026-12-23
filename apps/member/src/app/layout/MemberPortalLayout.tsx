@@ -14,7 +14,6 @@ import { UnreadBadge } from "@/shared/ui/UnreadBadge";
 import { Suspense, useEffect, useState } from "react";
 import { alertLabels } from "@/i18n/notifications";
 import {
-  BookOpen,
   CalendarDays,
   House,
   QrCode,
@@ -25,7 +24,7 @@ import {
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
 import wordmark from "@c2t/brand/c2t-wordmark.svg";
 import { LuxuryLanguageSwitcher } from "@/components/common/LuxuryLanguageSwitcher";
-import { guideTitle } from "@/i18n/guide";
+import MemberTour from "@/features/guide/MemberTour";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
@@ -65,12 +64,12 @@ function MemberScope({ scope }: { scope: string }) {
   return (
     <MemberGroupContext.Provider value={membership}>
       <ChatDraftProvider scope={scope}>
-        <MemberShell />
+        <MemberShell scope={scope} />
       </ChatDraftProvider>
     </MemberGroupContext.Provider>
   );
 }
-function MemberShell() {
+function MemberShell({ scope }: { scope: string }) {
   const { language, t } = useI18n();
   const copy = memberCopy[language];
   const community = communityCopy[language];
@@ -235,16 +234,7 @@ function MemberShell() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-1">
-          {pathname !== "/account/guide" && (
-            <ScheduleLink
-              to="/account/guide"
-              aria-label={guideTitle[language]}
-              title={guideTitle[language]}
-              className="flex size-11 items-center justify-center rounded-full text-cuw-navy hover:bg-cuw-blue-soft"
-            >
-              <BookOpen aria-hidden size={21} strokeWidth={1.9} />
-            </ScheduleLink>
-          )}
+          <span data-tour-dock="member" />
           <ScheduleLink
             to="/account/qr"
             aria-label={
@@ -259,6 +249,9 @@ function MemberShell() {
         </div>
       </header>
 
+      {isHome && <div data-tour-start="" />}
+      <MemberTour scope={scope} />
+      {!isHome && <span data-tour-dock="mobile" className="tour-mobile-help" />}
       <main
         id="portal-content"
         data-page={pathname}
