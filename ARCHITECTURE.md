@@ -6,6 +6,7 @@
 
 | งาน | สมาชิก | เจ้าหน้าที่ | API ที่เกี่ยวข้อง |
 | --- | --- | --- | --- |
+| คู่มือและแบบฝึก | [พอร์ทัล](apps/member/src/features/guide/pages/MemberGuide.tsx) และ [แชต](apps/member/src/features/chat/office/InboxGuide.tsx) | [บทเรียนตามสิทธิ์](apps/admin/src/features/office/lib/lessons.ts) | ใช้สิทธิ์และเมนูเดิม [ส่วนแสดงคู่มือ](packages/guide/) จำผลใน sessionStorage ไม่มี API ส่งคำตอบ |
 | เข้าระบบและลงทะเบียน | [access](apps/member/src/features/access/) และ [onboarding](apps/member/src/features/onboarding/) | [auth](apps/admin/src/features/auth/) และ [members](apps/admin/src/features/members/) | [access](apps/api/src/access/) และ [onboarding](apps/api/src/member/onboarding.controller.ts) |
 | นัดหมายและแบบประเมิน | [home](apps/member/src/features/home/) และ [schedule](apps/member/src/features/schedule/) | [sessions](apps/admin/src/features/sessions/) และ [assessment](apps/admin/src/features/assessment/) | [programme](apps/api/src/programme/) และ [cohorts](apps/api/src/admin/cohorts/) |
 | จัดกลุ่ม เช็กชื่อ และคะแนน | [groups](apps/member/src/features/groups/) และ [qr](apps/member/src/features/qr/) | [classroom](apps/admin/src/features/classroom/) และ [ผลคะแนน](apps/admin/src/features/sessions/components/TeamResults.tsx) | [classroom](apps/api/src/admin/classroom/), [QR](apps/api/src/member/qr.controller.ts) และ [scores](apps/api/src/admin/scores/) |
@@ -53,7 +54,7 @@ import { getClassroom } from "@/features/classroom/public";
 
 ชั้น `app/` เรียกหน้าโดยตรงเพื่อกำหนดการโหลดแต่ละหน้า ฟีเจอร์ที่ต้องพึ่งกันสองทางให้แยกส่วนกลางหรือให้ชั้นประกอบหน้าส่งข้อมูลผ่าน props ใช้ [กฎ ESLint](scripts/import-boundaries.mjs) และ [กรณีทดสอบ](tests/check-architecture.mjs) ตรวจ import, re-export และ dynamic import ที่ระบุชื่อไฟล์โดยตรง
 
-ห้ามนำเข้า source ระหว่างแอป ให้เลือก [types](packages/types/), [api-client](packages/api-client/), [permissions](packages/permissions/), [brand](packages/brand/) หรือ [qr](packages/qr/) ตามหน้าที่ รักษา [สัญญา HTTP](contracts/) และยืนยันสิทธิ์ใน API เสมอ การซ่อนเมนูช่วยให้ผู้ใช้เห็นงานที่เกี่ยวข้องเท่านั้น
+ห้ามนำเข้า source ระหว่างแอป ให้เลือก [types](packages/types/), [api-client](packages/api-client/), [permissions](packages/permissions/), [brand](packages/brand/), [guide](packages/guide/) หรือ [qr](packages/qr/) ตามหน้าที่ รักษา [สัญญา HTTP](contracts/) และยืนยันสิทธิ์ใน API เสมอ การซ่อนเมนูช่วยให้ผู้ใช้เห็นงานที่เกี่ยวข้องเท่านั้น
 
 ## ตัวอย่างการตามงานข้ามระบบ
 
