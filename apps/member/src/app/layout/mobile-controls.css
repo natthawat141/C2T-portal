@@ -219,17 +219,6 @@
 .member-panel-body > ul {
   display: block;
 }
-.member-panel-body .home-service-list a {
-  border: 0;
-  padding-inline: 0;
-}
-.member-panel-body .home-service-list svg {
-  width: 2.25rem;
-  height: 2.25rem;
-  padding: 0.5rem;
-  background: var(--brand-accent-soft);
-  border-radius: 0.75rem;
-}
 @media (width < 64rem) {
   :is(.home-page, .team-hub) :is(button, summary, a),
   .member-panel :is(button, a) {

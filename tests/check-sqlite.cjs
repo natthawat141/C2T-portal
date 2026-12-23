@@ -222,6 +222,45 @@ async function check() {
     await button(member, /บันทึกและเข้าสู่/);
     await button(member, "เข้าสู่หน้าหลัก");
     await member.waitForURL("**/home");
+    const emptyHome = member.locator(
+      '.home-hero[aria-busy="false"]:not([data-featured])',
+    );
+    await emptyHome.waitFor();
+    await capture(member, "member-empty");
+    // Changing viewports also swaps the shortcut tree. Wait for the desktop
+    // actions and compare both edges in the same rendered frame.
+    for (const width of [1440, 768, 973, 1440]) {
+      await member.setViewportSize({ width, height: 815 });
+      await member.locator('.home-shortcuts a[href="/members"]').waitFor();
+      await emptyHome.getByRole("link", { name: "ดูตารางเรียน" }).waitFor();
+      await member.waitForFunction((width) => {
+        const hero = document
+          .querySelector(".home-hero")
+          ?.getBoundingClientRect();
+        const row = document
+          .querySelector(".home-priorities")
+          ?.getBoundingClientRect();
+        return (
+          innerWidth === width &&
+          hero &&
+          row &&
+          hero.width > 0 &&
+          Math.abs(row.left - hero.left) < 2 &&
+          Math.abs(row.right - hero.right) < 2
+        );
+      }, width);
+      assert.equal(
+        await member
+          .locator(
+            ".home-schedule, .home-group, .home-feedback, .home-hero [role=alert]",
+          )
+          .count(),
+        0,
+      );
+    }
+    await capture(member, "member-empty-wide");
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.locator('.home-quick a[href="/programme"]').waitFor();
     const readProfile = async () =>
       (await member.request.get(base + "api/v1/community/profile")).json();
     const initialProfile = await readProfile();
@@ -333,8 +372,15 @@ async function check() {
       .waitFor();
     const publishedGroup = await myGroup();
     assert.ok(publishedGroup.title.startsWith("Group"));
+    await member.setViewportSize({ width: 1280, height: 850 });
     await member.goto(base + "home");
-    await member.locator('a[href="/group"]').first().click();
+    const firstGroup = member.locator('.home-priorities a[href="/group"]');
+    await firstGroup
+      .getByText(publishedGroup.title, { exact: false })
+      .waitFor();
+    assert.equal(await firstGroup.count(), 1);
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.locator('.home-priorities a[href="/group"]').click();
     await expectText(member, publishedGroup.title);
     await capture(member, "member-team");
     assert.equal(await member.locator('a[href^="/chats/"]').count(), 0);
@@ -717,8 +763,8 @@ async function check() {
       "resolved",
     );
     console.log("Card, profile persistence and support request verified");
-    // Leave the polling inbox before revocation. Check access explicitly below
-    // instead of racing its next refresh against the staff confirmation.
+    // The navigation still refreshes unread messages on Settings. Verify that
+    // this active tab loses access on the first poll after suspension.
     await member.goto(base + "account/settings");
     await theme("modern").waitFor();
     assert.ok(await theme("modern").locator("input").isChecked());
@@ -743,10 +789,15 @@ async function check() {
     await button(lead, "อนุมัติคำขอ");
     await expectText(lead, "อนุมัติแล้ว รอเจ้าหน้าที่หลักสูตรดำเนินการ");
     await button(staff, "โหลดข้อมูลใหม่");
+    assert.deepEqual(errors, []);
     await button(staff, "ยืนยันระงับสิทธิ์");
     await expectText(staff, "ไม่มีคำขอรอพิจารณา");
     await navigate(staff, /สมาชิก/);
     await expectText(staff, "ระงับแล้ว");
+    await member.getByRole("heading", { name: "ยืนยันตัวตนอีกครั้ง" }).waitFor();
+    assert.deepEqual(errors.splice(0), ["401 /api/v1/chat/threads"]);
+    assert.equal(await member.locator(".home-care, .member-dock").count(), 0);
+    await capture(member, "member-access-revoked");
     assert.equal(
       (await member.request.get(base + "api/v1/session")).status(),
       401,

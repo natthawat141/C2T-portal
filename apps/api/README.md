@@ -3,7 +3,7 @@
 ตั้งค่าเซิร์ฟเวอร์ 0.5.0 ตาม [คู่มือเชื่อมต่อ](../../README.md#connected-release-checks) เมื่อใช้ NODE_ENV=production ระบบตรวจ C2T_PUBLIC_ORIGIN และ C2T_OTP_SECRET ก่อนเปิดรับงาน อ่าน [ขอบเขต PostgreSQL](../../POSTGRES.md) ก่อนเปลี่ยนฐาน ความพร้อมในการย้ายยังต้องทดสอบกับข้อมูลและโฮสต์ปลายทาง
 
 
-โครงเริ่มต้น NestJS + TypeScript + Prisma บน SQLite สำหรับพัฒนาในเครื่อง อยู่ในแพ็กเกจแยกจาก Vite และอิง [สัญญา Portal](../../contracts/openapi.yaml) หน้าเว็บที่เปิดด้วย `npm run dev:sqlite` จะใช้ฐานนี้ ส่วน `npm run dev` ในโฟลเดอร์ Portal ยังใช้ข้อมูลจำลองเดิม
+โครงเริ่มต้น NestJS + TypeScript + Prisma บน SQLite สำหรับพัฒนาในเครื่อง อยู่ในแพ็กเกจแยกจาก Vite และอิง [สัญญา Portal](../../contracts/openapi.yaml) หน้าเว็บที่เปิดด้วย `npm run dev:sqlite` จะใช้ฐานนี้ ส่วน `npm run dev` จากราก Portal เปิดเว็บทั้งสองฝั่งกับ API และฐาน `.local/portal-clean.db` แยกต่างหากโดยไม่เติมข้อมูลสมาชิกตัวอย่าง ดู [วิธีเริ่มรุ่นว่าง](../../README.md#start-without-demo-records) หากต้องการเดโมในหน่วยความจำใช้ `npm run dev:mock` จากราก Portal
 
 ## การเช็กชื่อและเพิ่มเพื่อน
 

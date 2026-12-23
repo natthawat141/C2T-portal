@@ -1,6 +1,5 @@
 /* Use the whole hit area without painting over the active selection. */
 .member-row,
-.home-service-list a,
 .home-calendar-option,
 .member-panel-trigger {
   border-radius: 0.75rem;
@@ -40,7 +39,6 @@
   .home-page .home-care,
   .home-page .home-feedback,
   .home-shortcuts a,
-  .home-service-list a,
   .home-quick a,
   .home-calendar-option,
   .appointment-row

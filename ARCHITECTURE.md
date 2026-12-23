@@ -70,7 +70,7 @@ NestJS ประกอบ controller ผ่าน [AdminModule](apps/api/src/adm
 | รูปแบบ ขอบเขต import และชนิดข้อมูล | `npm run format:check`, `npm run lint` และ `npm run typecheck` |
 | สัญญาของข้อมูลและสิทธิ์ | `npm run test:contract` และ `npm run test:api` |
 | แยกผล build และการเข้าสู่ระบบ | `npm run build` ตามด้วย `npm run test:apps` |
-| สมาชิกและหลังบ้านเดโม | `npm run review:mobile` สร้างเซิร์ฟเวอร์ชั่วคราวเอง ส่วน `npm run review:admin` ใช้คู่เซิร์ฟเวอร์จำลองจาก `npm run dev` |
+| สมาชิกและหลังบ้านเดโม | `npm run review:mobile` สร้างเซิร์ฟเวอร์ชั่วคราวเอง ส่วน `npm run review:admin` ใช้คู่เซิร์ฟเวอร์จำลองจาก `npm run dev:mock` |
 | งานที่เขียนแล้วอีกฝ่ายต้องเห็น | `npm run test:sqlite` และ `npm run test:operations` ใช้ API และฐานทดสอบชั่วคราว |
 
 กำหนด `CHROME_PATH` ตามเครื่องหากไม่ได้ใช้ Chromium ของ Playwright แยก `SHOT_DIR` ก่อนและหลัง ทดสอบทั้งลิงก์ตรง `/admin/` และทางเข้าผ่านเว็บสมาชิก `/admin` เปรียบเทียบภาพหลังโหลดฟอนต์และข้อมูลครบ ใช้เวลาและข้อมูลเดียวกันสำหรับภาพที่มีข้อความล่าสุดหรือ QR ตรวจลำดับ CSS ของ production build ควบคู่กับภาพจาก dev ดูขั้นตอนส่งงานใน [AGENTS.md](AGENTS.md)

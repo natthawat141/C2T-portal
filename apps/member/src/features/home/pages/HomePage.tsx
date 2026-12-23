@@ -28,7 +28,6 @@ import {
   CalendarDays,
   Ticket,
   ChevronRight,
-  ChevronDown,
   CircleHelp,
   ClipboardCheck,
   FolderOpen,
@@ -36,11 +35,9 @@ import {
   ContactRound,
   GraduationCap,
   IdCard,
-  FileText,
   MapPin,
   MessageCircle,
   Trophy,
-  LayoutGrid,
 } from "lucide-react";
 import { Link, useOutletContext } from "react-router";
 import type { MemberGroup } from "@/api/community";
@@ -75,7 +72,6 @@ const homeCopy = {
     upcoming: "Coming up",
     past: "Past classes and events",
     chatHint: "Questions about your next visit?",
-    more: "More services",
     prepare: "Prepare for class",
     respond: "Review invitation",
     confirm: "Review & confirm",
@@ -93,7 +89,6 @@ const homeCopy = {
     upcoming: "นัดและคำเชิญ",
     past: "ดูชั้นเรียนและกิจกรรมที่ผ่านมา",
     chatHint: "สอบถามเรื่องนัดหมายและการเตรียมตัว",
-    more: "บริการเพิ่มเติม",
     prepare: "เตรียมเข้าเรียน",
     respond: "ดูคำเชิญ",
     confirm: "ดูและยืนยัน",
@@ -111,7 +106,6 @@ const homeCopy = {
     upcoming: "日程与邀请",
     past: "往期课程与活动",
     chatHint: "咨询下次活动或课前准备",
-    more: "更多服务",
     prepare: "课前准备",
     respond: "查看邀请",
     confirm: "查看并确认",
@@ -331,7 +325,17 @@ function MemberCare() {
       to={room ? chatPath(room.id) : "/chats"}
     >
       {room ? (
-        <ConversationPreview thread={room}>{preview}</ConversationPreview>
+        <>
+          <ConversationPreview thread={room}>{preview}</ConversationPreview>
+          {!latest && !unsent && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-[15px] font-semibold">
+              <span className="hidden md:inline">
+                {communityCopy[language].openChat}
+              </span>
+              <ChevronRight size={18} aria-hidden />
+            </span>
+          )}
+        </>
       ) : (
         <>
           <MessageCircle aria-hidden className="home-symbol" />
@@ -370,59 +374,6 @@ function Team({ group }: { group: MemberGroup }) {
       </div>
       <ChevronRight size={18} aria-hidden />
     </Link>
-  );
-}
-
-function MoreServices({ showLearning }: { showLearning: boolean }) {
-  const { language } = useI18n();
-  const community = communityCopy[language];
-  const labels = homeCopy[language];
-  const services = [
-    {
-      href: officeMode ? "/office/surveys" : "/programme/documents",
-      label: officeMode
-        ? { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language]
-        : community.documents,
-      icon: FileText,
-    },
-    {
-      href: "/programme/attendance",
-      label: community.attendance,
-      icon: ClipboardCheck,
-    },
-    { href: "/members", label: community.members, icon: ContactRound },
-  ];
-  if (showLearning) {
-    services.unshift({
-      href: "/programme?learning=1",
-      label: programmeCopy[language].learning,
-      icon: GraduationCap,
-    });
-  }
-  const list = (
-    <ul className="home-service-list grid gap-x-4 sm:grid-cols-2">
-      {services.map(({ href, label, icon: Icon }) => (
-        <li key={href}>
-          <ScheduleLink
-            to={href}
-            className="flex min-h-12 items-center gap-3 px-2 py-2 font-medium text-cuw-blue"
-          >
-            <Icon aria-hidden size={20} className="shrink-0" />
-            {label}
-          </ScheduleLink>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <details className="group">
-      <summary className="home-row">
-        <LayoutGrid className="home-symbol" aria-hidden />
-        <span className="flex-1 font-semibold">{labels.more}</span>
-        <ChevronDown size={18} className="group-open:rotate-180" aria-hidden />
-      </summary>
-      {list}
-    </details>
   );
 }
 
@@ -570,30 +521,41 @@ export function HomePage() {
                 now={now}
               />
             ) : (
-              <>
-                <CalendarDays className="home-symbol mb-3" aria-hidden />
-                <h1 className="home-title">
-                  {incomplete
-                    ? copy.agenda
-                    : failed
-                      ? home.unavailable
-                      : home.empty}
-                </h1>
-                {!failed && (
-                  <p className="mt-2 text-base text-cuw-secondary">
-                    {
+              <div className="flex w-full items-start gap-3 md:items-center md:gap-5">
+                <CalendarDays className="home-symbol" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <h1 className="home-title">
+                    {incomplete
+                      ? copy.agenda
+                      : failed
+                        ? home.unavailable
+                        : home.empty}
+                  </h1>
+                  {!failed && (
+                    <p className="mt-2 text-base text-cuw-secondary">
                       {
-                        th: "เมื่อทีมงานยืนยันนัดแล้ว วัน เวลา และสถานที่จะปรากฏที่นี่",
-                        en: "When a date is confirmed, you’ll find the time and place here.",
-                        zh: "日程确认后，日期、时间和地点会显示在这里。",
-                      }[language]
-                    }
-                  </p>
+                        {
+                          th: "เมื่อทีมงานยืนยันนัดแล้ว วัน เวลา และสถานที่จะปรากฏที่นี่",
+                          en: "When a date is confirmed, you’ll find the time and place here.",
+                          zh: "日程确认后，日期、时间和地点会显示在这里。",
+                        }[language]
+                      }
+                    </p>
+                  )}
+                </div>
+                {desktop && !failed && !hasHistory && (
+                  <ScheduleLink
+                    to="/programme"
+                    className="inline-flex min-h-11 items-center gap-1 font-semibold text-cuw-blue hover:underline"
+                  >
+                    {copy.viewSchedule}
+                    <ChevronRight size={17} aria-hidden />
+                  </ScheduleLink>
                 )}
-              </>
+              </div>
             )}
             {failed && !loading && (
-              <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div className="home-retry mt-3 flex flex-wrap items-center gap-3">
                 {incomplete && (
                   <p role="alert" className="text-[15px] text-cuw-red-text">
                     {home.incomplete}
@@ -636,6 +598,7 @@ export function HomePage() {
           {!loading && reflections.length > 0 && (
             <Reflections items={reflections} showTimeZone={!featured} />
           )}
+          {desktop && group && <Team group={group} />}
           {!desktop && firstLook && (
             <ScheduleLink
               to="/group"
@@ -743,9 +706,6 @@ export function HomePage() {
           </div>
         )}
         <div className="home-services">
-          {desktop && group && (!capabilities.connected || !firstLook) && (
-            <Team group={group} />
-          )}
           <div className="home-shortcuts">
             {(!capabilities.connected || desktop) && (
               <ScheduleLink to="/account/card">
@@ -753,13 +713,21 @@ export function HomePage() {
                 {community.memberCard}
               </ScheduleLink>
             )}
-            {desktop && capabilities.connected && (
+            {desktop && (
               <ScheduleLink to="/members">
                 <ContactRound aria-hidden size={20} />
                 {community.members}
               </ScheduleLink>
             )}
-            {!desktop && !capabilities.connected && (
+            {desktop &&
+              !capabilities.connected &&
+              (upcoming.length > 0 || !hasHistory) && (
+                <ScheduleLink to="/programme?learning=1">
+                  <GraduationCap aria-hidden size={20} />
+                  {programmeCopy[language].learning}
+                </ScheduleLink>
+              )}
+            {!capabilities.connected && (
               <ScheduleLink
                 to={officeMode ? "/office/surveys" : "/programme/documents"}
               >
@@ -769,20 +737,15 @@ export function HomePage() {
                   : community.documents}
               </ScheduleLink>
             )}
-            {(!desktop || capabilities.connected) && (
-              <ScheduleLink to="/programme/attendance">
-                <ClipboardCheck aria-hidden size={20} />
-                {community.attendance}
-              </ScheduleLink>
-            )}
+            <ScheduleLink to="/programme/attendance">
+              <ClipboardCheck aria-hidden size={20} />
+              {community.attendance}
+            </ScheduleLink>
             <ScheduleLink to="/support">
               <CircleHelp aria-hidden size={20} />
               {memberCopy[language].openHelpCenter}
             </ScheduleLink>
           </div>
-          {desktop && !capabilities.connected && (
-            <MoreServices showLearning={upcoming.length > 0 || !hasHistory} />
-          )}
         </div>
       </section>
     </div>

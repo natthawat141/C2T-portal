@@ -6,9 +6,17 @@ The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendan
 
 [Architecture and feature guide](ARCHITECTURE.md) · [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
 
+## Start without demo records
+
+After `npm ci`, run `npm run dev` (also available as `npm run dev:clean`). This starts both apps and Nest on loopback. Open [staff registration](http://127.0.0.1:8788/admin/?view=members) with `admin@c2t.test`, request a code and use **กรอกรหัสทดสอบ**. Under **ทะเบียนสมาชิก** add a synthetic contact. Open [member sign-in](http://127.0.0.1:8788/login) using that same contact. Approve the registration as staff and refresh the member status to finish onboarding. Use another browser profile for a second staff session.
+
+The first start creates one empty C2T cohort for scoped grants. The local staff accounts are `admin`, `director`, `lead`, `rm`, `center` (Thai queue) and `super`, all at `@c2t.test`. Use the lead account to assign the RM. There are no preset learners, appointments, surveys or messages. OTP stays local. Use synthetic contacts only and never expose these ports publicly.
+
+Restarting reuses `apps/api/.local/portal-clean.db` without reassigning permissions or deleting entries. The sample seed, Office review and automated browser checks use other databases. Avoid running a second SQLite server on ports 3781, 8788 or 8789. For an in-memory sample preview, run `npm run dev:mock` instead.
+
 ## Local C2T Workspace review
 
-After installing the workspace dependencies, run `npm run dev:office` here. Open [Chen Wei’s member app](http://127.0.0.1:8919/home?as=c1-e1) and [the assigned RM’s inbox](http://127.0.0.1:8917/admin/office.html?as=rm&cohort=c1&view=chats&id=rm.c1-e1) in separate tabs. Both use the same loopback Office API on port 3917 and review SQLite database. The [cohort report](http://127.0.0.1:8917/admin/office.html?as=root&view=report&cohort=c1) includes Ask AI. The original `npm run dev` preview uses separate data.
+After installing the workspace dependencies, run `npm run dev:office` here. Open [Chen Wei’s member app](http://127.0.0.1:8919/home?as=c1-e1) and [the assigned RM’s inbox](http://127.0.0.1:8917/admin/office.html?as=rm&cohort=c1&view=chats&id=rm.c1-e1) in separate tabs. Both use the same loopback Office API on port 3917 and review SQLite database. The [cohort report](http://127.0.0.1:8917/admin/office.html?as=root&view=report&cohort=c1) includes Ask AI. The local workspace and mock preview use separate data.
 
 Use only synthetic information here. Never expose review identities or this database publicly. See the [Thai walkthrough and checks](OFFICE-HANDOFF.md) for demo scope, OpenRouter usage and the disposable end-to-end checks in `npm run test:connected`.
 
@@ -69,7 +77,7 @@ Use the Node.js version above.
 
 ```sh
 npm ci
-npm run dev
+npm run dev:mock
 ```
 
 Open [the local Portal](http://127.0.0.1:8775/login). Enter a synthetic contact such as `alex@demo.com` and use `123456` in the OTP demo. The preview stores session and fixture data in memory. Restarting the server clears it.

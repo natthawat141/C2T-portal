@@ -200,15 +200,19 @@ export default function LoginPage() {
                 }[language]
               }
             </p>
-            <button
-              type="button"
-              className="min-h-11 font-semibold text-cuw-navy underline"
-              onClick={() =>
-                setValue("contact", "member@c2t.test", { shouldValidate: true })
-              }
-            >
-              member@c2t.test
-            </button>
+            {import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS !== "false" && (
+              <button
+                type="button"
+                className="min-h-11 font-semibold text-cuw-navy underline"
+                onClick={() =>
+                  setValue("contact", "member@c2t.test", {
+                    shouldValidate: true,
+                  })
+                }
+              >
+                member@c2t.test
+              </button>
+            )}
           </div>
         )}
         {isLocalDemo && (

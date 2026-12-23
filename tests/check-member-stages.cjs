@@ -59,6 +59,21 @@ module.exports = async function checkStages({ page, context }, screenshot) {
   assert.ok((await card.getByRole("link").first().boundingBox()).height >= 44);
   await link("/chats/rm-concierge").locator("img").waitFor();
   await screenshot(page, "home-unassigned");
+  const initialSize = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 815 });
+  await main.locator('.home-shortcuts a[href="/members"]').waitFor();
+  const care = await main.locator(".home-care").boundingBox();
+  const services = await main.locator(".home-shortcuts").boundingBox();
+  const schedule = await main.locator(".home-schedule").boundingBox();
+  assert.ok(
+    care.height < schedule.height / 2,
+    "RM stays compact before assignment",
+  );
+  assert.ok(services.y >= care.y + care.height);
+  assert.ok(services.x + services.width <= schedule.x);
+  await screenshot(page, "home-unassigned-desktop");
+  await page.setViewportSize(initialSize);
+  await main.locator(".home-quick").waitFor();
   for (const href of [
     "/account/card",
     "/programme/documents",

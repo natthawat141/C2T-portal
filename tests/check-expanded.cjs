@@ -315,7 +315,19 @@ async function checkMemberTabs(page) {
     await lastMessage.waitFor({ state: "detached" });
     await services.locator('a[href="/account/card"]').waitFor();
     await services.locator('a[href="/support"]').waitFor();
-    await services.locator("summary").getByText("More services").click();
+    await services.locator('a[href="/programme?learning=1"]').waitFor();
+    const shortcuts = services.locator(".home-shortcuts a");
+    assert.equal(await shortcuts.count(), 6);
+    const rects = await shortcuts.evaluateAll((links) =>
+      links.map((link) => link.getBoundingClientRect().toJSON()),
+    );
+    assert.ok(
+      rects.every((box) => box.top === rects[0].top && box.height >= 44),
+    );
+    assert.ok(
+      rects.every((box, index) => !index || rects[index - 1].right <= box.left),
+    );
+    await screenshot(a, "home-services-desktop");
     for (const route of [
       "/programme",
       "/programme/documents",

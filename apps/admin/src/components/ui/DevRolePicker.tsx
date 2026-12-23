@@ -53,6 +53,7 @@ const accounts = {
 
 const devRolesEnabled =
   sqliteMode &&
+  import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS !== "false" &&
   import.meta.env.VITE_API_BASE_URL === "/api/v1" &&
   ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
