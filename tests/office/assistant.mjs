@@ -253,6 +253,7 @@ await sandbox(async (role) => {
             .first()
             .waitFor();
           await shot("member");
+          assert.equal(await page.locator(".office-helper").count(), 0);
         } else {
           await page.goto(
             address + "?as=" + actor + "&cohort=c1&view=chats&id=" + room,
@@ -268,14 +269,47 @@ await sandbox(async (role) => {
             await shot("desk");
           } else
             await page.locator(".talk-stream").getByText(transcript).waitFor();
-          await click("เปิดผู้ช่วย AI");
+          const trigger = page.getByRole("button", {
+            name: "Ask AI",
+            exact: true,
+          });
+          assert.equal(await trigger.count(), 1);
+          const box = await trigger.boundingBox();
+          assert(
+            box &&
+              box.y < 42 &&
+              box.x + box.width > page.viewportSize().width - 42,
+            "Ask AI should stay at the top right",
+          );
+          await click("Ask AI");
+          const panel = page.locator(".helper-panel");
+          await page.locator(".helper-option").first().waitFor();
+          const side = await panel.boundingBox();
+          assert(
+            side && Math.abs(side.width - (phone ? 375 : 644)) < 3,
+            JSON.stringify(side),
+          );
+          if (phone)
+            assert.equal(
+              await page.getByRole("button", { name: "ขยายเต็มจอ" }).count(),
+              0,
+            );
           await click(phone ? "ร่างคำตอบให้สมาชิก" : "สรุปแชตที่เลือก");
           await page.locator(".helper-row").getByText(transcript).waitFor();
           if (phone)
             await page.getByRole("button", { name: "คัดลอกร่าง" }).waitFor();
           await shot(phone ? "rm" : "summary");
           if (!phone) {
-            await page.getByLabel("ถามผู้ช่วย").fill("ภาระงานของทีม");
+            const prompt = page.getByLabel("ถามผู้ช่วย");
+            await prompt.fill("ภาระงานของทีม");
+            await click("ขยายเต็มจอ");
+            assert.equal((await panel.boundingBox()).width, 1400);
+            await page.locator(".helper-row").getByText(transcript).waitFor();
+            assert.equal(await prompt.inputValue(), "ภาระงานของทีม");
+            await shot("expanded");
+            await click("กลับไปแถบด้านข้าง");
+            assert.equal((await panel.boundingBox()).width, side.width);
+            assert.equal(await prompt.inputValue(), "ภาระงานของทีม");
             await click("ถาม");
             await page
               .locator(".helper-scroll section h3")
@@ -293,7 +327,7 @@ await sandbox(async (role) => {
             await page.locator(".helper-heading").waitFor({ state: "hidden" });
             await shot("insert");
             await writer.fill("ยังเขียนไม่เสร็จ");
-            await click("เปิดผู้ช่วย AI");
+            await click("Ask AI");
             await click("ร่างคำตอบให้สมาชิก");
             await click("วางในช่องแชต");
             await page
@@ -304,12 +338,66 @@ await sandbox(async (role) => {
           }
           await page.keyboard.press("Escape");
           await page.locator(".helper-layout").waitFor({ state: "hidden" });
+          if (phone) {
+            await panel.waitFor({ state: "hidden" });
+            await page.setViewportSize({ width: 1366, height: 850 });
+            const writer = page.locator(".talk-body textarea");
+            await page.locator(".head .office-helper").waitFor();
+            assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
+            await writer.fill("");
+            await click("Ask AI");
+            await click("ร่างคำตอบให้สมาชิก");
+            const draft = await page.locator(".helper-draft").innerText();
+            await click("ขยายเต็มจอ");
+            await click("วางในช่องแชต");
+            await panel.waitFor({ state: "hidden" });
+            assert.equal(await writer.inputValue(), draft);
+            assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
+          }
           if (!phone) {
             await click("ปิดการตรวจอ่าน");
             await page.setViewportSize({ width: 360, height: 740 });
             await click("เปิดอ่าน");
             await page.locator(".talk-stream").getByText(transcript).waitFor();
             await shot("narrow");
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await page.goto(address + "?as=root&cohort=c1&view=report");
+            await trigger.waitFor();
+            await page.keyboard.press("Control+i");
+            await page
+              .getByRole("button", { name: "การเข้าเรียนแต่ละครั้ง", exact: true })
+              .waitFor();
+            await shot("report");
+            await click("การเข้าเรียนแต่ละครั้ง");
+            await page.locator(".helper-row").first().waitFor();
+            await click("ขยายเต็มจอ");
+            await shot("report-wide");
+            await click("ปิดผู้ช่วย");
+            await panel.waitFor({ state: "hidden" });
+            for (const width of [1440, 1024, 768, 390, 320]) {
+              await page.setViewportSize({ width, height: 825 });
+              await page.evaluate(
+                () =>
+                  new Promise((r) =>
+                    requestAnimationFrame(() =>
+                      requestAnimationFrame(() => r()),
+                    ),
+                  ),
+              );
+              const loc = await trigger.boundingBox();
+              assert(
+                loc && loc.y < 45 && Math.abs(loc.x + loc.width - width) < 44,
+                "Ask AI alignment " + width + " " + JSON.stringify(loc),
+              );
+              assert(
+                await page
+                  .locator(".head")
+                  .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+                "header overflow " + width,
+              );
+              if (width === 320 || width === 1024)
+                await shot("report-" + width);
+            }
           }
         }
         assert(

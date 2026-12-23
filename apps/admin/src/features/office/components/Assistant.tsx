@@ -1,6 +1,25 @@
 import { useState, useEffect, useRef } from "react";
 import { Drawer } from "@mantine/core";
-import { ArrowRight, Copy, Sparkles, ArrowUp } from "lucide-react";
+import {
+  ArrowRight,
+  Copy,
+  Sparkles,
+  ArrowUp,
+  Maximize2,
+  Minimize2,
+  ListChecks,
+  UsersRound,
+  Headset,
+  CalendarDays,
+  ChartNoAxesCombined,
+  BriefcaseBusiness,
+  GraduationCap,
+  ShieldCheck,
+  MessagesSquare,
+  PenLine,
+  UserCog,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { AssistantResult } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
@@ -8,50 +27,127 @@ import { links } from "../lib/navigation";
 import { api } from "../services/http";
 import "./assistant.css";
 
-type InsertDraft = { insert?: (text: string, basedOn?: string) => boolean };
-export function Assistant({ insert }: InsertDraft) {
+export type InsertDraft = (text: string, basedOn?: string) => boolean;
+const commandIcons: Record<string, LucideIcon> = {
+  my_tasks: ListChecks,
+  team_workload: UsersRound,
+  open_cases: Headset,
+  next_events: CalendarDays,
+  attendance: ChartNoAxesCombined,
+  active_deals: BriefcaseBusiness,
+  grades: GraduationCap,
+  staff: UserCog,
+  chat_summary: MessagesSquare,
+  reply_draft: PenLine,
+  my_scope: ShieldCheck,
+};
+
+export function Assistant({ insert }: { insert?: InsertDraft }) {
   const { d, q } = useOffice();
   const [opened, show] = useState(false);
-  if (d.context.role === "M") return null;
+  const [expanded, expand] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const member = d.context.role === "M";
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform)
+    ? "⌘ I"
+    : "Ctrl I";
+  useEffect(() => {
+    if (member) return;
+    function toggle(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.isComposing ||
+        e.shiftKey ||
+        e.altKey ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.key.toLowerCase() !== "i"
+      )
+        return;
+      if (
+        !opened &&
+        (document.querySelector('[role="dialog"],[role="menu"]') ||
+          (e.target instanceof HTMLElement &&
+            e.target.closest('input,textarea,[contenteditable="true"]')))
+      )
+        return;
+      e.preventDefault();
+      if (opened) show(false);
+      else button.current?.click();
+    }
+    document.addEventListener("keydown", toggle);
+    return () => document.removeEventListener("keydown", toggle);
+  }, [member, opened]);
+  if (member) return null;
+  const resize = expanded ? "กลับไปแถบด้านข้าง" : "ขยายเต็มจอ";
   return (
     <>
       <button
+        type="button"
+        ref={button}
         className="office-helper"
-        aria-label="เปิดผู้ช่วย AI"
-        title="เปิดผู้ช่วย AI"
+        aria-haspopup="dialog"
+        aria-expanded={opened}
+        aria-keyshortcuts="Control+I Meta+I"
+        aria-label="Ask AI"
+        title={"Ask AI · " + shortcut}
         onClick={() => show(true)}
       >
-        <Sparkles size={15} />
-        <span>ผู้ช่วย AI</span>
+        <Sparkles size={16} aria-hidden />
+        <span>Ask AI</span>
+        <kbd aria-hidden>{shortcut}</kbd>
       </button>
-      <Drawer
+      <Drawer.Root
+        classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
         position="right"
-        size={414}
+        size={expanded ? "100%" : "min(100%, clamp(520px, 46vw, 760px))"}
         opened={opened}
         onClose={() => show(false)}
-        title={<strong>ผู้ช่วย AI</strong>}
-        closeButtonProps={{ "aria-label": "ปิดผู้ช่วย" }}
-        overlayProps={{ backgroundOpacity: 0.12 }}
-        classNames={{ body: "helper-drawer", header: "helper-heading" }}
       >
-        {opened && (
-          <Workspace
-            key={[
-              d.context.id,
-              d.context.grant,
-              d.context.cohort,
-              q.view,
-              q.id,
-            ].join("/")}
-            insert={insert}
-            close={() => show(false)}
-          />
-        )}
-      </Drawer>
+        <Drawer.Overlay backgroundOpacity={0.12} />
+        <Drawer.Content>
+          <Drawer.Header className="helper-heading">
+            <Drawer.Title className="helper-name">
+              <Sparkles size={18} aria-hidden /> Ask AI
+            </Drawer.Title>
+            <button
+              type="button"
+              className="helper-resize"
+              aria-label={resize}
+              title={resize}
+              onClick={() => expand((v) => !v)}
+            >
+              {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
+            <Drawer.CloseButton className="helper-close" aria-label="ปิดผู้ช่วย" />
+          </Drawer.Header>
+          <Drawer.Body className="helper-drawer">
+            {opened && (
+              <Workspace
+                key={[
+                  d.context.id,
+                  d.context.grant,
+                  d.context.cohort,
+                  q.view,
+                  q.id,
+                ].join("/")}
+                insert={insert}
+                close={() => show(false)}
+              />
+            )}
+          </Drawer.Body>
+        </Drawer.Content>
+      </Drawer.Root>
     </>
   );
 }
-function Workspace({ close, insert }: { close: () => void } & InsertDraft) {
+function Workspace({
+  close,
+  insert,
+}: {
+  close: () => void;
+  insert?: InsertDraft;
+}) {
   const { d, q, go } = useOffice();
   const [tools, setTools] = useState<{ name: string; title: string }[]>([]);
   const [question, ask] = useState("");
@@ -142,117 +238,125 @@ function Workspace({ close, insert }: { close: () => void } & InsertDraft) {
         </div>
       </div>
       <div className="helper-scroll" ref={scroll}>
-        <div aria-live="polite">
-          {pending && <p role="status">{pending}</p>}
-          {error && (
-            <p role="alert">
-              {error}{" "}
-              {!tools.length && (
-                <button
-                  className="btn"
-                  onClick={() => {
-                    fail("");
-                    wait("กำลังตรวจสิทธิ์…");
-                    retry((n) => n + 1);
-                  }}
-                >
-                  ลองใหม่
-                </button>
-              )}
-            </p>
-          )}
-          {answer && (
-            <section>
-              <h3>{answer.title}</h3>
-              <p>{answer.summary}</p>
-              {answer.items.map((row, i) => {
-                const view = row.view;
-                const text = (
-                  <span>
-                    <strong>{row.label}</strong>
-                    <small>{row.detail}</small>
-                  </span>
-                );
-                return view && d.context.pages.includes(view) ? (
-                  <button
-                    className="helper-row"
-                    key={i}
-                    onClick={() => {
-                      close();
-                      go({ view, id: row.id, tab: row.tab });
-                    }}
-                  >
-                    {text}
-                    <ArrowRight size={16} />
-                  </button>
-                ) : (
-                  <div className="helper-row" key={i}>
-                    {text}
-                  </div>
-                );
-              })}
-              {answer.draft && (
-                <>
-                  <p className="helper-draft">{answer.draft}</p>
-                  {insert && (
-                    <button
-                      className="btn primary"
-                      onClick={() => {
-                        if (insert(answer.draft!, answer.basedOn)) close();
-                      }}
-                    >
-                      วางในช่องแชต
-                    </button>
-                  )}{" "}
+        <div className="helper-content">
+          <div aria-live="polite">
+            {pending && <p role="status">{pending}</p>}
+            {error && (
+              <p role="alert">
+                {error}{" "}
+                {!tools.length && (
                   <button
                     className="btn"
-                    onClick={() =>
-                      void navigator.clipboard.writeText(answer.draft!).then(
-                        () => toast.success("คัดลอกร่างแล้ว กรุณาตรวจก่อนส่ง"),
-                        () => toast.error("คัดลอกไม่ได้ โปรดเลือกข้อความเอง"),
-                      )
-                    }
+                    onClick={() => {
+                      fail("");
+                      wait("กำลังตรวจสิทธิ์…");
+                      retry((n) => n + 1);
+                    }}
                   >
-                    <Copy size={14} />
-                    คัดลอกร่าง
+                    ลองใหม่
                   </button>
-                </>
-              )}
-              {answer.method && (
-                <small>
-                  {answer.method === "local-model"
-                    ? "ร่างโดยโมเดลในเครื่อง โปรดตรวจสอบ"
-                    : "อ้างอิงข้อความล่าสุดในห้อง" +
-                      (answer.draft ? " · ร่างจากแบบข้อความ ยังไม่ได้ส่ง" : "")}
-                </small>
-              )}
-            </section>
-          )}
-        </div>
-        {tools.length > 0 && (
-          <>
-            <h3>{answer ? "คำสั่งอื่น" : "ให้ช่วยเรื่องไหน"}</h3>
-            {room && choices.some((t) => t.name === "chat_summary") && (
-              <p className="helper-hint">
-                กดสรุปเพื่ออ่านเฉพาะแชตของ {room.name}{" "}
-                {d.context.role === "X" && "· บันทึกผู้ตรวจอ่านโดยไม่รับช่วง"}
+                )}
               </p>
             )}
-            {choices
-              .sort((a, b) => Number(related(b)) - Number(related(a)))
-              .map((t) => (
-                <button
-                  className="helper-option"
-                  disabled={!!pending}
-                  key={t.name}
-                  onClick={() => void run(t.name, t.title)}
-                >
-                  {t.title}
-                  <ArrowRight size={14} />
-                </button>
-              ))}
-          </>
-        )}
+            {answer && (
+              <section>
+                <h3>{answer.title}</h3>
+                <p>{answer.summary}</p>
+                {answer.items.map((row, i) => {
+                  const view = row.view;
+                  const text = (
+                    <span>
+                      <strong>{row.label}</strong>
+                      <small>{row.detail}</small>
+                    </span>
+                  );
+                  return view && d.context.pages.includes(view) ? (
+                    <button
+                      className="helper-row"
+                      key={i}
+                      onClick={() => {
+                        close();
+                        go({ view, id: row.id, tab: row.tab });
+                      }}
+                    >
+                      {text}
+                      <ArrowRight size={16} />
+                    </button>
+                  ) : (
+                    <div className="helper-row" key={i}>
+                      {text}
+                    </div>
+                  );
+                })}
+                {answer.draft && (
+                  <>
+                    <p className="helper-draft">{answer.draft}</p>
+                    {insert && (
+                      <button
+                        className="btn primary"
+                        onClick={() => {
+                          if (insert(answer.draft!, answer.basedOn)) close();
+                        }}
+                      >
+                        วางในช่องแชต
+                      </button>
+                    )}{" "}
+                    <button
+                      className="btn"
+                      onClick={() =>
+                        void navigator.clipboard.writeText(answer.draft!).then(
+                          () => toast.success("คัดลอกร่างแล้ว กรุณาตรวจก่อนส่ง"),
+                          () => toast.error("คัดลอกไม่ได้ โปรดเลือกข้อความเอง"),
+                        )
+                      }
+                    >
+                      <Copy size={14} />
+                      คัดลอกร่าง
+                    </button>
+                  </>
+                )}
+                {answer.method && (
+                  <small>
+                    {answer.method === "local-model"
+                      ? "ร่างโดยโมเดลในเครื่อง โปรดตรวจสอบ"
+                      : "อ้างอิงข้อความล่าสุดในห้อง" +
+                        (answer.draft ? " · ร่างจากแบบข้อความ ยังไม่ได้ส่ง" : "")}
+                  </small>
+                )}
+              </section>
+            )}
+          </div>
+          {tools.length > 0 && (
+            <>
+              <h3>{answer ? "คำสั่งอื่น" : "ให้ช่วยเรื่องไหน"}</h3>
+              {room && choices.some((t) => t.name === "chat_summary") && (
+                <p className="helper-hint">
+                  กดสรุปเพื่ออ่านเฉพาะแชตของ {room.name}{" "}
+                  {d.context.role === "X" && "· บันทึกผู้ตรวจอ่านโดยไม่รับช่วง"}
+                </p>
+              )}
+              <div className="helper-options">
+                {choices
+                  .sort((a, b) => Number(related(b)) - Number(related(a)))
+                  .map((t) => {
+                    const Icon = commandIcons[t.name] ?? Sparkles;
+                    return (
+                      <button
+                        className="helper-option"
+                        disabled={!!pending}
+                        key={t.name}
+                        onClick={() => void run(t.name, t.title)}
+                      >
+                        <Icon size={17} aria-hidden />
+                        <span>{t.title}</span>
+                        <ArrowRight size={15} aria-hidden />
+                      </button>
+                    );
+                  })}
+              </div>
+            </>
+          )}
+        </div>
       </div>
       <form
         className="helper-ask"
@@ -269,7 +373,9 @@ function Workspace({ close, insert }: { close: () => void } & InsertDraft) {
             maxLength={400}
             onChange={(e) => ask(e.target.value)}
             aria-label="ถามผู้ช่วย"
-            placeholder="ถามเรื่องงานในรุ่นนี้…"
+            placeholder={
+              room ? "ถามเรื่องงานในรุ่นนี้ หรือเลือกคำสั่งแชตด้านบน…" : "ถามเรื่องงานในรุ่นนี้…"
+            }
             onKeyDown={(e) => {
               if (
                 e.key === "Enter" &&

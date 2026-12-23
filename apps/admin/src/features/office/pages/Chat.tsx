@@ -1,5 +1,11 @@
-import { Assistant } from "../components/Assistant";
-import { useEffect, useRef, useState } from "react";
+import { Assistant, type InsertDraft } from "../components/Assistant";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -164,6 +170,7 @@ function useControls() {
   return { manage, invite, adjust };
 }
 export function Chats() {
+  const editor = useRef<InsertDraft>(null);
   const { d, q, go, patch, isMobile, can } = useOffice();
   const { invite } = useControls();
   const [term, search] = useState("");
@@ -275,7 +282,15 @@ export function Chats() {
     <>
       {!narrowThread && (
         <>
-          <Header title={member ? "แชต" : "แชตสมาชิก"} back={out}>
+          <Header
+            title={member ? "แชต" : "แชตสมาชิก"}
+            back={out}
+            insertDraft={
+              active && d.context.role === "R" && active.kind === "direct"
+                ? (text, basedOn) => editor.current?.(text, basedOn) ?? false
+                : undefined
+            }
+          >
             {area.allowCircles && (
               <Button icon={Plus} kind="primary" onClick={() => invite()}>
                 สร้างกลุ่มย่อย
@@ -389,6 +404,7 @@ export function Chats() {
             <Discussion
               key={active.id}
               thread={active}
+              editor={editor}
               back={isMobile ? () => patch({ id: undefined }) : undefined}
             />
           ) : (
@@ -719,11 +735,13 @@ function Participants({ t, close }: { t: Room; close: () => void }) {
   );
 }
 export function Discussion({
+  editor,
   thread: t,
   back,
   embedded = false,
 }: {
   thread: Room;
+  editor?: Ref<InsertDraft>;
   back?: () => void;
   embedded?: boolean;
 }) {
@@ -869,6 +887,22 @@ export function Discussion({
       },
       { room: t.id, message: p.id },
     );
+  const insertDraft: InsertDraft = (text, basedOn) => {
+    if (!direct || d.context.role !== "R" || t.restricted || t.readOnly)
+      return false;
+    if (sending || changed || latest !== basedOn) {
+      toast.error("มีข้อความเปลี่ยนไป กรุณาอ่านแชตแล้วร่างใหม่");
+      return false;
+    }
+    if (v.text.trim() || file || v.quote) {
+      toast.error("มีร่างเดิมอยู่แล้ว คัดลอกข้อความเพื่อรวมกับร่างเดิมได้");
+      return false;
+    }
+    update({ text });
+    window.requestAnimationFrame(() => field.current?.focus());
+    return true;
+  };
+  useImperativeHandle(editor, () => insertDraft);
   const header = (
     <div className="talk-heading">
       {back && (
@@ -877,27 +911,6 @@ export function Discussion({
       <Name value={t.name} size={33} secondary={t.subtitle} />
       <span className="talk-grow" />
       {!embedded && <span data-tour-dock="discussion" />}
-      {!embedded && (
-        <Assistant
-          insert={
-            direct && d.context.role === "R" && !t.restricted && !t.readOnly
-              ? (text, basedOn) => {
-                  if (sending || changed || latest !== basedOn) {
-                    toast.error("มีข้อความเปลี่ยนไป กรุณาอ่านแชตแล้วร่างใหม่");
-                    return false;
-                  }
-                  if (v.text.trim() || file || v.quote) {
-                    toast.error("มีร่างเดิมอยู่แล้ว คัดลอกข้อความเพื่อรวมกับร่างเดิมได้");
-                    return false;
-                  }
-                  update({ text });
-                  window.requestAnimationFrame(() => field.current?.focus());
-                  return true;
-                }
-              : undefined
-          }
-        />
-      )}
       {!direct && !t.invited && (
         <IconButton
           title="ดูสมาชิกและผู้ดูแล"
@@ -958,6 +971,7 @@ export function Discussion({
             member && { label: "ออกจากกลุ่ม", run: leave, danger: true },
         ]}
       />
+      {back && !embedded && <Assistant insert={insertDraft} />}
     </div>
   );
   if (t.restricted && direct && can("chat.inspect") && t.person)

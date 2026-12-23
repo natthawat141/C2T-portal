@@ -1,4 +1,4 @@
-import { Assistant } from "./Assistant";
+import { Assistant, type InsertDraft } from "./Assistant";
 import { CaseFile } from "./CaseFile";
 import {
   useState,
@@ -243,7 +243,9 @@ export function Header({
   aside,
   crumb,
   global = false,
+  insertDraft,
 }: {
+  insertDraft?: InsertDraft;
   global?: boolean;
   children?: ReactNode;
   back?: Query;
@@ -279,8 +281,6 @@ export function Header({
           )}
           <h1>{title ?? base}</h1>
           <span data-tour-dock="office" />
-          {(q.view !== "chats" ||
-            !d.chat?.threads.some((t) => t.id === q.id)) && <Assistant />}
           {crumb}
         </div>
         <div className="head-tools">
@@ -314,6 +314,7 @@ export function Header({
           {aside}
           {children}
         </div>
+        <Assistant insert={insertDraft} />
       </header>
       <div data-tour-start="" />
     </>
