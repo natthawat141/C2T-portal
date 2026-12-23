@@ -160,7 +160,8 @@
 }
 .bd-board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(172px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(172px, 1fr);
   gap: 10px;
   overflow-x: auto;
   padding: 14px;
@@ -311,7 +312,7 @@
     grid-column: 1;
   }
   .bd-board {
-    grid-template-columns: repeat(5, minmax(min(82cqw, 258px), 1fr));
+    grid-auto-columns: minmax(min(82cqw, 258px), 1fr);
     scroll-snap-type: x proximity;
   }
   .bd-column {

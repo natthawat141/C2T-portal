@@ -1,3 +1,4 @@
+import { matchesDeal } from "@/features/deals/public";
 import { ShiftReview } from "../components/ShiftReview";
 import { useWorkClock } from "@/hooks/useWorkClock";
 import { useQuery } from "@tanstack/react-query";
@@ -134,23 +135,22 @@ export function Overview({ data }: { data: Detail }) {
         "&session=" + sessionId + "&filter=draft",
       ]);
   }
-  if (data.roles.includes("B"))
-    tasks.push([
-      "ดีลที่รอติดต่อ",
-      data.deals.filter((d) => d.stage === "new").length,
-      Handshake,
-      "deals",
-      "&filter=new",
-    ]);
-  if (data.roles.includes("B"))
-    tasks.push([
-      "ดีลถึงนัดติดตาม",
-      data.deals.filter((d) => d.nextAt && Date.parse(d.nextAt) <= now).length,
-      Handshake,
-      "deals",
-      "&filter=due",
-    ]);
+  const hasDeals = data.roles.includes("B");
+  const tracked = hasDeals ? data.deals : [];
+  const countDeals = (filter: "new" | "paused" | "closed" | "due") =>
+    tracked.filter((d) => matchesDeal(d, filter, now)).length;
+  if (hasDeals)
+    tasks.push(
+      ["ดีลที่รอติดต่อ", countDeals("new"), Handshake, "deals", "&filter=new"],
+      ["ดีลถึงนัดติดตาม", countDeals("due"), Handshake, "deals", "&filter=due"],
+    );
   const active = tasks.filter((t) => t[1] > 0);
+  // One deal may be both awaiting first contact and due today.
+  const total =
+    active.reduce((n, t) => n + (t[3] === "deals" ? 0 : t[1]), 0) +
+    tracked.filter(
+      (d) => matchesDeal(d, "new", now) || matchesDeal(d, "due", now),
+    ).length;
   const next = events[0];
   const calls = data.calls.filter((c) => c.sessionId === next?.id);
   const states: [string, number, string, string][] = [
@@ -209,8 +209,7 @@ export function Overview({ data }: { data: Detail }) {
               <div className="wb-title">
                 <h2>งานของคุณ</h2>
                 <span>
-                  {active.length} คิว · {active.reduce((n, t) => n + t[1], 0)}{" "}
-                  รายการ
+                  {active.length} คิว · {total} รายการ
                 </span>
                 {lead && (
                   <ShiftReview
@@ -242,6 +241,27 @@ export function Overview({ data }: { data: Detail }) {
                   <CircleCheck size={17} />
                   ไม่มีรายการค้างในคิวนี้
                 </p>
+              )}
+              {hasDeals && (
+                <div className="wb-follow">
+                  <div className="wb-title">
+                    <h2>ดีลที่พักและปิดแล้ว</h2>
+                  </div>
+                  {(["paused", "closed"] as const).map((filter) => (
+                    <Link
+                      key={filter}
+                      className="wb-line"
+                      to={destination("deals", data.id) + "&filter=" + filter}
+                    >
+                      <Handshake size={17} />
+                      <span>
+                        {filter === "paused" ? "ดีลพักติดตาม" : "ดีลปิดแล้ว"}
+                      </span>
+                      <b>{countDeals(filter)}</b>
+                      <ChevronRight size={15} />
+                    </Link>
+                  ))}
+                </div>
               )}
               {lead && next && (
                 <div className="wb-follow">

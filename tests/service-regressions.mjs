@@ -512,7 +512,37 @@ export async function checkService({
         .locator("tbody tr");
       await rows.first().waitFor();
       assert.equal(await rows.count(), n);
+      const topics = await rows.locator(".bd-topic").allTextContents();
+      if (filter === "paused") {
+        assert.match(topics[0], /พักการติดตาม/);
+        assert.doesNotMatch(await rows.innerText(), /Test deal|multi@c2t/);
+      } else {
+        const expected =
+          filter === "new"
+            ? Array.from({ length: 10 }, (_, i) => i)
+            : filter === "closed"
+              ? [11, 12]
+              : [9];
+        assert.deepEqual(
+          topics.sort(),
+          expected.map((i) => "Test deal " + i).sort(),
+        );
+      }
       if (filter === "new") await capture(p, "deals");
+      await p.getByText("บอร์ด", { exact: true }).first().click();
+      await p.locator(".bd-card").first().waitFor();
+      assert.equal(await p.locator(".bd-card").count(), n);
+      if (filter === "closed") await capture(p, "closed");
+      if (filter === "paused") {
+        await p.setViewportSize({ width: 390, height: 844 });
+        await capture(p, "paused");
+        assert.ok(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        );
+        await p.setViewportSize({ width: 1280, height: 860 });
+      }
     }
     await p.context().close();
   });

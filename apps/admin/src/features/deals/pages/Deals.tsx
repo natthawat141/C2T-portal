@@ -1,3 +1,10 @@
+import {
+  closed,
+  dealBucket,
+  matchesDeal,
+  type DealBucket,
+  type DealFilter,
+} from "../lib/filter";
 import { BriefSummary, DealBriefFields } from "@/components/ui/DealBriefFields";
 import { AdminSelect } from "@/components/ui/AdminSelect";
 import { AdminDate } from "@/components/ui/AdminDate";
@@ -30,6 +37,7 @@ import {
   Handshake,
   List,
   Mail,
+  PauseCircle,
   Phone,
   Search,
   UserRound,
@@ -51,7 +59,40 @@ const stages = {
 } satisfies Record<Deal["stage"], { label: string; icon: LucideIcon }>;
 type Stage = Deal["stage"];
 const order = Object.keys(stages) as Stage[];
-const closed = (stage: Stage) => stage === "won" || stage === "lost";
+const buckets = {
+  new: stages.new,
+  "other-new": { label: "รอ BD คนอื่นติดต่อ", icon: UserRound },
+  contacted: stages.contacted,
+  negotiating: stages.negotiating,
+  paused: { label: "พักติดตาม", icon: PauseCircle },
+  won: stages.won,
+  lost: stages.lost,
+} satisfies Record<DealBucket, { label: string; icon: LucideIcon }>;
+const columns = Object.keys(buckets) as DealBucket[];
+const filters: DealFilter[] = [
+  "",
+  "due",
+  "new",
+  "other-new",
+  "contacted",
+  "negotiating",
+  "paused",
+  "closed",
+  "won",
+  "lost",
+];
+function filterLabel(s: DealFilter) {
+  switch (s) {
+    case "":
+      return "ทั้งหมด";
+    case "due":
+      return "ถึงนัดติดตาม";
+    case "closed":
+      return "ปิดแล้ว";
+    default:
+      return buckets[s].label;
+  }
+}
 const activities: Record<string, string> = {
   "deal.referred": "ทีมดูแลส่งต่อให้ BD",
   "deal.updated": "อัปเดตข้อมูลและนัดติดตาม",
@@ -71,8 +112,8 @@ type ViewProps = { rows: Deal[]; open: (d: Deal) => void };
 const ownerName = (d: Deal) => (d.mine ? "ฉัน" : (d.owner ?? "ยังไม่มีผู้ดูแล"));
 const stamp = (date: string) => dates.format(new Date(date));
 
-function Status({ stage }: { stage: Stage }) {
-  const { label, icon: Icon } = stages[stage];
+function Status({ stage }: { stage: DealBucket }) {
+  const { label, icon: Icon } = buckets[stage];
   return (
     <span className="bd-status" data-stage={stage}>
       <Icon size={14} />
@@ -120,7 +161,7 @@ function DealTable({ rows, open }: ViewProps) {
                 >
                   {d.topic}
                 </UnstyledButton>
-                {d.nextAt && (
+                {!closed(d.stage) && d.nextAt && (
                   <div className="bd-secondary">ติดตาม {stamp(d.nextAt)}</div>
                 )}
                 {d.nextStep && <div className="bd-secondary">{d.nextStep}</div>}
@@ -130,7 +171,7 @@ function DealTable({ rows, open }: ViewProps) {
                 <Contact contact={d.contact} />
               </Table.Td>
               <Table.Td>
-                <Status stage={d.stage} />
+                <Status stage={dealBucket(d)} />
               </Table.Td>
               <Table.Td>
                 <span className="bd-owner">
@@ -161,11 +202,14 @@ function DealTable({ rows, open }: ViewProps) {
   );
 }
 
-function Board({ rows, open, stage }: ViewProps & { stage: Stage | "" }) {
+function Board({ rows, open, filter }: ViewProps & { filter: DealFilter }) {
+  const shown = columns.filter(
+    (s) => rows.some((d) => dealBucket(d) === s) || (!filter && s in stages),
+  );
   return (
-    <div className="bd-board" data-filtered={!!stage}>
-      {(stage ? [stage] : order).map((s) => {
-        const list = rows.filter((row) => row.stage === s);
+    <div className="bd-board" data-filtered={shown.length === 1}>
+      {shown.map((s) => {
+        const list = rows.filter((row) => dealBucket(row) === s);
         return (
           <section className="bd-column" key={s}>
             <h3>
@@ -181,7 +225,7 @@ function Board({ rows, open, stage }: ViewProps & { stage: Stage | "" }) {
                 onClick={() => open(d)}
               >
                 <strong>{d.topic}</strong>
-                {d.nextAt && (
+                {!closed(d.stage) && d.nextAt && (
                   <span className="bd-secondary">ติดตาม {stamp(d.nextAt)}</span>
                 )}
                 <span>{d.displayName}</span>
@@ -277,7 +321,7 @@ function DealDrawer({
         <dl>
           <dt>เลขอ้างอิง</dt>
           <dd style={{ overflowWrap: "anywhere" }}>{deal.id}</dd>
-          {deal.nextAt && (
+          {!closed(deal.stage) && deal.nextAt && (
             <>
               <dt>นัดติดตาม</dt>
               <dd>{stamp(deal.nextAt)}</dd>
@@ -285,7 +329,7 @@ function DealDrawer({
           )}
           <dt>สถานะ</dt>
           <dd>
-            <Status stage={deal.stage} />
+            <Status stage={dealBucket(deal)} />
           </dd>
           <dt>ผู้ติดต่อ</dt>
           <dd>
@@ -312,7 +356,9 @@ function DealDrawer({
         <BriefSummary value={deal.brief} />
         {deal.paused ? (
           <Alert color="orange">
-            พักการติดตามระหว่างพักสิทธิ์การเรียน ระบบเก็บข้อมูลเดิมไว้
+            {closed(deal.stage)
+              ? "ดีลนี้ปิดแล้ว ข้อมูลผู้ติดต่อถูกซ่อนระหว่างพักสิทธิ์การเรียน"
+              : "พักการติดตามระหว่างพักสิทธิ์การเรียน ระบบเก็บข้อมูลเดิมไว้"}
           </Alert>
         ) : stale ? (
           <Alert color="orange">
@@ -572,9 +618,8 @@ export function Deals({ data }: { data: Detail }) {
   const trigger = useRef<HTMLElement | null>(null);
   const [params, changeParams] = useSearchParams();
   const now = useWorkClock();
-  const due = params.get("filter") === "due";
-  const stage = order.find((v) => v === params.get("filter")) ?? "";
-  function setStage(value: Stage | "" | "due") {
+  const filter = filters.find((v) => v === params.get("filter")) ?? "";
+  function setStage(value: DealFilter) {
     const updated = new URLSearchParams(params);
     if (value) updated.set("filter", value);
     else updated.delete("filter");
@@ -606,11 +651,7 @@ export function Deals({ data }: { data: Detail }) {
         .includes(q),
   );
   const rows = matching
-    .filter((d) =>
-      due
-        ? !!d.nextAt && Date.parse(d.nextAt) <= now
-        : !stage || d.stage === stage,
-    )
+    .filter((d) => matchesDeal(d, filter, now))
     .sort(
       (a, b) =>
         (oldest ? 1 : -1) * (Date.parse(a.updatedAt) - Date.parse(b.updatedAt)),
@@ -694,37 +735,27 @@ export function Deals({ data }: { data: Detail }) {
         </Button>
       </div>
       <div className="bd-stages" role="group" aria-label="กรองดีล">
-        {(due ||
-          matching.some((d) => d.nextAt && Date.parse(d.nextAt) <= now)) && (
-          <UnstyledButton
-            type="button"
-            aria-pressed={due}
-            onClick={() => setStage("due")}
-          >
-            ถึงนัดติดตาม{" "}
-            <span>
-              {
-                matching.filter((d) => d.nextAt && Date.parse(d.nextAt) <= now)
-                  .length
-              }
-            </span>
-          </UnstyledButton>
-        )}
-        {["" as const, ...order].map((s) => (
-          <UnstyledButton
-            key={s}
-            type="button"
-            aria-pressed={!due && stage === s}
-            onClick={() => setStage(s)}
-          >
-            {s ? stages[s].label : "ทั้งหมด"}
-            <span>
-              {s
-                ? matching.filter((d) => d.stage === s).length
-                : matching.length}
-            </span>
-          </UnstyledButton>
-        ))}
+        {filters.map((s) => {
+          const count = matching.filter((d) => matchesDeal(d, s, now)).length;
+          if (s !== filter && !count && (s === "due" || s === "other-new"))
+            return null;
+          if (
+            (s === "won" || s === "lost") &&
+            !["closed", "won", "lost"].includes(filter)
+          )
+            return null;
+          return (
+            <UnstyledButton
+              type="button"
+              key={s}
+              aria-pressed={filter === s}
+              onClick={() => setStage(s)}
+            >
+              {filterLabel(s)}
+              <span>{count}</span>
+            </UnstyledButton>
+          );
+        })}
       </div>
       {notice && (
         <Alert
@@ -761,7 +792,7 @@ export function Deals({ data }: { data: Detail }) {
           )}
         </Stack>
       ) : view === "board" ? (
-        <Board rows={rows} open={open} stage={stage} />
+        <Board rows={rows} open={open} filter={filter} />
       ) : (
         <DealTable rows={rows} open={open} />
       )}

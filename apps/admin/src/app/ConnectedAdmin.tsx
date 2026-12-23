@@ -1,3 +1,4 @@
+import { dealBucket } from "@/features/deals/public";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -123,9 +124,7 @@ function Console({ staff }: { staff: Staff }) {
     const item: MenuItem = { page };
     if (page === "tickets") item.count = data.requests.length;
     if (page === "deals")
-      item.count = data.deals.filter(
-        (d) => d.stage === "new" && !d.owner && !d.paused,
-      ).length;
+      item.count = data.deals.filter((d) => dealBucket(d) === "new").length;
     if (page === "reviews") item.count = data.reviews.length;
     if (page === "members" && has("R") && !has("L", "H", "D", "P"))
       item.label = "ผู้เรียนของฉัน";
