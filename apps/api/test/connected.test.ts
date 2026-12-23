@@ -1336,6 +1336,11 @@ test("Staff can publish only within the target cohort and must accept a request 
     ["Please clarify", "Additional details"],
   );
   assert.equal(conversation.status, "in_progress");
+  assert.equal(conversation.clientRequestId, input.clientRequestId);
+  assert.equal(
+    conversation.messages[1].clientMessageId,
+    follow.clientMessageId,
+  );
   await call(staff, root + "/" + a + path, "PATCH", {
     ...close,
     expectedLatest: conversation.messages.at(-1).id,

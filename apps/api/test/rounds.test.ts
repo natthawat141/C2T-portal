@@ -166,6 +166,11 @@ test("Members own their drafts and submissions. Pausing and closure remove pendi
   const tickets = (await api("one", "/support/requests", 200)).items;
   assert.equal(tickets.length, 1);
   assert.equal(tickets[0].language, "zh");
+  assert.equal(
+    tickets[0].clientRequestId,
+    null,
+    "a survey callback has no member request ID",
+  );
   assert.equal(tickets[0].subject, "安排企业参访");
   assert.ok(!JSON.stringify(tickets).includes(answer.learning));
   assert.deepEqual((await api("two", "/support/requests", 200)).items, []);
