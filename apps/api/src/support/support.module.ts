@@ -17,8 +17,9 @@ import { Database, DatabaseModule } from "../database/database.module.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { SupportCategory } from "../generated/prisma/enums.js";
 
+const clientId = z.uuid();
 const input = z.strictObject({
-  clientRequestId: z.uuid().optional(),
+  clientRequestId: clientId.optional(),
   category: z.enum(SupportCategory),
   language: z.enum(["th", "zh", "en"]).default("th"),
   subject: z.string().trim().min(1).max(120),
@@ -49,6 +50,17 @@ const fields = {
   },
 };
 
+// Survey callbacks use an internal deduplication key in this column.
+// Only return IDs that a member client can use to reconcile a submission.
+function memberReceipt(
+  ticket: Prisma.SupportRequestGetPayload<{ select: typeof fields }>,
+) {
+  return ticket.clientRequestId &&
+    !clientId.safeParse(ticket.clientRequestId).success
+    ? { ...ticket, clientRequestId: null }
+    : ticket;
+}
+
 @Controller("support/requests")
 class SupportController {
   constructor(private readonly db: Database) {}
@@ -60,7 +72,7 @@ class SupportController {
       select: fields,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return { items, canManage: false };
+    return { items: items.map(memberReceipt), canManage: false };
   }
 
   @Post(":id/messages")
@@ -77,7 +89,7 @@ class SupportController {
       .safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException();
     const { text, clientMessageId } = parsed.data;
-    return this.db.$transaction(async (tx) => {
+    const ticket = await this.db.$transaction(async (tx) => {
       const item = await tx.supportRequest.findFirst({
         where: { id, enrollmentId },
         select: { status: true, revision: true },
@@ -125,6 +137,7 @@ class SupportController {
         select: fields,
       });
     });
+    return memberReceipt(ticket);
   }
 
   @Post()

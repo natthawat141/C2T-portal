@@ -126,7 +126,11 @@ components:
             language: { $ref: "#/components/schemas/SupportInput/properties/language" }
             subject: { $ref: "#/components/schemas/SupportInput/properties/subject" }
             description: { $ref: "#/components/schemas/SupportInput/properties/description" }
-            clientRequestId: { type: [string, "null"], readOnly: true }
+            clientRequestId:
+              type: [string, "null"]
+              format: uuid
+              readOnly: true
+              description: Member-provided retry ID. Null for survey callbacks and older submissions without an ID.
         - type: object
           required: [id, reference, createdAt, status]
           properties:
