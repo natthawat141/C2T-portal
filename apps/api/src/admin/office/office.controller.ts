@@ -329,6 +329,7 @@ export class OfficeController {
         const {
           id,
           label,
+          course,
           number,
           state,
           starts,
@@ -341,6 +342,7 @@ export class OfficeController {
           id,
           grant: scope.grant,
           label,
+          course,
           number,
           state,
           starts,

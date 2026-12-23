@@ -7,6 +7,16 @@ import {
   CornerUpLeft,
   MessagesSquare,
 } from "lucide-react";
+import { useMediaQuery } from "@mantine/hooks";
+import { Drawer } from "@mantine/core";
+import {
+  closed,
+  requested,
+  taskTests,
+  taskLabels,
+  nextStep,
+  outsideHours,
+} from "../lib/tasks";
 import type { TaskRow } from "@c2t/types/office";
 import {
   useOffice,
@@ -26,8 +36,28 @@ import {
   Name,
   Empty,
 } from "../components/Controls";
-import { List } from "../components/List";
-const closed = (r: TaskRow) => ["done", "cancelled"].includes(r.state);
+import { List, type Col } from "../components/List";
+function activity(r: TaskRow) {
+  const events = r.history.slice();
+  if (
+    !r.offeredToMe &&
+    r.accepted &&
+    !events.some(
+      (h) =>
+        h.at === r.accepted ||
+        (["รับงาน", "รับช่วงงาน"].includes(h.action) && h.owner === r.owner),
+    )
+  ) {
+    events.push({
+      at: r.accepted,
+      by: r.assignee,
+      owner: r.owner,
+      action: "รับงาน",
+      reason: "",
+    });
+  }
+  return events.sort((a, b) => a.at.localeCompare(b.at));
+}
 const states = {
   pending: "รอรับงาน",
   active: "กำลังติดตาม",
@@ -36,7 +66,7 @@ const states = {
   done: "ปิดแล้ว",
   cancelled: "ยกเลิก",
 };
-const status = (r: TaskRow, time: string) =>
+const status = (r: TaskRow) =>
   r.offeredToMe
     ? "รอฉันรับช่วง"
     : r.offeredName
@@ -45,12 +75,11 @@ const status = (r: TaskRow, time: string) =>
         ? states[r.state]
         : r.state === "returned"
           ? "คืนหัวหน้า"
-          : (r.due < time ? "เกินนัด · " : "") +
-            (r.state === "waiting" && r.waitingFor === "team"
-              ? "รอทีม"
-              : r.state === "waiting" && r.waitingFor === "member"
-                ? "รอสมาชิก"
-                : states[r.state]);
+          : r.state === "waiting" && r.waitingFor === "team"
+            ? "รอทีม"
+            : r.state === "waiting" && r.waitingFor === "member"
+              ? "รอสมาชิก"
+              : states[r.state];
 const deadline: Field = {
   key: "due",
   label: "นัดครั้งถัดไป (เวลาไทย)",
@@ -58,44 +87,34 @@ const deadline: Field = {
 };
 
 export function Tasks() {
-  const { d, q, patch, can, go } = useOffice();
+  const { d, q, patch, can, go, editing, isMobile, chooseDesk } = useOffice();
   const manage = can("task.move");
+  const mid = useMediaQuery("(min-width: 761px) and (max-width: 1330px)");
   const jobs = d.tasks;
   const r = byId(jobs, q.id);
-  if (q.id)
-    return r ? (
-      <TaskDetail row={r} />
-    ) : (
-      <>
-        <Header back={{ view: "tasks" }} />
-        <Empty
-          title="งานเปลี่ยนผู้รับผิดชอบแล้ว"
-          action={
-            <Button onClick={() => go({ view: "tasks" })}>กลับรายการ</Button>
-          }
-        />
-      </>
-    );
   if (manage && q.tab === "roster") return <Team />;
-  const selected = q.tab || "open";
-  const tests: Record<string, (r: TaskRow) => boolean> = {
-    open: (r) => !closed(r),
-    pending: (r) => r.state === "pending" || !!r.offered,
-    member: (r) => r.state === "waiting" && r.waitingFor === "member",
-    team: (r) => r.state === "waiting" && r.waitingFor === "team",
-    today: (r) =>
-      !closed(r) &&
-      new Date(Date.parse(r.due) + 25200000).toISOString().slice(0, 10) ===
-        new Date(Date.parse(d.now) + 25200000).toISOString().slice(0, 10),
-    overdue: (r) => !closed(r) && r.due < d.now,
-    waiting: (r) => r.state === "waiting",
-    returned: (r) => r.state === "returned" || (!r.owner && !closed(r)),
-    done: closed,
-    all: () => true,
+  const tests = taskTests(d.now);
+  const selected = q.tab && Object.hasOwn(tests, q.tab) ? q.tab : "open";
+  const primary = ["open", "pending", "overdue", "done", "all"];
+  const tabs = primary.includes(selected) ? primary : [...primary, selected];
+  const close = () => {
+    if (q.from === "members" && q.owner) {
+      go({ view: "members", id: q.owner }, true);
+      return;
+    }
+    if (q.from === "personal") {
+      patch({ id: undefined, from: undefined }, true);
+      chooseDesk(true);
+    } else patch({ id: undefined }, true);
   };
   return (
     <>
-      <Header title={manage ? "งานติดตามของทีม" : "งานที่มอบให้ฉัน"}>
+      <Header
+        back={
+          q.from === "report" ? { view: "report", tab: "service" } : undefined
+        }
+        title={manage ? "งานติดตามของทีม" : "งานที่มอบให้ฉัน"}
+      >
         {manage && (
           <Button onClick={() => go({ view: "tasks", tab: "roster" })}>
             ทีมและเวร
@@ -108,112 +127,188 @@ export function Tasks() {
         )}
       </Header>
       <Tabs
-        tabs={[
-          ["open", "งานค้าง"],
-          ["pending", "รอรับ"],
-          ["today", "วันนี้"],
-          ["overdue", "เกินนัด"],
-          ["waiting", "นัดทั้งหมด"],
-          ["member", "รอสมาชิก"],
-          ["team", "รอทีม"],
-          ...(manage ? [["returned", "รอจัดคน"]] : []),
-          ["done", "ปิดแล้ว"],
-          ["all", "ทั้งหมด"],
-        ].map(([id, label]) => ({
+        tabs={tabs.map((id) => ({
           id,
-          label,
+          label: taskLabels[id],
           count: jobs.filter(tests[id]).length,
         }))}
         active={selected}
-        onChange={(tab) => patch({ tab, filter: undefined })}
+        onChange={(tab) => patch({ tab, filter: undefined, id: undefined })}
       />
       <List<TaskRow>
         tableId="followup"
-        rows={jobs.filter(tests[selected] || tests.open)}
-        columns={[
-          {
-            id: "member",
-            name: "สมาชิก",
-            width: 180,
-            value: (r) => r.name,
-            cell: (r) => (
-              <Name
-                value={r.name}
-                secondary={(r.language || "").toUpperCase() + " · " + r.hours}
-              />
-            ),
-          },
-          {
-            id: "subject",
-            name: "งาน",
-            width: 178,
-            grow: 2,
-            value: (r) => r.subject,
-            cell: (r) => r.subject,
-          },
-          {
-            id: "due",
-            name: "ครบกำหนด",
-            width: 135,
-            value: (r) => r.due,
-            cell: (r) => (
-              <span className={!closed(r) && r.due < d.now ? "op-alert" : ""}>
-                {dateTime(r.due)}
-              </span>
-            ),
-          },
-          {
-            id: "owner",
-            name: "ผู้รับงาน",
-            width: 148,
-            value: (r) => r.assignee,
-            cell: (r) => r.assignee || "รอจัดคน",
-          },
-          {
-            id: "status",
-            name: "สถานะ",
-            width: 163,
-            value: (r) => r.state,
-            cell: (r) => (
-              <Badge
-                value={
-                  closed(r) ? "done" : r.due < d.now ? "failed" : "pending"
-                }
-              >
-                {status(r, d.now)}
-              </Badge>
-            ),
-          },
-          {
-            id: "open",
-            name: "",
-            right: true,
-            width: 90,
-            cell: (r) => (
-              <Button kind="flat" onClick={() => patch({ id: r.id })}>
-                {(r.mine && r.state === "pending") || r.offeredToMe
-                  ? "ดูและรับ"
-                  : "เปิดงาน"}
-              </Button>
-            ),
-          },
-        ]}
-        filters={
-          manage
+        rows={jobs
+          .filter(tests[selected])
+          .sort(
+            (a, b) =>
+              Number(closed(a)) - Number(closed(b)) ||
+              (closed(a)
+                ? b.updated.localeCompare(a.updated)
+                : a.due.localeCompare(b.due)),
+          )}
+        columns={(
+          [
+            {
+              id: "member",
+              name: "สมาชิก",
+              width: mid ? 139 : 160,
+              value: (r) => r.name,
+              cell: (r) => (
+                <Name
+                  value={r.name}
+                  secondary={
+                    isMobile && !mid
+                      ? r.subject
+                      : r.language.toUpperCase() +
+                        " · " +
+                        (r.hours || "ไม่ระบุเวลา")
+                  }
+                />
+              ),
+            },
+            {
+              id: "subject",
+              name: "งาน",
+              width: mid ? 163 : 208,
+              grow: 2,
+              value: (r) => r.subject,
+              cell: (r) => (
+                <div className="task-cell">
+                  <span>{r.subject}</span>
+                  <small>
+                    {mid
+                      ? (activity(r).at(-1)?.action || status(r)) +
+                        " · " +
+                        dateTime(activity(r).at(-1)?.at ?? r.updated)
+                      : nextStep(r, manage)}
+                  </small>
+                </div>
+              ),
+            },
+            {
+              id: "due",
+              name: "ครบกำหนด",
+              width: mid ? 111 : 130,
+              value: (r) => r.due,
+              cell: (r) => (
+                <span className={!closed(r) && r.due < d.now ? "op-alert" : ""}>
+                  {dateTime(r.due)}
+                  {!closed(r) && r.due < d.now && (
+                    <small className="task-over">เกินกำหนด</small>
+                  )}
+                </span>
+              ),
+            },
+            {
+              id: "owner",
+              name: "ผู้รับงาน",
+              width: 148,
+              value: (r) => r.assignee,
+              cell: (r) => r.assignee || "รอจัดคน",
+            },
+            {
+              id: "status",
+              name: mid ? "สถานะ / ผู้รับงาน" : "สถานะ",
+              width: mid ? 140 : 127,
+              value: (r) => r.state,
+              cell: (r) => (
+                <div className="task-cell">
+                  <Badge
+                    value={
+                      closed(r) ? "done" : r.due < d.now ? "failed" : "pending"
+                    }
+                  >
+                    {status(r)}
+                  </Badge>
+                  {mid && <small>{r.assignee || "รอจัดคน"}</small>}
+                </div>
+              ),
+            },
+            {
+              id: "progress",
+              name: "ความเคลื่อนไหวล่าสุด",
+              width: 185,
+              grow: 1,
+              value: (r) => activity(r).at(-1)?.at ?? r.updated,
+              cell: (r) => (
+                <div className="task-cell">
+                  <span>{activity(r).at(-1)?.action || states[r.state]}</span>
+                  <small>
+                    {dateTime(activity(r).at(-1)?.at ?? r.updated)} ·{" "}
+                    {activity(r).at(-1)?.by || r.assignee}
+                  </small>
+                </div>
+              ),
+            },
+            {
+              id: "open",
+              name: "",
+              right: true,
+              width: mid ? 80 : 90,
+              cell: (r) => (
+                <Button kind="flat" onClick={() => patch({ id: r.id })}>
+                  {(r.mine && r.state === "pending") || r.offeredToMe
+                    ? "ดูและรับ"
+                    : "เปิดงาน"}
+                </Button>
+              ),
+            },
+          ] satisfies Col<TaskRow>[]
+        ).filter((c) => !mid || !["owner", "progress"].includes(c.id))}
+        filters={[
+          ...[
+            "today",
+            "waiting",
+            "member",
+            "team",
+            "requested",
+            ...(manage ? ["returned"] : []),
+            ...(selected === "all" ? ["cancelled"] : []),
+          ].map((id) => ({ id, name: taskLabels[id], match: tests[id] })),
+          ...(manage
             ? d.staff
                 .filter((s) => ["R", "C"].includes(s.role))
                 .map((s) => ({
                   id: s.id,
                   name: s.name,
-                  match: (r) => r.owner === s.id,
+                  match: (r: TaskRow) => r.owner === s.id,
                 }))
-            : []
-        }
+            : []),
+        ]}
         onOpen={(r) => patch({ id: r.id })}
         placeholder="ค้นหาสมาชิก งาน หรือผู้รับ"
         searchText={(r) => [r.subject, r.name, r.assignee].join(" ")}
         empty="ไม่มีงานในรายการนี้"
       />
+      {q.id && (
+        <Drawer
+          opened
+          position="right"
+          size={isMobile ? "100%" : 536}
+          zIndex={190}
+          trapFocus={!editing}
+          closeOnEscape={!editing}
+          closeOnClickOutside={!editing}
+          title={
+            <strong>
+              {r?.name || "รายละเอียดงาน"} · รุ่น {d.cohort.number}
+            </strong>
+          }
+          classNames={{ body: "task-body", header: "task-head" }}
+          overlayProps={{ opacity: 0.17 }}
+          closeButtonProps={{ "aria-label": "ปิดรายละเอียดงาน" }}
+          onClose={close}
+        >
+          {r ? (
+            <TaskDetail key={r.id} row={r} />
+          ) : (
+            <Empty
+              title="งานเปลี่ยนผู้รับผิดชอบหรือไม่มีสิทธิ์แล้ว"
+              action={<Button onClick={close}>กลับรายการ</Button>}
+            />
+          )}
+        </Drawer>
+      )}
     </>
   );
 }
@@ -224,6 +319,8 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
   const manage = can("task.move");
   const back = { ...q, id: undefined };
   const base = { id: r.id, revision: r.version };
+  const entries = activity(r);
+  const latest = entries.at(-1);
   const request =
     r.source === "callback" && d.context.pages.includes("needs")
       ? byId(d.needs, r.ref)
@@ -278,7 +375,26 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
         title,
         submit: title,
         note: r.subject + " · " + r.name,
-        fields,
+        fields:
+          action === "defer"
+            ? [
+                ...fields,
+                {
+                  key: "warning",
+                  type: "custom",
+                  optional: true,
+                  label: "",
+                  render: (v) =>
+                    v.waitingFor === "call" &&
+                    outsideHours(r.hours, String(v.due)) ? (
+                      <p className="inline-warning" role="alert">
+                        นอกเวลาที่สมาชิกสะดวก {r.hours} น. (ไทย)
+                        ตรวจเวลาที่ตกลงกันอีกครั้ง
+                      </p>
+                    ) : null,
+                },
+              ]
+            : fields,
         initial: {
           due: r.due > d.now ? r.due : future(24),
           waitingFor: r.waitingFor || "call",
@@ -294,205 +410,283 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
   const result = { ...reason, label: "ผลการติดต่อและสิ่งที่รับปาก", max: 600 };
   return (
     <>
-      <Header back={back} title={r.name}>
-        <Badge value={closed(r) ? "done" : "pending"}>{status(r, d.now)}</Badge>
-      </Header>
-      <div className="scroll-page">
-        <div className="readable op-detail">
-          <h2>{r.subject}</h2>
-          <p>{r.instructions}</p>
-          {request && !enterResult && (manage || closed(r)) && (
-            <Button onClick={() => go({ view: "needs", id: r.ref })}>
-              ดูคำขอ
-            </Button>
-          )}
-          {enterResult && (
-            <p className="op-note">เมื่อลงผลในคำขอ งานติดต่อกลับนี้จะปิดให้เอง</p>
-          )}
-          {manage && closed(r) && !canReopen && (
-            <p className="op-note">เหตุที่ต้องติดตามสิ้นสุดแล้ว ดูผลล่าสุดในประวัติงาน</p>
-          )}
-          <DetailLine
-            name="นัด/กิจกรรม"
-            value={byId(d.meetings, r.event)?.title || "ติดตามส่วนตัว"}
-          />
-          <DetailLine name="มอบให้" value={r.assignee || "รอหัวหน้าจัดคน"} />
-          <DetailLine name="กำหนดล่าสุด" value={dateTime(r.due)} />
-          {r.due !== r.firstDue && (
-            <DetailLine name="กำหนดเดิม" value={dateTime(r.firstDue)} />
-          )}
-          <DetailLine
-            name="ภาษากับเวลาที่สะดวก"
-            value={r.language.toUpperCase() + " · " + (r.hours || "ไม่ระบุ")}
-          />
-          {r.offeredName && (
+      <div className="op-detail task-detail">
+        <Badge value={closed(r) ? "done" : "pending"}>{status(r)}</Badge>
+        <h2>{r.subject}</h2>
+        <div className="task-next">
+          <strong>{nextStep(r, manage)}</strong>
+          {latest && (
             <p>
-              รอ {r.offeredName} รับช่วง · กำหนดใหม่ {dateTime(r.offeredDue!)} ·{" "}
-              {r.assignee} ยังดูแลงานนี้จนกว่าผู้รับใหม่จะยืนยัน
+              {latest?.by} · {dateTime(latest?.at)}
+              <br />
+              {latest?.reason}
             </p>
           )}
-          <div className="op-actions">
-            {r.offeredToMe && (
-              <>
-                <Button
-                  kind="primary"
-                  disabled={busy}
-                  onClick={() => run("task.accept", base)}
-                >
-                  รับช่วงงานนี้
-                </Button>
-                <Button
-                  onClick={() => update("return", "ไม่รับช่วง", [reason], true)}
-                >
-                  ไม่รับช่วง
-                </Button>
-              </>
+        </div>
+        {r.waitingFor === "call" &&
+          !closed(r) &&
+          outsideHours(r.hours, r.due) && (
+            <p className="inline-warning">
+              นัดโทรอยู่นอกเวลาที่สมาชิกสะดวก {r.hours} น. (ไทย)
+            </p>
+          )}
+        <p>{r.instructions}</p>
+        {request && !enterResult && (manage || closed(r)) && (
+          <Button onClick={() => go({ view: "needs", id: r.ref })}>
+            ดูคำขอ
+          </Button>
+        )}
+        {enterResult && (
+          <p className="op-note">เมื่อลงผลในคำขอ งานติดต่อกลับนี้จะปิดให้เอง</p>
+        )}
+        {manage && closed(r) && !canReopen && (
+          <p className="op-note">เหตุที่ต้องติดตามสิ้นสุดแล้ว ดูผลล่าสุดในประวัติงาน</p>
+        )}
+        <DetailLine
+          name="นัด/กิจกรรม"
+          value={byId(d.meetings, r.event)?.title || "ติดตามส่วนตัว"}
+        />
+        <DetailLine name="มอบให้" value={r.assignee || "รอหัวหน้าจัดคน"} />
+        <DetailLine
+          name="กำหนดล่าสุด"
+          value={
+            <span className={!closed(r) && r.due < d.now ? "op-alert" : ""}>
+              {dateTime(r.due)}
+              {!closed(r) && r.due < d.now ? " · เกินกำหนด" : ""}
+            </span>
+          }
+        />
+        {r.accepted && (
+          <DetailLine name="รับงานเมื่อ" value={dateTime(r.accepted)} />
+        )}
+        {r.ended && <DetailLine name="สิ้นสุดเมื่อ" value={dateTime(r.ended)} />}
+        {r.due !== r.firstDue && (
+          <DetailLine name="กำหนดเดิม" value={dateTime(r.firstDue)} />
+        )}
+        <DetailLine
+          name="ภาษากับเวลาที่สะดวก"
+          value={r.language.toUpperCase() + " · " + (r.hours || "ไม่ระบุ")}
+        />
+        {r.offeredName && (
+          <p>
+            รอ {r.offeredName} รับช่วง · กำหนดใหม่ {dateTime(r.offeredDue!)} ·{" "}
+            {r.assignee} ยังดูแลงานนี้จนกว่าผู้รับใหม่จะยืนยัน
+          </p>
+        )}
+        <div className="op-actions">
+          {can("task.remind") &&
+            manage &&
+            !!r.owner &&
+            !closed(r) &&
+            !r.offered && (
+              <Button
+                kind="primary"
+                disabled={busy || requested(r)}
+                onClick={() =>
+                  update("remind", "ขอความคืบหน้า", [
+                    { ...reason, label: "ฝากถึงผู้รับงาน" },
+                  ])
+                }
+              >
+                {requested(r) ? "รอผู้รับงานอัปเดต" : "ขอความคืบหน้า"}
+              </Button>
             )}
-            {r.mine &&
-              !closed(r) &&
-              r.canContact &&
-              (r.state === "pending" ? (
-                <Button
-                  icon={Check}
-                  disabled={busy}
-                  kind="primary"
-                  onClick={() => run("task.accept", base)}
-                >
-                  รับงาน
-                </Button>
-              ) : (
-                <>
-                  {d.chat?.threads.some(
-                    (t) => t.person === r.person && !t.restricted,
-                  ) && (
+          {manage &&
+            d.context.pages.includes("members") &&
+            byId(d.people, r.person) && (
+              <Button
+                onClick={() =>
+                  go({
+                    view: "members",
+                    id: r.person,
+                    from: "tasks",
+                    owner: r.id,
+                  })
+                }
+              >
+                เปิดประวัติสมาชิก
+              </Button>
+            )}
+          {r.offeredToMe && (
+            <>
+              <Button
+                kind="primary"
+                disabled={busy}
+                onClick={() => run("task.accept", base)}
+              >
+                รับช่วงงานนี้
+              </Button>
+              <Button
+                onClick={() => update("return", "ไม่รับช่วง", [reason], true)}
+              >
+                ไม่รับช่วง
+              </Button>
+            </>
+          )}
+          {r.mine &&
+            !closed(r) &&
+            r.canContact &&
+            (r.state === "pending" ? (
+              <Button
+                icon={Check}
+                disabled={busy}
+                kind="primary"
+                onClick={() => run("task.accept", base)}
+              >
+                รับงาน
+              </Button>
+            ) : (
+              <>
+                {d.chat?.threads.some(
+                  (t) => t.person === r.person && !t.restricted,
+                ) && (
+                  <Button
+                    icon={MessagesSquare}
+                    onClick={() =>
+                      go({
+                        view: "chats",
+                        id: "rm." + r.person,
+                        from: "tasks",
+                        owner: r.id,
+                      })
+                    }
+                  >
+                    แชตกับสมาชิก
+                  </Button>
+                )}
+                {r.contact && (
+                  <a className="btn" href={"tel:" + r.contact}>
+                    <Phone size={15} />
+                    {r.contact}
+                  </a>
+                )}
+                {d.context.pages.includes("members") &&
+                  byId(d.people, r.person) && (
                     <Button
                       icon={MessagesSquare}
                       onClick={() =>
                         go({
-                          view: "chats",
-                          id: "rm." + r.person,
+                          view: "members",
+                          id: r.person,
                           from: "tasks",
                           owner: r.id,
                         })
                       }
                     >
-                      แชตกับสมาชิก
+                      เปิดประวัติสมาชิก
                     </Button>
                   )}
-                  {r.contact && (
-                    <a className="btn" href={"tel:" + r.contact}>
-                      <Phone size={15} />
-                      {r.contact}
-                    </a>
-                  )}
-                  {d.context.pages.includes("members") &&
-                    byId(d.people, r.person) && (
-                      <Button
-                        icon={MessagesSquare}
-                        onClick={() => go({ view: "members", id: r.person })}
-                      >
-                        เปิดประวัติสมาชิก
-                      </Button>
-                    )}
+                <Button
+                  icon={CalendarClock}
+                  onClick={() =>
+                    update("defer", "นัดติดตาม", [
+                      {
+                        type: "select",
+                        key: "waitingFor",
+                        label: "รออะไร",
+                        options: [
+                          { value: "call", label: "นัดโทร" },
+                          { value: "member", label: "รอสมาชิก" },
+                          { value: "team", label: "รอทีม" },
+                        ],
+                      },
+                      result,
+                      deadline,
+                    ])
+                  }
+                >
+                  นัดครั้งถัดไป
+                </Button>
+                {can("task.progress") && (
                   <Button
-                    icon={CalendarClock}
                     onClick={() =>
-                      update("defer", "นัดติดตาม", [
+                      update("progress", "บันทึกความคืบหน้า", [
                         {
-                          type: "select",
-                          key: "waitingFor",
-                          label: "รออะไร",
-                          options: [
-                            { value: "call", label: "นัดโทร" },
-                            { value: "member", label: "รอสมาชิก" },
-                            { value: "team", label: "รอทีม" },
-                          ],
+                          ...reason,
+                          label: "ทำอะไรแล้วและเหลืออะไรต่อ",
+                          hint: "บันทึกภายในทีม งานนี้จะยังเปิดอยู่",
                         },
-                        result,
-                        deadline,
                       ])
                     }
                   >
-                    นัดครั้งถัดไป
+                    บันทึกความคืบหน้า
                   </Button>
-                  {enterResult ? (
-                    <Button
-                      icon={ClipboardCheck}
-                      kind="primary"
-                      onClick={() => go({ view: "needs", id: r.ref })}
-                    >
-                      ดูคำขอและลงผลการติดต่อ
-                    </Button>
-                  ) : (
-                    <Button
-                      icon={ClipboardCheck}
-                      kind="primary"
-                      onClick={() =>
-                        update("close", "บันทึกผลและปิดงาน", [result])
-                      }
-                    >
-                      บันทึกผลและปิดงาน
-                    </Button>
-                  )}
-                </>
-              ))}
-            {r.mine && !closed(r) && (
+                )}
+                {enterResult ? (
+                  <Button
+                    icon={ClipboardCheck}
+                    kind="primary"
+                    onClick={() => go({ view: "needs", id: r.ref })}
+                  >
+                    ดูคำขอและลงผลการติดต่อ
+                  </Button>
+                ) : (
+                  <Button
+                    icon={ClipboardCheck}
+                    kind="primary"
+                    onClick={() => update("close", "บันทึกผลและปิดงาน", [result])}
+                  >
+                    บันทึกผลและปิดงาน
+                  </Button>
+                )}
+              </>
+            ))}
+          {r.mine && !closed(r) && (
+            <Button
+              icon={CornerUpLeft}
+              onClick={() => update("return", "คืนหัวหน้า", [reason], true)}
+            >
+              คืนหัวหน้า
+            </Button>
+          )}
+          {manage &&
+            (!closed(r) || canReopen) &&
+            (closed(r) ? (
               <Button
-                icon={CornerUpLeft}
-                onClick={() => update("return", "คืนหัวหน้า", [reason], true)}
+                onClick={() =>
+                  update("reopen", "เปิดงานใหม่", [reason, deadline])
+                }
               >
-                คืนหัวหน้า
+                เปิดงานใหม่
               </Button>
-            )}
-            {manage &&
-              (!closed(r) || canReopen) &&
-              (closed(r) ? (
+            ) : (
+              <>
                 <Button
+                  icon={ArrowRightLeft}
+                  disabled={!owner.options?.length}
                   onClick={() =>
-                    update("reopen", "เปิดงานใหม่", [reason, deadline])
+                    update("move", "โอนงาน", [owner, deadline, reason])
                   }
                 >
-                  เปิดงานใหม่
+                  โอนงาน
                 </Button>
-              ) : (
-                <>
-                  <Button
-                    icon={ArrowRightLeft}
-                    disabled={!owner.options?.length}
-                    onClick={() =>
-                      update("move", "โอนงาน", [owner, deadline, reason])
-                    }
-                  >
-                    โอนงาน
-                  </Button>
-                  <Button
-                    kind="danger"
-                    onClick={() => update("cancel", "ยกเลิกงาน", [reason])}
-                  >
-                    ยกเลิกงาน
-                  </Button>
-                </>
-              ))}
-          </div>
-          {r.mine && !r.canContact && !closed(r) && (
-            <p>สมาชิกพักการติดต่อแล้ว กรุณาคืนงานให้หัวหน้าตรวจ</p>
-          )}
-          <h3>ประวัติงาน</h3>
-          {r.history
-            .slice()
-            .reverse()
-            .map((u, i) => (
-              <div className="op-entry" key={i}>
-                <strong>
-                  {u.action} · {u.by}
-                </strong>
-                <small>
-                  {dateTime(u.at)} {byId(d.staff, u.owner)?.name}
-                </small>
-                <p>{u.reason}</p>
-              </div>
+                <Button
+                  kind="danger"
+                  onClick={() => update("cancel", "ยกเลิกงาน", [reason])}
+                >
+                  ยกเลิกงาน
+                </Button>
+              </>
             ))}
         </div>
+        {r.mine && !r.canContact && !closed(r) && (
+          <p>สมาชิกพักการติดต่อแล้ว กรุณาคืนงานให้หัวหน้าตรวจ</p>
+        )}
+        <h3>ประวัติงาน</h3>
+        {entries
+          .slice()
+          .reverse()
+          .map((u, i) => (
+            <div className="op-entry" key={i}>
+              <strong>
+                {u.action} · {u.by}
+              </strong>
+              <small>
+                {dateTime(u.at)} {byId(d.staff, u.owner)?.name}
+              </small>
+              <p>{u.reason}</p>
+            </div>
+          ))}
       </div>
     </>
   );

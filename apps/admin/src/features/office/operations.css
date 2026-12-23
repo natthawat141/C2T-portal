@@ -133,3 +133,127 @@ button.op-link:hover {
 .op-search input:focus {
   outline: none;
 }
+
+.task-cell {
+  display: grid;
+  max-width: 100%;
+  line-height: 1.5;
+  text-align: left;
+  min-width: 0;
+}
+.task-cell > span,
+.task-cell > small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.task-cell small,
+.task-over {
+  display: block;
+  font-size: 12px;
+}
+.task-cell small,
+.task-next p {
+  color: var(--muted);
+}
+.task-head {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 20px;
+}
+.task-body {
+  padding: 20px 22px 40px;
+  font-size: 14px;
+}
+.task-detail {
+  overflow-wrap: anywhere;
+}
+.task-detail h2 {
+  font-size: 18px;
+  margin: 10px 0;
+}
+.task-detail h3 {
+  font-size: 15px;
+}
+.task-next {
+  margin-block: 14px;
+  border-left: 3px solid var(--accent);
+  padding: 4px 0 4px 14px;
+}
+.task-next p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.task-detail .op-actions {
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+
+.member-overview section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 24px;
+}
+.member-overview p,
+.member-steps span,
+.member-job small {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.member-overview h3 {
+  font-size: 14px;
+  margin: 16px 0 6px;
+}
+.member-overview h2 {
+  font-size: 16px;
+}
+.member-steps {
+  padding-left: 22px;
+  margin: 22px 0;
+}
+.member-steps li {
+  margin: 14px 0;
+}
+.member-steps span,
+.member-job small {
+  display: block;
+}
+.member-overview .line-row {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.member-job small.op-alert {
+  color: var(--danger);
+}
+
+.sub-options {
+  flex: none;
+  min-width: 0;
+}
+.sub-options .tabs {
+  gap: 6px;
+  min-height: 40px;
+  padding-block: 6px;
+}
+.sub-options .tabs button {
+  min-height: 30px;
+  padding-inline: 11px;
+  border-radius: 6px;
+}
+.sub-options .tabs button.selected,
+.sub-options .tabs button:hover {
+  background: var(--wash);
+}
+.sub-options .tabs button.selected:after {
+  display: none;
+}
+
+.member-overview section > h2 {
+  line-height: 1.55;
+  margin: 0 0 10px;
+}
+.member-overview section > h2 + p {
+  margin-top: 0;
+}

@@ -1,4 +1,10 @@
-import { useState, type ReactNode, useMemo } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  useMemo,
+} from "react";
 import { Checkbox, Menu, Popover } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import {
@@ -52,6 +58,10 @@ type Input<T> = {
   noSave?: boolean;
   compact?: boolean;
 };
+const positions = new Map<
+  string,
+  { page: number; size: number; top: number; left: number }
+>();
 export function List<T extends { id: string }>({
   rows,
   columns,
@@ -83,8 +93,44 @@ export function List<T extends { id: string }>({
   const [hidden, hide] = useState(() =>
     columns.filter((c) => c.optional).map((c) => c.id),
   );
-  const [pageSize, setPageSize] = useState(20),
-    [page, setPage] = useState(0);
+  const listKey = JSON.stringify([
+    storage,
+    d.cohort.id,
+    q.event,
+    q.group,
+    q.owner,
+    q.filter,
+    q.query,
+    q.sort,
+    q.kind,
+    q.start,
+    q.end,
+  ]);
+  const body = useRef<HTMLDivElement>(null);
+  const [pageSize, setPageSize] = useState(
+      () => positions.get(listKey)?.size ?? 20,
+    ),
+    [page, setPage] = useState(() => positions.get(listKey)?.page ?? 0);
+  useLayoutEffect(() => {
+    const el = body.current,
+      last = positions.get(listKey);
+    setPage(last?.page ?? 0);
+    if (last) setPageSize(last.size);
+    if (el) el.scrollTo(last?.left ?? 0, last?.top ?? 0);
+  }, [listKey]);
+  useLayoutEffect(() => {
+    const el = body.current;
+    return () => {
+      if (!el) return;
+      if (positions.size >= 100) positions.delete([...positions.keys()][0]);
+      positions.set(listKey, {
+        page,
+        size: pageSize,
+        top: el.scrollTop,
+        left: el.scrollLeft,
+      });
+    };
+  }, [pageSize, page, listKey, narrow]);
   const [picked, pick] = useState<string[]>([]);
   const [saved, save] = useState<Saved[]>(() => {
     try {
@@ -437,7 +483,7 @@ export function List<T extends { id: string }>({
           }
         />
       ) : narrow ? (
-        <div className="grid-scroll compact-records">
+        <div ref={body} className="grid-scroll compact-records">
           {bulk && (
             <div className="compact-bulk">
               <Checkbox
@@ -541,7 +587,7 @@ export function List<T extends { id: string }>({
           </ul>
         </div>
       ) : (
-        <div className="grid-scroll">
+        <div ref={body} className="grid-scroll">
           <table className="record-table" style={{ minWidth: totalMin }}>
             <colgroup>
               {bulk && <col style={{ width: 40 }} />}

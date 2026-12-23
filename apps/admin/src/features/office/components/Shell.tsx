@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Drawer, Menu, Modal, ScrollArea } from "@mantine/core";
 import {
+  Layers,
+  ListTodo,
   PanelLeftClose,
   ArrowLeftRight,
   Search,
@@ -28,12 +30,56 @@ function Side({ hide }: { hide: () => void }) {
     switchProfile,
     logout,
     session,
+    chooseDesk,
     switchContext,
   } = useOffice();
   const [selecting, setSelecting] = useState(false);
   const short = compact && !isMobile;
   const stats = badges(d);
-  const groups = [...new Set(d.context.pages.map((k) => links[k][2]))];
+  const pages = d.context.pages;
+  const clustered: Partial<Record<PageKey, PageKey>> = {
+    queue: "tasks",
+    history: "members",
+    needs: "cases",
+    alumni: "members",
+    invitations: "schedule",
+  };
+  const parent = (k: PageKey) => {
+    const x = clustered[k];
+    return x && pages.includes(x) ? x : k;
+  };
+  const main = pages.filter((k) => parent(k) === k);
+  const groups = [...new Set(main.map((k) => links[k][2]))];
+  const many = session.contexts.length > 1 && d.context.role !== "M";
+  const active = parent(q.view);
+  const entry = (k: PageKey, child = false) => {
+    const [name, Icon] = links[k];
+    const text = k === "chats" && d.context.role === "M" ? "แชตของฉัน" : name;
+    const label =
+      k === "cases" && active !== "cases" && parent("needs") === "cases"
+        ? (stats.cases || 0) + (stats.needs || 0)
+        : stats[k];
+    return (
+      <button
+        key={k}
+        className={
+          "nav-row" +
+          (child ? " nav-child" : "") +
+          (q.view === k ? " current" : "")
+        }
+        title={text}
+        aria-current={q.view === k ? "page" : undefined}
+        onClick={() => {
+          go({ view: k });
+          hide();
+        }}
+      >
+        <Icon size={16} />
+        <span>{text}</span>
+        {!!label && <em>{label}</em>}
+      </button>
+    );
+  };
   const scope = session.contexts.filter((x) => x.cohort === d.context.cohort);
   return (
     <aside className={"side" + (short ? " mini" : "")}>
@@ -112,6 +158,20 @@ function Side({ hide }: { hide: () => void }) {
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
+      {many && (
+        <button
+          className="nav-row nav-cohort"
+          onClick={() => chooseDesk()}
+          title="กลับไปเลือกรุ่น"
+          aria-label={"เลือกรุ่น · รุ่น " + d.cohort.number + " " + d.cohort.label}
+        >
+          <Layers size={16} />
+          <span>
+            รุ่น {d.cohort.number} · {d.cohort.label}
+          </span>
+          <ChevronsUpDown size={13} />
+        </button>
+      )}
       <button
         className="nav-row searchlink"
         title="ค้นหา"
@@ -128,33 +188,41 @@ function Side({ hide }: { hide: () => void }) {
         {groups.map((group, i) => (
           <div key={group} className="nav-group">
             {i > 0 && <div className="nav-section">{group}</div>}
-            {d.context.pages
+            {main
               .filter((k) => links[k][2] === group)
-              .map((k) => {
-                const [name, Icon] = links[k];
-                const text =
-                  k === "chats" && d.context.role === "M" ? "แชตของฉัน" : name;
-                return (
-                  <button
-                    className={"nav-row" + (q.view === k ? " current" : "")}
-                    key={k}
-                    title={text}
-                    aria-current={q.view === k ? "page" : undefined}
-                    onClick={() => {
-                      go({ view: k });
-                      hide();
-                    }}
-                  >
-                    <Icon size={16} />
-                    <span>{text}</span>
-                    {!!stats[k] && <em>{stats[k]}</em>}
-                  </button>
-                );
-              })}
+              .map((k) => (
+                <div key={k}>
+                  {entry(k)}
+                  {!short &&
+                    active === k &&
+                    pages
+                      .filter((child) => child !== k && parent(child) === k)
+                      .map((child) => entry(child, true))}
+                  {k === "tasks" &&
+                    d.context.role === "R" &&
+                    session.contexts.filter((c) => c.role === "R").length >
+                      1 && (
+                      <button
+                        className="nav-row nav-child"
+                        title="งานของฉันทุกรุ่น"
+                        onClick={() => chooseDesk(true)}
+                      >
+                        <ListTodo size={16} />
+                        <span>งานของฉันทุกรุ่น</span>
+                      </button>
+                    )}
+                </div>
+              ))}
           </div>
         ))}
       </nav>
       <div className="side-footer">
+        {many && !short && (
+          <button className="nav-row nav-return" onClick={() => chooseDesk()}>
+            <Layers size={15} />
+            <span>กลับไปเลือกรุ่น</span>
+          </button>
+        )}
         <button
           className="nav-row"
           title="เลือกบัญชีสาธิต"
@@ -212,6 +280,15 @@ export function Palette({ close }: { close: () => void }) {
       view: k,
       value: links[k][0],
     }));
+  if (d.context.pages.includes("tasks"))
+    d.tasks.forEach((t) =>
+      items.push({
+        key: "task:" + t.id,
+        id: t.id,
+        view: "tasks",
+        value: t.name + " · " + t.subject,
+      }),
+    );
   if (d.context.pages.includes("members"))
     d.people.forEach((p) =>
       items.push({

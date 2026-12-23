@@ -279,26 +279,33 @@ export function Header({
         {crumb}
       </div>
       <div className="head-tools">
-        {!global && (d.context.role !== "M" || scopes.length > 1) && (
-          <Actions
-            items={scopes.map((c) => ({
-              label:
-                "รุ่น " +
-                d.courses.find((x) => x.id === c.cohort)?.number +
-                " · " +
-                d.courses.find((x) => x.id === c.cohort)?.label,
-              icon: c.grant === d.context.grant ? Check : undefined,
-              run: () => switchContext(c),
-            }))}
-            trigger={
-              <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
-                <span>รุ่น {d.cohort.number}</span>
-                <span> · {d.cohort.label}</span>
-                <ChevronDown size={13} />
-              </button>
-            }
-          />
-        )}
+        {!global &&
+          (d.context.role !== "M" || scopes.length > 1) &&
+          (scopes.length === 1 ? (
+            <span className="cohort-picker scope-static">
+              <span>รุ่น {d.cohort.number}</span>
+              <span> · {d.cohort.label}</span>
+            </span>
+          ) : (
+            <Actions
+              items={scopes.map((c) => ({
+                label:
+                  "รุ่น " +
+                  d.courses.find((x) => x.id === c.cohort)?.number +
+                  " · " +
+                  d.courses.find((x) => x.id === c.cohort)?.label,
+                icon: c.grant === d.context.grant ? Check : undefined,
+                run: () => switchContext(c),
+              }))}
+              trigger={
+                <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
+                  <span>รุ่น {d.cohort.number}</span>
+                  <span> · {d.cohort.label}</span>
+                  <ChevronDown size={13} />
+                </button>
+              }
+            />
+          ))}
         {aside}
         {children}
       </div>

@@ -1,6 +1,6 @@
 import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
-import { useState } from "react";
+import { MemberOverview } from "./MemberOverview";
 import {
   FileUp,
   Phone,
@@ -410,16 +410,53 @@ export function Members() {
   );
 }
 function MemberProfile({ person: m }: { person: Person }) {
-  const { d, can, q, go } = useOffice();
+  const { d, can, q, go, patch } = useOffice();
   const { note, personActions, assign, createCase, need, approve } =
     useActions();
-  const [tab, set] = useState("activity");
+  const active = m.status === "approved";
+  const extra = [
+    { id: "activity", label: "ความเคลื่อนไหว", icon: History },
+    ...(active && d.context.pages.includes("history")
+      ? [{ id: "calls", label: "การโทร", icon: Phone }]
+      : []),
+    ...(active && can("member.note")
+      ? [{ id: "notes", label: "โน้ต", icon: FileText }]
+      : []),
+  ];
+  const service = [
+    ...(active && d.context.pages.includes("cases")
+      ? [{ id: "cases", label: "เคสบริการ", icon: MessagesSquare }]
+      : []),
+    ...(active && d.context.pages.includes("needs")
+      ? [{ id: "needs", label: "คำขอ", icon: ClipboardList }]
+      : []),
+  ];
+  const academic = active
+    ? [
+        { id: "schedule", label: "นัดหมาย", icon: CalendarDays },
+        ...(d.surveys.length
+          ? [{ id: "surveys", label: "แบบสำรวจ", icon: ClipboardList }]
+          : []),
+      ]
+    : [];
+  const groups = [
+    { id: "overview", label: "ภาพรวม", items: [{ id: "overview" }] },
+    { id: "activity", label: "ประวัติการติดต่อ", items: extra },
+    { id: service[0]?.id, label: "งานบริการ", items: service },
+    { id: "schedule", label: "การเรียน", items: academic },
+  ].filter((g) => g.items.length);
+  const section =
+    groups.find((g) => g.items.some((i) => i.id === q.section)) ?? groups[0];
+  const tab = section.items.find((i) => i.id === q.section)?.id ?? section.id;
+  const set = (section: string) => patch({ section }, true);
   const history = d.history.filter((x) => x.person === m.id),
     cases = d.cases.filter((x) => x.person === m.id),
     needs = d.needs.filter((x) => x.person === m.id),
     invites = d.invites.filter((x) => x.person === m.id);
-  const back = { ...q, id: undefined };
-  const active = m.status === "approved";
+  const back =
+    q.from === "tasks" && q.owner
+      ? { view: "tasks" as const, id: q.owner }
+      : { ...q, id: undefined, section: undefined };
   return (
     <>
       <Header title={m.name} back={back}>
@@ -460,48 +497,28 @@ function MemberProfile({ person: m }: { person: Person }) {
       <div className="detail">
         <div className="detail-main">
           <Tabs
-            active={tab}
+            active={section.id}
             onChange={set}
-            tabs={[
-              { id: "activity", label: "กิจกรรม", icon: History },
-              d.context.pages.includes("history") && {
-                id: "calls",
-                label: "การโทร",
-                icon: Phone,
-                count: history.filter((x) => x.type === "call").length,
-              },
-              can("member.note") && {
-                id: "notes",
-                label: "โน้ต",
-                icon: FileText,
-              },
-              d.context.pages.includes("cases") && {
-                id: "cases",
-                label: "เคสบริการ",
-                icon: MessagesSquare,
-                count: cases.length,
-              },
-              d.context.pages.includes("needs") && {
-                id: "needs",
-                label: "คำขอ",
-                icon: ClipboardList,
-                count: needs.length,
-              },
-              d.surveys.length > 0 && {
-                id: "surveys",
-                label: "แบบสำรวจ",
-                icon: ClipboardList,
-              },
-              {
-                id: "schedule",
-                label: "นัดหมาย",
-                icon: CalendarDays,
-                count: invites.length,
-              },
-            ]}
+            tabs={groups.map((g) => ({ id: g.id, label: g.label }))}
           />
-          <div className="scroll-page">
+          {section.items.length > 1 && (
+            <div className="sub-options">
+              <Tabs
+                active={tab}
+                tabs={
+                  section.id === "activity"
+                    ? extra
+                    : section.id === "schedule"
+                      ? academic
+                      : service
+                }
+                onChange={set}
+              />
+            </div>
+          )}
+          <div className="scroll-page" key={tab}>
             <div className="readable">
+              {tab === "overview" && <MemberOverview person={m} select={set} />}
               {["activity", "notes", "calls"].includes(tab) && (
                 <>
                   <div className="section-head">

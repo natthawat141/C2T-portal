@@ -25,7 +25,8 @@ type Item = {
   detail: string;
   action: string;
 };
-const theme = ["เร่งด่วน", "รอทีมดำเนินการ", "เตรียมงาน"];
+import { taskTests } from "../lib/tasks";
+const theme = ["เร่งด่วน", "ต้องดำเนินการต่อ", "เตรียมงาน"];
 function workItems(d: OfficeData) {
   const tasks: Item[] = [];
   const can = (key: string) => d.context.actions.includes(key);
@@ -42,6 +43,36 @@ function workItems(d: OfficeData) {
       tasks.push({ priority, label, detail, count, unit, action, to });
   };
   const now = Date.parse(d.now);
+  const tests = taskTests(d.now);
+  const my = !can("task.move");
+  function addTasks(tab: string, label: string, priority: number) {
+    const jobs = d.tasks
+      .filter(tests[tab])
+      .sort((a, b) => a.due.localeCompare(b.due));
+    if (!jobs.length) return;
+    const first = jobs[0];
+    add(
+      priority,
+      label,
+      first.name + " · " + first.subject + " · " + dateTime(first.due),
+      jobs.length,
+      "งาน",
+      my ? "เริ่มงาน" : "ตรวจงาน",
+      { view: "tasks", tab, id: my ? first.id : undefined },
+    );
+  }
+  if (!my) addTasks("returned", "งานรอจัดผู้รับผิดชอบ", 0);
+  if (my) addTasks("requested", "หัวหน้าขอความคืบหน้า", 0);
+  addTasks("overdue", "งานติดตามเกินกำหนด", 0);
+  addTasks("pending", my ? "รอคุณรับงาน" : "ผู้รับยังไม่ยืนยัน", 1);
+  addTasks("today", "ครบกำหนดวันนี้", 1);
+  addTasks("upcoming", "งานติดตามวันถัดไป", 2);
+  const unread =
+    d.chat?.threads.filter((t) => t.unread || t.invited).length ?? 0;
+  add(1, "แชตที่ยังไม่ได้อ่าน", "ข้อความใหม่และคำเชิญเข้าห้อง", unread, "ห้อง", "เปิดแชต", {
+    view: "chats",
+    tab: "unread",
+  });
   const eligible = d.people.filter((p) => p.status === "approved");
   const unowned = eligible.filter((p) => !p.owner).length;
   if (can("member.assign"))
@@ -124,7 +155,7 @@ function workItems(d: OfficeData) {
           "ลงชื่อ",
           { view: "attendance", event, filter: "missing" },
         );
-      if (can("call.assign") && m.respond !== false) {
+      if ((can("call.assign") || can("call.log")) && m.respond !== false) {
         const due = rows.filter(
           (i) => !i.shadow && i.rsvp === "pending" && i.status === "due",
         );
@@ -265,7 +296,11 @@ export function Work() {
   const roles = d.context.pages;
   const people = d.people.filter((p) => p.status === "approved");
   const team = d.workloads.filter((x) => x.assigned || x.waiting || x.due);
-  const link = roles.includes("cohorts") ? "cohorts" : "report";
+  const link = roles.includes("cohorts")
+    ? "cohorts"
+    : roles.includes("report")
+      ? "report"
+      : "schedule";
   return (
     <>
       <Header>
@@ -290,7 +325,7 @@ export function Work() {
               { id: "all", label: "ทั้งหมด", count: all.length },
               ...slices.map((s) => ({
                 id: String(s.index),
-                label: s.index === 1 ? "รอทีม" : s.label,
+                label: s.index === 1 ? "ต้องทำต่อ" : s.label,
                 count: s.items.length,
               })),
             ]}
@@ -352,15 +387,17 @@ export function Work() {
               รุ่น {d.cohort.number} · {d.cohort.label}
               <ChevronRight size={15} />
             </button>
-            <button
-              className="work-metric"
-              onClick={() => go({ view: "members", filter: "approved" })}
-            >
-              <span>
-                {d.context.role === "H" ? "สมาชิกในทีม" : "สมาชิกที่อนุมัติแล้ว"}
-              </span>
-              <strong>{people.length} คน</strong>
-            </button>
+            {roles.includes("members") && (
+              <button
+                className="work-metric"
+                onClick={() => go({ view: "members", filter: "approved" })}
+              >
+                <span>
+                  {d.context.role === "H" ? "สมาชิกในทีม" : "สมาชิกที่อนุมัติแล้ว"}
+                </span>
+                <strong>{people.length} คน</strong>
+              </button>
+            )}
             <button
               className="work-metric"
               onClick={() => go({ view: "schedule", filter: "published" })}
@@ -396,23 +433,25 @@ export function Work() {
               </button>
             ))}
           </section>
-          {team.length > 0 && roles.includes("queue") && (
-            <section>
-              <h3>ผู้ดูแลหลัก</h3>
-              {team
-                .filter((r) => r.assigned)
-                .map((t) => (
-                  <button
-                    key={t.id}
-                    className="work-metric"
-                    onClick={() => go({ view: "members", filter: t.id })}
-                  >
-                    <span>{t.name}</span>
-                    <strong>{t.assigned} คน</strong>
-                  </button>
-                ))}
-            </section>
-          )}
+          {team.length > 0 &&
+            roles.includes("members") &&
+            roles.includes("queue") && (
+              <section>
+                <h3>ผู้ดูแลหลัก</h3>
+                {team
+                  .filter((r) => r.assigned)
+                  .map((t) => (
+                    <button
+                      key={t.id}
+                      className="work-metric"
+                      onClick={() => go({ view: "members", filter: t.id })}
+                    >
+                      <span>{t.name}</span>
+                      <strong>{t.assigned} คน</strong>
+                    </button>
+                  ))}
+              </section>
+            )}
           <p className="work-timestamp">อัปเดต {dateTime(d.now)} น. · เวลาไทย</p>
         </aside>
       </div>

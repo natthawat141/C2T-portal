@@ -1236,6 +1236,34 @@ export function Report() {
   ].map(([id, label]) => ({ id, label }));
   const tab = (tabs.find((v) => v.id === q.tab) || tabs[0]).id;
   const range = ["events", "overview", "people", "surveys"].includes(tab);
+  const categories = [
+    ["ภาพรวม", ["overview", "other"]],
+    ["การเรียน", ["events", "surveys"]],
+    ["สมาชิกและกลุ่ม", ["people", "groups", "retention"]],
+    ["งานและทีม", ["service", "staff"]],
+    ["ธุรกิจ", ["business"]],
+  ] as const;
+  const groups = categories.flatMap(([label, ids]) => {
+    const items = tabs.filter((t) => (ids as readonly string[]).includes(t.id));
+    return items.length
+      ? [
+          {
+            id: items[0].id,
+            label: items.length === 1 ? items[0].label : label,
+            items,
+          },
+        ]
+      : [];
+  });
+  const section = groups.find((g) => g.items.some((t) => t.id === tab));
+  const change = (value: string) =>
+    go({
+      view: "report",
+      tab: value,
+      ...(range && ["overview", "events", "people", "surveys"].includes(value)
+        ? { start: q.start, end: q.end, kind: q.kind }
+        : {}),
+    });
   const b = breakdown(
     d,
     range
@@ -1302,26 +1330,25 @@ export function Report() {
   return (
     <>
       <Header title={compare ? "รายงานข้ามรุ่น" : "รายงาน"} global={compare}>
+        {a.history.length > 1 && (
+          <Button onClick={() => change(compare ? "overview" : "compare")}>
+            {compare ? "กลับรายงานรุ่น" : "เปรียบเทียบรุ่น"}
+          </Button>
+        )}
         {can("report.export") && !["people", "staff"].includes(tab) && (
           <Button icon={Download} onClick={download}>
             ส่งออกยอดรวม
           </Button>
         )}
       </Header>
-      <Tabs
-        active={tab}
-        tabs={tabs}
-        onChange={(value) =>
-          go({
-            view: "report",
-            tab: value,
-            ...(range &&
-            ["overview", "events", "people", "surveys"].includes(value)
-              ? { start: q.start, end: q.end, kind: q.kind }
-              : {}),
-          })
-        }
-      />
+      {!compare && groups.length > 1 && (
+        <Tabs active={section?.id ?? ""} tabs={groups} onChange={change} />
+      )}
+      {section && section.items.length > 1 && (
+        <div className="sub-options">
+          <Tabs active={tab} tabs={section.items} onChange={change} />
+        </div>
+      )}
       {tab === "staff" ? (
         <ByStaff />
       ) : (
@@ -1455,7 +1482,26 @@ export function Report() {
                   </Button>
                 )}
               </div>
-              <Numbers rows={a.tasks} />
+              <p className="op-note">
+                นับตามกำหนดส่งครั้งแรกถึงเวลาที่แสดง ตัดงานยกเลิกออก
+                แม้เลื่อนนัดก็ยังใช้กำหนดเดิม
+              </p>
+              <Numbers
+                rows={a.tasks.filter((t) =>
+                  ["onTime", "lateFinish", "dueOpen"].includes(t.id),
+                )}
+                onOpen={
+                  d.context.pages.includes("tasks")
+                    ? (r) => go({ view: "tasks", tab: r.id, from: "report" })
+                    : undefined
+                }
+              />
+              <h3>งานตามกำหนดปัจจุบันและเวลารับงาน</h3>
+              <Numbers
+                rows={a.tasks.filter(
+                  (t) => !["onTime", "lateFinish", "dueOpen"].includes(t.id),
+                )}
+              />
               {a.service && <ChatTimes data={a.service} />}
             </>
           )}

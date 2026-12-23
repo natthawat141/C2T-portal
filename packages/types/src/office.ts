@@ -74,7 +74,7 @@ export type Course = {
 };
 export type DeskScope = Pick<
   Course,
-  "id" | "label" | "number" | "state" | "starts" | "ends"
+  "id" | "course" | "label" | "number" | "state" | "starts" | "ends"
 > & {
   grant: string;
   count?: number;

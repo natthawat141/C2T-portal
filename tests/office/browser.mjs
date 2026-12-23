@@ -10,9 +10,17 @@ const click = (p, name) => button(p, name).first().click();
 const visible = async (p, text) =>
   p.getByText(text, { exact: true }).first().waitFor();
 const location = (account, q) =>
-  address + "?" + (account ? "as=" + account + "&" : "") + "view=" + q;
+  address +
+  "?" +
+  (account ? "as=" + account + "&" : "") +
+  "view=" +
+  q +
+  (q.includes("cohort=") ? "" : "&cohort=c1");
 const submitDialog = async (p) => {
-  const dialog = p.getByRole("dialog").last();
+  const dialog = p
+    .getByRole("dialog")
+    .filter({ has: p.locator("button[type=submit]") })
+    .last();
   await dialog.waitFor();
   await dialog.locator("button[type=submit]").last().click();
   await dialog.waitFor({ state: "hidden" });
@@ -49,7 +57,9 @@ await sandbox(async (role) => {
       )
         errors.push([account, r.status(), new URL(r.url()).pathname]);
     });
-    await page.goto(location(account, q));
+    await page.goto(
+      q === null ? address + "?as=" + account : location(account, q),
+    );
     await page.getByRole("main").waitFor();
     return page;
   }
@@ -73,6 +83,100 @@ await sandbox(async (role) => {
     );
   }
   try {
+    const root = await open("root", null);
+    await root.locator(".desk-rows button").first().waitFor();
+    assert.equal(await root.locator(".desk-rows button").count(), 2);
+    await snap(root, "pick");
+    await click(root, /รุ่น 1 · Founding Edition/);
+    await root.waitForURL(/cohort=c1.*view=work/);
+    await snap(root, "today");
+    await click(root, /^งานติดตามเกินกำหนด/);
+    await root.waitForURL(/tab=overdue/);
+    await visible(root, "Wu Fang");
+    await snap(root, "tasks");
+    await root.setViewportSize({ width: 973, height: 800 });
+    await root.getByRole("columnheader", { name: "สถานะ / ผู้รับงาน" }).waitFor();
+    await snap(root, "tasks-tablet");
+    assert(
+      await root
+        .locator(".grid-scroll")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    await root.setViewportSize({ width: 1366, height: 850 });
+    await root.locator(".toolbar input").first().fill("Wu Fang");
+    await click(root, "เปิดงาน");
+    await visible(root, "ประวัติงาน");
+    await snap(root, "task-review");
+    await root.keyboard.press("Escape");
+    await root.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(
+      await root.locator(".toolbar input").first().inputValue(),
+      "Wu Fang",
+    );
+    await root.goto(location("", "members"));
+    await click(root, "หน้าถัดไป");
+    const footer = await root.locator(".pager span").last().innerText();
+    assert.match(footer, /21–40/);
+    const rows = root.locator(".grid-scroll");
+    await rows.evaluate((el) => (el.scrollTop = 256));
+    await rows.locator("tbody .row-open").nth(7).click();
+    await visible(root, "การดูแลในรุ่น 1");
+    await root.locator(".crumb").click();
+    assert.equal(await root.locator(".pager span").last().innerText(), footer);
+    assert(await rows.evaluate((el) => el.scrollTop > 0));
+    await root.goto(location("", "members&id=c1-e101"));
+    await visible(root, "รอตรวจทะเบียนรุ่น 1");
+    await snap(root, "registration");
+    await root.setViewportSize({ width: 390, height: 844 });
+    await snap(root, "registration-small");
+    await root.setViewportSize({ width: 1366, height: 850 });
+    await root.goto(location("", "members&id=c1-e1"));
+    await visible(root, "การดูแลในรุ่น 1");
+    await snap(root, "member-overview");
+    await click(root, "การเรียน");
+    await root
+      .locator(".sub-options")
+      .getByText("แบบสำรวจ", { exact: true })
+      .click();
+    await root.waitForURL(/section=surveys/);
+    await root.goto(location("", "report"));
+    await click(root, /^ปิดงานทันกำหนดเดิม/);
+    await snap(root, "timing");
+    const adminState = await (await role("root")).get();
+    for (const key of ["onTime", "lateFinish", "dueOpen"]) {
+      const metric = adminState.insights.tasks.find((t) => t.id === key);
+      await click(root, "เปิด " + metric.name);
+      await root.waitForURL(new RegExp("view=tasks.*tab=" + key));
+      await root.locator(".list-wrap").waitFor();
+      if (metric.value) await root.locator("tbody tr").first().waitFor();
+      assert.equal(await root.locator("tbody tr").count(), metric.value);
+      await root.locator(".crumb").click();
+      await root.waitForURL(/view=report.*tab=service/);
+    }
+    await root.goto(location("", "tasks&cohort=unavailable&id=ignored"));
+    await visible(root, "ลิงก์เดิมระบุรุ่นหรือสิทธิ์ที่เปิดไม่ได้ กรุณาเลือกใหม่");
+    await click(root, /รุ่น 2 · Executive Edition/);
+    await root.waitForURL(/cohort=c2.*view=work/);
+    assert(!root.url().includes("ignored"));
+    await root.close();
+    const small = await open("rm", null, 390, 844);
+    await click(small, "งานของฉันทุกรุ่น");
+    await small.locator(".desk-rows button").first().waitFor();
+    await snap(small, "personal");
+    await small.locator(".desk-rows button").first().click();
+    await visible(small, "ประวัติงาน");
+    await snap(small, "mobile-detail");
+    await click(small, "ปิดรายละเอียดงาน");
+    await visible(small, "งานของฉันทุกรุ่น");
+    await small.goto(location("", "tasks"));
+    await visible(small, "Wu Fang");
+    await snap(small, "mobile-tasks");
+    await small.setViewportSize({ width: 320, height: 760 });
+    await snap(small, "smallest-tasks");
+    await small.close();
+    console.log(
+      "OK · scoped start, work filters, drawer, paging, profile, report denominators, invalid link and personal queue",
+    );
     const lead = await open("lead", "report&cohort=c2");
     await visible(lead, "รุ่น 2 · Executive Edition");
     await snap(lead, "lead-cohort2");
@@ -132,12 +236,32 @@ await sandbox(async (role) => {
       "rm." + job.person,
     );
     await user.goBack();
+    await lead.goto(location("", "tasks&cohort=c2&id=" + job.id));
+    await click(lead, "ขอความคืบหน้า");
+    await lead.getByLabel(/ฝากถึงผู้รับงาน/).fill("ขอทราบผลนัดล่าสุด");
+    await submitDialog(lead);
+    await button(lead, "รอผู้รับงานอัปเดต").waitFor();
+    await user.reload();
+    await visible(user, "ขอทราบผลนัดล่าสุด");
+    await click(user, "บันทึกความคืบหน้า");
+    await user
+      .getByLabel(/ทำอะไรแล้วและเหลืออะไรต่อ/)
+      .fill("ส่งรายละเอียดแล้ว รอการยืนยัน");
+    await submitDialog(user);
+    await lead.reload();
+    await visible(lead, "ส่งรายละเอียดแล้ว รอการยืนยัน");
+    await button(lead, "ขอความคืบหน้า").waitFor();
+    assert.equal(
+      (await book.get()).tasks.find((t) => t.id === job.id).state,
+      "active",
+    );
     await click(user, "บันทึกผลและปิดงาน");
     await user
       .getByRole("dialog")
       .locator("textarea")
       .fill("สมาชิกยืนยันแล้วและได้รับแผนที่");
     await submitDialog(user);
+    await visible(user.getByRole("dialog"), "ปิดงานแล้ว");
     assert.equal(
       (await book.get()).tasks.find((t) => t.id === job.id).state,
       "done",

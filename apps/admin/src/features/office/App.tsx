@@ -13,6 +13,7 @@ import { Office, type Query, type Edit } from "./lib/context";
 import { links } from "./lib/navigation";
 import { SidePanel, SignIn, Palette } from "./components/Shell";
 import { Editor, Button, Empty } from "./components/Controls";
+import { Desk } from "./components/Desk";
 import { Page } from "./pages/Page";
 
 const read = () => new URLSearchParams(location.search);
@@ -36,6 +37,7 @@ function readRoute(c: OfficeContext): Query {
         "group",
         "owner",
         "kind",
+        "section",
       ].flatMap((k) => (url.get(k) ? [[k, url.get(k)]] : [])),
     ),
   };
@@ -53,18 +55,21 @@ function remember(c: OfficeContext, q: Query, replace = false) {
   document.title = links[q.view][0] + " · C2T Workspace";
 }
 function choose(me: WorkSession) {
-  const q = read();
-  return (
-    me.contexts.find(
-      (s) => s.cohort === q.get("cohort") && s.grant === q.get("grant"),
-    ) ??
-    me.contexts.find((s) => s.cohort === q.get("cohort")) ??
-    me.contexts[0]
-  );
+  const url = read(),
+    grant = url.get("grant"),
+    cohort = url.get("cohort");
+  if (cohort || grant)
+    return me.contexts.find(
+      (c) => (!cohort || c.cohort === cohort) && (!grant || c.grant === grant),
+    );
+  return me.contexts.length === 1 || me.contexts[0].role === "M"
+    ? me.contexts[0]
+    : undefined;
 }
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "ยังเปิดข้อมูลไม่ได้";
 export default function App() {
+  const [desk, showDesk] = useState<"pick" | "personal" | "invalid">();
   const [profiles, setProfiles] = useState<AccessProfile[]>([]),
     [session, setSession] = useState<WorkSession>(),
     [d, setD] = useState<OfficeData>(),
@@ -91,6 +96,7 @@ export default function App() {
     remember(d.context, to, replace);
   }
   function reset() {
+    showDesk(undefined);
     count.current++;
     setMenu(false);
     edit(undefined);
@@ -105,6 +111,7 @@ export default function App() {
     setLoading(true);
     setError("");
     setMenu(false);
+    search(false);
     edit(undefined);
     try {
       const data = await api.load(c);
@@ -113,6 +120,7 @@ export default function App() {
       setSession(me);
       setD(data);
       setQ(route);
+      showDesk(undefined);
       remember(c, route, true);
       setOffline(false);
     } catch (e) {
@@ -138,7 +146,17 @@ export default function App() {
       const login = id ?? read().get("as");
       const me = login ? await api.login(login) : await api.me();
       if (count.current !== n) return;
+      if (id) history.replaceState({}, "", location.pathname);
       const c = choose(me);
+      if (!c) {
+        setSession(me);
+        account.current = me.user;
+        showDesk(
+          read().has("cohort") || read().has("grant") ? "invalid" : "pick",
+        );
+        setLoading(false);
+        return;
+      }
       await show(me, c, id ? { view: c.pages[0] } : readRoute(c));
     } catch (e) {
       if (count.current === n) {
@@ -270,15 +288,40 @@ export default function App() {
     editor,
     menu,
     palette,
+    desk,
     q,
   });
-  latest.current = { open, reload, d, session, show, editor, menu, palette, q };
+  latest.current = {
+    open,
+    reload,
+    d,
+    session,
+    show,
+    editor,
+    menu,
+    palette,
+    desk,
+    q,
+  };
   useEffect(() => {
     void latest.current.open();
     const handle = () => {
       const { d, session, show } = latest.current;
-      if (!d || !session) return;
+      if (!session) return;
+      if (lock.current) {
+        if (d) remember(d.context, latest.current.q, true);
+        return;
+      }
       const ctx = choose(session);
+      if (!ctx) {
+        showDesk("pick");
+        return;
+      }
+      showDesk(undefined);
+      if (!d) {
+        void show(session, ctx, readRoute(ctx));
+        return;
+      }
       if (ctx.grant !== d.context.grant)
         void show(session, ctx, readRoute(ctx));
       else {
@@ -292,6 +335,7 @@ export default function App() {
       if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "k" &&
+        !latest.current.desk &&
         !latest.current.editor &&
         latest.current.d
       ) {
@@ -314,6 +358,7 @@ export default function App() {
         "invitations",
       ].includes(q.view);
       if (
+        latest.current.desk ||
         polling ||
         document.hidden ||
         !d ||
@@ -350,6 +395,30 @@ export default function App() {
         ))}
       </main>
     );
+  if (session && desk)
+    return (
+      <Desk
+        session={session}
+        startQueue={desk === "personal"}
+        invalid={desk === "invalid"}
+        current={d?.context}
+        cancel={
+          d
+            ? () => {
+                showDesk(undefined);
+                void reload(true);
+              }
+            : undefined
+        }
+        logout={logout}
+        choose={(c, to) => {
+          const target =
+            to ??
+            (!d && desk !== "invalid" ? readRoute(c) : { view: c.pages[0] });
+          void show(session, c, target);
+        }}
+      />
+    );
   if (!d || !session)
     return (
       <SignIn
@@ -365,6 +434,7 @@ export default function App() {
       value={{
         d,
         q,
+        editing: !!editor,
         go,
         session,
         profiles,
@@ -375,7 +445,19 @@ export default function App() {
         reload: () => void reload(),
         refreshQuietly: () => void reload(true),
         patch: (partial, replace) => go({ ...q, ...partial }, replace),
-        switchContext: (x) => {
+        chooseDesk: (personal = false) => {
+          if (!lock.current) {
+            setMenu(false);
+            search(false);
+            showDesk(personal ? "personal" : "pick");
+          }
+        },
+        switchContext: (x, to) => {
+          if (lock.current || (!to && x.grant === d.context.grant)) return;
+          if (to) {
+            void show(session, x, to);
+            return;
+          }
           if (x.cohort !== d.context.cohort)
             toast.info("เปิดรุ่นใหม่แล้ว ล้างรายชื่อที่เลือกและตัวกรองเดิม");
           void show(session, x, {

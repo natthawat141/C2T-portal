@@ -81,6 +81,7 @@ export function useAssignment() {
         return {
           name: m.name + " · " + (why ? "ข้าม · " + why : pick[0].name),
           skip: !!why,
+          owner: why ? undefined : pick[0].id,
         };
       });
     };
@@ -105,7 +106,7 @@ export function useAssignment() {
           options,
           hint: "เลือกหลายคนเพื่อแบ่งตามทีม ภาษา และงานค้าง",
         },
-        { key: "due", label: "ครบกำหนด (เวลาไทย)", type: "time" },
+        { key: "due", label: "กำหนดส่งงานภายในทีม (เวลาไทย)", type: "time" },
         {
           key: "reason",
           type: "textarea",
@@ -130,6 +131,20 @@ export function useAssignment() {
               {list.filter((x) => !x.skip).length} คน จาก {list.length} คน
             </p>
             <p>{String(v.reason)}</p>
+            <h3>ภาระงานก่อนและหลังมอบหมาย</h3>
+            {team.map((s) => {
+              const count = list.filter((x) => x.owner === s.id).length;
+              if (!count) return null;
+              return (
+                <div key={s.id} className="line-row">
+                  <span>{s.name}</span>
+                  <strong>
+                    {s.activeLoad || 0} → {(s.activeLoad || 0) + count} งาน
+                  </strong>
+                </div>
+              );
+            })}
+            <p>ข้าม {list.filter((x) => x.skip).length} คน · ตรวจรายชื่อก่อนยืนยัน</p>
             <PeopleList names={list.map((x) => x.name)} />
           </>
         );

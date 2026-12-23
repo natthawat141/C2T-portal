@@ -21,6 +21,7 @@ export type Query = {
   group?: string;
   owner?: string;
   kind?: string;
+  section?: string;
 };
 export type Data = Record<string, unknown>;
 export type Option = { value: string; label: string; disabled?: boolean };
@@ -66,6 +67,7 @@ export type Env = {
   session: WorkSession;
   profiles: AccessProfile[];
   q: Query;
+  editing: boolean;
   can: (action: string) => boolean;
   go: (to: Query, replace?: boolean) => void;
   patch: (to: Partial<Query>, replace?: boolean) => void;
@@ -78,7 +80,8 @@ export type Env = {
   reload: () => void;
   refreshQuietly: () => void;
   edit: (e: Edit) => void;
-  switchContext: (c: OfficeContext) => void;
+  switchContext: (c: OfficeContext, to?: Query) => void;
+  chooseDesk: (personal?: boolean) => void;
   switchProfile: (id: string) => void;
   logout: () => void;
   menu: () => void;

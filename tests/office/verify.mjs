@@ -58,7 +58,7 @@ await sandbox(async (role, dir) => {
   await rm.cmd("task.accept", ref, 409);
   const before = (await rm.get()).tasks.find((x) => x.id === task.id);
   const scopeList = await (await rm.client.get("desk")).json();
-  assert(scopeList.some((row) => row.grant === rm.ctx.grant));
+  assert(scopeList.some((row) => row.grant === rm.ctx.grant && !!row.course));
   assert(
     scopeList.every(
       (row) => row.count === undefined && row.capacity === undefined,
