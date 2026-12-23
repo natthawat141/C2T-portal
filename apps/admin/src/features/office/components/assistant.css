@@ -114,6 +114,7 @@ button.helper-row:hover {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.25px;
+  overflow-wrap: anywhere;
   margin: 0 0 12px;
 }
 .helper-scroll p {
@@ -185,8 +186,35 @@ button.helper-row:hover {
   box-shadow: 0 2px 6px #16112809;
 }
 .helper-ask > div:focus-within {
-  border-color: #9d90d9;
-  box-shadow: 0 0 0 3px #7761d116;
+  border-color: #858585;
+  box-shadow: 0 0 0 3px #00000009;
+}
+.helper-ask > div:has(select) {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+}
+.helper-ask > div:has(select) textarea {
+  flex: 1 0 100%;
+}
+.helper-ask select {
+  font: 500 13px/1.4 var(--face);
+  color: var(--ink);
+  background: var(--wash);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  max-width: calc(100% - 50px);
+  min-height: 32px;
+  cursor: pointer;
+}
+.helper-scroll .helper-notice {
+  color: #8b4b12;
+  font-size: 14px;
+}
+.helper-scroll h4 {
+  margin: 16px 0 0;
+  font-size: 14px;
 }
 .helper-ask textarea {
   flex: 1;

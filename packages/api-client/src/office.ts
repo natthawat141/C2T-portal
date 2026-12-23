@@ -110,18 +110,24 @@ export const api = {
     if (hello?.protocolVersion !== protocol)
       throw new Error("เวอร์ชันผู้ช่วยไม่ตรงกัน");
     await rpc(c, "notifications/initialized", {}, true);
-    const list = await rpc<{ tools: { name: string; title: string }[] }>(
-      c,
-      "tools/list",
-      {},
-    );
+    const list = await rpc<{
+      tools: {
+        name: string;
+        title: string;
+        inputSchema?: { properties?: { model?: { enum?: string[] } } };
+      }[];
+    }>(c, "tools/list", {});
     if (!list) throw new Error("เปิดรายการคำสั่งไม่ได้");
-    return list.tools;
+    return list.tools.map(({ name, title, inputSchema }) => ({
+      name,
+      title,
+      models: inputSchema?.properties?.model?.enum,
+    }));
   },
   async assist(
     c: OfficeContext,
     name: string,
-    args: { question?: string; room?: string },
+    args: { question?: string; room?: string; model?: string },
   ) {
     const r = await rpc<{
       isError?: boolean;

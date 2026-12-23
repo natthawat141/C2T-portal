@@ -4,7 +4,8 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Request, Response, NextFunction } from "express";
 import { resolve } from "node:path";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { Database, DatabaseModule } from "./database/database.module.js";
 import { databaseUrl } from "./database/config.js";
 import {
@@ -35,6 +36,19 @@ async function run() {
     throw new Error(
       "Run the isolated office review launcher from apps/api. No other DB is allowed.",
     );
+  // Only the loopback API reads the one key. Never load a parent env into Vite or tests.
+  if (
+    !qa &&
+    !process.env.OPENROUTER_API_KEY &&
+    !process.env.open_router_api_key
+  ) {
+    const file = resolve("../../../.env.local");
+    if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+      const env = parseEnv(readFileSync(file, "utf8"));
+      const key = env.open_router_api_key || env.OPENROUTER_API_KEY;
+      if (key?.trim()) process.env.OPENROUTER_API_KEY = key.trim();
+    }
+  }
   const app = await NestFactory.create<NestExpressApplication>(
     OfficeReviewModule,
     { logger: ["error", "warn"] },

@@ -515,6 +515,8 @@ export type AssistantResult = {
   draft?: string;
   basedOn?: string;
   method?: "extractive" | "local-model";
+  model?: string;
+  notice?: string;
 };
 export type CommandResponse = {
   skipped?: { id: string; why: string }[];

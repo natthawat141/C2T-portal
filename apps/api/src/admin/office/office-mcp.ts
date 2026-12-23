@@ -5,11 +5,12 @@ import {
 import { z } from "zod";
 import type { OfficeContext, AssistantResult } from "@c2t/types/office";
 import { toolsFor, type Tool } from "./assistant.js";
+import { askOpenRouter, models, routerKey, type Model } from "./openrouter.js";
 
 type Run = (
   name: Tool,
-  params: { question?: string; room?: string },
-) => Promise<AssistantResult>;
+  params: { question?: string; room?: string; model?: Model },
+) => Promise<{ result: AssistantResult; totals?: Record<string, string> }>;
 
 // An optional loopback model sees only the selected extracts. It receives no
 // tools, session, system notes or authorization data. Output is plain text.
@@ -73,10 +74,14 @@ export async function serveMcp(
   version?: string,
 ) {
   const server = new McpServer({ name: "c2t-office", version: "1.0.0" });
+  const remote = Boolean(routerKey());
   const register = (name: Tool, title: string) => {
     const schema =
       name === "ask_workspace"
-        ? z.strictObject({ question: z.string().trim().min(1).max(400) })
+        ? z.strictObject({
+            question: z.string().trim().min(1).max(400),
+            ...(remote ? { model: z.enum(models).optional() } : {}),
+          })
         : name === "chat_summary" || name === "reply_draft"
           ? z.strictObject({ room: z.string().regex(/^rm\.[\w.:-]{1,100}$/) })
           : z.strictObject({});
@@ -86,14 +91,28 @@ export async function serveMcp(
         title,
         description: title + " · รุ่นที่เลือกเท่านั้น",
         inputSchema: schema,
-        annotations: { readOnlyHint: true, openWorldHint: false },
+        annotations: {
+          readOnlyHint: true,
+          openWorldHint: remote && name === "ask_workspace",
+        },
       },
       async (input) => {
         try {
-          const result = await enrich(
-            name,
-            await run(name, schema.parse(input)),
-          );
+          const args = schema.parse(input);
+          const local = await run(name, args);
+          // Call the provider only after the permission-checked transaction closes.
+          const result =
+            "model" in args &&
+            args.model &&
+            typeof args.question === "string" &&
+            local.totals
+              ? await askOpenRouter(
+                  args.model,
+                  args.question,
+                  local.totals,
+                  local.result,
+                )
+              : await enrich(name, local.result);
           return {
             content: [{ type: "text" as const, text: JSON.stringify(result) }],
             structuredContent: { ...result },

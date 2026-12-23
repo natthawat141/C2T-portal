@@ -37,7 +37,7 @@ function denied(r) {
   assert(!JSON.stringify(r).includes("QA-ROOM"));
 }
 process.env.C2T_OLLAMA_MODEL = "";
-await sandbox(async (role) => {
+const verifyAssistant = async (role) => {
   const root = await role("root"),
     guest = await role("c1-e1"),
     lead = await role("lead");
@@ -141,6 +141,47 @@ await sandbox(async (role) => {
   denied(await call(root, "chat_summary", { room: "rm.c2-e1" }));
   denied(await call(root, "reply_draft", { room }));
   denied(await call(root, "chat.send", { room }));
+  const models = [
+    "anthropic/claude-haiku-5.5",
+    "openai/gpt-6-luna",
+    "google/gemini-helium",
+  ];
+  const schema = (await rpc(root, "tools/list")).result.tools.find(
+    (t) => t.name === "ask_workspace",
+  ).inputSchema;
+  assert.deepEqual(schema.properties.model.enum, models);
+  const question = "ภาระงานของทีม";
+  for (const model of models) {
+    const data = (await call(root, "ask_workspace", { model, question })).result
+      .structuredContent;
+    assert.equal(data.model, model);
+    assert.equal(data.summary, "ทดสอบ · " + model + " · มีสิทธิ์ดูยอดรวมของทีม");
+  }
+  const limited = (
+    await call(rm, "ask_workspace", { model: models[0], question })
+  ).result.structuredContent;
+  assert.match(limited.summary, /ไม่มีสิทธิ์ดูยอดรวมของทีม/);
+  assert.equal(limited.items.length, 0);
+  denied(
+    await call(root, "ask_workspace", {
+      model: models[0] + ":batch",
+      question,
+    }),
+  );
+  denied(
+    await call(root, "ask_workspace", { model: "openrouter/auto", question }),
+  );
+  denied(await call(root, "chat_summary", { model: models[0], room }));
+  for (const q of ["ทดสอบจำกัดคำขอ", "ทดสอบไม่มีข้อความ", "ทดสอบตัดการเชื่อมต่อ"]) {
+    const failed = (
+      await call(root, "ask_workspace", { model: models[1], question: q })
+    ).result.structuredContent;
+    assert(failed.notice && !failed.model);
+    assert(!JSON.stringify(failed).includes("hidden-body"));
+  }
+  console.log(
+    "PASS · simulated OpenRouter models, scoped totals, malformed response, provider failure, 429 and allowlist",
+  );
   const safe = (await call(rm, "ask_workspace", { question: "ภาระงานของทีม" }))
     .result.structuredContent;
   assert.equal(safe.items.length, 0);
@@ -287,6 +328,8 @@ await sandbox(async (role) => {
           const panel = page.locator(".helper-panel");
           await page.locator(".helper-option").first().waitFor();
           assert.equal(await panel.locator(".helper-name svg").count(), 0);
+          const picker = page.getByLabel("โมเดลสำหรับคำถาม");
+          assert.equal(await picker.inputValue(), models[0]);
           const side = await panel.boundingBox();
           assert(
             side && Math.abs(side.width - (phone ? 375 : 644)) < 3,
@@ -318,7 +361,28 @@ await sandbox(async (role) => {
               .locator(".helper-scroll section h3")
               .getByText("ภาระงานของทีม")
               .waitFor();
+            await panel
+              .getByText("ทดสอบ · " + models[0], { exact: false })
+              .waitFor();
             await shot("team");
+            await picker.selectOption(models[2]);
+            await prompt.fill("ภาระงานของทีม");
+            await click("ถาม");
+            await panel
+              .getByText("ทดสอบ · " + models[2], { exact: false })
+              .waitFor();
+            await prompt.fill("ทดสอบจำกัดคำขอ");
+            await click("ถาม");
+            await panel.getByText(/OpenRouter จำกัดจำนวน/).waitFor();
+            assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
+            await picker.selectOption("");
+            await prompt.fill("ภาระงานของทีม");
+            await click("ถาม");
+            await panel
+              .getByText(/งานเปิด .*เกินนัด/)
+              .first()
+              .waitFor();
+            await picker.selectOption(models[0]);
           }
           if (phone) {
             const draft = await page.locator(".helper-draft").innerText();
@@ -421,4 +485,5 @@ await sandbox(async (role) => {
   } finally {
     await browser.close();
   }
-}, true);
+};
+await sandbox(verifyAssistant, true, { mockRouter: true });

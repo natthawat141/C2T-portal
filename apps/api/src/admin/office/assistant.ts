@@ -321,3 +321,28 @@ export async function assist(
       return summary(a.title + " · " + a.description);
   }
 }
+
+// Only aggregate counts leave the workspace. Exclude names, task subjects, chats,
+// CRM notes, room IDs and navigation targets, even for a root admin.
+export async function assistantTotals(c: Ctx, d: OfficeData) {
+  const totals: Record<string, string> = {};
+  for (const { name } of toolsFor(c.a)) {
+    switch (name) {
+      case "my_tasks":
+      case "team_workload":
+      case "open_cases":
+      case "next_events":
+      case "attendance":
+      case "active_deals":
+      case "grades":
+      case "staff": {
+        const row = await assist(c, d, name, {});
+        totals[row.title] =
+          name === "attendance"
+            ? [row.summary, ...row.items.map((i) => i.detail)].join(" · ")
+            : row.summary;
+      }
+    }
+  }
+  return totals;
+}

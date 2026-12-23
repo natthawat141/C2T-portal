@@ -26,6 +26,12 @@ import { links } from "../lib/navigation";
 import { api } from "../services/http";
 import "./assistant.css";
 
+const modelLabels: Record<string, string> = {
+  "anthropic/claude-haiku-5.5": "Claude Haiku 5.5",
+  "openai/gpt-6-luna": "GPT-6 Luna",
+  "google/gemini-helium": "Gemini Helium",
+};
+
 export type InsertDraft = (text: string, basedOn?: string) => boolean;
 const commandIcons: Partial<Record<string, LucideIcon>> = {
   my_tasks: ListChecks,
@@ -144,7 +150,18 @@ function Workspace({
   insert?: InsertDraft;
 }) {
   const { d, q, go } = useOffice();
-  const [tools, setTools] = useState<{ name: string; title: string }[]>([]);
+  const [tools, setTools] = useState<
+    Awaited<ReturnType<typeof api.assistantTools>>
+  >([]);
+  const models = tools.find((t) => t.name === "ask_workspace")?.models;
+  const preference = "c2t.ask.model." + d.context.grant;
+  const [selected, select] = useState(() => sessionStorage.getItem(preference));
+  const model =
+    selected === ""
+      ? ""
+      : selected && models?.includes(selected)
+        ? selected
+        : (models?.[0] ?? "");
   const [question, ask] = useState("");
   const [pending, wait] = useState("กำลังตรวจสิทธิ์…");
   const [answer, update] = useState<AssistantResult>();
@@ -179,7 +196,11 @@ function Workspace({
   async function run(name: string, title: string) {
     if (pending || !tools.some((t) => t.name === name)) return;
     const chat = name === "chat_summary" || name === "reply_draft";
-    wait(title);
+    wait(
+      name === "ask_workspace" && model
+        ? "กำลังถาม " + modelLabels[model] + "…"
+        : title,
+    );
     fail("");
     update(undefined);
     try {
@@ -189,11 +210,12 @@ function Workspace({
         chat
           ? { room: room?.id }
           : name === "ask_workspace"
-            ? { question: question.trim() }
+            ? { question: question.trim(), model: model || undefined }
             : {},
       );
       update(result);
-      if (name === "ask_workspace") ask("");
+      if (name === "ask_workspace" && !result.notice)
+        ask((current) => (current === question ? "" : current));
     } catch (e) {
       fail(e instanceof Error ? e.message : "กรุณาลองอีกครั้ง");
     } finally {
@@ -255,8 +277,21 @@ function Workspace({
             )}
             {answer && (
               <section>
+                {answer.notice && (
+                  <p className="helper-notice" role="status">
+                    {answer.notice} · แสดงผลจากระบบในเครื่อง
+                  </p>
+                )}
                 <h3>{answer.title}</h3>
                 <p>{answer.summary}</p>
+                {answer.model && (
+                  <small>
+                    {modelLabels[answer.model]} · ตรวจสอบข้อมูลก่อนนำไปใช้
+                  </small>
+                )}
+                {answer.model && answer.items.length > 0 && (
+                  <h4>รายการที่เกี่ยวข้องในระบบ</h4>
+                )}
                 {answer.items.map((row, i) => {
                   const view = row.view;
                   const text = (
@@ -323,7 +358,13 @@ function Workspace({
           </div>
           {tools.length > 0 && (
             <>
-              <h3>{answer ? "คำสั่งอื่น" : "ให้ช่วยเรื่องไหน"}</h3>
+              <h3>
+                {models?.length
+                  ? "คำสั่งในระบบ"
+                  : answer
+                    ? "คำสั่งอื่น"
+                    : "ให้ช่วยเรื่องไหน"}
+              </h3>
               {room && choices.some((t) => t.name === "chat_summary") && (
                 <p className="helper-hint">
                   กดสรุปเพื่ออ่านเฉพาะแชตของ {room.name}{" "}
@@ -382,6 +423,24 @@ function Workspace({
               }
             }}
           />
+          {models?.length ? (
+            <select
+              aria-label="โมเดลสำหรับคำถาม"
+              value={model}
+              disabled={!!pending}
+              onChange={(e) => {
+                select(e.target.value);
+                sessionStorage.setItem(preference, e.target.value);
+              }}
+            >
+              {models.map((id) => (
+                <option value={id} key={id}>
+                  {modelLabels[id] ?? id}
+                </option>
+              ))}
+              <option value="">ค้นในระบบเท่านั้น</option>
+            </select>
+          ) : null}
           <button
             type="submit"
             aria-label="ถาม"
@@ -390,7 +449,11 @@ function Workspace({
             <ArrowUp size={17} />
           </button>
         </div>
-        <small>ค้นตามหัวข้อในเครื่อง · ดูข้อมูลและช่วยร่างได้เท่านั้น</small>
+        <small>
+          {model
+            ? "ส่งคำถามและยอดรวมผ่าน OpenRouter กรุณาเว้นข้อมูลส่วนบุคคล"
+            : "ค้นตามหัวข้อในเครื่อง · ดูข้อมูลและช่วยร่างได้เท่านั้น"}
+        </small>
       </form>
     </div>
   );

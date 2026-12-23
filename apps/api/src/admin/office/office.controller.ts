@@ -38,7 +38,7 @@ import {
   verifyStaff,
   type StaffVerifier,
 } from "./staff-auth.js";
-import { assist } from "./assistant.js";
+import { assist, assistantTotals } from "./assistant.js";
 import { serveMcp } from "./office-mcp.js";
 import { Input } from "./input.js";
 import {
@@ -575,7 +575,12 @@ export class OfficeController {
               c.a.grant === scope.grant &&
               c.a.role === scope.role,
           );
-          return assist(c, await project(c, contexts), name, args);
+          const data = await project(c, contexts);
+          const result = await assist(c, data, name, args);
+          return {
+            result,
+            totals: args.model ? await assistantTotals(c, data) : undefined,
+          };
         }, txOptions),
       raw,
       req.get("accept") || "",

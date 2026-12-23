@@ -23,7 +23,7 @@ async function checkPort(port) {
   );
   await new Promise((res) => server.close(res));
 }
-export async function sandbox(fn, ui = false) {
+export async function sandbox(fn, ui = false, { mockRouter = false } = {}) {
   await checkPort(3918);
   if (ui) {
     await checkPort(8918);
@@ -34,6 +34,8 @@ export async function sandbox(fn, ui = false) {
     ...process.env,
     NODE_ENV: "development",
     C2T_OFFICE_TEST: "disposable",
+    OPENROUTER_API_KEY: "",
+    open_router_api_key: "",
     C2T_OFFICE_REVIEW: "local-only",
     DATABASE_URL: "file:" + join(dir, ".local/office-review.db"),
   };
@@ -63,7 +65,12 @@ export async function sandbox(fn, ui = false) {
     run("tsc", ["-p", "tsconfig.office.json", "--pretty", "false"]);
     await start(
       process.execPath,
-      [join(api, ".local/office-build/src/office-main.js")],
+      [
+        ...(mockRouter
+          ? ["--import", new URL("./openrouter-mock.mjs", import.meta.url).href]
+          : []),
+        join(api, ".local/office-build/src/office-main.js"),
+      ],
       dir,
       host + "/api/v1/office/accounts",
     );
