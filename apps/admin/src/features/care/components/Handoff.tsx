@@ -67,7 +67,7 @@ export function Handoff({
                 <Text size="sm" component="time" dateTime={date}>
                   {stamp(date)}
                 </Text>
-                <Text size="sm" c={overdue ? "red.8" : "dimmed"}>
+                <Text size="sm" c={overdue ? "red.8" : "gray.7"}>
                   {overdue ? "เกินกำหนด" : "ยังไม่ถึงกำหนด"}
                 </Text>
               </Group>
@@ -75,7 +75,7 @@ export function Handoff({
           })}
         </Stack>
       )}
-      <Text c="dimmed" size="sm">
+      <Text c="gray.7" size="sm">
         เฉพาะผู้ดูแลปัจจุบันที่อ่านและตอบแชตนี้ได้
       </Text>
     </Stack>

@@ -3,7 +3,7 @@ import { ShiftReview } from "../components/ShiftReview";
 import { useWorkClock } from "@/hooks/useWorkClock";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Alert, Loader, Button, Badge, Progress } from "@mantine/core";
+import { Alert, Loader, Button, Badge, Progress, Text } from "@mantine/core";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -146,11 +146,10 @@ export function Overview({ data }: { data: Detail }) {
     );
   const active = tasks.filter((t) => t[1] > 0);
   // One deal may be both awaiting first contact and due today.
-  const total =
-    active.reduce((n, t) => n + (t[3] === "deals" ? 0 : t[1]), 0) +
-    tracked.filter(
-      (d) => matchesDeal(d, "new", now) || matchesDeal(d, "due", now),
-    ).length;
+  const overlap = tracked.filter(
+    (d) => matchesDeal(d, "new", now) && matchesDeal(d, "due", now),
+  ).length;
+  const total = active.reduce((n, t) => n + t[1], 0) - overlap;
   const next = events[0];
   const calls = data.calls.filter((c) => c.sessionId === next?.id);
   const states: [string, number, string, string][] = [
@@ -236,6 +235,11 @@ export function Overview({ data }: { data: Detail }) {
                   <ChevronRight size={15} />
                 </Link>
               ))}
+              {overlap > 0 && (
+                <Text size="sm" c="gray.7" mt="xs">
+                  ดีลรอติดต่อ {overlap} รายการถึงนัดแล้ว ยอดรวมนับแต่ละดีลครั้งเดียว
+                </Text>
+              )}
               {!active.length && (
                 <p className="wb-ok">
                   <CircleCheck size={17} />

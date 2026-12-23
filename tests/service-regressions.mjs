@@ -72,6 +72,22 @@ export async function checkService({
   const at = target + "/api/v1/admin/cohorts/" + a;
   const screen = (view, extra = "") =>
     office + "/admin/?view=" + view + "&cohort=" + a + extra;
+  async function verifyInbox(desk, reference, screenshot) {
+    await desk.goto(screen("tickets"));
+    const queue = desk.getByRole("group", { name: "รายการคำขอ", exact: true });
+    const ticket = queue.getByRole("button", { name: new RegExp(reference) });
+    await ticket.first().waitFor();
+    assert.equal(await ticket.count(), 1);
+    await ticket.click();
+    await desk
+      .getByRole("region", { name: "รายละเอียด " + reference, exact: true })
+      .waitFor();
+    assert.doesNotMatch(
+      await desk.locator("body").innerText(),
+      /รายละเอียดส่วนตัวของรุ่น A/,
+    );
+    await capture(desk, screenshot);
+  }
   async function staff(name, roles, team = "main") {
     return db.administrator.create({
       data: {
@@ -200,6 +216,7 @@ export async function checkService({
       requests.map((r) => r.reference),
       [stored[0].reference],
     );
+    await verifyInbox(desk, stored[0].reference, "cohort-inbox");
     await p.context().close();
   });
   await check("a cohort change is not a survey version conflict", async () => {
@@ -386,6 +403,7 @@ export async function checkService({
       list.filter((r) => r.reference === original.reference).length,
       1,
     );
+    await verifyInbox(desk, original.reference, "recovered-inbox");
     const msgPath = create + "/" + original.id + "/messages";
     await p
       .getByRole("button", { name: new RegExp(original.reference) })
@@ -613,7 +631,20 @@ export async function checkService({
       await link.waitFor();
       const count = Number(await link.locator("b").innerText());
       console.log("deal", filter, "dashboard", count, "expected", n);
-      if (filter === "new") await capture(p, "board");
+      if (filter === "new") {
+        const section = p.locator("section").filter({
+          has: p.getByRole("heading", { name: "งานของคุณ", exact: true }),
+        });
+        const sizes = await section
+          .locator("a.wb-line:not(.wb-follow a) b")
+          .allTextContents();
+        const uniqueCount = sizes.reduce((sum, n) => sum + Number(n), 0) - 1;
+        await section
+          .getByText(new RegExp("คิว · " + uniqueCount + " รายการ"))
+          .waitFor();
+        await section.getByText(/ดีลรอติดต่อ 1 รายการถึงนัดแล้ว/).waitFor();
+        await capture(p, "board");
+      }
       assert.equal(count, n);
       await link.click();
       await p.waitForURL("**&filter=" + filter);
