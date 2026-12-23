@@ -1,3 +1,5 @@
+import { enrollmentWarning } from "@/i18n/enrollment";
+import { useSession } from "@/state/session";
 import { callbackLabels, callbackTopics } from "@c2t/types";
 import { capabilities } from "@/api/capabilities";
 import { Switch } from "@/components/ui/switch";
@@ -37,6 +39,9 @@ function ReflectionForm({
   saved: ProgrammeReflection | null;
 }) {
   const { language } = useI18n();
+  const {
+    session: { profile },
+  } = useSession();
   const copy = memberCopy[language];
   const t = programmeCopy[language];
   const labels = scheduleCopy[language];
@@ -62,9 +67,9 @@ function ReflectionForm({
       saved?.questions
     ),
   );
-  const [notice, setNotice] = useState<"idle" | "error" | "closed" | "changed">(
-    "idle",
-  );
+  const [notice, setNotice] = useState<
+    "idle" | "error" | "closed" | "changed" | "cohort"
+  >("idle");
   const sent = form.status === "submitted";
   const closed =
     notice === "closed" ||
@@ -148,7 +153,12 @@ function ReflectionForm({
     } catch (error) {
       // Do not reload the resource on conflict. A new response would discard
       // what the member entered while the deadline or submission changed.
-      if (error instanceof PortalApiError && error.status === 409) {
+      if (
+        error instanceof PortalApiError &&
+        error.code === "ENROLLMENT_CHANGED"
+      ) {
+        setNotice("cohort");
+      } else if (error instanceof PortalApiError && error.status === 409) {
         setNotice(error.code === "reflection_closed" ? "closed" : "changed");
       } else setNotice("error");
     } finally {
@@ -289,6 +299,11 @@ function ReflectionForm({
                 {dirty ? labels.saveAndReturn : t.later}
               </Button>
             </div>
+          )}
+          {notice === "cohort" && (
+            <p role="alert" className="text-cuw-red-text">
+              {enrollmentWarning(language, profile?.cohortLabel ?? "")}
+            </p>
           )}
           {notice === "error" && (
             <p role="alert" className="text-cuw-red-text">

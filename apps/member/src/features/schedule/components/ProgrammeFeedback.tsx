@@ -1,3 +1,5 @@
+import { enrollmentWarning } from "@/i18n/enrollment";
+import { useSession } from "@/state/session";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { scheduleCopy } from "../lib/ScheduleCopy";
 import { useCallback, useState, type FormEvent } from "react";
@@ -70,12 +72,15 @@ function FeedbackForm({
 }) {
   const { language } = useI18n();
   const t = programmeCopy[language];
+  const {
+    session: { profile },
+  } = useSession();
   const [result, setResult] = useState(saved);
   const [answer, setAnswer] = useState("");
   const [anonymous, setAnonymous] = useState(false);
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState<
-    "idle" | "saving" | "error" | "conflict"
+    "idle" | "saving" | "error" | "conflict" | "cohort"
   >("idle");
   const heading = useScheduleAnchor(kind);
   const pre = kind === "preClass";
@@ -101,7 +106,12 @@ function FeedbackForm({
       );
       setStatus("idle");
     } catch (error) {
-      if (error instanceof PortalApiError && error.status === 409)
+      if (
+        error instanceof PortalApiError &&
+        error.code === "ENROLLMENT_CHANGED"
+      )
+        setStatus("cohort");
+      else if (error instanceof PortalApiError && error.status === 409)
         setStatus("conflict");
       else setStatus("error");
     }
@@ -185,6 +195,11 @@ function FeedbackForm({
               </label>
               <p className="mt-2 text-cuw-secondary">{t.privacy}</p>
             </div>
+            {status === "cohort" && (
+              <p role="alert" className="text-cuw-red-text">
+                {enrollmentWarning(language, profile?.cohortLabel ?? "")}
+              </p>
+            )}
             {status === "conflict" && (
               <p role="alert" className="text-cuw-red-text">
                 {scheduleCopy[language].changed}

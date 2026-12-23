@@ -1,3 +1,4 @@
+import { enrollmentWarning } from "@/i18n/enrollment";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import {
@@ -301,6 +302,9 @@ function ReadCode({
 }) {
   const { language } = useI18n();
   const t = copy[language];
+  const {
+    session: { profile },
+  } = useSession();
   const open = useOpenDetail();
   const [pass, setPass] = useState("");
   const [result, setResult] = useState<RollResult>();
@@ -341,6 +345,10 @@ function ReadCode({
         setResult(data);
       }
     } catch (e) {
+      if (e instanceof PortalApiError && e.code === "ENROLLMENT_CHANGED") {
+        warn(enrollmentWarning(language, profile?.cohortLabel ?? ""));
+        return;
+      }
       warn(
         e instanceof PortalApiError && e.status === 409
           ? friend

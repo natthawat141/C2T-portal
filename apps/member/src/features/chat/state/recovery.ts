@@ -37,9 +37,14 @@ const snapshot = z.object({
   ),
 });
 
+const scopedKey = (scope: string) => storageKey + "." + scope;
+
 export function clearChatRecovery() {
   try {
-    sessionStorage.removeItem(storageKey);
+    for (const key of Object.keys(sessionStorage)) {
+      if (key === storageKey || key.startsWith(storageKey + "."))
+        sessionStorage.removeItem(key);
+    }
   } catch {
     /* Storage may be disabled. */
   }
@@ -54,7 +59,9 @@ export function recoverChat(scope: string): Contents {
   const empty: Contents = { drafts: {}, outbox: {} };
   if (!scope) return empty;
   try {
-    const value = sessionStorage.getItem(storageKey);
+    const value =
+      sessionStorage.getItem(scopedKey(scope)) ??
+      sessionStorage.getItem(storageKey);
     if (!value) return empty;
     const saved = snapshot.parse(JSON.parse(value));
     if (saved.scope !== scope) return empty;
@@ -102,14 +109,31 @@ export function saveChat(scope: string, { drafts, outbox }: Contents) {
         attachment: message.attachment,
       })),
   );
-  if (!pending.length && !Object.keys(text).length) return clearChatRecovery();
+  const key = scopedKey(scope);
   try {
-    sessionStorage.setItem(
-      storageKey,
-      JSON.stringify({ scope, drafts: text, pending }),
-    );
+    // The older single-key format may still hold another enrollment's draft.
+    const legacy = sessionStorage.getItem(storageKey);
+    if (legacy) {
+      try {
+        if (JSON.parse(legacy)?.scope === scope)
+          sessionStorage.removeItem(storageKey);
+      } catch {
+        sessionStorage.removeItem(storageKey);
+      }
+    }
+    if (!pending.length && !Object.keys(text).length)
+      sessionStorage.removeItem(key);
+    else
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ scope, drafts: text, pending }),
+      );
   } catch {
-    // Do not resurrect an older draft if the browser ran out of room.
-    clearChatRecovery();
+    // An exhausted quota must not clear drafts from other enrollments.
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* Storage may be disabled. */
+    }
   }
 }
