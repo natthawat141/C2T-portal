@@ -15,10 +15,16 @@ import type { Staff } from "@c2t/types";
 import { message, submit } from "@/api/staffApi";
 import { DevRolePicker } from "@/components/ui/DevRolePicker";
 
-export function StaffLogin() {
+export function StaffLogin({
+  initialContact,
+  firstRun = false,
+}: { initialContact?: string; firstRun?: boolean } = {}) {
   const cache = useQueryClient();
   const [contact, setContact] = useState(
-    import.meta.env.DEV ? "admin@c2t.test" : "",
+    initialContact ??
+      (import.meta.env.DEV && import.meta.env.VITE_C2T_LOCAL_SETUP !== "true"
+        ? "admin@c2t.test"
+        : ""),
   );
   const [testCode, setTestCode] = useState("");
   const [requested, setRequested] = useState(false);
@@ -54,6 +60,9 @@ export function StaffLogin() {
           <Title order={1} size="h2">
             เข้าสู่ระบบเจ้าหน้าที่
           </Title>
+          {firstRun && !requested && (
+            <Text size="sm">ใช้บัญชีผู้อำนวยการที่เพิ่งสร้างเพื่อยืนยันตัวตนและสร้างรุ่นแรก</Text>
+          )}
           {import.meta.env.DEV && !requested && (
             <DevRolePicker disabled={login.isPending} />
           )}
@@ -69,7 +78,11 @@ export function StaffLogin() {
           />
           {requested && (
             <>
-              <Text size="sm">หากอีเมลนี้ใช้งานได้ โปรดตรวจสอบรหัสยืนยันในอีเมล</Text>
+              <Text size="sm">
+                {import.meta.env.DEV && testCode
+                  ? "กดกรอกรหัสทดสอบ แล้วกดเข้าสู่ระบบ"
+                  : "หากอีเมลนี้ใช้งานได้ โปรดตรวจสอบรหัสยืนยันในอีเมล"}
+              </Text>
               <TextInput
                 size="md"
                 label="รหัสยืนยัน 6 หลัก"

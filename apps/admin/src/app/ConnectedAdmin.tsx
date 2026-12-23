@@ -1,5 +1,5 @@
 import { dealBucket } from "@/features/deals/public";
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import {
   Alert,
   Checkbox,
@@ -827,6 +827,11 @@ function Console({ staff }: { staff: Staff }) {
     </StaffShell>
   );
 }
+const LocalSetup =
+  import.meta.env.DEV && import.meta.env.VITE_C2T_LOCAL_SETUP === "true"
+    ? lazy(() => import("@/features/auth/pages/LocalSetup"))
+    : null;
+
 function StaffSession() {
   const [params] = useSearchParams();
   const result = useQuery<Staff | null>({
@@ -857,7 +862,7 @@ function StaffSession() {
         <Button onClick={() => void result.refetch()}>ลองใหม่</Button>
       </Alert>
     );
-  return result.data ? (
+  const screen = result.data ? (
     <Console
       key={
         [params.get("cohort"), result.data.id].join("|") +
@@ -872,6 +877,14 @@ function StaffSession() {
   ) : (
     <StaffLogin />
   );
+  if (LocalSetup && !result.data?.grants.length) {
+    return (
+      <Suspense fallback={<Loader m="xl" />}>
+        <LocalSetup staff={result.data}>{screen}</LocalSetup>
+      </Suspense>
+    );
+  }
+  return screen;
 }
 
 export default function ConnectedAdmin() {

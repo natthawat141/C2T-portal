@@ -25,6 +25,7 @@ Object.assign(process.env, {
   DATABASE_URL: "file:" + database,
   C2T_OTP_DELIVERY: "local",
   VITE_ENABLE_DEMO_ACCOUNTS: "false",
+  VITE_C2T_LOCAL_SETUP: "true",
 });
 const prisma = new URL(
   "build/index.js",
@@ -46,44 +47,8 @@ async function close() {
 }
 
 try {
-  const db = app.get(Database);
-  await db.$transaction(async (tx) => {
-    // Programme and RM permissions require a cohort. Do not repair or re-grant
-    // access to accounts on restart, including ones suspended by an operator.
-    if (
-      (await tx.administrator.count()) ||
-      (await tx.cohort.count()) ||
-      (await tx.member.count())
-    )
-      return;
-    const cohort = await tx.cohort.create({
-      data: { number: 1, label: "C2T" },
-    });
-    for (const [name, role] of [
-      ["admin", "P"],
-      ["director", "D"],
-      ["lead", "H"],
-      ["rm", "R"],
-      ["center", "C"],
-      ["super", "S"],
-    ]) {
-      await tx.administrator.create({
-        data: {
-          contact: name + "@c2t.test",
-          grants: {
-            create: {
-              role,
-              state: "active",
-              cohortId: role === "S" ? null : cohort.id,
-              team: ["H", "R", "C"].includes(role) ? "main" : null,
-              queue: role === "C" ? "th" : null,
-              reason: "สิทธิ์เริ่มต้นสำหรับการทดสอบในเครื่อง",
-            },
-          },
-        },
-      });
-    }
-  });
+  const { installLocalSetup } = await import("./local-setup.mjs");
+  installLocalSetup(app, app.get(Database));
   await app.listen(3781, "127.0.0.1");
   workspace = await startWorkspace({ mode: "sqlite", api: await app.getUrl() });
   console.log(
@@ -91,7 +56,7 @@ try {
     workspace.memberUrl,
     "\nAdmin",
     workspace.adminUrl,
-    "\nLocal OTP · admin@c2t.test",
+    "\nLocal OTP · @c2t.test",
   );
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, close);
 } catch (error) {

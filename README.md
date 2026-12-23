@@ -8,11 +8,25 @@ The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendan
 
 ## Start without demo records
 
-After `npm ci`, run `npm run dev` (also available as `npm run dev:clean`). This starts both apps and Nest on loopback. Open [staff registration](http://127.0.0.1:8788/admin/?view=members) with `admin@c2t.test`, request a code and use **กรอกรหัสทดสอบ**. Under **ทะเบียนสมาชิก** add a synthetic contact. Open [member sign-in](http://127.0.0.1:8788/login) using that same contact. Approve the registration as staff and refresh the member status to finish onboarding. Use another browser profile for a second staff session.
+ใช้ `npm ci` ครั้งแรก แล้วเปิดด้วย `npm run dev` หรือ `npm run dev:clean` ระบบเริ่มจากฐานว่างเมื่อยังไม่มีไฟล์ `apps/api/.local/portal-clean.db` หากเคยสร้างข้อมูลแล้ว ระบบจะใช้ข้อมูลเดิมทุกครั้งที่เปิดใหม่ ใช้เฉพาะอีเมลทดสอบ รหัส OTP อยู่ในเครื่องและไม่มีการส่งอีเมลจริง
 
-The first start creates one empty C2T cohort for scoped grants. The local staff accounts are `admin`, `director`, `lead`, `rm`, `center` (Thai queue) and `super`, all at `@c2t.test`. Use the lead account to assign the RM. There are no preset learners, appointments, surveys or messages. OTP stays local. Use synthetic contacts only and never expose these ports publicly.
+### จากบัญชีแรกถึงการคุยกับ RM
 
-Restarting reuses `apps/api/.local/portal-clean.db` without reassigning permissions or deleting entries. The sample seed, Office review and automated browser checks use other databases. Avoid running a second SQLite server on ports 3781, 8788 or 8789. For an in-memory sample preview, run `npm run dev:mock` instead.
+ตัวอย่างนี้ใช้หนึ่งรุ่น ชื่อและอีเมลทุกบัญชีต้องกรอกเอง สลับเจ้าหน้าที่ด้วยการออกจากระบบก่อนเข้าบัญชีถัดไป เปิดหน้าสมาชิกคู่กับหน้าเจ้าหน้าที่ได้ในเบราว์เซอร์เดียวกัน
+
+| ขั้น | ผู้ทำรายการ | วิธีทำและผลที่ควรเห็น |
+| --- | --- | --- |
+| 1 | ผู้อำนวยการ | เปิด [สร้างบัญชีแรก](http://127.0.0.1:8788/admin/) กรอก `director@c2t.test` แล้วกด **สร้างบัญชี** → **ขอรหัสยืนยัน** → **กรอกรหัสทดสอบ** → **เข้าสู่ระบบ** หากปิดหน้าก่อนสร้างรุ่น ให้เข้าด้วยอีเมลนี้อีกครั้ง |
+| 2 | ผู้อำนวยการ | กรอกเลขรุ่น 1 ชื่อ Founding Edition หัวหน้าทีมดูแลสมาชิก `lead@c2t.test` และผู้ดูแลระบบ `super@c2t.test` กด **สร้างรุ่นและบัญชีทีมงาน** เมื่อสำเร็จ หน้าตั้งค่าครั้งแรกจะปิด |
+| 3 | `lead@c2t.test` | ไปที่ **ทะเบียนสมาชิก** → **เพิ่มสมาชิก** ใส่ชื่อ มะลิ ทดสอบ และ `mali@c2t.test` แล้วกด **อนุมัติ** ที่รายการของมะลิ |
+| 4 | `super@c2t.test` | ไปที่ **บัญชีเจ้าหน้าที่** → **สร้างบัญชี** กรอก `rm@c2t.test` บัญชีนี้ยังดูแลสมาชิกไม่ได้จนกว่าจะเปิดสิทธิ์ |
+| 5 | `lead@c2t.test` | ไปที่ **รายการสิทธิ์** → **ขอสิทธิ์** เลือกบัญชี RM ที่เพิ่งสร้าง บทบาท **Support** ทีม `main` ระบุวันสิ้นสุดในอนาคตและเหตุผล |
+| 6 | ผู้อำนวยการ แล้วจึงผู้ดูแลระบบ | ใช้ `director@c2t.test` กด **อนุมัติ** คำขอ แล้วใช้ `super@c2t.test` กด **เปิดสิทธิ์** ในรายการเดียวกัน |
+| 7 | `lead@c2t.test` | ที่ **ทะเบียนสมาชิก** เลือก `rm@c2t.test` ในช่อง **ผู้ดูแลหลัก** ของมะลิ ตรวจว่าอยู่รุ่น 1 |
+| 8 | `mali@c2t.test` | เปิด [หน้าสมาชิก](http://127.0.0.1:8788/login) ลงชื่อเข้าใช้ด้วยรหัสทดสอบ ทำประวัติให้ครบ แล้วส่งข้อความถึงทีมดูแลสมาชิก (RM) เช่น “ขอทราบวิธีเปิดบัตรผู้เรียนค่ะ” |
+| 9 | `rm@c2t.test` | เปิด [หลังบ้าน](http://127.0.0.1:8788/admin/) → **แชตกับสมาชิก** เลือกมะลิ ตอบกลับ แล้วดูคำตอบในหน้าสมาชิก ทั้งคู่คุยกันได้โดยไม่ต้องเปิดเคส |
+
+`npm run test:first-run` ตรวจลำดับนี้ผ่าน API และการอ่านแชตหลังรีสตาร์ตบนฐานชั่วคราวแยกจากฐานที่เปิดให้ทดลอง ระบบตั้งค่าครั้งแรกเปิดเฉพาะในคำสั่งพัฒนาแบบฐานว่าง ห้ามเปิดพอร์ต 3781, 8788 และ 8789 สู่สาธารณะ หากต้องการดูข้อมูลตัวอย่างในหน่วยความจำ ใช้ `npm run dev:mock`
 
 ## Local C2T Workspace review
 

@@ -34,6 +34,7 @@
     "format:check": "prettier --check apps/{member,admin}/src apps/{member,admin}/vite.config.js packages/*/src tests scripts eslint.config.js && npm run format:check -w @c2t/api",
     "lint": "npm run test:architecture && eslint apps/member/src apps/admin/src packages && npm run lint -w @c2t/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:first-run": "npm run build:api && node --test tests/check-first-run.mjs",
     "test:sqlite": "npm run build:api && node tests/check-sqlite.cjs",
     "test:operations": "npm run build:api && node tests/check-operations.cjs",
     "test:architecture": "node --test tests/check-architecture.mjs",
