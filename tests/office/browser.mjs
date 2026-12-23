@@ -177,6 +177,18 @@ await sandbox(async (role) => {
     console.log(
       "OK · scoped start, work filters, drawer, paging, profile, report denominators, invalid link and personal queue",
     );
+    const service = await open("service", "work");
+    const serviceData = await (await role("service")).get();
+    const received = serviceData.cases.filter(
+      (t) => t.state !== "resolved" && (t.toMe || (!t.owner && !t.offered)),
+    );
+    if (received.length) {
+      await click(service, /^เคสรอรับเรื่อง/);
+      await service.waitForURL(/view=cases.*filter=received/);
+      await service.locator("tbody tr").first().waitFor();
+      assert.equal(await service.locator("tbody tr").count(), received.length);
+    }
+    await service.close();
     const lead = await open("lead", "report&cohort=c2");
     await visible(lead, "รุ่น 2 · Executive Edition");
     await snap(lead, "lead-cohort2");
@@ -218,6 +230,8 @@ await sandbox(async (role) => {
       .fill("ทบทวนนัดกับสมาชิกและยืนยันก่อนส่งแผนที่");
     await modal.locator("button[type=submit]").click();
     await visible(lead, jobName);
+    await visible(lead, "ภาระงานก่อนและหลังมอบหมาย");
+    await snap(lead, "assignment-review");
     await submitDialog(lead);
     const book = await role("lead", "c2");
     const assigned = await book.get();
@@ -229,6 +243,20 @@ await sandbox(async (role) => {
     await click(user, "รับงาน");
     await button(user, "แชตกับสมาชิก").waitFor();
     await snap(user, "accepted");
+    await click(user, "นัดครั้งถัดไป");
+    const date = user.locator('input[type="datetime-local"]');
+    await date.fill("2030-01-01T23:30");
+    await user
+      .getByText(/นอกเวลาที่สมาชิกสะดวก/)
+      .first()
+      .waitFor();
+    await date.fill("2030-01-01T14:00");
+    await user
+      .getByText(/นอกเวลาที่สมาชิกสะดวก/)
+      .first()
+      .waitFor({ state: "hidden" });
+    await click(user, "ยกเลิก");
+    await button(user, "แชตกับสมาชิก").waitFor();
     await click(user, "แชตกับสมาชิก");
     await user.waitForURL(/view=chats/);
     assert.equal(

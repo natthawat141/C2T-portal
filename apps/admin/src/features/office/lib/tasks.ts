@@ -12,7 +12,7 @@ export function taskTests(
     r.state !== "cancelled" && Date.parse(r.firstDue) <= Date.parse(now);
   return {
     open: (r) => !closed(r),
-    pending: (r) => r.state === "pending" || !!r.offered,
+    pending: (r) => r.state === "pending" || (!!r.offered && !r.mine),
     member: (r) => r.state === "waiting" && r.waitingFor === "member",
     team: (r) => r.state === "waiting" && r.waitingFor === "team",
     today: (r) => !closed(r) && thaiDay(r.due) === thaiDay(now),

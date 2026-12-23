@@ -8,6 +8,7 @@ import {
 import type { OfficeData } from "@c2t/types/office";
 import { useOffice, type Query, day, time, dateTime } from "../lib/context";
 import { links } from "../lib/navigation";
+import { taskTests } from "../lib/tasks";
 import {
   Button,
   Header,
@@ -25,7 +26,6 @@ type Item = {
   detail: string;
   action: string;
 };
-import { taskTests } from "../lib/tasks";
 const theme = ["เร่งด่วน", "ต้องดำเนินการต่อ", "เตรียมงาน"];
 function workItems(d: OfficeData) {
   const tasks: Item[] = [];
@@ -85,9 +85,19 @@ function workItems(d: OfficeData) {
       "มอบหมาย",
       { view: "members", filter: "unassigned" },
     );
-  if (can("case.transfer")) {
+  if (d.context.pages.includes("cases")) {
     const open = d.cases.filter((t) => t.state !== "resolved");
     const late = open.filter((t) => t.due && Date.parse(t.due) < now);
+    if (my)
+      add(
+        1,
+        "เคสที่ฉันรับไว้",
+        "ตรวจคำตอบล่าสุดและสิ่งที่ต้องทำต่อ",
+        open.filter((t) => t.owner === d.context.grant).length,
+        "เคส",
+        "เปิดเคสของฉัน",
+        { view: "cases", filter: "mine" },
+      );
     add(
       0,
       "เคสเกินกำหนด",
