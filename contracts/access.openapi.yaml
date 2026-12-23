@@ -113,6 +113,8 @@ paths:
         "403":
           { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: saveOnboardingDraft
       summary: Save or replace the current member's draft
       description: Ignore older draft writes and writes after onboarding has completed.
@@ -125,6 +127,8 @@ paths:
         "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
   /onboarding/complete:
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: completeOnboarding
       summary: Submit the current member's onboarding
       description: >
@@ -186,9 +190,10 @@ components:
         onboardingCompleted: { type: boolean }
     MemberIdentity:
       type: object
-      required: [memberId, registeredName, cohortLabel, tierLabel, avatarUrl]
+      required: [memberId, enrollmentId, registeredName, cohortLabel, tierLabel, avatarUrl]
       properties:
         memberId: { type: string }
+        enrollmentId: { type: string }
         registeredName: { type: string }
         displayName: { type: string }
         cohortLabel: { type: string }

@@ -124,6 +124,10 @@ export async function checkService({
     assert.equal(await selected(p), first.id);
     await p.goto(portal + "/support");
     await compose(p);
+    const chat = await p.context().newPage();
+    await chat.goto(portal + "/chats/rm-concierge");
+    const composer = chat.locator(".chat-composer");
+    await composer.locator("textarea").fill("Only for the first RM");
     const tab = await p.context().newPage();
     await tab.goto(portal + "/account");
     await tab
@@ -146,7 +150,8 @@ export async function checkService({
       "B writes",
       rows.filter((r) => r.enrollmentId === second.id).length,
     );
-    await capture(p, "stale");
+    if (response.status() === 409)
+      await p.locator("#support-description").waitFor();
     assert.equal(response.status(), 409);
     assert.equal(rows.length, 0);
     assert.equal((await response.json()).code, "ENROLLMENT_CHANGED");
@@ -155,6 +160,45 @@ export async function checkService({
       .getByText(/เปลี่ยนรุ่น|เปลี่ยนไป|สลับรุ่น/)
       .first()
       .waitFor();
+    await p
+      .locator("form:has(#support-subject) [role=alert]")
+      .filter({ hasText: "Cohort 11" })
+      .waitFor();
+    await capture(p, "stale");
+    const [staleChat] = await Promise.all([
+      chat.waitForResponse(
+        (r) => r.url().endsWith("/messages") && r.request().method() === "POST",
+      ),
+      composer.locator('button[type="submit"]').click(),
+    ]);
+    assert.equal(staleChat.status(), 409);
+    assert.equal(
+      await db.careMessage.count({ where: { text: "Only for the first RM" } }),
+      0,
+    );
+    await chat
+      .getByText("Only for the first RM", { exact: true })
+      .first()
+      .waitFor();
+    await tab.goto(portal + "/account");
+    await tab
+      .getByRole("combobox", { name: "รุ่นเรียน" })
+      .selectOption({ label: "Cohort 11" });
+    await tab.waitForURL("**/home");
+    assert.equal(await selected(p), first.id);
+    await send(p);
+    await p.locator("[role=status] strong").waitFor();
+    const stored = await db.supportRequest.findMany({ where: { subject } });
+    assert.deepEqual(
+      stored.map((t) => t.enrollmentId),
+      [first.id],
+    );
+    const desk = await page(1280, head.contact, true);
+    const requests = (await (await desk.request.get(at)).json()).requests;
+    assert.deepEqual(
+      requests.map((r) => r.reference),
+      [stored[0].reference],
+    );
     await p.context().close();
   });
   await check("lost response after database commit and retry", async () => {

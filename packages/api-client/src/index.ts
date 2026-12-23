@@ -25,6 +25,12 @@ export const isLocalDemo =
   import.meta.env.DEV &&
   !configuredBase &&
   import.meta.env.VITE_ENABLE_MOCK_API !== "false";
+// Each browser tab binds only its verified identity. Never read this value
+// from a cross-tab store or replace it from a background list response.
+let tabEnrollment: string | undefined;
+export function bindMemberEnrollment(id: string | undefined) {
+  tabEnrollment = id;
+}
 let inMemoryDemoId: string | undefined;
 
 function getDemoClientId(): string {
@@ -42,6 +48,14 @@ function getDemoClientId(): string {
 
 export async function request(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
+  const enrollment =
+    !isLocalDemo &&
+    !path.startsWith("/admin/") &&
+    !path.startsWith("/auth/") &&
+    path !== "/session"
+      ? tabEnrollment
+      : undefined;
+  if (enrollment) headers.set("X-C2T-Enrollment", enrollment);
   if (isLocalDemo) {
     headers.set("X-CUW-Demo-Client", getDemoClientId());
   }
@@ -65,6 +79,17 @@ export async function request(path: string, options: RequestInit = {}) {
     if (response.headers.get("Content-Type")?.includes("json")) {
       problem = (await response.json().catch(() => undefined)) as
         ApiProblem | undefined;
+    }
+    if (
+      problem?.code === "ENROLLMENT_CHANGED" &&
+      enrollment &&
+      enrollment === tabEnrollment &&
+      options.method &&
+      options.method !== "GET" &&
+      !options.signal?.aborted &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new Event("c2t-enrollment-changed"));
     }
     throw new PortalApiError(response.status, problem);
   }

@@ -13,6 +13,8 @@ security:
 paths:
   "/community/qr/issue":
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: issueMemberQr
       summary: Create a short-lived personal QR or return the visibility restriction.
       requestBody:
@@ -45,6 +47,8 @@ paths:
           $ref: "#/components/responses/CommunityProblem"
   "/community/qr/friend":
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: resolveFriendQr
       summary: Resolve a visible classmate without sending a request.
       requestBody:
@@ -71,6 +75,8 @@ paths:
           $ref: "#/components/responses/CommunityProblem"
   "/community/qr/class":
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: confirmClassQr
       summary: Preview attendance or explicitly confirm without overwriting prior results.
       requestBody:
@@ -104,6 +110,8 @@ paths:
           $ref: "#/components/responses/CommunityProblem"
   "/community/qr/status":
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: readStudentQrStatus
       summary: Retrieve the class confirmed by staff for this session's code.
       requestBody:
@@ -146,6 +154,8 @@ paths:
         "403":
           "$ref": "#/components/responses/CommunityProblem"
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: createGroupEvent
       summary: Create a future activity in the member's primary group
       requestBody:
@@ -190,6 +200,8 @@ paths:
         default:
           $ref: "#/components/responses/CommunityProblem"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: submitNetworkingFeedback
       requestBody:
         required: true
@@ -236,6 +248,7 @@ paths:
       operationId: saveMemberRsvp
       summary: Set the current member's RSVP
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: eventId
           in: path
           required: true
@@ -296,6 +309,8 @@ paths:
         "403":
           "$ref": "#/components/responses/CommunityProblem"
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: publishCohortPost
       summary: Publish to approved club members or confirmed friends
       requestBody:
@@ -365,6 +380,7 @@ paths:
       operationId: setCohortPostLike
       summary: Set the current member's like on a visible post
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: postId
           in: path
           required: true
@@ -409,6 +425,7 @@ paths:
       operationId: createCohortPostComment
       summary: Add a comment to a visible post and return the updated post
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: postId
           in: path
           required: true
@@ -464,6 +481,8 @@ paths:
         "403":
           "$ref": "#/components/responses/CommunityProblem"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: saveOwnMemberProfile
       summary: Save the signed-in member's editable profile
       description:

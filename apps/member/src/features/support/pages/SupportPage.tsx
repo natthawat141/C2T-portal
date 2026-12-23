@@ -1,4 +1,6 @@
-import type { ChatThread } from "@/api/portal";
+import { useSession } from "@/state/session";
+import { enrollmentWarning } from "@/i18n/enrollment";
+import { PortalApiError, type ChatThread } from "@/api/portal";
 import { capabilities } from "@/api/capabilities";
 import { SocialDialog } from "@/components/common/SocialDialog";
 import {
@@ -61,6 +63,9 @@ const progressStates = ["received", "in_progress"] as const;
 const rmId = "rm-concierge";
 
 export default function SupportPage() {
+  const {
+    session: { profile },
+  } = useSession();
   const { language, t } = useI18n();
   const { concierge } = useOutletContext<{ concierge?: ChatThread }>();
   const room = concierge?.participant ? undefined : concierge;
@@ -102,7 +107,7 @@ export default function SupportPage() {
   const trigger = useRef<HTMLButtonElement>(null);
   const [failedReply, setFailedReply] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<boolean | "cohort">(false);
   const [received, setReceived] = useState<SupportRequest>();
   const [changing, setChanging] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -191,8 +196,12 @@ export default function SupportPage() {
       setDescription("");
       setShowForm(false);
       setReceived(item);
-    } catch {
-      setError(true);
+    } catch (cause) {
+      setError(
+        cause instanceof PortalApiError && cause.code === "ENROLLMENT_CHANGED"
+          ? "cohort"
+          : true,
+      );
     } finally {
       setSaving(false);
     }
@@ -444,7 +453,9 @@ export default function SupportPage() {
             </label>
             {error && (
               <p role="alert" className="text-sm text-cuw-red-text">
-                {copy.error}
+                {error === "cohort"
+                  ? enrollmentWarning(language, profile?.cohortLabel ?? "")
+                  : copy.error}
               </p>
             )}
             <div className="sticky bottom-0 bg-white pt-1">

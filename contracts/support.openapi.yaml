@@ -21,6 +21,8 @@ paths:
         "403":
           { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: createSupportRequest
       summary: Record a new member support request
       requestBody:
@@ -43,6 +45,7 @@ paths:
       operationId: followUpSupportRequest
       summary: Add to an open support conversation in the current enrollment
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: requestId
           in: path
           required: true

@@ -5,7 +5,13 @@ info:
   description: |
     Contract for the first member journey and its HTTP preview. The production
     API authenticates the session and enforces cohort and conversation access
-    on the server. Vite's local fixtures use simulated membership and synthetic
+    on the server. All authenticated member writes in Nest (including switching
+    cohorts) require X-C2T-Enrollment from the verified profile in that tab.
+    The header also pins reads when present. A missing write header or a stale
+    enrollment returns 409 ENROLLMENT_CHANGED. Keep the draft and let the
+    member explicitly select the original cohort before retrying. Login, logout
+    and staff endpoints use their own authentication rules.
+    Vite's local fixtures use simulated membership and synthetic
     data. OTP delivery, the production session provider, live replies and file
     uploads are separate integrations.
 servers:
@@ -133,6 +139,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     put:
+      parameters:
+        - $ref: "#/components/parameters/CurrentEnrollment"
       operationId: saveProgrammeReflection
       summary: Save a draft or submit the signed-in member's reflection
       requestBody:
@@ -180,6 +188,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     put:
+      parameters:
+        - $ref: "#/components/parameters/CurrentEnrollment"
       operationId: savePreClassQuestion
       summary: Submit question before the session starts
       requestBody:
@@ -227,6 +237,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     put:
+      parameters:
+        - $ref: "#/components/parameters/CurrentEnrollment"
       operationId: saveSessionFeedback
       summary: Submit feedback after the session ends
       requestBody:
@@ -360,6 +372,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     post:
+      parameters:
+        - $ref: "#/components/parameters/CurrentEnrollment"
       operationId: sendChatMessage
       summary: Send a message with a stable client identifier
       description: |
@@ -419,6 +433,7 @@ paths:
       operationId: markChatThreadRead
       summary: Mark messages through the last one displayed for the signed-in member
       parameters:
+        - $ref: "#/components/parameters/CurrentEnrollment"
         - in: query
           name: through
           description: Visible message ID. Never advances past this ID or moves a marker backwards. The demo also accepts legacy requests without this parameter.
@@ -442,6 +457,12 @@ components:
       name: cuw-session
       description: Production session cookie. The preview uses a separate fixture identity.
   parameters:
+    CurrentEnrollment:
+      in: header
+      name: X-C2T-Enrollment
+      required: true
+      description: Verified enrollment displayed when composing this action
+      schema: { type: string, minLength: 1 }
     SessionId:
       name: sessionId
       in: path

@@ -10,6 +10,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NextFunction, Request, Response } from "express";
 import { STATUS_CODES } from "node:http";
 import { Database } from "./database/database.module.js";
+import { EnrollmentChanged } from "./access/session.guard.js";
 import { AppModule } from "./app.module.js";
 
 const errors: Record<number, string> = {
@@ -67,13 +68,16 @@ class ProblemFilter implements ExceptionFilter {
         type: "about:blank",
         title: STATUS_CODES[status] ?? "Error",
         status,
-        code: denied
-          ? "STAFF_FORBIDDEN"
-          : error.message === "OTP_EMAIL_REQUIRED"
-            ? "OTP_EMAIL_REQUIRED"
-            : duplicate
-              ? "DEAL_EXISTS"
-              : (errors[status] ?? "HTTP_ERROR"),
+        code:
+          error instanceof EnrollmentChanged
+            ? "ENROLLMENT_CHANGED"
+            : denied
+              ? "STAFF_FORBIDDEN"
+              : error.message === "OTP_EMAIL_REQUIRED"
+                ? "OTP_EMAIL_REQUIRED"
+                : duplicate
+                  ? "DEAL_EXISTS"
+                  : (errors[status] ?? "HTTP_ERROR"),
         ...(duplicate ? { detail: duplicate } : {}),
       });
   }

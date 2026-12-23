@@ -87,6 +87,7 @@ async function api(who: string, path: string, status: number, body?: unknown) {
   const response = await fetch(url + path, {
     method: body ? (staff ? "POST" : "PUT") : "GET",
     headers: {
+      ...(!staff && { "X-C2T-Enrollment": who }),
       cookie: (staff ? "c2t-admin-session=" : "cuw-session=") + who,
       "Content-Type": "application/json",
     },

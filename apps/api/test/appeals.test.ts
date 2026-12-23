@@ -101,6 +101,7 @@ async function request(
     method,
     headers: {
       "Content-Type": "application/json",
+      "X-C2T-Enrollment": who,
       cookie: `${["one", "two", "other"].includes(who) ? "cuw-session" : "c2t-admin-session"}=${who}`,
     },
     ...(body ? { body: JSON.stringify(body) } : {}),

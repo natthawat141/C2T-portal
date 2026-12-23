@@ -7,7 +7,11 @@ import {
   Module,
   NotFoundException,
 } from "@nestjs/common";
-import { CurrentAccess, type Access } from "../access/session.guard.js";
+import {
+  CurrentAccess,
+  EnrollmentChanged,
+  type Access,
+} from "../access/session.guard.js";
 import { Database, DatabaseModule } from "../database/database.module.js";
 import { registration, statusOf } from "../member/profile.js";
 
@@ -32,15 +36,23 @@ class CohortController {
     @CurrentAccess() access: Access,
     @Param("cohortId") cohortId: string,
   ) {
-    const target = await this.db.enrollment.findFirst({
-      where: { cohortId, memberId: access.memberId, status: "approved" },
+    return this.db.$transaction(async (tx) => {
+      const target = await tx.enrollment.findFirst({
+        where: { cohortId, memberId: access.memberId, status: "approved" },
+      });
+      if (!target) throw new NotFoundException();
+      const changed = await tx.loginSession.updateMany({
+        where: {
+          tokenHash: access.tokenHash,
+          enrollmentId: access.enrollmentId,
+          expiresAt: { gt: new Date() },
+          enrollment: { status: "approved", memberId: access.memberId },
+        },
+        data: { enrollmentId: target.id },
+      });
+      if (!changed.count) throw new EnrollmentChanged();
+      return statusOf(await registration(tx, target.id));
     });
-    if (!target) throw new NotFoundException();
-    await this.db.loginSession.update({
-      where: { tokenHash: access.tokenHash },
-      data: { enrollmentId: target.id },
-    });
-    return statusOf(await registration(this.db, target.id));
   }
 }
 @Module({ imports: [DatabaseModule], controllers: [CohortController] })

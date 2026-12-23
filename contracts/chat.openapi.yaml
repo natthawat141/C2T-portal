@@ -19,6 +19,8 @@ paths:
           $ref: "./openapi.yaml#/components/responses/Problem"
   /chat/threads/direct:
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: openDirectChat
       summary: Open or reuse a direct conversation between two approved members
       requestBody:
@@ -49,6 +51,8 @@ paths:
       - $ref: "./openapi.yaml#/components/parameters/ThreadId"
       - $ref: "#/components/parameters/MessageId"
     patch:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: editChatMessage
       summary: Edit text in a message owned by the caller
       requestBody:
@@ -78,6 +82,7 @@ paths:
       summary: Recall your message for everyone or hide a message for yourself
       description: Recall requires ownership and returns the same tombstone on repeat. Hiding is per account for incoming and outgoing messages and also removes quotes, downloads, previews and unread counts for that account. Both operations are idempotent.
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: scope
           in: query
           schema:
@@ -100,6 +105,8 @@ paths:
       - $ref: "./openapi.yaml#/components/parameters/ThreadId"
       - $ref: "#/components/parameters/MessageId"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: setChatReaction
       summary: Set or remove the caller's reaction
       requestBody:
@@ -127,6 +134,8 @@ paths:
           $ref: "./openapi.yaml#/components/responses/ValidationError"
   /chat/threads/group:
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: createChatGroup
       summary: Start a private subgroup containing the caller and selected contacts
       description: |
@@ -173,6 +182,8 @@ paths:
     parameters:
       - $ref: "./openapi.yaml#/components/parameters/ThreadId"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: setChatPin
       summary: Pin or unpin a conversation in the caller's inbox
       requestBody:
@@ -200,6 +211,8 @@ paths:
     parameters:
       - $ref: "./openapi.yaml#/components/parameters/ThreadId"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: setChatNickname
       summary: Set the caller's private nickname for a direct conversation
       requestBody:
@@ -229,6 +242,8 @@ paths:
     parameters:
       - $ref: "./openapi.yaml#/components/parameters/ThreadId"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: setChatMute
       summary: Set mute for the caller only
       requestBody:
@@ -264,6 +279,7 @@ paths:
       summary: Stage one attachment for the caller in this conversation
       description: Files may be at most 10 MiB and must match their declared filename extension and supported content format. The upload is visible to others only after posting it in a message.
       parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
         - name: X-CUW-File-Name
           in: header
           required: true

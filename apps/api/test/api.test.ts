@@ -41,6 +41,7 @@ before(async () => {
     const samePerson = name === "other";
     await db.enrollment.create({
       data: {
+        id: "enrollment-" + name,
         member: samePerson
           ? { connect: { id: "member" } }
           : { create: { id: name, displayName: name } },
@@ -85,7 +86,12 @@ after(async () => {
 function request(path: string, name?: string, body?: unknown) {
   return fetch(api + path, {
     headers: {
-      ...(name ? { cookie: "cuw-session=" + tokens.get(name) } : {}),
+      ...(name
+        ? {
+            cookie: "cuw-session=" + tokens.get(name),
+            "X-C2T-Enrollment": "enrollment-" + name,
+          }
+        : {}),
       "content-type": "application/json",
     },
     method: body === undefined ? "GET" : "POST",
@@ -159,6 +165,41 @@ test("reject invalid fields and attempts to choose an enrollment or status", asy
     );
   }
   assert.equal(await app.get(Database).supportRequest.count(), 0);
+});
+
+test("a stale tab cannot read another enrollment or submit any scoped member write", async () => {
+  const cookie = "cuw-session=" + tokens.get("member");
+  for (const [method, path] of [
+    ["POST", support],
+    ["POST", support + "/item/messages"],
+    ["POST", "/chat/threads/rm-concierge/messages"],
+    ["PUT", "/chat/threads/rm-concierge/read"],
+    ["PUT", "/programme/sessions/shown/reflection"],
+    ["PUT", "/community/profile"],
+    ["POST", "/cohorts/b/select"],
+    ["POST", "/onboarding/complete"],
+    ["GET", support],
+  ] as const) {
+    for (const expected of ["enrollment-other", "enrollment-peer", undefined]) {
+      if (!expected && method === "GET") continue;
+      const response = await fetch(api + path, {
+        method,
+        headers: {
+          cookie,
+          ...(expected && { "X-C2T-Enrollment": expected }),
+          "content-type": "application/json",
+        },
+        body: method === "GET" ? undefined : JSON.stringify(valid),
+      });
+      assert.equal(response.status, 409, method + " " + path);
+      assert.equal((await response.json()).code, "ENROLLMENT_CHANGED");
+    }
+  }
+  assert.equal(await app.get(Database).supportRequest.count(), 0);
+  assert.equal(
+    (await (await request("/session", "member")).json()).profile.enrollmentId,
+    "enrollment-member",
+  );
 });
 
 test("a support request persists across restart and belongs to one enrollment", async () => {

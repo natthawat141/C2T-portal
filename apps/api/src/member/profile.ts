@@ -78,7 +78,7 @@ export const profileSchema = z.strictObject({
 type Registration = Prisma.EnrollmentGetPayload<{
   include: { member: true; cohort: true };
 }>;
-export function registration(db: Database, id: string) {
+export function registration(db: Pick<Database, "enrollment">, id: string) {
   return db.enrollment.findUniqueOrThrow({
     where: { id },
     include: { member: true, cohort: true },

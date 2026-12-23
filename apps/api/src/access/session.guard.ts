@@ -1,5 +1,6 @@
 import {
   CanActivate,
+  ConflictException,
   createParamDecorator,
   ExecutionContext,
   ForbiddenException,
@@ -13,6 +14,10 @@ import { parseCookie } from "cookie";
 import type { Request, Response } from "express";
 import { createHash, randomBytes } from "node:crypto";
 import { Database } from "../database/database.module.js";
+
+// A tab may still display an older enrollment after another tab switches
+// the shared cookie. Never use a client-provided ID to establish access.
+export class EnrollmentChanged extends ConflictException {}
 
 export interface Access {
   enrollmentId: string;
@@ -136,6 +141,10 @@ export class SessionGuard implements CanActivate {
     const { id, cohortId, status, memberId } = login.enrollment;
     if (status !== "approved" && scope !== "status")
       throw new ForbiddenException();
+    const expected = req.get("X-C2T-Enrollment");
+    const write = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+    if ((write || expected !== undefined) && expected !== id)
+      throw new EnrollmentChanged();
     req.access = { enrollmentId: id, cohortId, memberId, tokenHash };
     return true;
   }

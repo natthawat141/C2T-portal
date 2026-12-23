@@ -175,6 +175,7 @@ async function run(postgres) {
   const onboard = await member.request.post(
     target + "/api/v1/onboarding/complete",
     {
+      headers: { "X-C2T-Enrollment": enrollment.id },
       data: {
         step: "review",
         displayName: "Bundle Member",

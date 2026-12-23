@@ -1,3 +1,4 @@
+import { enrollmentWarning } from "@/i18n/enrollment";
 import {
   createContext,
   useCallback,
@@ -17,6 +18,9 @@ import {
 import { AppearanceProvider } from "@/appearance/AppearanceProvider";
 import { startPortalRead } from "@/api/startPortalRead";
 import { clearChatRecovery } from "@/features/chat/public";
+import { bindMemberEnrollment } from "@c2t/api-client";
+import { useI18n } from "@/i18n";
+import { toast } from "sonner";
 import { isLocalDemo } from "@/api/portal";
 import { useLocation, useNavigate, type Path } from "react-router";
 import {
@@ -114,6 +118,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const { language } = useI18n();
   const { pathname, search, hash } = useLocation();
   const [destination, setDestination] = useState<{
     memberId: string;
@@ -131,6 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return startPortalRead(
       authApi.readSession,
       (result) => {
+        bindMemberEnrollment(result?.profile?.enrollmentId);
         if (result) setSession(verifiedState(result));
         setRestoreStatus("ready");
       },
@@ -159,7 +165,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const memberId = session.profile?.memberId;
     if (!ready || !verified || !memberId || session.status !== "approved")
       return;
+    const changed = () => {
+      const cohort = session.profile?.cohortLabel ?? "";
+      toast.warning(enrollmentWarning(language, cohort), {
+        id: "cohort-changed",
+        duration: 9000,
+      });
+    };
     const expire = () => {
+      bindMemberEnrollment(undefined);
       // Only retain a local route in memory, never the page contents or a form submission.
       setDestination(
         session.onboardingCompleted && !pathname.startsWith("/onboarding/")
@@ -171,8 +185,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRestoreStatus("expired");
     };
     window.addEventListener("c2t-session-expired", expire, { once: true });
-    return () => window.removeEventListener("c2t-session-expired", expire);
+    window.addEventListener("c2t-enrollment-changed", changed);
+    return () => {
+      window.removeEventListener("c2t-session-expired", expire);
+      window.removeEventListener("c2t-enrollment-changed", changed);
+    };
   }, [
+    language,
+    session.profile?.cohortLabel,
     ready,
     verified,
     session.profile?.memberId,
@@ -197,6 +217,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const setVerifiedAccess = useCallback(
     (payload: StatusCheckResult) => {
+      bindMemberEnrollment(payload.profile?.enrollmentId);
       setDestination(null);
       setSession((previous) =>
         verifiedState({
@@ -269,6 +290,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(async () => {
     await authApi.clearSession();
+    bindMemberEnrollment(undefined);
     setDestination(null);
     setSession(emptySession);
   }, []);

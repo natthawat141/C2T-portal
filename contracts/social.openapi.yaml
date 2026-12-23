@@ -15,6 +15,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Id"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: editPost
       summary: Edit own post text while preserving its audience and photo
       requestBody:
@@ -34,6 +36,8 @@ paths:
               schema: { $ref: "./community.openapi.yaml#/components/schemas/FeedPost" }
         default: { $ref: "./community.openapi.yaml#/components/responses/CommunityProblem" }
     delete:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: deletePost
       summary: Remove own post including comments and photo
       responses:
@@ -43,6 +47,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Id"
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: reportPost
       summary: Report a visible post by someone else
       requestBody: { $ref: "#/components/requestBodies/Report" }
@@ -86,6 +92,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Id"
     put:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: changeRelationship
       summary: Change a relationship from the authenticated member's side
       description: >
@@ -109,6 +117,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Id"
     post:
+      parameters:
+        - $ref: "./openapi.yaml#/components/parameters/CurrentEnrollment"
       operationId: reportMember
       summary: Report a directory member
       requestBody: { $ref: "#/components/requestBodies/Report" }

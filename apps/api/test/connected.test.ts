@@ -27,6 +27,7 @@ const root = "/admin/cohorts";
 const otp = "/auth/otp/";
 const card = "/community/membership-card";
 
+const tabEnrollments = new Map<string, string>();
 async function call(
   cookie: string,
   path: string,
@@ -34,9 +35,14 @@ async function call(
   body?: unknown,
   status = 200,
 ) {
+  const enrollment = tabEnrollments.get(cookie);
   const response = await fetch(api + path, {
     method,
-    headers: { cookie, "content-type": "application/json" },
+    headers: {
+      cookie,
+      "content-type": "application/json",
+      ...(enrollment && { "X-C2T-Enrollment": enrollment }),
+    },
     body: JSON.stringify(body),
   });
   assert.equal(
@@ -44,6 +50,14 @@ async function call(
     status,
     method + " " + path + " status " + response.status,
   );
+  if (
+    response.ok &&
+    (path.endsWith("/select") || path === "/auth/access-status")
+  ) {
+    const selected = await response.clone().json();
+    if (selected.profile)
+      tabEnrollments.set(cookie, selected.profile.enrollmentId);
+  }
   return response;
 }
 async function login(contact: string, prefix = "", status = 200) {
@@ -64,7 +78,11 @@ async function login(contact: string, prefix = "", status = 200) {
       cookie.includes("HttpOnly") && cookie.includes("SameSite=Strict"),
     );
   }
-  return { cookie: cookie.split(";")[0]!, body: await result.json() };
+  const body = await result.json();
+  const session = cookie.split(";")[0]!;
+  if (session && !prefix && body.profile)
+    tabEnrollments.set(session, body.profile.enrollmentId);
+  return { cookie: session, body };
 }
 async function grant(
   administratorId: string,

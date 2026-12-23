@@ -237,7 +237,11 @@ test("Published snapshot stays visible while editing draft and updates atomicall
     "/messages";
   const send = await fetch(chatUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json", cookie: "cuw-session=one" },
+    headers: {
+      "Content-Type": "application/json",
+      cookie: "cuw-session=one",
+      "X-C2T-Enrollment": "one",
+    },
     body: JSON.stringify({ text: "hello team" }),
   });
   assert.equal(send.status, 201);
