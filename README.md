@@ -34,6 +34,8 @@ Vite reads public environment settings from each app directory. Keep API secrets
 
 Build the member app, staff workspace and API with `npm run build`, then run `npm run test:built-connected` with Chromium or set `CHROME_PATH`. The test serves both production bundles against the local Nest API with a new, disposable SQLite database. It signs in with the test-only local provider, exercises attendance, sends a member message to an assigned RM, completes a private follow-up, and checks Thai, English and Chinese service queues. Run `npm run test:apps` separately for bundle separation and login boundaries. The Office review client and simulated accounts remain isolated.
 
+Run `npm run test:service-regressions` on the same builds for cross-tab writes, interrupted ticket and follow-up submissions, RM reassignment and deal queues. It starts a fresh Nest server with disposable SQLite data and separate member and staff browsers. Set `SHOT_DIR` to a private local folder for screenshots. The test interrupts the response after verifying a committed write and separately drops a request before delivery. See [acceptance evidence and limits](INTEGRATION-AUDIT.md).
+
 For a production process, set `C2T_PUBLIC_ORIGIN` to the exact public HTTPS origin without a path or trailing slash. Serve both apps and the API behind that origin. Provision `C2T_OTP_SECRET` with at least 32 random bytes from a secrets manager, shared across API processes. Rotation invalidates outstanding codes. Set the delivery provider and sender in the API environment. Do not use local OTP, a demo role picker or review credentials in production. The isolated PostgreSQL rehearsal can run these same built browser scenarios via a Nest test provider. See [PostgreSQL rehearsal](POSTGRES.md). The running API still expects a SQLite file. See [release gates](INTEGRATION-AUDIT.md) before planning a deployment.
 
 ## Member care acceptance scenarios
@@ -170,6 +172,10 @@ Configure public help channels with `VITE_LOGIN_HELP_URL` (HTTPS), `VITE_LOGIN_H
 
 ## Backend integration
 
+**Coordinated member client and API update**. Each tab binds `profile.enrollmentId` from the verified sign-in or `GET /api/v1/session` response to the displayed enrollment. Send it in `X-C2T-Enrollment` on protected Nest member requests, including the *current* enrollment when switching cohorts. The server still derives access from its authenticated session. A missing header on an enrollment write or a mismatched header returns HTTP 409 with `ENROLLMENT_CHANGED`. Keep the draft and return to the displayed cohort in the other tab before resubmitting. Fetching a fresh ID just before retry could silently send a draft to another cohort. Update older clients together with this API. Login, session discovery, staff routes and the separate Office review context use their existing contracts.
+
+**Recovering a support submission**. The member app stores the sender’s unconfirmed input and a UUID in the current tab, partitioned by member, enrollment and action. A follow-up is additionally scoped to the ticket. Reload and manual retry first check the member’s requests for `clientRequestId` or a member message’s `clientMessageId`. An existing receipt confirms delivery. Otherwise the member can edit or explicitly retry. The app keeps the ID for unchanged input, clears confirmed records, and clears pending data on sign-out. It stops before sending when it cannot persist the ID. Recovery covers reload in the same tab only. Separate tabs, devices, cleared storage and clients omitting retry IDs cannot rely on the same recovery record.
+
 [The OpenAPI entry point](contracts/openapi.yaml) describes the Portal-facing HTTP contract. [Access and onboarding](contracts/access.openapi.yaml) defines the sign-in, resume and completion payloads. UI routes use the same HTTP client in both preview and connected modes.
 
 - Default calls go to `/api/v1` on the same origin. Set `VITE_API_BASE_URL` to a custom base including its API prefix. The client sends credentials with requests.
@@ -185,6 +191,8 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm run build
+npm run test:built-connected
+npm run test:service-regressions
 npm run test:contract
 npm run test:apps
 npm run test:api
