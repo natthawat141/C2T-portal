@@ -340,6 +340,35 @@ async function checkMemberTabs(page) {
         .count(),
       5,
     );
+    await b.getByRole("button", { name: "Start tour", exact: true }).click();
+    const coach = b.locator(".tutor-box");
+    const step = async (copy) => {
+      await coach.getByText(copy, { exact: true }).waitFor();
+      await coach.locator(".tutor-main").click();
+    };
+    await step("Schedule and events");
+    await step("Check in");
+    await step("Contact your RM");
+    await coach
+      .getByText("Open Me to find your student card.", { exact: true })
+      .waitFor();
+    await b.locator('nav:visible a[href="/account"]').click();
+    await coach
+      .getByText(
+        "Open your card here to verify your name, class and student ID.",
+        { exact: true },
+      )
+      .waitFor();
+    await screenshot(b, "tour-card");
+    await coach.locator(".tutor-main").click();
+    await b.locator('nav:visible a[href="/programme"]').click();
+    await step("Learning and results");
+    await coach.getByText("Got it", { exact: true }).click();
+    await b.goto("/home");
+    await b.locator(".tutor-trigger").click();
+    await coach.getByText("Restart tour", { exact: true }).waitFor();
+    await b.keyboard.press("Escape");
+    await coach.waitFor({ state: "hidden" });
     await screenshot(b, "full-menu-mobile");
     await checkMemberTabs(b);
     const bell = b.getByRole("button", { name: "Notifications", exact: true });
