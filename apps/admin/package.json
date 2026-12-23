@@ -13,6 +13,7 @@
   "dependencies": {
     "@c2t/api-client": "*",
     "@c2t/brand": "*",
+    "@c2t/guide": "*",
     "@c2t/permissions": "*",
     "@c2t/qr": "^0.4.0",
     "@c2t/types": "*",

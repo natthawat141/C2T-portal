@@ -1,0 +1,299 @@
+body:has(.cg-dialog[open]) {
+  overflow: hidden;
+}
+dialog.cg-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: min(510px, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: white;
+  color: #191919;
+  box-shadow: -5px 0 30px #10182818;
+  font: inherit;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.cg-dialog::backdrop {
+  background: rgb(16 20 28 / 0.33);
+}
+.cg-member {
+  --cg-accent: var(--club-action, var(--color-cuw-blue, #1552b6));
+  --cg-ink: var(--color-cuw-navy, #102c50);
+  --cg-soft: var(--color-cuw-blue-soft, #eff5fd);
+}
+.c2t-guide {
+  --cg-pad: clamp(16px, 4vw, 26px);
+  --cg-line: #e6e7ea;
+  --cg-muted: #606672;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  color: var(--cg-ink, #191919);
+  background: white;
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.c2t-guide * {
+  box-sizing: border-box;
+}
+.c2t-guide :is(h2, h3, p, ol, li) {
+  margin: 0;
+  padding: 0;
+}
+.c2t-guide :is(button, input),
+.cg-dialog button.cg-close {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.c2t-guide :is(button, input):focus-visible,
+.cg-dialog button.cg-close:focus-visible {
+  outline: 2px solid #2065c1;
+  outline-offset: -2px;
+}
+.c2t-guide svg {
+  flex: none;
+}
+.cg-dialog button.cg-close {
+  position: absolute;
+  top: calc(9px + env(safe-area-inset-top));
+  right: 9px;
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  border-radius: 8px;
+  z-index: 1;
+}
+.cg-dialog button.cg-close:hover,
+.c2t-guide button.cg-row:hover,
+.c2t-guide .cg-practice button:hover {
+  background: var(--cg-soft, #f5f6f7);
+}
+.c2t-guide .cg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  padding: env(safe-area-inset-top) 64px 0 var(--cg-pad);
+  min-height: calc(62px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--cg-line);
+}
+.c2t-guide h2 {
+  font-weight: 650;
+  font-size: 20px;
+  line-height: 1.4;
+  color: inherit;
+  letter-spacing: -0.25px;
+}
+.c2t-guide .cg-progress {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cg-muted);
+  white-space: nowrap;
+}
+.c2t-guide .cg-find {
+  padding: 14px var(--cg-pad) 12px;
+  flex: none;
+}
+.c2t-guide .cg-find p {
+  font-size: 14px;
+  color: var(--cg-muted);
+  margin-bottom: 12px;
+}
+.c2t-guide .cg-find label {
+  display: flex;
+  align-items: center;
+  background: #f3f4f6;
+  padding: 0 12px;
+  gap: 10px;
+  color: var(--cg-muted);
+  border-radius: 9px;
+}
+.c2t-guide .cg-find label:focus-within {
+  box-shadow: 0 0 0 2px #2065c1;
+}
+.c2t-guide .cg-find input {
+  min-width: 0;
+  flex: 1;
+  height: 44px;
+  font-size: 16px;
+  outline: none;
+  cursor: text;
+  color: #191919;
+}
+.c2t-guide .cg-find input::placeholder {
+  color: var(--cg-muted);
+}
+.c2t-guide .cg-find button {
+  min-height: 40px;
+  min-width: 32px;
+  justify-content: center;
+}
+.c2t-guide .cg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--cg-pad) calc(24px + env(safe-area-inset-bottom));
+}
+.c2t-guide section {
+  margin: 20px 0 0;
+}
+.c2t-guide section:first-child {
+  margin-top: 5px;
+}
+.c2t-guide h3 {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--cg-muted);
+  margin-bottom: 4px;
+}
+.c2t-guide button.cg-row {
+  width: 100%;
+  border-bottom: 1px solid var(--cg-line);
+  min-height: 51px;
+  padding: 11px 0;
+  font-weight: 500;
+}
+.c2t-guide button.cg-row span {
+  flex: 1;
+}
+.c2t-guide button.cg-row svg:last-child {
+  color: #777;
+}
+.c2t-guide .cg-empty {
+  padding: 36px 0;
+  text-align: center;
+}
+.c2t-guide .cg-empty button {
+  margin: 10px auto;
+  text-decoration: underline;
+}
+.c2t-guide article {
+  padding-top: 20px;
+}
+.c2t-guide article h2:focus {
+  outline: none;
+}
+.c2t-guide article ol {
+  list-style: none;
+  margin: 20px 0;
+}
+.c2t-guide article li {
+  display: flex;
+  gap: 12px;
+  margin: 14px 0;
+}
+.c2t-guide article li span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  font-size: 14px;
+  background: var(--cg-soft, #f0f1f2);
+  font-weight: 600;
+  border-radius: 50%;
+}
+.c2t-guide .cg-result {
+  padding: 12px 14px;
+  background: var(--cg-soft, #f5f6f7);
+  border-radius: 8px;
+}
+.c2t-guide .cg-result strong {
+  margin-right: 4px;
+}
+.c2t-guide .cg-practice h3 {
+  font-size: 17px;
+  color: inherit;
+  margin: 0;
+}
+.c2t-guide .cg-practice p {
+  font-size: 13px;
+  color: var(--cg-muted);
+  margin-bottom: 12px;
+}
+.c2t-guide .cg-practice button {
+  min-height: 46px;
+  border: 1px solid #cfd4da;
+  border-radius: 8px;
+  justify-content: space-between;
+  padding: 9px 12px;
+  width: 100%;
+  margin-top: 9px;
+}
+.c2t-guide .cg-practice button.cg-wrong {
+  color: #9e4014;
+  background: #fff6ee;
+  border-color: #bb6524;
+}
+.c2t-guide .cg-practice button.cg-right {
+  color: #086649;
+  background: #edfaf4;
+  border-color: #168462;
+}
+.c2t-guide .cg-practice [role="status"]:not(:empty) {
+  margin-top: 12px;
+}
+.c2t-guide .cg-done {
+  color: #087656;
+}
+.c2t-guide :is(.cg-next, .cg-return) {
+  min-height: 44px;
+  color: var(--cg-accent, #1665b2);
+  font-weight: 550;
+}
+.c2t-guide .cg-footer {
+  border-top: 1px solid var(--cg-line);
+  padding: 12px var(--cg-pad) max(12px, env(safe-area-inset-bottom));
+}
+.c2t-guide button.cg-open {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: var(--cg-accent, #181818);
+  color: white;
+}
+.c2t-guide button.cg-open:hover {
+  filter: brightness(1.16);
+}
+@media (max-width: 380px) {
+  .c2t-guide h2 {
+    font-size: 18px;
+  }
+  .c2t-guide .cg-progress {
+    font-size: 12px;
+  }
+}
+@media (max-height: 510px) {
+  .c2t-guide .cg-find p {
+    display: none;
+  }
+  .c2t-guide .cg-find {
+    padding-block: 6px;
+  }
+  .c2t-guide .cg-body {
+    padding-bottom: 14px;
+  }
+}
