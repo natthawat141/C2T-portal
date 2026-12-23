@@ -1,3 +1,4 @@
+import { progress } from "../tour-progress.js";
 import type { Response } from "express";
 import {
   Res,
@@ -24,6 +25,28 @@ import { parse } from "../validation.js";
 @Controller("onboarding")
 export class OnboardingController {
   constructor(private readonly db: Database) {}
+  @Get("guide")
+  readTour(@CurrentAccess() access: Access) {
+    return progress(this.db, {
+      surface: "member",
+      cohort: access.cohortId,
+      actor: access.memberId,
+      role: "M",
+    });
+  }
+  @Post("guide")
+  writeTour(@CurrentAccess() access: Access, @Body() body: unknown) {
+    return progress(
+      this.db,
+      {
+        surface: "member",
+        cohort: access.cohortId,
+        actor: access.memberId,
+        role: "M",
+      },
+      body ?? null,
+    );
+  }
   @Get("draft")
   async read(
     @CurrentAccess() { enrollmentId: id }: Access,

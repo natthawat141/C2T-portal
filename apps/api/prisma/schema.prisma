@@ -511,3 +511,18 @@ model MemberConnection {
   @@id([firstId, secondId])
   @@index([secondId])
 }
+
+model TourProgress {
+  surface   String
+  cohort    String
+  actor     String
+  role      String
+  topic     String
+  step      Int
+  state     String
+  completed Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([surface, cohort, actor, role, topic])
+  @@index([cohort, surface, topic])
+}

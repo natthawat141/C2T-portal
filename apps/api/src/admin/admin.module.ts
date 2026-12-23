@@ -1,3 +1,4 @@
+import { StaffTourController } from "./tour.controller.js";
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../database/database.module.js";
 import { AdminCareController } from "./cohorts/care.controller.js";
@@ -15,6 +16,7 @@ import { ReviewsController } from "./cohorts/reviews.controller.js";
 @Module({
   imports: [DatabaseModule],
   controllers: [
+    StaffTourController,
     AdminController,
     AdminCareController,
     MemberAppealsController,

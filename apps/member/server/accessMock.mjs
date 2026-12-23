@@ -1,4 +1,7 @@
-import { contactDraftSchema, contactDetailsSchema } from "@c2t/types/contact-details";
+import {
+  contactDraftSchema,
+  contactDetailsSchema,
+} from "@c2t/types/contact-details";
 import { randomUUID } from "node:crypto";
 import { socialDirectory } from "./social.mjs";
 
@@ -133,7 +136,8 @@ function validDraft(draft) {
       draft.birthDate <= new Date().toISOString().slice(0, 10));
   return (
     (draft.avatarUrl === undefined || validAvatar(draft.avatarUrl)) &&
-    (draft.contactDetails === undefined || contactDraftSchema.safeParse(draft.contactDetails).success) &&
+    (draft.contactDetails === undefined ||
+      contactDraftSchema.safeParse(draft.contactDetails).success) &&
     privateTextFields.every(
       (key) => typeof draft[key] === "string" && draft[key].length <= 2048,
     ) &&
@@ -347,6 +351,31 @@ export function createAccessMockMiddleware() {
       return problem(response, 403, "membership_required");
     }
 
+    if (
+      route === "GET /onboarding/guide" ||
+      route === "POST /onboarding/guide"
+    ) {
+      const entries = (account.guide ??= new Map());
+      if (request.method === "GET")
+        return json(response, 200, { rows: [...entries.values()] });
+      const { topic, step, state } = (await readBody(request, 512)) ?? {};
+      if (
+        typeof topic !== "string" ||
+        !/^(start|page|practice|lesson)-[a-z0-9_-]{1,60}$/.test(topic) ||
+        !Number.isInteger(step) ||
+        step < 0 ||
+        step > 50 ||
+        !["active", "skipped", "stuck", "done"].includes(state)
+      )
+        return problem(response, 422, "invalid_guide_step");
+      entries.set(topic, {
+        topic,
+        step,
+        state,
+        completed: state === "done" || !!entries.get(topic)?.completed,
+      });
+      return json(response, 200, { ok: true });
+    }
     if (route === "GET /onboarding/draft") {
       return json(response, 200, account.draft ?? null);
     }
@@ -370,7 +399,8 @@ export function createAccessMockMiddleware() {
 
       if (draft.contactDetails !== undefined) {
         const result = contactDetailsSchema.safeParse(draft.contactDetails);
-        if (!result.success) return problem(response, 422, "invalid_contact_details");
+        if (!result.success)
+          return problem(response, 422, "invalid_contact_details");
         draft.contactDetails = result.data;
       }
       if (!draft.displayName.trim())

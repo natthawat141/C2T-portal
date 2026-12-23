@@ -82,3 +82,16 @@ export async function apiRequest<T>(
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
+
+export function sendGuide<T>(path: string, mark?: unknown) {
+  return apiRequest<T>(
+    path,
+    mark === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mark),
+        },
+  );
+}

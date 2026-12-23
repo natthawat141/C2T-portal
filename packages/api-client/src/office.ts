@@ -62,6 +62,21 @@ async function request<T>(
   return data as T;
 }
 export const api = {
+  tour: <T>(
+    c: Pick<OfficeContext, "cohort" | "grant">,
+    surface: "office" | "inbox",
+    body?: unknown,
+  ) =>
+    request<T>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/guide/" + surface,
+      c.grant,
+      body,
+    ),
+  tourSummary: <T>(c: OfficeContext) =>
+    request<T>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/guide-summary",
+      c.grant,
+    ),
   issue: (c: OfficeContext, event: string) =>
     request<{ code: string; validForMs: number }>(
       "cohorts/" + c.cohort + "/roll/issue",

@@ -1,3 +1,4 @@
+import { progress, tourSummary } from "../../tour-progress.js";
 import { directCommand } from "./direct.js";
 import { roomCommand } from "./rooms.js";
 import {
@@ -182,6 +183,63 @@ async function auditDenied(db: Database, actor: OfficeContext | undefined) {
 @Controller("office")
 export class OfficeController {
   constructor(private readonly db: Database) {}
+  private async tourOwner(
+    tx: Tx,
+    req: Request,
+    cohort: string,
+    grant: string,
+    surface: string,
+  ) {
+    const identity = await resolveIdentity(tx, token(req));
+    const me = await workSession(tx, await Facts.load(tx, "system"), identity);
+    const a = chooseScope(me, cohort, grant);
+    if (surface !== "office" && !(surface === "inbox" && a.role === "M"))
+      throw new ForbiddenException();
+    return { surface, cohort, role: a.role, actor: me.user };
+  }
+  @Get("cohorts/:cohort/guide/:surface")
+  readTour(
+    @Req() req: Request,
+    @Param("cohort") cohort: string,
+    @Headers("x-office-grant") grant: string,
+    @Param("surface") surface: string,
+  ) {
+    return this.db.$transaction(
+      async (tx) =>
+        progress(tx, await this.tourOwner(tx, req, cohort, grant, surface)),
+      txOptions,
+    );
+  }
+  @Post("cohorts/:cohort/guide/:surface")
+  writeTour(
+    @Req() req: Request,
+    @Param("cohort") cohort: string,
+    @Headers("x-office-grant") grant: string,
+    @Param("surface") surface: string,
+    @Body() body: unknown,
+  ) {
+    return this.db.$transaction(
+      async (tx) =>
+        progress(
+          tx,
+          await this.tourOwner(tx, req, cohort, grant, surface),
+          body ?? null,
+        ),
+      txOptions,
+    );
+  }
+  @Get("cohorts/:cohort/guide-summary")
+  guideSummary(
+    @Req() req: Request,
+    @Param("cohort") cohort: string,
+    @Headers("x-office-grant") grant: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const owner = await this.tourOwner(tx, req, cohort, grant, "office");
+      if (owner.role !== "X") throw new ForbiddenException();
+      return tourSummary(tx, cohort);
+    }, txOptions);
+  }
   @Get("accounts")
   async examples() {
     const sys = await Facts.load(this.db, "system");
