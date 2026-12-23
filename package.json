@@ -42,6 +42,7 @@
     "test:browser": "node tests/check-flow.cjs && node tests/check-expanded.cjs",
     "test:apps": "node tests/check-apps.mjs",
     "test:built-connected": "node tests/check-built-connected.mjs",
+    "test:service-regressions": "node tests/check-built-connected.mjs --service-regressions",
     "test:postgres-schema": "node scripts/postgres-prepare.mjs --check"
   },
   "devDependencies": {

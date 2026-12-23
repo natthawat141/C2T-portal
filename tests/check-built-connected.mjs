@@ -108,6 +108,14 @@ async function run(postgres) {
   const target = await app.getUrl();
   const portal = await serve("member", target);
   const office = await serve("admin", target);
+  if (process.argv.includes("--service-regressions")) {
+    const { checkService } = await import("./service-regressions.mjs");
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_PATH,
+    });
+    await checkService({ browser, portal, office, target, db, signIn });
+    return;
+  }
   const cohort = await db.cohort.create({
     data: { number: 1, label: "Bundle QA" },
   });
