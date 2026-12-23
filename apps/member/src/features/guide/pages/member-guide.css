@@ -1,0 +1,30 @@
+.member-guide-page {
+  max-width: 740px;
+  width: 100%;
+  margin-inline: auto;
+  height: calc(100dvh - 72px - env(safe-area-inset-bottom));
+  min-height: 230px;
+}
+.member-guide-page .c2t-guide .cg-top {
+  padding-inline: 12px var(--cg-pad);
+}
+.member-guide-page .cg-top h2 {
+  flex: 1;
+}
+.member-guide-page .cg-top a {
+  flex: none;
+}
+.member-guide-page .cg-top:has(.cg-return) {
+  padding-left: var(--cg-pad);
+}
+@media (min-width: 1024px) {
+  .member-guide-page {
+    height: calc(100dvh - 65px);
+  }
+}
+@media (max-width: 360px) {
+  .member-guide-page .cg-top {
+    gap: 4px;
+    padding-left: 4px;
+  }
+}

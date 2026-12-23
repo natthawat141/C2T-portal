@@ -1,6 +1,7 @@
 import type { ComponentProps, MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowLeft } from "lucide-react";
+import { guideTitle } from "@/i18n/guide";
 import { useI18n } from "@/i18n";
 import { communityCopy } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
@@ -63,6 +64,7 @@ export function ScheduleBack({
   const destinations = new Map([
     ["/home", member.home],
     ["/account", community.backToAccount],
+    ["/account/guide", guideTitle[language]],
     [
       "/account/qr?mode=friend",
       { th: "QR ของฉัน", en: "My QR code", zh: "我的二维码" }[language],

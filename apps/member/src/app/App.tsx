@@ -71,6 +71,7 @@ const UpdatesPage = lazy(
 const AccountPage = lazy(async () => ({
   default: (await import("./MemberPages")).AccountPage,
 }));
+const MemberGuide = lazy(() => import("@/features/guide/pages/MemberGuide"));
 const MemberCardPage = lazy(async () => ({
   default: (await import("./MemberPages")).MemberCardPage,
 }));
@@ -342,6 +343,7 @@ function createMemberRoutes() {
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/settings" element={<SettingsPage />} />
         <Route path="/account/qr" element={<QrPage />} />
+        <Route path="/account/guide" element={<MemberGuide />} />
         <Route path="/account/card" element={<MemberCardPage />} />
         <Route path="/me" element={<Navigate to="/account" replace />} />
         <Route path="/group" element={<GroupPage />} />

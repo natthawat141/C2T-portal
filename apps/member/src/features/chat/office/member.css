@@ -555,3 +555,17 @@
   min-height: 44px;
   padding: 0 10px;
 }
+.club-switch button.club-guide {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--club-action);
+  min-height: 44px;
+}
+@media (max-width: 365px) {
+  .club-switch {
+    gap: 12px;
+    padding-inline: 14px;
+  }
+}

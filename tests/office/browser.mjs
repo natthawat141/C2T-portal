@@ -90,6 +90,43 @@ await sandbox(async (role) => {
     await click(root, /รุ่น 1 · Founding Edition/);
     await root.waitForURL(/cohort=c1.*view=work/);
     await snap(root, "today");
+    await click(root, "คู่มือการใช้งาน");
+    const guide = root.getByRole("dialog", { name: "คู่มือการใช้งาน" });
+    const topic = guide.getByRole("textbox", { name: "ค้นหาวิธีใช้งาน" });
+    await topic.fill("zz-nothing-here");
+    await guide
+      .getByRole("status")
+      .filter({ hasText: "ไม่พบหัวข้อที่ค้นหา" })
+      .waitFor();
+    await click(guide, "ล้างการค้นหา");
+    await topic.fill("มอบหมาย");
+    await snap(root, "guide-search");
+    await click(guide, "มอบหมายงานให้ RM และตรวจภาระงาน");
+    const beforeGuide = root.url();
+    const writes = [];
+    const capture = (req) => {
+      if (req.method() === "POST" && req.url().includes("/office/"))
+        writes.push(req.url());
+    };
+    root.on("request", capture);
+    await click(guide, "มอบหมายซ้ำทั้งชุด");
+    await guide.getByText(/ลองอีกครั้ง/).waitFor();
+    await click(guide, "ตรวจเหตุผลและรายชื่อที่ข้าม");
+    await guide.getByText(/เรียนแล้ว 1\//).waitFor();
+    await snap(root, "guide-assignment");
+    await click(guide, "ทุกบท");
+    assert.equal(await topic.inputValue(), "มอบหมาย");
+    await root.keyboard.press("Escape");
+    await guide.waitFor({ state: "hidden" });
+    root.off("request", capture);
+    assert.deepEqual(writes, []);
+    assert.equal(root.url(), beforeGuide);
+    await click(root, "คู่มือการใช้งาน");
+    await guide.getByText(/เรียนแล้ว 1\//).waitFor();
+    await click(guide, "ปิดคู่มือ");
+    console.log(
+      "OK · guide search, retry, completion, close with no action request and restore progress",
+    );
     await click(root, /^งานติดตามเกินกำหนด/);
     await root.waitForURL(/tab=overdue/);
     await visible(root, "Wu Fang");
@@ -348,6 +385,12 @@ await sandbox(async (role) => {
     );
     const client = await open("c1-e1", "portal", 390, 844);
     client.setDefaultTimeout(20000);
+    await click(client, "เปิดเมนู");
+    await click(client, "คู่มือการใช้งาน");
+    await client.locator('[data-lesson="portal-calendar"]').waitFor();
+    assert.equal(await client.locator('[data-lesson="assign"]').count(), 0);
+    await snap(client, "guide-member-portal");
+    await click(client, "ปิดคู่มือ");
     await click(client, "แชตกับ RM");
     await client.waitForURL(memberAddress + "**");
     const field = client.locator(".chat-composer textarea").first();
@@ -372,7 +415,12 @@ await sandbox(async (role) => {
     await language.selectOption("zh");
     await client.reload();
     await client.getByRole("heading", { name: "聊天", exact: true }).waitFor();
-    await client.locator(".club-row").filter({ hasText: direction }).click();
+    await click(client, "使用指南");
+    await click(client, "联系客户经理");
+    await click(client, "我的客户经理");
+    await client.getByText(/已完成 1\//).waitFor();
+    await snap(client, "guide-chat-zh");
+    await click(client, "打开客户经理对话");
     await visible(client.getByRole("log"), direction);
     const zhDraft = "我会准时到，谢谢。";
     await field.fill(zhDraft);
@@ -569,6 +617,16 @@ await sandbox(async (role) => {
     await snap(exec, "executive");
     const content = await exec.locator("body").innerText();
     assert(!/Chen Wei|M-0001|\+1202|@c2t.test/.test(content));
+    await click(exec, "คู่มือการใช้งาน");
+    await exec.locator('[data-lesson="report"]').waitFor();
+    assert.equal(await exec.locator("[data-lesson]").count(), 1);
+    await click(exec, "อ่านรายงานโดยไม่ปะปนหลายรุ่น");
+    await snap(exec, "guide-aggregate");
+    await click(exec, "เปิดรายงาน");
+    await exec.getByRole("dialog").waitFor({ state: "hidden" });
+    console.log(
+      "OK · member and executive guide boundaries, Chinese practice and real chat destination",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "OK · director can review scores, executive sees aggregate only, clean runtime",

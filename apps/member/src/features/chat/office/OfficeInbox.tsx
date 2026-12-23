@@ -1,7 +1,16 @@
 import { useChatLabels } from "./labels";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { guideTitle } from "@/i18n/guide";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRight,
+  BookOpen,
   Check,
   MessageCircle,
   Search,
@@ -24,6 +33,7 @@ import {
   type MemberOperation,
 } from "./service";
 
+const InboxGuide = lazy(() => import("./InboxGuide"));
 function NewCircle({
   data,
   run,
@@ -186,6 +196,7 @@ export function OfficeInbox() {
     [err, warn] = useState(""),
     [room, focus] = useState(currentRoom),
     [term, search] = useState(""),
+    [guide, showGuide] = useState(() => location.hash === "#guide"),
     [newGroup, create] = useState(false),
     [unread, setUnread] = useState(false);
   const context = useRef<OfficeContext | null>(null);
@@ -339,6 +350,16 @@ export function OfficeInbox() {
           <button aria-pressed={unread} onClick={() => setUnread(true)}>
             {l.unread} {rows.filter((r) => r.unread || r.invited).length}
           </button>
+          <button
+            type="button"
+            className="club-guide"
+            aria-label={guideTitle[language]}
+            aria-haspopup="dialog"
+            onClick={() => showGuide(true)}
+          >
+            <BookOpen size={17} />
+            {{ th: "คู่มือ", en: "Guide", zh: "指南" }[language]}
+          </button>
         </div>
         {err && <p role="alert">{err}</p>}
         <div className="club-threads">
@@ -407,6 +428,20 @@ export function OfficeInbox() {
             </>
           )}
         </section>
+      )}
+      {guide && (
+        <Suspense fallback={null}>
+          <InboxGuide
+            data={data}
+            close={() => showGuide(false)}
+            select={(id) => {
+              search("");
+              setUnread(false);
+              select(id);
+            }}
+            create={() => create(true)}
+          />
+        </Suspense>
       )}
       {newGroup && (
         <NewCircle

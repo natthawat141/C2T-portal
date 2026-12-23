@@ -19,6 +19,7 @@ import {
   Bell,
   LockKeyhole,
   CircleHelp,
+  BookOpen,
 } from "lucide-react";
 import type { CareerOption } from "@/api/types";
 import type { AccountProfile, EditableProfile } from "@/api/community";
@@ -28,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { initials } from "@/lib/initials";
 import { ChoiceSelect } from "@/components/ui/select";
+import { guideTitle } from "@/i18n/guide";
 import { useI18n } from "@/i18n";
 import { accountCopy, profileLabels } from "@/i18n/account";
 import { communityCopy } from "@/i18n/community";
@@ -175,6 +177,11 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
                   : copy.visibilityMembers,
             },
             {
+              href: "/account/guide",
+              label: guideTitle[language],
+              Icon: BookOpen,
+            },
+            {
               href: "/support",
               label: memberCopy[language].openHelpCenter,
               Icon: CircleHelp,
@@ -185,7 +192,11 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             )
             .map(({ href, label, Icon, value }) => (
               <Link
-                state={href === "/support" ? { from: "/account" } : undefined}
+                state={
+                  href === "/support" || href === "/account/guide"
+                    ? { from: "/account" }
+                    : undefined
+                }
                 key={href}
                 to={href}
                 className="flex min-h-14 items-center gap-3 py-2 font-medium text-cuw-navy hover:text-cuw-blue"
