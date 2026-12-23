@@ -1082,7 +1082,10 @@ test("RM chat keeps one member timeline and protects the owner, team and enrolme
     await call(rm.cookie, adminRoom + "/messages", "POST", promise, 201)
   ).json();
   assert.equal((await desk(rm.cookie)).followUps.length, 1);
-  assert.equal((await desk(lead.cookie)).followUps, undefined);
+  const leadRoom = await desk(lead.cookie);
+  assert.equal(leadRoom.followUps, undefined);
+  assert.deepEqual(leadRoom.followUpDueDates, [promise.followUp.dueAt]);
+  assert.doesNotMatch(JSON.stringify(leadRoom), /Private:|East gate/);
   assert.ok(!JSON.stringify(await history()).includes("Private:"));
   await answer(
     rm.cookie,
@@ -1134,6 +1137,7 @@ test("RM chat keeps one member timeline and protects the owner, team and enrolme
   await call(next.cookie, adminRoom + "/follow-up", "PATCH", closeTask, 200);
   await call(next.cookie, adminRoom + "/follow-up", "PATCH", closeTask, 409);
   assert.deepEqual((await desk(next.cookie)).followUps, []);
+  assert.deepEqual((await desk(lead.cookie)).followUpDueDates, []);
   assert.ok(!JSON.stringify(await history()).includes("Pass confirmed"));
   assert.equal((await inspect(next.cookie)).items.at(-2).text, followUp.text);
   assert.equal((await inbox()).careContact, "Liu");

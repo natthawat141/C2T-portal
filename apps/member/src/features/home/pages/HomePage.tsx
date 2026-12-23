@@ -323,7 +323,7 @@ function MemberCare() {
     const chat = memberChatCopy[language];
     preview = unsent.state === "failed" ? chat.failedLabel : chat.sending;
   } else if (!prefs.hide && latest?.text) {
-    preview = previewText(latest.text, language);
+    preview = previewText(latest, language);
   }
   return (
     <ScheduleLink

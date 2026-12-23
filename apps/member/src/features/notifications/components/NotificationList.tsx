@@ -298,7 +298,7 @@ export default function NotificationList({
             />
           </Heading>
           {visibleThreads.map((thread) => {
-            const text = !prefs.hide && thread.lastMessage?.text;
+            const latest = !prefs.hide && thread.lastMessage;
             return (
               <ScheduleLink
                 key={thread.id}
@@ -306,9 +306,9 @@ export default function NotificationList({
                 className="-mx-2 flex min-h-[74px] items-center gap-3 rounded-xl px-2 py-2 hover:bg-cuw-surface active:bg-cuw-blue-soft"
               >
                 <ConversationPreview thread={thread}>
-                  {!text
+                  {!latest || !latest.text
                     ? alertLabels[language].unread
-                    : previewText(text, language)}
+                    : previewText(latest, language)}
                 </ConversationPreview>
               </ScheduleLink>
             );

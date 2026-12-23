@@ -75,6 +75,7 @@ export async function checkService({
   async function staff(name, roles, team = "main") {
     return db.administrator.create({
       data: {
+        displayName: name,
         contact: name + "@c2t.test",
         grants: {
           create: roles.map((role) => ({
@@ -416,16 +417,39 @@ export async function checkService({
         .getByRole("button", { name: /Multi Member/ })
         .first()
         .click();
+      await p.locator("time[datetime]").first().waitFor();
       await capture(p, "unassigned");
       assert.doesNotMatch(await p.locator("body").innerText(), /sensitive-/);
+      assert.equal(await p.locator("time[datetime]").count(), 5);
+      await p.getByLabel("ผู้ดูแลหลักคนใหม่").first().click();
+      await p.getByRole("option", { name: next.contact }).click();
+      const [transfer] = await Promise.all([
+        p.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname ===
+              new URL(at).pathname + "/members/" + first.id + "/rm" &&
+            r.request().method() === "PATCH",
+        ),
+        p.getByRole("button", { name: "มอบหมายและแจ้งสมาชิก" }).click(),
+      ]);
+      assert.equal(transfer.status(), 200);
+      await p.getByText("ไม่มีห้องในคิวนี้").waitFor();
       assert.equal(
-        (
-          await p.request.patch(at + "/members/" + first.id + "/rm", {
-            data: { grantId: next.grants[0].id },
-          })
-        ).ok(),
-        true,
+        await db.careCommitment.count({ where: { completedAt: null } }),
+        5,
       );
+      const memberPage = await page(390, contact);
+      await memberPage.goto(portal + "/chats/rm-concierge");
+      await memberPage
+        .getByText("successor เป็นผู้ดูแลของคุณแล้ว", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      assert.doesNotMatch(
+        await memberPage.locator("body").innerText(),
+        /sensitive-note/,
+      );
+      await capture(memberPage, "member-handoff");
       const recipient = await page(390, next.contact, true);
       assert.equal((await rooms(recipient)).followUps.length, 5);
       await recipient.goto(
@@ -436,7 +460,13 @@ export async function checkService({
         .first()
         .waitFor();
       await capture(recipient, "assigned");
-      assert.equal((await rooms(p)).owner, next.contact);
+      assert.equal((await rooms(p)).owner, next.displayName);
+      assert.equal(
+        await recipient
+          .getByRole("button", { name: "บันทึกผล", exact: true })
+          .count(),
+        5,
+      );
       await p.context().close();
       await recipient.context().close();
     },

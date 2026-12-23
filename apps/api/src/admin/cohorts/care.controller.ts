@@ -223,6 +223,8 @@ export class AdminCareController {
         const mine = grants.some(
           (g) => g.id === owner?.id && allows(g, "SUP03", proof),
         );
+        const canManage = grants.some((g) => allows(g, "SUP13", proof));
+        const deadlines = tasks.get(row.id) ?? [];
         const last = row.careMessages[0];
         return {
           id: row.id,
@@ -233,12 +235,16 @@ export class AdminCareController {
           owner: owner?.name ?? null,
           expectedOwner: owner?.id ?? "",
           coverUntil: temporary ? row.careCoverUntil : null,
-          canManage: grants.some((g) => allows(g, "SUP13", proof)),
+          canManage,
+          // Supervisors can coordinate deadlines without opening a private conversation.
+          ...((mine || canManage) && {
+            followUpDueDates: deadlines.map((t) => t.dueAt),
+          }),
           mine,
           waiting: last?.author === "member",
           updatedAt: last?.createdAt ?? null,
           ...(mine && {
-            followUps: tasks.get(row.id) ?? [],
+            followUps: deadlines,
             unread: row._count.careMessages,
             preview: last?.text.slice(0, 160),
           }),

@@ -323,7 +323,7 @@ function ThreadLink({
       draft.attachment?.file.name ||
       (draft.stickerId && copy.quoteSticker));
   const preview = latest
-    ? previewText(latest.text, language) || copy.deleted
+    ? previewText(latest, language) || copy.deleted
     : thread.participants?.map((p) => p.displayName).join(", ") ||
       previewText(thread.description ?? "", language) ||
       copy.kinds[thread.kind];

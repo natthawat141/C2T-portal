@@ -134,17 +134,30 @@ export function Conversation({
   return (
     <>
       {!!room.followUps?.length && (
-        <Stack px="sm" py="xs" gap="xs" mah={125} style={{ overflowY: "auto" }}>
-          {room.followUps.map((task) => (
-            <FollowUp
-              key={task.messageId}
-              task={task}
-              path={path}
-              refresh={reload}
-            />
-          ))}
+        <Stack px="sm" py="xs" gap={4}>
+          <Text size="xs" fw={600}>
+            นัดที่ยังไม่เสร็จ {room.followUps.length} นัด
+          </Text>
+          <Stack
+            gap="xs"
+            mah={125}
+            style={{ overflowY: "auto" }}
+            role="region"
+            aria-label="นัดที่ยังไม่เสร็จ"
+            tabIndex={0}
+          >
+            {room.followUps.map((task) => (
+              <FollowUp
+                key={task.messageId}
+                task={task}
+                path={path}
+                refresh={reload}
+              />
+            ))}
+          </Stack>
         </Stack>
       )}
+      <Divider />
       <Box
         flex={1}
         mih={145}

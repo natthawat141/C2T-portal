@@ -391,8 +391,11 @@ function Console({ staff }: { staff: Staff }) {
               />
             )}
             {data && active === "rounds" && <Rounds data={data} />}
-            {id && active === "conversations" && (
+            {id && data && active === "conversations" && (
               <CareInbox
+                data={data}
+                patch={patch}
+                busy={write.isPending}
                 key={[
                   staff.id,
                   id,

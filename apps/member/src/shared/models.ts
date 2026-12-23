@@ -95,7 +95,13 @@ export interface ChatThread {
   /** False for an invitation or an RM thread with a category-level preference. */
   canMute?: boolean;
   firstUnreadId?: string;
-  lastMessage?: { id?: string; text: string; createdAt: string };
+  lastMessage?: {
+    id?: string;
+    text: string;
+    createdAt: string;
+    notice?: string | null;
+    senderName?: string;
+  };
   participant?: ChatMember;
   /** Private direct-chat alias for this viewer. The original title stays intact. */
   nickname?: string;

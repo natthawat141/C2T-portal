@@ -111,6 +111,7 @@ export type CareRoom<TDate = string> = {
   canManage: boolean;
   mine: boolean;
   waiting: boolean;
+  followUpDueDates?: TDate[];
   followUps?: Array<{ messageId: string; subject: string; dueAt: TDate }>;
   updatedAt: TDate | null;
   unread?: number;

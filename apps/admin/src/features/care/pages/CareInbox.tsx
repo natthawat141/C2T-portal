@@ -19,6 +19,9 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { apiRequest } from "@c2t/api-client";
 import type { CareRoom } from "@c2t/types";
+import type { Detail } from "@/api/cohortTypes";
+import { useWorkClock } from "@/hooks/useWorkClock";
+import { Handoff } from "../components/Handoff";
 import { message } from "@/api/staffApi";
 import { stamp, blank, type Draft } from "../lib/care";
 import { Takeover } from "../components/CareActions";
@@ -28,6 +31,7 @@ const filters = [
   { value: "waiting", label: "รอตอบ" },
   { value: "mine", label: "ฉันดูแล" },
   { value: "follow", label: "นัดที่ยังไม่เสร็จ" },
+  { value: "orphaned", label: "นัดที่ไม่มีผู้ดูแล" },
   { value: "free", label: "ยังไม่มีผู้ดูแล" },
   { value: "cover", label: "รับช่วงชั่วคราว" },
 ];
@@ -41,8 +45,10 @@ function matches(r: CareRoom, filter: string) {
       return !!r.coverUntil;
     case "free":
       return !r.owner;
+    case "orphaned":
+      return r.canManage && !r.owner && !!r.followUpDueDates?.length;
     case "follow":
-      return !!r.followUps?.length;
+      return !!r.followUpDueDates?.length;
     default:
       return true;
   }
@@ -50,10 +56,17 @@ function matches(r: CareRoom, filter: string) {
 export function CareInbox({
   cohort,
   staff,
+  data,
+  patch,
+  busy,
 }: {
+  data: Detail;
+  patch: (to: string, body: unknown) => void;
+  busy: boolean;
   cohort: string;
   staff: string;
 }) {
+  const now = useWorkClock();
   const base = "/cohorts/" + encodeURIComponent(cohort) + "/care/rooms";
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
@@ -83,9 +96,9 @@ export function CareInbox({
           .includes(query.trim().toLowerCase()),
     )
     .sort((a, b) =>
-      filter === "follow"
-        ? (a.followUps?.[0]?.dueAt ?? "").localeCompare(
-            b.followUps?.[0]?.dueAt ?? "",
+      filter === "follow" || filter === "orphaned"
+        ? (a.followUpDueDates?.[0] ?? "").localeCompare(
+            b.followUpDueDates?.[0] ?? "",
           )
         : Number(b.waiting) - Number(a.waiting) ||
           (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
@@ -122,14 +135,31 @@ export function CareInbox({
         >
           <Select
             aria-label="คิวแชต"
-            data={filters.map((f) => ({
-              ...f,
-              label:
-                f.label +
-                " (" +
-                rooms.data.filter((r) => matches(r, f.value)).length +
-                ")",
-            }))}
+            data={filters
+              .filter(
+                (f) =>
+                  f.value !== "orphaned" || rooms.data.some((r) => r.canManage),
+              )
+              .map((f) => {
+                const subset = rooms.data.filter((r) => matches(r, f.value));
+                const appointments =
+                  f.value === "follow" || f.value === "orphaned";
+                const count = appointments
+                  ? subset.reduce(
+                      (n, r) => n + (r.followUpDueDates?.length ?? 0),
+                      0,
+                    )
+                  : subset.length;
+                return {
+                  ...f,
+                  label:
+                    f.label +
+                    " (" +
+                    count +
+                    (appointments ? " นัด" : " ห้อง") +
+                    ")",
+                };
+              })}
             value={filter}
             allowDeselect={false}
             onChange={(v) => select(undefined, v ?? "all")}
@@ -171,16 +201,31 @@ export function CareInbox({
                   {r.mine
                     ? (drafts[r.id]?.text ? "มีร่าง · " : "") +
                       (r.preview ?? "เริ่มสนทนา")
-                    : "รับช่วงก่อนอ่าน"}
+                    : r.owner
+                      ? "รับช่วงก่อนอ่าน"
+                      : "เลือกผู้ดูแลหรือรับช่วงชั่วคราว"}
                 </Text>
                 <Text size="xs" c={r.waiting ? "orange.9" : "dimmed"}>
                   {r.waiting ? "รอตอบ · " : ""}
                   {r.updatedAt ? "ล่าสุด " + stamp(r.updatedAt) : "ยังไม่มีข้อความ"}
                 </Text>
-                {r.followUps?.[0] && (
-                  <Text size="xs" c="blue">
-                    นัด {stamp(r.followUps[0].dueAt)}
-                  </Text>
+                {r.followUpDueDates?.[0] && (
+                  <Stack gap={1} mt={4}>
+                    <Text size="xs" fw={500}>
+                      ค้าง {r.followUpDueDates.length} นัด · แรกสุด{" "}
+                      {stamp(r.followUpDueDates[0])}
+                    </Text>
+                    {Date.parse(r.followUpDueDates[0]) < now && (
+                      <Text size="xs" c="red.8" fw={600}>
+                        เกินกำหนด{" "}
+                        {
+                          r.followUpDueDates.filter((d) => Date.parse(d) < now)
+                            .length
+                        }{" "}
+                        นัด
+                      </Text>
+                    )}
+                  </Stack>
                 )}
               </UnstyledButton>
             ))}
@@ -224,15 +269,22 @@ export function CareInbox({
               update={(d) => store((all) => ({ ...all, [room.id]: d }))}
             />
           ) : (
-            <Text c="dimmed" size="sm" p="md">
-              เฉพาะผู้ดูแลปัจจุบันที่อ่านและตอบแชตนี้ได้
-            </Text>
+            <Handoff
+              key={room.id}
+              room={room}
+              now={now}
+              data={data}
+              patch={patch}
+              busy={busy}
+            />
           )}
         </Stack>
       ) : (
         !small && (
           <Text m="auto" size="sm" c="dimmed">
-            เลือกสมาชิกเพื่อเริ่มอ่านและตอบแชต
+            {filter === "orphaned"
+              ? "เลือกสมาชิกเพื่อตรวจนัดและมอบหมายผู้ดูแล"
+              : "เลือกสมาชิกเพื่อดูรายละเอียด"}
           </Text>
         )
       )}
