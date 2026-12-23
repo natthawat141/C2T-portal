@@ -3,7 +3,6 @@ import { Drawer } from "@mantine/core";
 import {
   ArrowRight,
   Copy,
-  Sparkles,
   ArrowUp,
   Maximize2,
   Minimize2,
@@ -28,7 +27,7 @@ import { api } from "../services/http";
 import "./assistant.css";
 
 export type InsertDraft = (text: string, basedOn?: string) => boolean;
-const commandIcons: Record<string, LucideIcon> = {
+const commandIcons: Partial<Record<string, LucideIcon>> = {
   my_tasks: ListChecks,
   team_workload: UsersRound,
   open_cases: Headset,
@@ -49,8 +48,8 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
   const button = useRef<HTMLButtonElement>(null);
   const member = d.context.role === "M";
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform)
-    ? "⌘ I"
-    : "Ctrl I";
+    ? "Command + I"
+    : "Ctrl + I";
   useEffect(() => {
     if (member) return;
     function toggle(e: KeyboardEvent) {
@@ -85,7 +84,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
       <button
         type="button"
         ref={button}
-        className="office-helper"
+        className="btn primary office-helper"
         aria-haspopup="dialog"
         aria-expanded={opened}
         aria-keyshortcuts="Control+I Meta+I"
@@ -93,9 +92,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
         title={"Ask AI · " + shortcut}
         onClick={() => show(true)}
       >
-        <Sparkles size={16} aria-hidden />
-        <span>Ask AI</span>
-        <kbd aria-hidden>{shortcut}</kbd>
+        Ask AI
       </button>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
@@ -107,9 +104,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
         <Drawer.Overlay backgroundOpacity={0.12} />
         <Drawer.Content>
           <Drawer.Header className="helper-heading">
-            <Drawer.Title className="helper-name">
-              <Sparkles size={18} aria-hidden /> Ask AI
-            </Drawer.Title>
+            <Drawer.Title className="helper-name">Ask AI</Drawer.Title>
             <button
               type="button"
               className="helper-resize"
@@ -339,7 +334,7 @@ function Workspace({
                 {choices
                   .sort((a, b) => Number(related(b)) - Number(related(a)))
                   .map((t) => {
-                    const Icon = commandIcons[t.name] ?? Sparkles;
+                    const Icon = commandIcons[t.name];
                     return (
                       <button
                         className="helper-option"
@@ -347,7 +342,7 @@ function Workspace({
                         key={t.name}
                         onClick={() => void run(t.name, t.title)}
                       >
-                        <Icon size={17} aria-hidden />
+                        {Icon && <Icon size={17} aria-hidden />}
                         <span>{t.title}</span>
                         <ArrowRight size={15} aria-hidden />
                       </button>

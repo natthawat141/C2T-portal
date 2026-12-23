@@ -8,47 +8,15 @@
   flex-shrink: 0;
   max-width: min(40%, 420px);
 }
-.office-helper {
+.btn.office-helper {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid #dcd9ee;
-  color: #352f55;
-  background: linear-gradient(#fff, #f6f5fc);
-  box-shadow: 0 1px 2px #2921530c;
-  font-size: 13px;
-  font-weight: 590;
-  line-height: 1;
-  border-radius: 8px;
-  white-space: nowrap;
-}
-.office-helper svg,
-.helper-name svg {
-  color: #6753bf;
-  fill: #e5dffc;
-}
-.office-helper kbd {
-  display: inline-flex;
-  align-items: center;
-  color: #66617d;
-  font: 500 11px/1 var(--face);
-  border-left: 1px solid #dedbec;
-  margin-left: 2px;
-  padding-left: 8px;
-  height: 15px;
-}
-.office-helper:hover,
-.office-helper[aria-expanded="true"] {
-  background: #f1eefe;
-  border-color: #bdb3eb;
+  padding: 0 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .office-helper:focus-visible,
 .helper-panel button:focus-visible {
-  outline: 2px solid #725dc8;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .helper-panel[role="dialog"] {
@@ -69,9 +37,6 @@
   border-bottom: 1px solid var(--line);
 }
 .helper-panel .helper-name {
-  display: flex;
-  align-items: center;
-  gap: 9px;
   margin-right: auto;
   font: 600 16px/1.4 var(--face);
 }
@@ -269,9 +234,6 @@ button.helper-row:hover {
   }
 }
 @media (max-width: 1220px) {
-  .office-helper kbd {
-    display: none;
-  }
   .head:has(> .office-helper) .bread {
     max-width: 36%;
   }
@@ -288,13 +250,9 @@ button.helper-row:hover {
   .head:has(> .office-helper) .head-tools:empty {
     display: none;
   }
-  .office-helper {
-    font-size: 13px;
-    gap: 5px;
+  .btn.office-helper {
     min-height: 34px;
-  }
-  .talk-heading .office-helper {
-    padding: 0 7px;
+    padding: 0 12px;
   }
   .helper-panel .helper-heading {
     padding-inline: 18px 10px;
@@ -309,11 +267,6 @@ button.helper-row:hover {
 }
 @media (max-width: 520px) {
   .helper-resize {
-    display: none;
-  }
-}
-@media (max-width: 360px) {
-  .talk-heading .office-helper svg {
     display: none;
   }
 }

@@ -274,6 +274,8 @@ await sandbox(async (role) => {
             exact: true,
           });
           assert.equal(await trigger.count(), 1);
+          assert.equal(await trigger.innerText(), "Ask AI");
+          assert.equal(await trigger.locator("svg, img, kbd").count(), 0);
           const box = await trigger.boundingBox();
           assert(
             box &&
@@ -284,6 +286,7 @@ await sandbox(async (role) => {
           await click("Ask AI");
           const panel = page.locator(".helper-panel");
           await page.locator(".helper-option").first().waitFor();
+          assert.equal(await panel.locator(".helper-name svg").count(), 0);
           const side = await panel.boundingBox();
           assert(
             side && Math.abs(side.width - (phone ? 375 : 644)) < 3,
