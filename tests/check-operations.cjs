@@ -125,12 +125,20 @@ async function check() {
     browser = await chromium.launch({
       executablePath: process.env.CHROME_PATH,
     });
+    const enrollments = new WeakMap();
+    const headersFor = (page) => ({
+      Origin: new URL(base).origin,
+      ...(enrollments.has(page) && {
+        "X-C2T-Enrollment": enrollments.get(page),
+      }),
+    });
     const pageFor = async (id, staff = true) => {
       const page = await browser.newPage({
         viewport: { width: staff ? 1360 : 390, height: 870 },
         reducedMotion: "reduce",
       });
       pages.push(page);
+      if (!staff) enrollments.set(page, id);
       page.setDefaultTimeout(12000);
       page.on("pageerror", (e) => errors.push(e.message));
       await page.context().addCookies([
@@ -290,7 +298,7 @@ async function check() {
     const post = async (page, url, data, status) => {
       const res = await page.request.post(url, {
         data,
-        headers: { Origin: new URL(base).origin },
+        headers: headersFor(page),
       });
       assert.equal(res.status(), status, url + " " + (await res.text()));
     };
@@ -310,7 +318,7 @@ async function check() {
                 },
               ],
             },
-            headers: { Origin: new URL(base).origin },
+            headers: headersFor(page),
           })
         ).status(),
       ),
@@ -473,6 +481,7 @@ async function check() {
       db,
       server,
       pageFor,
+      headersFor,
       button,
       capture,
       post,

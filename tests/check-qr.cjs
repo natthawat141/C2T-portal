@@ -4,6 +4,7 @@ module.exports = async function checkQr({
   db,
   server,
   pageFor,
+  headersFor,
   button,
   capture,
   post,
@@ -41,7 +42,7 @@ module.exports = async function checkQr({
   const body = async (page, path, data) => {
     const response = await page.request.post(path, {
       data,
-      headers: { Origin: new URL(base).origin },
+      headers: headersFor(page),
     });
     assert.equal(response.status(), 201);
     return response.json();
@@ -156,7 +157,7 @@ module.exports = async function checkQr({
     socialAudience = "friends",
   ) =>
     second.request.put(community + "profile", {
-      headers: { Origin: new URL(base).origin },
+      headers: headersFor(second),
       data: {
         displayName: "Member 82",
         contactDetails: {
@@ -233,6 +234,12 @@ module.exports = async function checkQr({
   );
   assert.ok((await saveLinks(shared, "members_only", "members_only")).ok());
   assert.deepEqual((await detail(privateMember)).socialLinks, shared);
+  const unscoped = await second.request.post(api + "issue", {
+    data: { purpose: "friend" },
+    headers: { Origin: new URL(base).origin },
+  });
+  assert.equal(unscoped.status(), 409);
+  assert.equal((await unscoped.json()).code, "ENROLLMENT_CHANGED");
   const friend = await body(second, api + "issue", { purpose: "friend" });
   await post(second, api + "friend", { code: friend.code }, 409);
   await post(privateMember, api + "friend", { code: friend.code }, 404);

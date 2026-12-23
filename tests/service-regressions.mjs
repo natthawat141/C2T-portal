@@ -202,6 +202,116 @@ export async function checkService({
     );
     await p.context().close();
   });
+  await check("a cohort change is not a survey version conflict", async () => {
+    const meeting = await db.programmeSession.create({
+      data: {
+        cohortId: a,
+        title: "Check",
+        description: "QA",
+        venue: "Bangkok",
+        startsAt: new Date(Date.now() - 7200000),
+        endsAt: new Date(Date.now() - 3600000),
+        publishedAt: new Date(Date.now() - 9200000),
+        round: {
+          create: {
+            eligibleIds: JSON.stringify([first.id]),
+            closesAt: new Date(Date.now() + 86400000),
+          },
+        },
+      },
+    });
+    const p = await page(390, contact);
+    await p.goto(portal + "/programme/reflection?session=" + meeting.id);
+    await p.getByText("เขียนความคิดเห็นเพิ่มเติม").click();
+    const field = p.locator("#reflection-learning");
+    const draft = "ความคิดเห็นของรุ่น 11";
+    await field.fill(draft);
+    const submit = p.getByRole("button", { name: "ส่งแบบประเมิน", exact: true });
+    const profile = await p.context().newPage();
+    await profile.goto(portal + "/account/edit");
+    const name = profile.locator("#profile-displayName");
+    await name.fill("Edited Member");
+    await profile.locator("#contact-phone").fill("0810000001");
+    const tab = await p.context().newPage();
+    const choose = async (label) => {
+      await tab.goto(portal + "/account");
+      await tab
+        .getByRole("combobox", { name: "รุ่นเรียน" })
+        .selectOption({ label });
+      await tab.waitForURL("**/home");
+    };
+    await choose("Cohort 12");
+    async function rejectStale(web, suffix, action) {
+      const [rejected] = await Promise.all([
+        web.waitForResponse(
+          (r) => r.url().endsWith(suffix) && r.request().method() === "PUT",
+        ),
+        action.click(),
+      ]);
+      assert.equal(rejected.status(), 409);
+      assert.equal((await rejected.json()).code, "ENROLLMENT_CHANGED");
+    }
+    await rejectStale(
+      profile,
+      "/community/profile",
+      profile.locator("button[type=submit]").first(),
+    );
+    assert.equal(await name.inputValue(), "Edited Member");
+    assert.equal(
+      (await db.member.findUniqueOrThrow({ where: { id: learner.id } }))
+        .displayName,
+      "Multi Member",
+    );
+    await rejectStale(p, "/reflection", submit);
+    assert.equal(
+      await db.reflectionReply.count({ where: { sessionId: meeting.id } }),
+      0,
+    );
+    assert.equal(await field.inputValue(), draft);
+    await capture(p, "stale-survey");
+    assert.ok(await field.isEditable(), "must be able to resume this draft");
+    await choose("Cohort 11");
+    await submit.click();
+    await p.getByText("ส่งแบบประเมินแล้ว").waitFor();
+    assert.deepEqual(
+      (
+        await db.reflectionReply.findMany({ where: { sessionId: meeting.id } })
+      ).map((x) => x.enrollmentId),
+      [first.id],
+    );
+  });
+  await check(
+    "changing cohorts in the same tab keeps drafts isolated and recoverable",
+    async () => {
+      const p = await page(390, contact);
+      p.on("dialog", (d) => d.accept());
+      const field = p.locator(".chat-composer textarea");
+      async function switchTo(label) {
+        await p.goto(portal + "/account");
+        await p
+          .getByRole("combobox", { name: "รุ่นเรียน" })
+          .selectOption({ label });
+        await p.waitForURL("**/home");
+        await p.goto(portal + "/chats/rm-concierge");
+        await field.waitFor();
+      }
+      await p.goto(portal + "/chats/rm-concierge");
+      await field.fill("Draft for 11");
+      await switchTo("Cohort 12");
+      assert.equal(await field.inputValue(), "");
+      await field.fill("Draft for 12");
+      await switchTo("Cohort 11");
+      assert.equal(await field.inputValue(), "Draft for 11");
+      await switchTo("Cohort 12");
+      assert.equal(await field.inputValue(), "Draft for 12");
+      assert.equal(
+        await db.careMessage.count({
+          where: { text: { startsWith: "Draft for " } },
+        }),
+        0,
+      );
+    },
+  );
   await check("lost response after database commit and retry", async () => {
     const p = await page(390, contact);
     const title = "ตรวจเลขคำขอ";
@@ -529,9 +639,13 @@ export async function checkService({
         );
       }
       if (filter === "new") await capture(p, "deals");
-      await p.getByText("บอร์ด", { exact: true }).first().click();
+      await p.locator(".bd-toolbar label").filter({ hasText: "บอร์ด" }).click();
       await p.locator(".bd-card").first().waitFor();
       assert.equal(await p.locator(".bd-card").count(), n);
+      assert.deepEqual(
+        (await p.locator(".bd-card strong").allTextContents()).sort(),
+        topics.sort(),
+      );
       if (filter === "closed") await capture(p, "closed");
       if (filter === "paused") {
         await p.setViewportSize({ width: 390, height: 844 });

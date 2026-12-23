@@ -136,8 +136,14 @@ module.exports = async function checkDelivery(
       .click();
     await page.waitForURL("**/login");
     assert.equal(
-      await page.evaluate(() => sessionStorage.getItem("c2t.chat.unsent.v1")),
-      null,
+      await page.evaluate(() =>
+        Object.keys(sessionStorage).some(
+          (key) =>
+            key.startsWith("c2t.chat.unsent.") ||
+            key.startsWith("c2t.support.pending."),
+        ),
+      ),
+      false,
     );
   } finally {
     await context.close();
