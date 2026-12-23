@@ -168,9 +168,10 @@ export const communityApi = {
     programmePublished
       ? get<MemberEvent>(`/events/${encodeURIComponent(id)}`, signal)
       : Promise.reject(new PortalApiError(404)),
-  saveRsvp: (id: string, status: "going" | "not_going") =>
+  saveRsvp: (id: string, status: "going" | "not_going", version?: number) =>
     write<MemberEvent>(`/events/${encodeURIComponent(id)}/rsvp`, "PUT", {
       status,
+      version,
     }),
   listPosts: (signal?: AbortSignal) =>
     sqliteMode

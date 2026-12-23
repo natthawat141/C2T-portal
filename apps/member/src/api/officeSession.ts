@@ -1,0 +1,134 @@
+import { PortalApiError } from "@c2t/api-client";
+import type { OfficeContext, OfficeData, WorkSession } from "@c2t/types/office";
+
+export const officeMode = import.meta.env.MODE === "office";
+let active: Promise<OfficeContext> | undefined;
+let reading: Promise<OfficeData> | undefined;
+let contexts: OfficeContext[] = [];
+const choice = "c2t.member.enrollment";
+
+// Load the Office client before removing the demo selector. It allocates an
+// isolated review cookie per tab, including when a link opens in the same browser.
+async function identify() {
+  const { api } = await import("@c2t/api-client/office");
+  const url = new URL(location.href);
+  const id = url.searchParams.get("as");
+  if (id !== null && !/^c\d+-e\d+$/.test(id)) throw new PortalApiError(403);
+  const session: WorkSession = id ? await api.login(id) : await api.me();
+  if (!session.review) throw new PortalApiError(403);
+  contexts = session.contexts.filter((c) => c.role === "M");
+  const selected = id || sessionStorage.getItem(choice);
+  const member =
+    contexts.find((c) => c.id === selected) ?? (!id ? contexts[0] : undefined);
+  if (!member) throw new PortalApiError(403);
+  sessionStorage.setItem(choice, member.id);
+  if (id) {
+    url.searchParams.delete("as");
+    history.replaceState(history.state, "", url);
+  }
+  return member;
+}
+
+async function scoped<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    const { Problem } = await import("@c2t/api-client/office");
+    if (!(e instanceof Problem)) throw e;
+    if (e.status === 401) {
+      active = undefined;
+      window.dispatchEvent(new Event("c2t-session-expired"));
+    }
+    throw new PortalApiError(e.status, { detail: e.message });
+  }
+}
+async function context() {
+  if (!officeMode) throw new PortalApiError(403);
+  return (active ??= identify().catch((e) => {
+    active = undefined;
+    throw e;
+  }));
+}
+export function loadOfficeMember(): Promise<OfficeData> {
+  // Share a read only while in flight, never retain a snapshot across mutations.
+  if (reading) return reading;
+  const read = scoped(async () => {
+    const c = await context();
+    const { api } = await import("@c2t/api-client/office");
+    const d = await api.load(c);
+    if (
+      d.context.role !== "M" ||
+      d.context.id !== c.id ||
+      d.context.cohort !== c.cohort ||
+      d.context.grant !== c.grant
+    )
+      throw new PortalApiError(403);
+    return d;
+  }).finally(() => {
+    if (reading === read) reading = undefined;
+  });
+  return (reading = read);
+}
+export async function postOfficeMember(
+  data: OfficeData,
+  action: string,
+  payload: object,
+  request: ReturnType<typeof crypto.randomUUID> = crypto.randomUUID(),
+) {
+  return scoped(async () => {
+    const c = await context();
+    if (
+      data.context.id !== c.id ||
+      data.context.grant !== c.grant ||
+      data.context.cohort !== c.cohort ||
+      !c.actions.includes(action)
+    )
+      throw new PortalApiError(403);
+    const { api } = await import("@c2t/api-client/office");
+    const result = await api.post(c, data.version, action, payload, request);
+    reading = undefined;
+    return result;
+  });
+}
+export async function memberGuide<T>(mark?: unknown) {
+  const c = await context();
+  const { api } = await import("@c2t/api-client/office");
+  return api.tour<T>(c, "member", mark);
+}
+export async function officeRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  if (options.signal?.aborted) throw options.signal.reason;
+  if (path === "/session" && options.method === "DELETE") {
+    const { api } = await import("@c2t/api-client/office");
+    await api.logout();
+    active = undefined;
+    reading = undefined;
+    contexts = [];
+    sessionStorage.removeItem(choice);
+    return undefined as T;
+  }
+  if (path === "/cohorts") {
+    const current = await context();
+    return contexts.map((c) => ({
+      id: c.id,
+      label: c.cohort,
+      current: c.id === current.id,
+    })) as T;
+  }
+  if (path.startsWith("/cohorts/") && options.method === "POST") {
+    const selected = contexts.find(
+      (c) => path === "/cohorts/" + encodeURIComponent(c.id) + "/select",
+    );
+    if (!selected) throw new PortalApiError(403);
+    sessionStorage.setItem(choice, selected.id);
+    return { onboardingCompleted: true } as T;
+  }
+  if (path.startsWith("/chat/")) {
+    const { officeChatRequest } = await import("./officeChat");
+    return officeChatRequest<T>(path, options);
+  }
+  const { officePortalRequest } = await import("./officePortal");
+  return officePortalRequest<T>(path, options);
+}

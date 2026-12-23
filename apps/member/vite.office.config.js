@@ -6,6 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 const qa = process.env.C2T_OFFICE_TEST === "disposable";
 export default defineConfig({
   cacheDir: "node_modules/.vite-office" + (qa ? "-qa" : ""),
+  define: {
+    "import.meta.env.VITE_ENABLE_MOCK_API": JSON.stringify("false"),
+  },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   optimizeDeps: {
@@ -14,7 +17,10 @@ export default defineConfig({
   build: {
     outDir: ".local/office-member-dist",
     rolldownOptions: {
-      input: fileURLToPath(new URL("./office-member.html", import.meta.url)),
+      input: {
+        member: fileURLToPath(new URL("./index.html", import.meta.url)),
+        chat: fileURLToPath(new URL("./office-member.html", import.meta.url)),
+      },
     },
   },
   server: {

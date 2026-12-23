@@ -281,7 +281,11 @@ await sandbox(async (role) => {
     assert(job && job.state === "pending");
     const person = assigned.staff.find((x) => x.id === job.owner);
     const user = await open(person.account, "tasks&cohort=c2");
-    await user.getByText(jobName, { exact: true }).click();
+    await user
+      .getByRole("row")
+      .filter({ hasText: jobName })
+      .getByRole("button", { name: "ดูและรับ", exact: true })
+      .click();
     await click(user, "รับงาน");
     await button(user, "แชตกับสมาชิก").waitFor();
     await snap(user, "accepted");

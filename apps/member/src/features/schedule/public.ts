@@ -1,3 +1,4 @@
+export { invitationNotice } from "./lib/invitationNotice";
 export { SessionDate, SessionMeta } from "./components/ProgrammeContent";
 export {
   appointmentPath,

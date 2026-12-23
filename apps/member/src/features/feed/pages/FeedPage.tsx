@@ -1,3 +1,6 @@
+import { officeMode } from "@/api/officeSession";
+import type { OfficeFeedScope } from "@/api/officePortal";
+import { apiRequest } from "@/api/portal";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Heart, LockKeyhole, ThumbsUp } from "lucide-react";
@@ -58,7 +61,8 @@ export function FeedEntry({
   const copy = communityCopy[language];
   const t = socialCopy[language];
   const postState = useFeedPost(post, communityApi);
-  const { entry, pending, save, update } = postState;
+  const { pending, save, update } = postState;
+  const entry = officeMode ? post : postState.entry;
   const { session } = useSession();
   const viewer = session.profile;
   const profileUrl = entry.mine
@@ -89,7 +93,11 @@ export function FeedEntry({
           </time>
           <span className="inline-flex items-center gap-1">
             <LockKeyhole aria-hidden="true" className="size-3.5" />
-            {t[entry.audience]}
+            {entry.officeGroup
+              ? copy.group + " · " + entry.officeGroup
+              : officeMode && entry.cohortLabel
+                ? t.cohort + " " + entry.cohortLabel
+                : t[entry.audience]}
           </span>
           {entry.editedAt && <span>{t.edited}</span>}
         </div>
@@ -112,16 +120,18 @@ export function FeedEntry({
         ) : (
           <div className={authorClass}>{byline}</div>
         )}
-        <PostOptions
-          entry={entry}
-          update={update}
-          remove={remove}
-          disabled={!!pending}
-        />
+        {!officeMode && (
+          <PostOptions
+            entry={entry}
+            update={update}
+            remove={remove}
+            disabled={!!pending}
+          />
+        )}
       </header>
       {entry.text && (
         <p className="px-4 py-3 text-[17px] leading-[1.55] whitespace-pre-wrap text-cuw-ink [overflow-wrap:anywhere] sm:px-5">
-          {feedText(entry, language)}
+          {officeMode ? entry.text : feedText(entry, language)}
         </p>
       )}
       {entry.hasPhoto && (
@@ -129,43 +139,72 @@ export function FeedEntry({
           <FeedPhoto id={entry.id} author={entry.author} />
         </div>
       )}
-      <FeedComments post={postState}>
-        <div className="flex flex-wrap items-center gap-1">
-          {reactions.map((type) => {
-            const active = entry.reaction === type;
-            const count = entry.reactionCounts[type];
-            return (
-              <Button
-                key={type}
-                type="button"
-                variant="ghost"
-                aria-disabled={!!pending}
-                onClick={() => save(type)}
-                title={copy[type]}
-                aria-label={`${type === "like" && active ? copy.unlike : copy[type]} · ${count}`}
-                aria-pressed={active}
-                className="min-h-11 min-w-11 gap-1 rounded-full px-1.5 text-base text-cuw-secondary tabular-nums aria-disabled:cursor-wait aria-pressed:bg-cuw-blue-soft aria-pressed:font-semibold aria-pressed:text-cuw-blue motion-safe:transition motion-safe:active:scale-90 min-[380px]:px-2.5 sm:gap-2 sm:px-3"
-              >
-                <ReactionIcon type={type} />
-                <span className="hidden sm:inline">{copy[type]}</span>
-                {count > 0 && count}
-              </Button>
-            );
-          })}
-        </div>
-      </FeedComments>
+      {!officeMode && (
+        <FeedComments post={postState}>
+          <div className="flex flex-wrap items-center gap-1">
+            {reactions.map((type) => {
+              const active = entry.reaction === type;
+              const count = entry.reactionCounts[type];
+              return (
+                <Button
+                  key={type}
+                  type="button"
+                  variant="ghost"
+                  aria-disabled={!!pending}
+                  onClick={() => save(type)}
+                  title={copy[type]}
+                  aria-label={`${type === "like" && active ? copy.unlike : copy[type]} · ${count}`}
+                  aria-pressed={active}
+                  className="min-h-11 min-w-11 gap-1 rounded-full px-1.5 text-base text-cuw-secondary tabular-nums aria-disabled:cursor-wait aria-pressed:bg-cuw-blue-soft aria-pressed:font-semibold aria-pressed:text-cuw-blue motion-safe:transition motion-safe:active:scale-90 min-[380px]:px-2.5 sm:gap-2 sm:px-3"
+                >
+                  <ReactionIcon type={type} />
+                  <span className="hidden sm:inline">{copy[type]}</span>
+                  {count > 0 && count}
+                </Button>
+              );
+            })}
+          </div>
+        </FeedComments>
+      )}
     </article>
   );
 }
 
-function FeedTimeline({ initialPosts }: { initialPosts: FeedPost[] }) {
+type Timeline = { posts: FeedPost[]; scope?: OfficeFeedScope };
+async function loadTimeline(signal: AbortSignal): Promise<Timeline> {
+  if (officeMode)
+    return apiRequest<Timeline>("/community/office-feed", { signal });
+  return { posts: await communityApi.listPosts(signal) };
+}
+function FeedTimeline({
+  posts: initialPosts,
+  scope,
+  refresh,
+}: Timeline & { refresh: () => void }) {
   const { language } = useI18n();
-  const [posts, setPosts] = useState(initialPosts);
+  const [localPosts, setPosts] = useState(initialPosts);
+  const posts = scope ? initialPosts : localPosts;
+  if (scope && !scope.enabled)
+    return (
+      <p role="status" className="px-4 py-6 text-cuw-secondary">
+        {
+          {
+            th: "รุ่นนี้ยังไม่ได้เปิดใช้ชุมชน",
+            en: "Community is unavailable for this cohort.",
+            zh: "本期暂未开放社区。",
+          }[language]
+        }
+      </p>
+    );
   return (
     <div className="network-feed min-w-0">
-      <FeedComposer
-        onPublished={(post) => setPosts((current) => [post, ...current])}
-      />
+      {(!scope || scope.canPost) && (
+        <FeedComposer
+          scope={scope}
+          refresh={refresh}
+          onPublished={(post) => setPosts((current) => [post, ...current])}
+        />
+      )}
       {posts.length > 0 ? (
         posts.map((post) => (
           <FeedEntry
@@ -191,7 +230,7 @@ function FeedTimeline({ initialPosts }: { initialPosts: FeedPost[] }) {
 
 export function FeedPage() {
   const { language } = useI18n();
-  const resource = useProgrammeResource(communityApi.listPosts);
+  const resource = useProgrammeResource(loadTimeline, officeMode);
   return (
     <div className="mx-auto w-full max-w-[660px]">
       <ResourceBody
@@ -200,7 +239,7 @@ export function FeedPage() {
           <LoadingPreview kind="feed" label={memberCopy[language].loading} />
         }
       >
-        {(posts) => <FeedTimeline initialPosts={posts} />}
+        {(timeline) => <FeedTimeline {...timeline} refresh={resource.retry} />}
       </ResourceBody>
     </div>
   );

@@ -1,3 +1,7 @@
+import type { OfficeFeedScope } from "@/api/officePortal";
+import { apiRequest } from "@/api/portal";
+import { Input } from "@/components/ui/input";
+import { ChoiceSelect } from "@/components/ui/select";
 import { useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
@@ -35,18 +39,21 @@ import { useFeedViewport } from "../hooks/useFeedViewport";
 const composerCopy = {
   th: {
     title: "สร้างโพสต์",
+    subject: "หัวข้อโพสต์",
     prompt: "วันนี้อยากแบ่งปันอะไร",
     add: "เพิ่มรูปภาพ",
     change: "เปลี่ยนรูปภาพ",
   },
   en: {
     title: "Create post",
+    subject: "Post title",
     prompt: "What would you like to share?",
     add: "Add photo",
     change: "Change photo",
   },
   zh: {
     title: "创建动态",
+    subject: "动态标题",
     prompt: "今天想分享些什么？",
     add: "添加图片",
     change: "更换图片",
@@ -117,8 +124,12 @@ function AudiencePicker({
 
 export function FeedComposer({
   onPublished,
+  scope,
+  refresh,
 }: {
   onPublished: (post: FeedPost) => void;
+  scope?: OfficeFeedScope;
+  refresh: () => void;
 }) {
   const { language, t: ui } = useI18n();
   const copy = communityCopy[language];
@@ -130,6 +141,9 @@ export function FeedComposer({
   const [open, setOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [audience, setAudience] = useState<Audience>("club");
+  const [title, setTitle] = useState("");
+  const [target, setTarget] = useState("cohort");
+  const subject = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [photo, setPhoto] = useState<{
     data: string;
@@ -145,8 +159,21 @@ export function FeedComposer({
   const editor = useRef<HTMLTextAreaElement>(null);
   const panel = useFeedViewport();
   const busy = status === "posting" || !!selection;
-  const hasDraft = Boolean(draft.trim() || photo);
-  const changed = hasDraft || audience !== "club";
+  const limit = scope ? 2000 : 1000;
+  const hasDraft = scope
+    ? Boolean(
+        title.trim() &&
+        draft.trim() &&
+        (target === "cohort" || target === scope.team?.id),
+      )
+    : Boolean(draft.trim() || photo);
+  const changed = Boolean(
+    draft.trim() ||
+    title.trim() ||
+    photo ||
+    audience !== "club" ||
+    target !== "cohort",
+  );
   useUnsavedChanges(open && (changed || busy), t.discardHint);
 
   function clearDraft() {
@@ -154,6 +181,8 @@ export function FeedComposer({
     setConfirmDiscard(false);
     setPhoto(undefined);
     setDraft("");
+    setTitle("");
+    setTarget("cohort");
     setAudience("club");
     setStatus("idle");
   }
@@ -190,10 +219,23 @@ export function FeedComposer({
     if (busy || !hasDraft || confirmDiscard) return;
     setStatus("posting");
     try {
-      onPublished(
-        await communityApi.publishPost(draft.trim(), photo?.data, audience),
-      );
-      clearDraft();
+      if (scope) {
+        await apiRequest("/community/office-feed", {
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            text: draft.trim(),
+            audience: target,
+          }),
+        });
+        clearDraft();
+        refresh();
+      } else {
+        onPublished(
+          await communityApi.publishPost(draft.trim(), photo?.data, audience),
+        );
+        clearDraft();
+      }
     } catch {
       setStatus("saveError");
     }
@@ -219,29 +261,33 @@ export function FeedComposer({
             </span>
           </Button>
         </DialogTrigger>
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={copy.photo}
-          title={copy.photo}
-          ref={photoButton}
-          className="h-12 min-w-11 rounded-full px-2 text-base text-cuw-green hover:bg-cuw-green-soft sm:px-3"
-          onClick={() => picker.current?.click()}
-        >
-          <ImagePlus aria-hidden className="size-6" />
-          <span className="hidden sm:inline">{copy.photo}</span>
-        </Button>
-        <input
-          ref={picker}
-          type="file"
-          hidden
-          accept={cropTypes.join(",")}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) pick(file);
-          }}
-        />
+        {!scope && (
+          <>
+            <Button
+              variant="ghost"
+              type="button"
+              aria-label={copy.photo}
+              title={copy.photo}
+              ref={photoButton}
+              className="h-12 min-w-11 rounded-full px-2 text-base text-cuw-green hover:bg-cuw-green-soft sm:px-3"
+              onClick={() => picker.current?.click()}
+            >
+              <ImagePlus aria-hidden className="size-6" />
+              <span className="hidden sm:inline">{copy.photo}</span>
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              accept={cropTypes.join(",")}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) pick(file);
+              }}
+            />
+          </>
+        )}
       </section>
 
       <DialogContent
@@ -251,6 +297,7 @@ export function FeedComposer({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (openedWithPhoto.current) (event.target as HTMLElement).focus();
+          else if (scope) subject.current?.focus();
           else editor.current?.focus();
         }}
         onCloseAutoFocus={(event) => {
@@ -310,19 +357,58 @@ export function FeedComposer({
               <FeedAvatar name={name} src={profile?.avatarUrl} />
               <div className="min-w-0 space-y-1">
                 <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
-                <AudiencePicker
-                  value={audience}
-                  onChange={setAudience}
-                  disabled={busy}
-                />
+                {scope ? (
+                  <ChoiceSelect
+                    aria-label={t.audience}
+                    value={target}
+                    variant="filter"
+                    className="min-h-11 max-w-full"
+                    disabled={busy}
+                    options={[
+                      {
+                        value: "cohort",
+                        label: t.cohort + " " + scope.cohortLabel,
+                      },
+                      ...(scope.team
+                        ? [
+                            {
+                              value: scope.team.id,
+                              label: copy.group + " · " + scope.team.title,
+                            },
+                          ]
+                        : []),
+                    ]}
+                    onValueChange={setTarget}
+                  />
+                ) : (
+                  <AudiencePicker
+                    value={audience}
+                    onChange={setAudience}
+                    disabled={busy}
+                  />
+                )}
               </div>
             </div>
+            {scope && (
+              <Input
+                ref={subject}
+                disabled={busy}
+                value={title}
+                placeholder={labels.subject}
+                aria-label={labels.subject}
+                maxLength={120}
+                required
+                onChange={(event) => setTitle(event.target.value)}
+                className="shrink-0 text-base"
+              />
+            )}
             <textarea
               ref={editor}
               aria-label={copy.postText}
               placeholder={labels.prompt}
               value={draft}
-              maxLength={1000}
+              maxLength={limit}
+              required={!!scope}
               disabled={status === "posting"}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -374,19 +460,21 @@ export function FeedComposer({
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-cuw-line px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] md:px-5">
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={busy}
-              className="min-h-12 gap-2 rounded-full px-2 text-base text-cuw-navy"
-              onClick={() => picker.current?.click()}
-            >
-              <ImagePlus aria-hidden className="size-6 text-cuw-green" />
-              {photo ? labels.change : labels.add}
-            </Button>
-            {draft.length >= 900 && (
+            {!scope && (
+              <Button
+                variant="ghost"
+                type="button"
+                disabled={busy}
+                className="min-h-12 gap-2 rounded-full px-2 text-base text-cuw-navy"
+                onClick={() => picker.current?.click()}
+              >
+                <ImagePlus aria-hidden className="size-6 text-cuw-green" />
+                {photo ? labels.change : labels.add}
+              </Button>
+            )}
+            {(scope || draft.length >= limit - 100) && (
               <span className="tabular-nums text-cuw-secondary">
-                {draft.length} / 1000
+                {draft.length} / {limit}
               </span>
             )}
           </div>

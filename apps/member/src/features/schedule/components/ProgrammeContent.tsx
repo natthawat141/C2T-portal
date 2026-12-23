@@ -1,3 +1,4 @@
+import { invitationNotice } from "../lib/invitationNotice";
 import { useAppearance } from "@/appearance/useAppearance";
 import { programmeText } from "../lib/programmePreviewText";
 import cityCover from "@/assets/art/sino-thai-skyline-hero.png";
@@ -130,6 +131,7 @@ export function SessionRow({
   const waiting = !started && isRequiredPending(session);
   let status = "";
   if ("rsvp" in session) {
+    const notice = invitationNotice(session, language, now);
     const kind = session.required
       ? programmeCopy[language].required
       : event.events;
@@ -139,7 +141,8 @@ export function SessionRow({
         : session.required
           ? t.confirmWithRm
           : event.notGoing;
-    if (eventList && !session.required)
+    if (notice) status = notice;
+    else if (eventList && !session.required)
       status = session.rsvp
         ? response
         : started
@@ -157,7 +160,11 @@ export function SessionRow({
       <ScheduleLink
         to={appointmentPath(session)}
         data-invited={
-          (!started && "rsvp" in session && session.rsvp === null) || undefined
+          (!started &&
+            "rsvp" in session &&
+            session.rsvp === null &&
+            !invitationNotice(session, language, now)) ||
+          undefined
         }
         className="appointment-row flex items-start gap-3.5 px-4 py-4 text-cuw-navy focus-visible:outline-offset-[-2px] sm:gap-5 sm:px-6"
       >

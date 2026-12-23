@@ -139,7 +139,7 @@ export const api = {
   },
   tour: <T>(
     c: Pick<OfficeContext, "cohort" | "grant">,
-    surface: "office" | "inbox",
+    surface: "office" | "inbox" | "member",
     body?: unknown,
   ) =>
     request<T>(

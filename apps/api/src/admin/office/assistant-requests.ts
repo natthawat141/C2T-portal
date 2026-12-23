@@ -40,6 +40,16 @@ function times(s: string, now: string) {
   };
 }
 
+export function waitingChatQuestion(text: string) {
+  return (
+    /แช[ทต]|ห้องสนทนา|\bchats?\b/i.test(text) &&
+    /(?:รอ(?:ให้)?(?:ทีม|เรา|RM|คน|ฉัน|ผม)?ตอบ|รอการตอบ|ยังไม่ได้ตอบ|ยังไม่ตอบ|ค้าง|awaiting|unanswered)/i.test(
+      text,
+    ) &&
+    !/แทน|ส่งข้อความ|ช่วยตอบ|ตอบให้|reply/i.test(text)
+  );
+}
+
 // Untrusted text only produces a proposal or an authorized navigation target.
 // No tool output is executed. Commands are committed from reviewed forms only.
 export function staffRequest(
@@ -75,12 +85,8 @@ export function staffRequest(
     );
   const matches = (name: string) =>
     !!name.trim() && s.toLowerCase().includes(name.toLowerCase());
-  const requested = s.match(/รุ่น(?:ที่)?\s*(\d+)/);
-  if (
-    requested &&
-    Number(requested[1]) !== Number(d.cohort.number) &&
-    (remove || publish || prepare)
-  )
+  const requested = [...s.matchAll(/(?:รุ่น(?:ที่)?|cohort)\s*(\d+)/gi)];
+  if (requested.some((r) => Number(r[1]) !== Number(d.cohort.number)))
     return result("ตรวจสอบรุ่น", "เปลี่ยนไปรุ่นที่ต้องการก่อนทำรายการ");
   if (remove) {
     let items: AssistantResult["items"];
@@ -119,6 +125,7 @@ export function staffRequest(
       items,
     );
   }
+  if (waitingChatQuestion(s)) return;
   if (chat)
     return result(
       "อ่านแชตได้ตามสิทธิ์",

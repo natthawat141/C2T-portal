@@ -26,6 +26,7 @@ import { useI18n } from "@/i18n";
 import { communityCopy, formatCommunityDate } from "@/i18n/community";
 import { memberCopy } from "@/i18n/member";
 import { programmeCopy } from "@/i18n/programme";
+import { officeMode } from "@/api/officeSession";
 import { getStandings } from "@/shared/standings";
 import { MemberList } from "@/features/network/public";
 import { ResourceBody } from "@/components/common/ResourceBody";
@@ -396,10 +397,12 @@ function Activities({ ranked }: { ranked: boolean }) {
           )
         }
       </ResourceBody>
-      <MemberAction secondary to="/events?create=group">
-        <CalendarPlus aria-hidden size={20} />
-        {labels.create}
-      </MemberAction>
+      {!officeMode && (
+        <MemberAction secondary to="/events?create=group">
+          <CalendarPlus aria-hidden size={20} />
+          {labels.create}
+        </MemberAction>
+      )}
     </section>
   );
 }

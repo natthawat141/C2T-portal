@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import {
   ArrowRight,
   BookOpenCheck,
@@ -38,18 +39,42 @@ export function Resources({
   const { language } = useI18n();
   const copy = memberCopy[language];
   const resources = [
-    {
-      label: copy.learningMaterials,
-      href: "/programme/documents",
-      Icon: FolderOpen,
-    },
+    ...(officeMode
+      ? [
+          {
+            label: { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language],
+            href: "/office/surveys",
+            Icon: MessageSquareText,
+          },
+          {
+            label: {
+              th: "คะแนนและผลการเรียน",
+              en: "Scores and results",
+              zh: "成绩",
+            }[language],
+            href: "/office/scores",
+            Icon: BookOpenCheck,
+          },
+          {
+            label: { th: "เช็กชื่อ", en: "Check in", zh: "签到" }[language],
+            href: "/office/checkin",
+            Icon: CheckCircle2,
+          },
+        ]
+      : [
+          {
+            label: copy.learningMaterials,
+            href: "/programme/documents",
+            Icon: FolderOpen,
+          },
+        ]),
     {
       label: communityCopy[language].attendance,
       href: "/programme/attendance",
       Icon: ClipboardCheck,
     },
   ];
-  if (showReflections) {
+  if (!officeMode && showReflections) {
     resources.push({
       label: learning ? scheduleCopy[language].allReflections : copy.reflection,
       href: "/programme/reflection",

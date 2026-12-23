@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:office": "node scripts/office-review.mjs",
+    "test:connected": "node tests/office/member-connected.mjs && node tests/office/member-schedule.mjs && node tests/office/ai-utility.mjs",
     "test:assistant": "node tests/office/assistant.mjs",
     "test:tours": "node tests/office/tours.mjs",
     "test:office": "node tests/office/verify.mjs",

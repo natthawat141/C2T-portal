@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { profileChoices, detailChoices } from "@/shared/profileAudiences";
 import { AudiencePicker } from "@/components/common/AudiencePicker";
 import { ProfileLinks, SocialAudience } from "./ProfileLinks";
@@ -92,7 +93,11 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           >
             <Link to="/account/edit">
               <Pencil />
-              {account.edit}
+              {officeMode
+                ? { th: "การติดต่อจาก RM", en: "RM contact", zh: "联系偏好" }[
+                    language
+                  ]
+                : account.edit}
             </Link>
           </Button>
         </div>
@@ -124,7 +129,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           </p>
         )}
         <div className="member-social">
-          <ProfileLinks links={profile.socialLinks} owner />
+          {!officeMode && <ProfileLinks links={profile.socialLinks} owner />}
         </div>
         <div className="member-card-link -mx-5 mt-4 border-y-[7px] border-cuw-surface px-5 sm:-mx-7 sm:px-7">
           <Link
@@ -148,9 +153,9 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             <QrCode className="text-cuw-blue" size={21} aria-hidden />
             {
               {
-                th: "QR เข้าเรียนและเพิ่มเพื่อน",
-                en: "QR for check-in and friends",
-                zh: "签到与添加好友二维码",
+                th: officeMode ? "QR เข้าเรียน" : "QR เข้าเรียนและเพิ่มเพื่อน",
+                en: officeMode ? "Check-in QR" : "QR for check-in and friends",
+                zh: officeMode ? "签到二维码" : "签到与添加好友二维码",
               }[language]
             }
             <ChevronRight
@@ -188,7 +193,9 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
             },
           ]
             .filter(
-              (item) => !sqliteMode || item.href !== "/account/settings#alerts",
+              (item) =>
+                (!officeMode || item.href !== "/account#profile-visibility") &&
+                (!sqliteMode || item.href !== "/account/settings#alerts"),
             )
             .map(({ href, label, Icon, value }) => (
               <Link

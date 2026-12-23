@@ -26,6 +26,15 @@ export interface ProgrammeSession {
 }
 
 export interface MemberEvent {
+  invitation?: {
+    version: number;
+    state: "response" | "info" | "waitlist" | "closed";
+    closesAt: string | null;
+    checkin: boolean;
+    survey: boolean;
+    map: string;
+    material?: string;
+  };
   category: "programme" | "group" | "networking";
   required: boolean;
   feedbackSubmitted?: boolean;
@@ -55,6 +64,7 @@ export interface FeedComment {
 }
 
 export interface FeedPost {
+  officeGroup?: string;
   authorId?: string;
   cohortLabel?: string;
   audience: Audience;
@@ -82,6 +92,8 @@ export interface ChatThread {
   readOnly: boolean;
   unread: number;
   muted: boolean;
+  /** False for an invitation or an RM thread with a category-level preference. */
+  canMute?: boolean;
   firstUnreadId?: string;
   lastMessage?: { id?: string; text: string; createdAt: string };
   participant?: ChatMember;

@@ -1,0 +1,185 @@
+import { createContext, useContext, useState } from "react";
+import {
+  createLibrary,
+  defineComponent,
+  Renderer,
+} from "@openuidev/react-lang";
+import { z } from "zod/v4";
+import { Button, Group, Progress, Text, UnstyledButton } from "@mantine/core";
+import { ArrowRight, ArrowDownWideNarrow } from "lucide-react";
+import type { AssistantResult } from "@c2t/types/office";
+import { useOffice } from "../lib/context";
+
+type Row = AssistantResult["items"][number];
+type Binding = { answer: AssistantResult; model?: string; close: () => void };
+const Data = createContext<Binding | null>(null);
+function useResult() {
+  const value = useContext(Data);
+  if (!value) throw new Error("Missing response context");
+  return value;
+}
+function Brief() {
+  const { answer, model } = useResult();
+  return (
+    <>
+      {answer.notice && (
+        <p className="helper-notice" role="status">
+          {answer.notice} · แสดงผลจากระบบในเครื่อง
+        </p>
+      )}
+      <h3>{answer.title}</h3>
+      <p>
+        {answer.model
+          ? answer.summary.replace(/\*\*([^*\n]+)\*\*/g, "$1")
+          : answer.summary}
+      </p>
+      {answer.model && <small>{model} · ตรวจสอบข้อมูลก่อนนำไปใช้</small>}
+      {answer.method && (
+        <small>
+          {answer.method === "local-model"
+            ? "สรุปโดยโมเดลในเครื่อง"
+            : "อ้างอิงข้อความล่าสุดในห้อง"}{" "}
+          · อ่านอย่างเดียว
+        </small>
+      )}
+    </>
+  );
+}
+function RecordLine({ row, comparison }: { row: Row; comparison: boolean }) {
+  const { d, go } = useOffice();
+  const { close } = useResult();
+  const { metric, view } = row;
+  const ratio =
+    comparison && metric && metric.total > 0
+      ? (100 * metric.value) / metric.total
+      : null;
+  const content = (
+    <span>
+      <strong>{row.label}</strong>
+      <small>
+        {ratio === null ? row.detail : row.detail.replace(/\s*\([\d.]+%\)/, "")}
+      </small>
+      {ratio !== null && (
+        <Group mt={6} gap="sm" wrap="nowrap">
+          <Progress
+            flex={1}
+            color="teal.8"
+            value={ratio}
+            aria-label={row.label}
+            size={6}
+          />
+          <Text component="span" size="sm" fw={500}>
+            {Math.round(ratio * 10) / 10}%
+          </Text>
+        </Group>
+      )}
+    </span>
+  );
+  return view && d.context.pages.includes(view) ? (
+    <UnstyledButton
+      className="helper-row"
+      onClick={() => {
+        close();
+        go({ view, id: row.id, tab: row.tab, event: row.event });
+      }}
+    >
+      {content}
+      <ArrowRight size={16} aria-hidden />
+    </UnstyledButton>
+  ) : (
+    <div className="helper-row">{content}</div>
+  );
+}
+function Records({
+  layout,
+}: {
+  layout: NonNullable<AssistantResult["layout"]>;
+}) {
+  const { answer } = useResult();
+  const [ranked, sort] = useState(false);
+  const rows = answer.items;
+  const compare = layout === "comparison";
+  const canRank = compare && rows.filter((x) => x.metric?.total).length > 1;
+  const rate = (x: Row) =>
+    x.metric?.total ? x.metric.value / x.metric.total : Infinity;
+  const titles = {
+    comparison: "ผลรายกิจกรรม",
+    schedule: "กำหนดการ",
+    queue: "รายการที่ต้องติดตาม",
+    notes: "รายการที่เกี่ยวข้องในระบบ",
+  };
+  return (
+    <>
+      <Group mt="md" mb="xs" justify="space-between" gap="xs">
+        <Text component="h4" size="sm" fw={600}>
+          {titles[layout]}
+        </Text>
+        {canRank && (
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<ArrowDownWideNarrow size={14} />}
+            aria-pressed={ranked}
+            onClick={() => sort((x) => !x)}
+          >
+            {ranked ? "คืนลำดับเดิม" : "สัดส่วนน้อยก่อน"}
+          </Button>
+        )}
+      </Group>
+      {(canRank && ranked
+        ? [...rows].sort((a, b) => rate(a) - rate(b))
+        : rows
+      ).map((row, i) => (
+        <RecordLine key={i} row={row} comparison={compare} />
+      ))}
+    </>
+  );
+}
+const summary = defineComponent({
+  name: "Summary",
+  description: "Scoped answer and source",
+  props: z.object({}),
+  component: Brief,
+});
+const records = defineComponent({
+  name: "Records",
+  description: "Interactive comparison, agenda or work list",
+  props: z.object({
+    layout: z.enum(["comparison", "schedule", "queue", "notes"]),
+  }),
+  component: ({ props }) => <Records layout={props.layout} />,
+});
+const result = defineComponent({
+  name: "Result",
+  description: "One workspace answer",
+  props: z.object({ blocks: z.array(z.union([summary.ref, records.ref])) }),
+  component: ({ props, renderNode }) => <>{renderNode(props.blocks)}</>,
+});
+const library = createLibrary({
+  components: [result, summary, records],
+  root: "Result",
+});
+
+// Generate only the OpenUI layout. Model text, member messages, links and
+// record identifiers stay in React bindings and cannot become instructions.
+export default function AssistantResponse(binding: Binding) {
+  const { answer } = binding;
+  const layout =
+    answer.layout === "comparison" ||
+    answer.layout === "queue" ||
+    answer.layout === "schedule"
+      ? answer.layout
+      : "notes";
+  const response = answer.items.length
+    ? 'root = Result([intro, list])\nintro = Summary()\nlist = Records("' +
+      layout +
+      '")'
+    : "root = Result([intro])\nintro = Summary()";
+  return (
+    <Data.Provider value={binding}>
+      <div data-openui={layout}>
+        <Renderer library={library} response={response} isStreaming={false} />
+      </div>
+    </Data.Provider>
+  );
+}

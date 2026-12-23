@@ -569,3 +569,35 @@
     padding-inline: 14px;
   }
 }
+
+/* The portal provides its own top bar and dock. Keep both outside the room
+   scroll area and follow its mobile breakpoint when a conversation opens. */
+.club-inbox.club-portal {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+/* The timestamp and menu share a row with the bubble. Measure available
+   space against the log width rather than the message's intrinsic width. */
+.club-portal .club-bubble-line {
+  width: 100%;
+}
+.club-portal .club-message:not(.own) .club-bubble:not(.hidden-post) {
+  background: var(--surface-canvas);
+}
+@media (width < 64rem) {
+  .club-inbox.club-portal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .club-portal.club-open {
+    height: var(--cuw-chat-height);
+    flex: none;
+  }
+  .club-portal:not(.club-open) > :is(.club-room, .club-welcome),
+  .club-portal.club-open .club-list {
+    display: none;
+  }
+  .club-portal .club-back {
+    display: grid;
+  }
+}

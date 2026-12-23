@@ -40,16 +40,30 @@ export function byStartTime(a: Appointment, b: Appointment) {
 
 // A response records attendance intent. It never removes a required activity.
 export function isScheduled(item: Appointment) {
-  return !("rsvp" in item) || item.required || item.rsvp === "going";
+  return (
+    !("rsvp" in item) ||
+    item.required ||
+    item.rsvp === "going" ||
+    item.invitation?.state === "info" ||
+    item.invitation?.state === "waitlist"
+  );
 }
 
 export function isRequiredPending(item: Appointment) {
-  return "rsvp" in item && item.required && item.rsvp === null;
+  return (
+    "rsvp" in item &&
+    item.required &&
+    item.rsvp === null &&
+    (!item.invitation || item.invitation.state === "response")
+  );
 }
 
 export function isPendingInvitation(event: MemberEvent, now: number) {
   return (
-    !event.required && event.rsvp === null && Date.parse(event.startsAt) > now
+    !event.required &&
+    event.rsvp === null &&
+    (!event.invitation || event.invitation.state === "response") &&
+    Date.parse(event.invitation?.closesAt || event.startsAt) > now
   );
 }
 

@@ -1,3 +1,4 @@
+import { officeMode, memberGuide } from "@/api/officeSession";
 import {
   Tour,
   type Stop,
@@ -10,7 +11,8 @@ import { translateGuide } from "@/i18n/guide";
 import { useI18n } from "@/i18n";
 import "./member-tour.css";
 
-const send: Transport = (mark) => sendGuide("/onboarding/guide", mark);
+const send: Transport = (mark) =>
+  officeMode ? memberGuide(mark) : sendGuide("/onboarding/guide", mark);
 const top = "main h1, main h2";
 const nav = (href: string) => 'nav a[href="' + href + '"]';
 export default function MemberTour({ scope }: { scope: string }) {

@@ -1,5 +1,5 @@
 import { AdminSelect } from "@/components/ui/AdminSelect";
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import {
   Drawer,
   Group,
@@ -36,6 +36,10 @@ import { links } from "../lib/navigation";
 import { api } from "../services/http";
 import "./assistant.css";
 
+// The SDK's development inspector would overlay staff controls in local review.
+if (import.meta.env.DEV)
+  Reflect.set(globalThis, Symbol.for("openui.devtools.autoMount"), true);
+const AssistantResponse = lazy(() => import("./AssistantResult"));
 const modelLabels: Record<string, string> = {
   "anthropic/claude-haiku-5.5": "Claude Haiku 5.5",
   "openai/gpt-6-luna": "GPT-6 Luna",
@@ -52,6 +56,8 @@ const commandIcons: Partial<Record<string, LucideIcon>> = {
   grades: GraduationCap,
   staff: UserCog,
   chat_summary: MessagesSquare,
+  chat_waiting: MessagesSquare,
+  survey_responses: ChartNoAxesCombined,
   my_scope: ShieldCheck,
 };
 
@@ -154,7 +160,7 @@ function Workspace({ close }: { close: () => void }) {
   const [list, review] = useState(false);
   const [source, showSource] = useState("");
   const [focus, highlight] = useState<string>();
-  const { d, q, go, can } = useOffice();
+  const { d, q, can } = useOffice();
   const [tools, setTools] = useState<
     Awaited<ReturnType<typeof api.assistantTools>>
   >([]);
@@ -244,6 +250,8 @@ function Workspace({ close }: { close: () => void }) {
     : (
         {
           schedule: "next_events",
+          chats: "chat_waiting",
+          surveys: "survey_responses",
           deals: "active_deals",
           cases: "open_cases",
           report: "attendance",
@@ -331,60 +339,13 @@ function Workspace({ close }: { close: () => void }) {
             )}
             {answer && (
               <section>
-                {answer.notice && (
-                  <p className="helper-notice" role="status">
-                    {answer.notice} · แสดงผลจากระบบในเครื่อง
-                  </p>
-                )}
-                <h3>{answer.title}</h3>
-                <p>{answer.summary}</p>
-                {answer.model && (
-                  <small>
-                    {modelLabels[answer.model]} · ตรวจสอบข้อมูลก่อนนำไปใช้
-                  </small>
-                )}
-                {answer.model && answer.items.length > 0 && (
-                  <h4>รายการที่เกี่ยวข้องในระบบ</h4>
-                )}
-                {answer.items.map((row, i) => {
-                  const view = row.view;
-                  const text = (
-                    <span>
-                      <strong>{row.label}</strong>
-                      <small>{row.detail}</small>
-                    </span>
-                  );
-                  return view && d.context.pages.includes(view) ? (
-                    <UnstyledButton
-                      className="helper-row"
-                      key={i}
-                      onClick={() => {
-                        close();
-                        go({
-                          view,
-                          id: row.id,
-                          tab: row.tab,
-                          event: row.event,
-                        });
-                      }}
-                    >
-                      {text}
-                      <ArrowRight size={16} />
-                    </UnstyledButton>
-                  ) : (
-                    <div className="helper-row" key={i}>
-                      {text}
-                    </div>
-                  );
-                })}
-                {answer.method && (
-                  <small>
-                    {answer.method === "local-model"
-                      ? "สรุปโดยโมเดลในเครื่อง"
-                      : "อ้างอิงข้อความล่าสุดในห้อง"}{" "}
-                    · อ่านอย่างเดียว
-                  </small>
-                )}
+                <Suspense fallback={<p role="status">กำลังเปิดผลลัพธ์…</p>}>
+                  <AssistantResponse
+                    answer={answer}
+                    model={answer.model ? modelLabels[answer.model] : undefined}
+                    close={close}
+                  />
+                </Suspense>
                 <MantineButton
                   mt="md"
                   size="xs"

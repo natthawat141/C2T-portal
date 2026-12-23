@@ -1,7 +1,13 @@
 import { useMemberGroup, visibleRooms } from "@/state/useMemberGroup";
 import { useCallback, useEffect, useState } from "react";
 import { enabled, useAlerts } from "./useAlerts";
-import { sqliteMode, chatApi, type ChatThread } from "@/api/portal";
+import { officeMode } from "@/api/officeSession";
+import {
+  sqliteMode,
+  chatApi,
+  PortalApiError,
+  type ChatThread,
+} from "@/api/portal";
 
 const refreshInterval = 4_000;
 
@@ -13,7 +19,8 @@ export type MessageAlerts = {
 
 export function useChatUnread(pathname: string) {
   const [allRooms, setRooms] = useState<ChatThread[]>([]);
-  const rooms = visibleRooms(allRooms, useMemberGroup().group);
+  const { group } = useMemberGroup();
+  const rooms = officeMode ? allRooms : visibleRooms(allRooms, group);
   const { prefs } = useAlerts();
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<MessageAlerts["status"]>("loading");
@@ -45,9 +52,16 @@ export function useChatUnread(pathname: string) {
           setRooms(threads);
           setStatus("ready");
         }
-      } catch {
-        // Keep the last known messages and badge while retrying.
-        if (!active.signal.aborted) setStatus("failed");
+      } catch (error) {
+        // A temporary network error can keep the last count. A revoked session cannot.
+        if (!active.signal.aborted) {
+          if (
+            error instanceof PortalApiError &&
+            [401, 403, 404].includes(error.status)
+          )
+            setRooms([]);
+          setStatus("failed");
+        }
       } finally {
         if (
           !sqliteMode &&

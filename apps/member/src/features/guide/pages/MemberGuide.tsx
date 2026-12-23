@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { Guide, type Lesson } from "@c2t/guide";
 import { sqliteMode } from "@/api/portal";
 import { ScheduleBack } from "@/components/layout/ScheduleLink";
@@ -35,6 +36,15 @@ export default function MemberGuide() {
     action: string,
     terms?: string,
   ) {
+    if (
+      officeMode &&
+      [
+        "/account#profile-visibility",
+        "/friends",
+        "/programme/documents",
+      ].includes(path)
+    )
+      return;
     lessons.push({
       id: path,
       group: category,

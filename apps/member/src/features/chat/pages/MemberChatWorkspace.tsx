@@ -1,3 +1,4 @@
+import { useVisualViewportHeight } from "../hooks/useVisualViewportHeight";
 import type { PhotoSelection } from "@/components/common/photoCrop";
 import { useAppearance } from "@/appearance/useAppearance";
 import { Link as MobileLink } from "konsta/react";
@@ -69,22 +70,6 @@ interface MemberChatWorkspaceProps {
 }
 
 const pendingInbox: InboxState = { status: "loading" };
-
-function useVisualViewportHeight(active: boolean) {
-  const [height, setHeight] = useState("100dvh");
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!active || !viewport) return;
-    const sync = () =>
-      setHeight(viewport.scale === 1 ? `${viewport.height}px` : "100dvh");
-    sync();
-    viewport.addEventListener("resize", sync);
-    return () => viewport.removeEventListener("resize", sync);
-  }, [active]);
-
-  return height;
-}
 
 function ChatInbox({
   inbox,

@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { lazy, Suspense } from "react";
 import { useTouchFeedback } from "@/hooks/useTouchFeedback";
 import { MotionConfig } from "motion/react";
@@ -26,13 +27,22 @@ import { SessionProvider } from "@/state/session";
 // Keep entry styles after the appearance picker and before the global theme overrides.
 import "@/features/onboarding/components/AdaptivePortalLayout.css";
 
+const OfficeLearning = lazy(
+  () => import("@/features/schedule/pages/OfficeLearning"),
+);
 const QrPage = lazy(() => import("@/features/qr/pages/QrPage"));
-const LoginPage = lazy(() => import("@/features/access/pages/LoginPage"));
+const LoginPage = lazy(() =>
+  officeMode
+    ? import("@/features/access/pages/OfficeLogin")
+    : import("@/features/access/pages/LoginPage"),
+);
 const VerifyPage = lazy(() => import("@/features/access/pages/VerifyPage"));
 const MemberPortalLayout = lazy(() => import("./layout/MemberPortalLayout"));
 const MemberChatWorkspace = lazy(async () => ({
-  default: (await import("@/features/chat/pages/MemberChatWorkspace"))
-    .MemberChatWorkspace,
+  default: officeMode
+    ? (await import("@/features/chat/office/OfficeChatPage")).OfficeChatPage
+    : (await import("@/features/chat/pages/MemberChatWorkspace"))
+        .MemberChatWorkspace,
 }));
 const HomePage = lazy(async () => ({
   default: (await import("./MemberPages")).HomePage,
@@ -153,13 +163,20 @@ function PortalFrame() {
 function createMemberRoutes() {
   return createRoutesFromElements(
     <Route element={<PortalFrame />}>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route
+        path="/"
+        element={<Navigate to={officeMode ? "/home" : "/login"} replace />}
+      />
       <Route
         path="/login"
         element={
-          <FirstVisit>
+          officeMode ? (
             <LoginPage />
-          </FirstVisit>
+          ) : (
+            <FirstVisit>
+              <LoginPage />
+            </FirstVisit>
+          )
         }
       />
       <Route path="/login/language" element={<LoginLanguagePage />} />
@@ -180,9 +197,13 @@ function createMemberRoutes() {
       <Route
         path="/welcome"
         element={
-          <FirstVisit>
-            <ApprovedWelcomePage />
-          </FirstVisit>
+          officeMode ? (
+            <LoginPage />
+          ) : (
+            <FirstVisit>
+              <ApprovedWelcomePage />
+            </FirstVisit>
+          )
         }
       />
 
@@ -331,18 +352,43 @@ function createMemberRoutes() {
         />
         <Route
           path="/programme/reflection"
-          element={<ProgrammeReflectionPage />}
+          element={
+            officeMode ? (
+              <Navigate to="/office/surveys" replace />
+            ) : (
+              <ProgrammeReflectionPage />
+            )
+          }
         />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/events/:eventId" element={<EventDetailPage />} />
-        <Route path="/account/edit" element={<AccountPage />} />
+        <Route
+          path="/account/edit"
+          element={officeMode ? <OfficeLearning /> : <AccountPage />}
+        />
         <Route path="/updates" element={<UpdatesPage />} />
-        <Route path="/friends" element={<FriendsPage />} />
+        <Route
+          path="/friends"
+          element={
+            officeMode ? <Navigate to="/members" replace /> : <FriendsPage />
+          }
+        />
         <Route path="/members/:memberId" element={<MemberProfilePage />} />
         <Route path="/feed" element={<FeedPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/settings" element={<SettingsPage />} />
-        <Route path="/account/qr" element={<QrPage />} />
+        <Route
+          path="/account/qr"
+          element={officeMode ? <OfficeLearning /> : <QrPage />}
+        />
+        {officeMode &&
+          ["surveys", "scores", "checkin"].map((key) => (
+            <Route
+              key={key}
+              path={"/office/" + key}
+              element={<OfficeLearning />}
+            />
+          ))}
         <Route path="/account/guide" element={<MemberGuide />} />
         <Route path="/account/card" element={<MemberCardPage />} />
         <Route path="/me" element={<Navigate to="/account" replace />} />

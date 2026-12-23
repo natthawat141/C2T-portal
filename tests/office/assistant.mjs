@@ -547,6 +547,19 @@ const verifyAssistant = async (role) => {
             await shot("report");
             await click("การเข้าเรียนแต่ละครั้ง");
             await page.locator(".helper-row").first().waitFor();
+            const comparison = panel.locator('[data-openui="comparison"]');
+            const bars = comparison.getByRole("progressbar");
+            await bars.first().waitFor();
+            await click("สัดส่วนน้อยก่อน");
+            const ratios = await bars.evaluateAll((nodes) =>
+              nodes.map((node) => Number(node.getAttribute("aria-valuenow"))),
+            );
+            assert(ratios.length > 1 && ratios.at(-1) > ratios[0]);
+            assert.deepEqual(
+              ratios,
+              [...ratios].sort((a, b) => a - b),
+            );
+            await click("คืนลำดับเดิม");
             await click("ขยายเต็มจอ");
             await shot("report-wide");
             await click("ปิดผู้ช่วย");

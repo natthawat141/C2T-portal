@@ -112,8 +112,6 @@ server.stdout.on("data", (buf) => {
       join(root, "apps/member"),
     );
     console.log("Open " + url);
-    console.log(
-      "Member chat http://127.0.0.1:8919/office-member.html?as=c1-e1",
-    );
+    console.log("Member app http://127.0.0.1:8919/home?as=c1-e1");
   }
 });

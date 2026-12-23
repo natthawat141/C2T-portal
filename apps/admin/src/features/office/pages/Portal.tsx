@@ -134,6 +134,19 @@ export function Portal() {
           </span>
         }
       >
+        {import.meta.env.MODE === "office" &&
+          ["8917", "8918"].includes(location.port) && (
+            <Button
+              onClick={() => {
+                const url = new URL("/home", location.origin);
+                url.port = location.port === "8918" ? "8920" : "8919";
+                url.searchParams.set("as", me.id);
+                location.assign(url.href);
+              }}
+            >
+              แอปสมาชิก
+            </Button>
+          )}
         <Button
           kind="primary"
           icon={MessageCircle}

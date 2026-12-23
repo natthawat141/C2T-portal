@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { PortalApiError } from "@c2t/api-client";
 import { Problem } from "@c2t/api-client/office";
 import {
   type ChatThread,
@@ -203,7 +204,8 @@ export function MemberConversation({
       unseen(false);
       jump();
     } catch (e) {
-      if (e instanceof Problem && e.status > 0) retry.current = null;
+      if ((e instanceof Problem || e instanceof PortalApiError) && e.status > 0)
+        retry.current = null;
       warn(readableError(e));
       setDraft((v) => ({ ...v }));
     } finally {

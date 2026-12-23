@@ -62,14 +62,14 @@ export async function askOpenRouter(
         },
         body: JSON.stringify({
           model,
-          max_completion_tokens: draft ? 450 : 1200,
+          max_completion_tokens: 1200,
           ...(draft && { response_format: { type: "json_object" } }),
           messages: [
             {
               role: "system",
               content: draft
                 ? "แยกข้อมูลกิจกรรมจากข้อความเป็น JSON เท่านั้น ใช้เฉพาะข้อมูลที่ระบุชัด ฟิลด์ title, venue, type (event, network หรือ class), starts และ ends เวลาไทย YYYY-MM-DDTHH:mm ใช้ today เป็นวันอ้างอิง ช่องที่ขาดให้ละเว้น ห้ามเดาสถานที่หรือเวลา ห้ามเพิ่มคำสั่ง ลิงก์ หรือผู้รับ"
-                : "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว",
+                : "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว เมื่อมียอดรวมให้ตอบด้วยตัวเลขและฐานนับตามข้อมูลเท่านั้น หากมีหลายรอบให้แยกรอบปิดแล้วกับรอบเปิด ระบุรายการด้วย [[1]] หรือ [[2]] ตรงตามเลขแถวที่ได้รับเสมอ ห้ามเขียน Markdown ห้ามสรุปว่าผลแย่ลงจากรอบที่ยังไม่ปิดเพราะเวลาตอบยังไม่ครบ รายการรายละเอียดจะแสดงใต้คำตอบอยู่แล้ว ไม่ต้องแต่งลิงก์หรือรายชื่อใหม่ เสนอสิ่งที่เจ้าหน้าที่ควรทำต่อเพียงอย่างเดียวถ้าจำเป็น",
             },
             {
               role: "user",
@@ -100,7 +100,11 @@ export async function askOpenRouter(
               : "โมเดลยังตอบไม่ได้",
       );
     }
-    const parsed = completion.parse(await response.json());
+    const body: unknown = await response.json();
+    const validated = completion.safeParse(body);
+    if (!validated.success)
+      return fallback("โมเดลไม่ส่งข้อความที่แสดงได้ ลองเปลี่ยนโมเดล");
+    const parsed = validated.data;
     if (draft) {
       const fields = eventFields.safeParse(
         JSON.parse(parsed.choices[0]!.message.content),
@@ -116,9 +120,22 @@ export async function askOpenRouter(
       ...local,
       title: question,
       model,
-      summary: parsed.choices[0]!.message.content,
+      // Resolve anonymous metric references locally. Sorting rows in the
+      // browser must never change which activity a reference describes.
+      summary:
+        local.layout === "comparison"
+          ? parsed.choices[0]!.message.content.replace(
+              /\[\[(\d+)\]\]|แถวที่\s*(\d+)/g,
+              (token, ref, row) =>
+                local.items[Number(ref ?? row) - 1]?.label ?? token,
+            )
+          : parsed.choices[0]!.message.content,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      return fallback("รูปแบบคำตอบจากโมเดลไม่ถูกต้อง");
+    if (error instanceof Error && error.name === "TimeoutError")
+      return fallback("โมเดลใช้เวลานานเกิน 20 วินาที ลองอีกครั้งได้");
     return fallback("ไม่ได้รับคำตอบจาก OpenRouter ลองอีกครั้งได้");
   }
 }

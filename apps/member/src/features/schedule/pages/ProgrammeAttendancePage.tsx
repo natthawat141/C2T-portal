@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { useScheduleScroll } from "@/components/layout/ScheduleScroll";
 import { ScheduleLink } from "@/components/layout/ScheduleLink";
 import { ChevronRight } from "lucide-react";
@@ -38,7 +39,10 @@ function AttendanceList({ records }: { records: AttendanceRecord[] }) {
         {history.map((record) => (
           <li key={record.sessionId}>
             <ScheduleLink
-              to={`/programme/sessions/${encodeURIComponent(record.sessionId)}`}
+              to={
+                (officeMode ? "/events/" : "/programme/sessions/") +
+                encodeURIComponent(record.sessionId)
+              }
               className="member-row -mx-2 flex min-h-12 items-center gap-2 px-2 py-4 text-cuw-navy"
             >
               <div className="min-w-0 flex-1">

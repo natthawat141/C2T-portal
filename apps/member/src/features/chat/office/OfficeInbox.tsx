@@ -1,6 +1,11 @@
 import { useChatLabels } from "./labels";
+import { ConversationPreview } from "../components/ConversationPreview";
+import { ScheduleLink } from "@/components/layout/ScheduleLink";
+import { chatPath } from "../state/chatDraft";
+import { memberChatCopy } from "@/i18n/memberChat";
 import { guideTitle } from "@/i18n/guide";
 import {
+  type CSSProperties,
   lazy,
   Suspense,
   useCallback,
@@ -11,14 +16,16 @@ import {
 import {
   ArrowRight,
   BookOpen,
+  Headset,
   Check,
   MessageCircle,
   Search,
   SquarePen,
   X,
 } from "lucide-react";
+import { PortalApiError } from "@c2t/api-client";
 import { Problem } from "@c2t/api-client/office";
-import type { ChatThread, OfficeData, OfficeContext } from "@c2t/types/office";
+import type { ChatThread, OfficeData } from "@c2t/types/office";
 import { ChatAvatar } from "../components/ChatAvatar";
 import { MemberConversation } from "./MemberConversation";
 import {
@@ -144,10 +151,12 @@ function InboxItem({
   thread: t,
   selected,
   open,
+  embedded,
 }: {
   thread: ChatThread;
   selected: boolean;
   open: () => void;
+  embedded: boolean;
 }) {
   const { l, region } = useChatLabels();
   const recent = t.posts.at(-1);
@@ -163,6 +172,20 @@ function InboxItem({
             : t.kind === "class"
               ? l.classRoom
               : l.circle);
+  if (embedded)
+    return (
+      <ScheduleLink
+        className="club-row inbox-room relative min-h-[78px] py-2"
+        data-room-kind={t.kind}
+        aria-current={selected ? "page" : undefined}
+        to={chatPath(t.id)}
+      >
+        <ConversationPreview thread={asMemberThread(t)} inbox>
+          {recent?.self ? l.you : ""}
+          {content}
+        </ConversationPreview>
+      </ScheduleLink>
+    );
   return (
     <button
       className="club-row"
@@ -192,44 +215,63 @@ function InboxItem({
 function currentRoom() {
   return new URL(location.href).searchParams.get("room") || "";
 }
-export function OfficeInbox() {
+type PortalInbox = {
+  room: string;
+  height: string;
+  load: () => Promise<OfficeData>;
+  post: typeof withMember;
+  select: (id: string) => void;
+  showInbox: (rows: ReturnType<typeof asMemberThread>[]) => void;
+};
+export function OfficeInbox({ portal }: { portal?: PortalInbox }) {
+  const Container = portal ? "section" : "main";
+  const { load, showInbox } = portal ?? {};
   const { l, language, setLanguage } = useChatLabels();
   const [state, update] = useState<OfficeData>(),
     [err, warn] = useState(""),
-    [room, focus] = useState(currentRoom),
+    [standaloneRoom, focus] = useState(currentRoom),
     [term, search] = useState(""),
-    [guide, showGuide] = useState(() => location.hash === "#guide"),
+    [guide, showGuide] = useState(() => !portal && location.hash === "#guide"),
     [newGroup, create] = useState(false),
     [unread, setUnread] = useState(false);
-  const context = useRef<OfficeContext | null>(null);
+  const room = portal?.room ?? standaloneRoom;
+  const reader = useRef<(() => Promise<OfficeData>) | null>(null);
   const seq = useRef(0);
   const refresh = useCallback(async () => {
-    const c = context.current;
-    if (!c) return;
+    const read = reader.current;
+    if (!read) return;
     const n = ++seq.current;
     try {
-      const row = await loadMember(c);
-      if (seq.current !== n || context.current !== c) return;
+      const row = await read();
+      if (seq.current !== n || reader.current !== read) return;
       update(row);
+      showInbox?.((row.chat?.threads ?? []).map(asMemberThread));
       warn("");
     } catch (err) {
-      if (seq.current !== n || context.current !== c) return;
-      if (err instanceof Problem && [403, 401, 404].includes(err.status)) {
-        context.current = null;
+      if (seq.current !== n || reader.current !== read) return;
+      if (
+        (err instanceof Problem || err instanceof PortalApiError) &&
+        [403, 401, 404].includes(err.status)
+      ) {
+        if (!load) reader.current = null;
         update(undefined);
+        showInbox?.([]);
       }
       warn(readableError(err));
     }
-  }, []);
+  }, [load, showInbox]);
   useEffect(() => {
     let disposed = false;
     const init = async () => {
       try {
-        const valid = await memberSession();
-        if (!disposed) {
-          context.current = valid;
-          await refresh();
+        if (load) {
+          reader.current = () => load();
+        } else {
+          const member = await memberSession();
+          if (disposed) return;
+          reader.current = () => loadMember(member);
         }
+        await refresh();
       } catch (e) {
         if (!disposed) warn(readableError(e));
       }
@@ -240,49 +282,57 @@ export function OfficeInbox() {
     };
     const timer = setInterval(poll, 3000);
     const back = () => focus(currentRoom());
-    window.addEventListener("popstate", back);
+    if (!load) window.addEventListener("popstate", back);
+    window.addEventListener("online", poll);
     document.addEventListener("visibilitychange", poll);
     return () => {
       disposed = true;
-      context.current = null;
+      reader.current = null;
+      window.removeEventListener("online", poll);
       clearInterval(timer);
       window.removeEventListener("popstate", back);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [refresh]);
+  }, [load, refresh]);
   if (!state)
     return (
-      <main className="club-loading">
+      <Container className="club-loading">
         {err ? (
           <>
             <p role="alert">{err}</p>
-            <a href="?as=c1-e1">{l.openSample}</a>
+            {portal ? (
+              <button type="button" onClick={() => void refresh()}>
+                {memberChatCopy[language].retry}
+              </button>
+            ) : (
+              <a href="?as=c1-e1">{l.openSample}</a>
+            )}
           </>
         ) : (
           <span>{l.loading}</span>
         )}
-      </main>
+      </Container>
     );
   const data = state;
   const perform: MemberOperation = async (action, body, request) => {
     try {
-      const result = await withMember(data, action, body, request);
+      return await (portal?.post ?? withMember)(data, action, body, request);
+    } finally {
       await refresh();
-      return result;
-    } catch (e) {
-      await refresh();
-      throw e;
     }
   };
   function select(id: string) {
     if (id !== room) {
+      if (portal) return portal.select(id);
       if (id) history.pushState(null, "", roomUrl(id));
       else history.replaceState(null, "", roomUrl(""));
       focus(id);
     }
   }
   const rows = data.chat?.threads || [],
-    active = rows.find((t) => t.id === room);
+    active = rows.find((t) =>
+      room === "rm-concierge" ? t.kind === "direct" : t.id === room,
+    );
   const list = rows
     .filter(
       (t) =>
@@ -295,7 +345,18 @@ export function OfficeInbox() {
         b.last.localeCompare(a.last),
     );
   return (
-    <main className={"club-inbox" + (room ? " club-open" : "")}>
+    <Container
+      className={
+        "club-inbox" +
+        (room ? " club-open" : "") +
+        (portal ? " club-portal" : "")
+      }
+      style={
+        portal
+          ? ({ "--cuw-chat-height": portal.height } as CSSProperties)
+          : undefined
+      }
+    >
       <div className="club-list">
         <header>
           <div>
@@ -305,27 +366,40 @@ export function OfficeInbox() {
               {data.cohort.label}
             </small>
           </div>
-          <span data-tour-dock="inbox" />
-          <select
-            value={language}
-            aria-label={l.lang}
-            className="club-language"
-            onChange={(e) => {
-              const next = e.target.value;
-              if (next === "th" || next === "zh" || next === "en")
-                setLanguage(next);
-            }}
-          >
-            <option value="th" lang="th">
-              ไทย
-            </option>
-            <option value="zh" lang="zh">
-              中文
-            </option>
-            <option value="en" lang="en">
-              EN
-            </option>
-          </select>
+          {portal ? (
+            <ScheduleLink
+              className="club-icon"
+              title={memberChatCopy[language].helpCenter}
+              aria-label={memberChatCopy[language].helpCenter}
+              to="/support"
+            >
+              <Headset size={22} />
+            </ScheduleLink>
+          ) : (
+            <>
+              <span data-tour-dock="inbox" />
+              <select
+                value={language}
+                aria-label={l.lang}
+                className="club-language"
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next === "th" || next === "zh" || next === "en")
+                    setLanguage(next);
+                }}
+              >
+                <option value="th" lang="th">
+                  ไทย
+                </option>
+                <option value="zh" lang="zh">
+                  中文
+                </option>
+                <option value="en" lang="en">
+                  EN
+                </option>
+              </select>
+            </>
+          )}
           {data.chat?.allowCircles && (
             <button
               className="club-icon"
@@ -336,7 +410,7 @@ export function OfficeInbox() {
             </button>
           )}
         </header>
-        <div data-tour-start="" />
+        {!portal && <div data-tour-start="" />}
         <div className="club-find">
           <Search size={17} />
           <input
@@ -354,19 +428,21 @@ export function OfficeInbox() {
           <button aria-pressed={unread} onClick={() => setUnread(true)}>
             {l.unread} {rows.filter((r) => r.unread || r.invited).length}
           </button>
-          <button
-            type="button"
-            className="club-guide"
-            aria-label={guideTitle[language]}
-            aria-haspopup="dialog"
-            onClick={() => showGuide(true)}
-          >
-            <BookOpen size={17} />
-            {{ th: "คู่มือ", en: "Guide", zh: "指南" }[language]}
-          </button>
+          {!portal && (
+            <button
+              type="button"
+              className="club-guide"
+              aria-label={guideTitle[language]}
+              aria-haspopup="dialog"
+              onClick={() => showGuide(true)}
+            >
+              <BookOpen size={17} />
+              {{ th: "คู่มือ", en: "Guide", zh: "指南" }[language]}
+            </button>
+          )}
         </div>
         {err && <p role="alert">{err}</p>}
-        <div className="club-threads">
+        <div className="club-threads" data-member-scroll="">
           {[l.myRm, l.myGroups].map((name, k) => {
             const items = list.filter((t) =>
               k ? t.kind !== "direct" : t.kind === "direct",
@@ -379,7 +455,8 @@ export function OfficeInbox() {
                   <InboxItem
                     key={t.id}
                     thread={t}
-                    selected={t.id === room}
+                    embedded={!!portal}
+                    selected={t.id === active?.id}
                     open={() => select(t.id)}
                   />
                 ))}
@@ -401,10 +478,12 @@ export function OfficeInbox() {
             </p>
           )}
         </div>
-        <a className="club-shortcut" href={portalPath(data, "calendar")}>
-          <span>{l.calendar}</span>
-          <ArrowRight size={18} />
-        </a>
+        {!portal && (
+          <a className="club-shortcut" href={portalPath(data, "calendar")}>
+            <span>{l.calendar}</span>
+            <ArrowRight size={18} />
+          </a>
+        )}
       </div>
       {active ? (
         <MemberConversation
@@ -433,15 +512,17 @@ export function OfficeInbox() {
           )}
         </section>
       )}
-      <Suspense fallback={null}>
-        <InboxTour
-          data={data}
-          room={!!active}
-          select={select}
-          guide={() => showGuide(true)}
-          hidden={guide || newGroup}
-        />
-      </Suspense>
+      {!portal && (
+        <Suspense fallback={null}>
+          <InboxTour
+            data={data}
+            room={!!active}
+            select={select}
+            guide={() => showGuide(true)}
+            hidden={guide || newGroup}
+          />
+        </Suspense>
+      )}
       {guide && (
         <Suspense fallback={null}>
           <InboxGuide
@@ -466,6 +547,6 @@ export function OfficeInbox() {
           }}
         />
       )}
-    </main>
+    </Container>
   );
 }

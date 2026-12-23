@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import type { ReactNode } from "react";
 import {
   ProfileCover,
@@ -11,7 +12,7 @@ import {
 } from "@/components/layout/ScheduleScroll";
 import { useMemberDetails } from "../hooks/useMemberDetails";
 import { useCallback, useState } from "react";
-import { useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 import {
   BriefcaseBusiness,
   MapPin,
@@ -237,6 +238,7 @@ export function FriendsPage() {
   const t = socialCopy[language];
   const resource = useProgrammeResource(communityApi.listMembers);
   useScheduleScroll(!!resource.result);
+  if (officeMode) return <Navigate to="/members" replace />;
   return (
     <div className="network-friends mx-auto w-full max-w-5xl text-cuw-navy">
       <CommunityHeader title={t.requests} />
@@ -328,7 +330,7 @@ function Profile({
             <h2 className="min-w-0 text-[26px] leading-9 font-semibold">
               {member.displayName}
             </h2>
-            {!blocked && member.cohortLabel && (
+            {!officeMode && !blocked && member.cohortLabel && (
               <button
                 type="button"
                 aria-label={t.verified}
@@ -382,17 +384,19 @@ function Profile({
               </div>
             </>
           )}
-          <RelationshipButtons
-            member={member}
-            reload={reload}
-            card={
-              member.relationship === "friends" &&
-              member.studentCard && (
-                <CardViewer card={member.studentCard} friend />
-              )
-            }
-          />
-          {!sqliteMode && !blocked && !member.canMessage && (
+          {!officeMode && (
+            <RelationshipButtons
+              member={member}
+              reload={reload}
+              card={
+                member.relationship === "friends" &&
+                member.studentCard && (
+                  <CardViewer card={member.studentCard} friend />
+                )
+              }
+            />
+          )}
+          {!officeMode && !sqliteMode && !blocked && !member.canMessage && (
             <p className="mt-2 text-sm text-cuw-secondary">{t.cross}</p>
           )}
           {!blocked && <ProfileLinks links={member.socialLinks} />}

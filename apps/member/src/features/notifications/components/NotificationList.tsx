@@ -1,3 +1,5 @@
+import { officeMode } from "@/api/officeSession";
+import { OfficeNotices } from "./OfficeNotices";
 import { type ReactNode } from "react";
 import {
   BookOpenCheck,
@@ -313,10 +315,14 @@ export default function NotificationList({
           })}
         </section>
       )}
+      {officeMode && <OfficeNotices compact={compact} />}
       {prefs.schedule ? (
-        <ProgrammeNotices compact={compact} canShowClear={clear} />
+        <ProgrammeNotices
+          compact={compact}
+          canShowClear={clear && !officeMode}
+        />
       ) : (
-        clear && <Clear />
+        clear && !officeMode && <Clear />
       )}
     </div>
   );

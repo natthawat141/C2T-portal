@@ -1,15 +1,14 @@
 import {
-  apiRequest,
+  apiRequest as defaultRequest,
   PortalApiError,
   request,
   sqliteMode,
 } from "@c2t/api-client";
-export {
-  apiRequest,
-  isLocalDemo,
-  PortalApiError,
-  sqliteMode,
-} from "@c2t/api-client";
+import { officeMode, officeRequest } from "./officeSession";
+export const apiRequest: typeof defaultRequest = officeMode
+  ? officeRequest
+  : defaultRequest;
+export { isLocalDemo, PortalApiError, sqliteMode } from "@c2t/api-client";
 import { previewMessages, previewThreads } from "./chatPreview";
 import {
   previewSession,

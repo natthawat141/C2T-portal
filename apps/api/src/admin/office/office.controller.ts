@@ -223,7 +223,10 @@ export class OfficeController {
     const identity = await resolveIdentity(tx, token(req));
     const me = await workSession(tx, await Facts.load(tx, "system"), identity);
     const a = chooseScope(me, cohort, grant);
-    if (surface !== "office" && !(surface === "inbox" && a.role === "M"))
+    if (
+      surface !== "office" &&
+      !(["inbox", "member"].includes(surface) && a.role === "M")
+    )
       throw new ForbiddenException();
     return { surface, cohort, role: a.role, actor: me.user };
   }
@@ -593,7 +596,7 @@ export class OfficeController {
             totals: args.model
               ? result.localOnly
                 ? {}
-                : await assistantTotals(c, data)
+                : assistantTotals(result)
               : undefined,
           };
         }, txOptions),

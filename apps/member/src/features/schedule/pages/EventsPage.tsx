@@ -1,3 +1,6 @@
+import { PortalApiError } from "@/api/portal";
+import { officeMode } from "@/api/officeSession";
+import { invitationNotice } from "../lib/invitationNotice";
 import { useAppearance } from "@/appearance/useAppearance";
 import { programmeText } from "../lib/programmePreviewText";
 import { useMemberGroup } from "@/state/useMemberGroup";
@@ -139,15 +142,32 @@ function EventType({ event }: { event: MemberEvent }) {
   );
 }
 
-function EventRsvp({ event }: { event: MemberEvent }) {
+function EventRsvp({
+  event,
+  reload,
+}: {
+  event: MemberEvent;
+  reload: () => void;
+}) {
   const { language } = useI18n();
   const copy = communityCopy[language];
   const t = programmeCopy[language];
-  const [rsvp, setRsvp] = useState(event.rsvp);
-  const [status, setStatus] = useState<"ready" | "saving" | "error">("ready");
+  const [current, setCurrent] = useState(event);
+  const { rsvp, invitation } = current;
+  const [status, setStatus] = useState<"ready" | "saving" | "error" | "stale">(
+    "ready",
+  );
   const [confirm, setConfirm] = useState(false);
   const going = rsvp === "going";
-  const canRsvp = Date.parse(event.startsAt) > useAgendaTime([event]);
+  const now = useAgendaTime([current]);
+  const notice = invitationNotice(current, language, now);
+  const waitlist = invitation?.state === "waitlist";
+  const canRsvp = invitation
+    ? invitation.state !== "info" &&
+      !!invitation.closesAt &&
+      Date.parse(invitation.closesAt) > now &&
+      Date.parse(event.endsAt) > now
+    : Date.parse(event.startsAt) > now;
   async function handleRsvp(decline = false) {
     if (
       status === "saving" ||
@@ -161,20 +181,46 @@ function EventRsvp({ event }: { event: MemberEvent }) {
     }
     setStatus("saving");
     try {
-      setRsvp(
-        (
-          await communityApi.saveRsvp(
-            event.id,
-            decline || going ? "not_going" : "going",
-          )
-        ).rsvp,
+      setCurrent(
+        await communityApi.saveRsvp(
+          event.id,
+          decline || going ? "not_going" : "going",
+          invitation?.version,
+        ),
       );
       setStatus("ready");
       setConfirm(false);
-    } catch {
-      setStatus("error");
+    } catch (error) {
+      setStatus(
+        invitation &&
+          error instanceof PortalApiError &&
+          [404, 409].includes(error.status)
+          ? "stale"
+          : "error",
+      );
     }
   }
+  if (status === "stale")
+    return (
+      <div className="space-y-3">
+        <p role="alert" className="text-sm text-cuw-secondary">
+          {
+            {
+              th: "คำเชิญนี้มีการเปลี่ยนแปลง โปรดตรวจข้อมูลล่าสุดก่อนตอบรับ",
+              en: "This invitation has changed. Review it before responding.",
+              zh: "邀请已更改，请查看最新内容后再回复。",
+            }[language]
+          }
+        </p>
+        <Button variant="outline" onClick={reload}>
+          {
+            { th: "ดูข้อมูลล่าสุด", en: "Refresh invitation", zh: "刷新邀请" }[
+              language
+            ]
+          }
+        </Button>
+      </div>
+    );
   return (
     <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
       <span
@@ -185,22 +231,36 @@ function EventRsvp({ event }: { event: MemberEvent }) {
         )}
       >
         {going && <Check className="size-4" aria-hidden />}
-        {going
-          ? copy.going
-          : rsvp
-            ? event.required
-              ? scheduleCopy[language].confirmWithRm
-              : copy.notGoing
-            : canRsvp
-              ? t.pending
-              : copy.rsvpClosed}
+        {notice ??
+          (going
+            ? copy.going
+            : rsvp
+              ? event.required
+                ? scheduleCopy[language].confirmWithRm
+                : copy.notGoing
+              : canRsvp
+                ? t.pending
+                : copy.rsvpClosed)}
       </span>
+      {canRsvp &&
+        invitation?.closesAt &&
+        Date.parse(invitation.closesAt) < Date.parse(event.endsAt) && (
+          <span className="text-sm text-cuw-secondary">
+            {{ th: "ตอบภายใน", en: "Reply by", zh: "回复截止" }[language]}{" "}
+            <time dateTime={invitation.closesAt}>
+              {formatCommunityDate(invitation.closesAt, language, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>
+          </span>
+        )}
       {canRsvp && (
         <>
           {confirm && (
             <p className="w-full text-sm text-cuw-secondary">{t.cancel}</p>
           )}
-          {(!going || !event.required) && (
+          {!waitlist && (!going || !event.required) && (
             <Button
               className="h-auto min-h-12 w-full rounded-2xl text-base whitespace-normal"
               variant={confirm ? "destructive" : going ? "outline" : "default"}
@@ -296,8 +356,8 @@ export function EventsPage() {
     requested === "networking"
       ? requested
       : null;
-  const create = params.get("create") === "group";
-  const resource = useProgrammeResource(communityApi.listEvents);
+  const create = !officeMode && params.get("create") === "group";
+  const resource = useProgrammeResource(communityApi.listEvents, officeMode);
   const { state } = useLocation();
   const pending = params.has("pending");
   const rows =
@@ -363,7 +423,7 @@ export function EventsPage() {
                   label={memberCopy[language].backToSchedule}
                 />
               )}
-              {category === "group" && (
+              {!officeMode && category === "group" && (
                 <ScheduleLink
                   className="inline-flex min-h-11 items-center gap-1.5 hover:underline"
                   to="/events?create=group"
@@ -482,7 +542,11 @@ export function EventDetailPage() {
                 </h2>
 
                 <div className="mt-2">
-                  <EventRsvp key={event.id} event={event} />
+                  <EventRsvp
+                    key={event.id + ":" + event.invitation?.version}
+                    reload={resource.retry}
+                    event={event}
+                  />
                 </div>
               </section>
               <section
@@ -511,13 +575,82 @@ export function EventDetailPage() {
                   </>
                 )}
               </section>
+              {event.invitation && (
+                <div className="flex flex-wrap gap-2">
+                  {event.invitation.checkin && (
+                    <Button asChild>
+                      <ScheduleLink
+                        to={
+                          "/office/checkin?event=" +
+                          encodeURIComponent(event.id)
+                        }
+                      >
+                        {{ th: "เช็กชื่อ", en: "Check in", zh: "签到" }[language]}
+                      </ScheduleLink>
+                    </Button>
+                  )}
+                  {event.invitation.survey && (
+                    <Button asChild variant="outline">
+                      <ScheduleLink
+                        to={
+                          "/office/surveys?event=" +
+                          encodeURIComponent(event.id)
+                        }
+                      >
+                        {
+                          {
+                            th: "แบบสำรวจของกิจกรรมนี้",
+                            en: "Event surveys",
+                            zh: "活动问卷",
+                          }[language]
+                        }
+                      </ScheduleLink>
+                    </Button>
+                  )}
+                  {event.invitation.map &&
+                    /^https:\/\//i.test(event.invitation.map) && (
+                      <Button asChild variant="outline">
+                        <a
+                          href={event.invitation.map}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {
+                            { th: "เปิดแผนที่", en: "Open map", zh: "查看地图" }[
+                              language
+                            ]
+                          }
+                        </a>
+                      </Button>
+                    )}
+                  {event.invitation.material &&
+                    /^https:\/\//i.test(event.invitation.material) && (
+                      <Button asChild variant="outline">
+                        <a
+                          href={event.invitation.material}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {memberCopy[language].learningMaterials}
+                        </a>
+                      </Button>
+                    )}
+                </div>
+              )}
               {event.feedbackSubmitted &&
                 event.category === "networking" &&
                 Date.parse(event.endsAt) <= now && (
                   <ProgrammeFeedback kind="network" id={event.id} />
                 )}
               <div className="flex flex-wrap gap-2">
-                {(!event.required || Date.parse(event.startsAt) <= now) && (
+                {(!event.required ||
+                  Date.parse(event.startsAt) <= now ||
+                  !!(
+                    event.invitation &&
+                    (event.invitation.state === "info" ||
+                      !event.invitation.closesAt ||
+                      Date.parse(event.invitation.closesAt) <= now)
+                  )) && (
                   <Button asChild variant="outline">
                     <ScheduleLink to="/chats/rm-concierge">
                       {programmeCopy[language].rm}

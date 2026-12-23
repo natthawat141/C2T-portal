@@ -29,6 +29,10 @@ export function useAgendaTime(items: Appointment[]) {
       const close = Date.parse(item.reflectionClosesAt);
       if (close > now) boundary = Math.min(boundary, close);
     }
+    if ("invitation" in item && item.invitation?.closesAt) {
+      const deadline = Date.parse(item.invitation.closesAt);
+      if (deadline > now) boundary = Math.min(boundary, deadline);
+    }
     if (start > now) boundary = Math.min(boundary, start);
     if (end > now) boundary = Math.min(boundary, end);
   }

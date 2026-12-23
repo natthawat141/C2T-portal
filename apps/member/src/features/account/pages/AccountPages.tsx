@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { ContactFields } from "@/components/profile/ContactFields";
 import { useContactValidation } from "@/hooks/useContactValidation";
 import { socialUrl, type SocialLink } from "@c2t/types/social-links";
@@ -461,7 +462,9 @@ function CohortPicker() {
 }
 export function AccountPage() {
   const { pathname, hash } = useLocation();
-  const editing = pathname === "/account/edit" || hash.startsWith("#profile-");
+  const editing =
+    pathname === "/account/edit" ||
+    (!officeMode && hash.startsWith("#profile-"));
   return <AccountView key={editing ? "edit" : "view"} editing={editing} />;
 }
 function AccountView({ editing }: { editing: boolean }) {
@@ -474,7 +477,7 @@ function AccountView({ editing }: { editing: boolean }) {
             <ProfileDetails profile={profile} />
           ) : (
             <div className="member-profile pb-6 text-cuw-navy">
-              {sqliteMode && <CohortPicker />}
+              {(sqliteMode || officeMode) && <CohortPicker />}
               <ProfileOverview profile={profile} />
             </div>
           )
@@ -519,27 +522,29 @@ export function MemberCardPage() {
               <CardOwnerDetails card={card} />
               <div className="pt-2">
                 <CardViewer card={card} />
-                <Link
-                  to="/account#profile-visibility"
-                  state={{ from: "card" }}
-                  className="mt-3 flex min-h-14 items-center gap-3 py-3 text-[15px] leading-6 text-cuw-secondary hover:text-cuw-blue"
-                >
-                  <LockKeyhole
-                    aria-hidden="true"
-                    size={18}
-                    className="shrink-0"
-                  />
-                  <span className="grow">
-                    {card.cardAudience === "friends"
-                      ? account.cardFriends
-                      : account.cardHidden}
-                  </span>
-                  <ChevronRight
-                    size={18}
-                    className="shrink-0"
-                    aria-hidden="true"
-                  />
-                </Link>
+                {!officeMode && (
+                  <Link
+                    to="/account#profile-visibility"
+                    state={{ from: "card" }}
+                    className="mt-3 flex min-h-14 items-center gap-3 py-3 text-[15px] leading-6 text-cuw-secondary hover:text-cuw-blue"
+                  >
+                    <LockKeyhole
+                      aria-hidden="true"
+                      size={18}
+                      className="shrink-0"
+                    />
+                    <span className="grow">
+                      {card.cardAudience === "friends"
+                        ? account.cardFriends
+                        : account.cardHidden}
+                    </span>
+                    <ChevronRight
+                      size={18}
+                      className="shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                )}
               </div>
             </>
           )

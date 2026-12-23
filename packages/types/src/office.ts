@@ -510,11 +510,13 @@ export type ChatReview = {
   checkedAt: string;
 };
 export type AssistantResult = {
+  layout?: "comparison" | "schedule" | "queue" | "notes";
   title: string;
   summary: string;
   items: {
     label: string;
     detail: string;
+    metric?: { value: number; total: number };
     view?: PageKey;
     event?: string;
     id?: string;

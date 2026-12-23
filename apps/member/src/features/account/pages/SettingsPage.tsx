@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { AppearancePicker } from "@/appearance/AppearancePicker";
 import { sqliteMode, chatApi, type ChatThread } from "@/api/portal";
 import { ScheduleBack } from "@/components/layout/ScheduleLink";
@@ -208,9 +209,15 @@ export default function SettingsPage() {
         <div className="settings-links -my-2">
           {[
             {
-              url: "/account#profile-displayName",
+              url: officeMode
+                ? "/account/edit"
+                : "/account#profile-displayName",
               icon: UserRoundPen,
-              label: copy.edit,
+              label: officeMode
+                ? { th: "การติดต่อจาก RM", en: "RM contact", zh: "联系偏好" }[
+                    language
+                  ]
+                : copy.edit,
             },
             {
               url: "/account#profile-visibility",
@@ -222,18 +229,26 @@ export default function SettingsPage() {
               icon: CircleHelp,
               label: memberCopy[language].openHelpCenter,
             },
-          ].map(({ url, icon: Icon, label }) => (
-            <Link
-              to={url}
-              key={url}
-              state={{ from: "settings" }}
-              className={row}
-            >
-              <Icon size={20} aria-hidden="true" />
-              {label}
-              <ChevronRight size={18} className="ms-auto" aria-hidden="true" />
-            </Link>
-          ))}
+          ]
+            .filter(
+              (x) => !officeMode || x.url !== "/account#profile-visibility",
+            )
+            .map(({ url, icon: Icon, label }) => (
+              <Link
+                to={url}
+                key={url}
+                state={{ from: "settings" }}
+                className={row}
+              >
+                <Icon size={20} aria-hidden="true" />
+                {label}
+                <ChevronRight
+                  size={18}
+                  className="ms-auto"
+                  aria-hidden="true"
+                />
+              </Link>
+            ))}
           <LuxuryLanguageSwitcher rowLabel={community.language} />
         </div>
       </CommunityPanel>
@@ -250,7 +265,10 @@ export default function SettingsPage() {
           <ResourceBody resource={threads}>
             {(rooms) => (
               <ul className="mt-3 divide-y divide-cuw-line">
-                {visibleRooms(rooms, group).map((r) => (
+                {(officeMode
+                  ? rooms.filter((r) => r.canMute)
+                  : visibleRooms(rooms, group)
+                ).map((r) => (
                   <RoomToggle key={r.id} thread={r} />
                 ))}
               </ul>

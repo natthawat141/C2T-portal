@@ -1,3 +1,4 @@
+import { officeMode } from "@/api/officeSession";
 import { useAppearance } from "@/appearance/useAppearance";
 import { useContext } from "react";
 import { memberChatCopy } from "@/i18n/memberChat";
@@ -5,6 +6,7 @@ import { useSession } from "@/state/session";
 import { sqliteMode } from "@/api/portal";
 import {
   programmeText,
+  invitationNotice,
   SessionDate,
   appointmentPath,
   byStartTime,
@@ -142,6 +144,7 @@ function appointmentPrompt(
   item: Appointment,
   active: boolean,
   language: Language,
+  now: number,
 ) {
   const home = homeCopy[language];
   const community = communityCopy[language];
@@ -160,6 +163,8 @@ function appointmentPrompt(
       action: sqliteMode ? memberCopy[language].sessionDetails : home.prepare,
       status: null,
     };
+  const notice = invitationNotice(item, language, now);
+  if (notice) return { action: community.viewEvent, status: notice };
   if (isRequiredPending(item))
     return { action: home.confirm, status: scheduleCopy[language].required };
   if (item.rsvp === null)
@@ -176,13 +181,15 @@ function appointmentPrompt(
 function FeaturedAppointment({
   item,
   active,
+  now,
 }: {
   item: Appointment;
   active: boolean;
+  now: number;
 }) {
   const { language } = useI18n();
   const modern = useAppearance() === "modern";
-  const { action, status } = appointmentPrompt(item, active, language);
+  const { action, status } = appointmentPrompt(item, active, language, now);
   return (
     <>
       <h1 className="home-title">{item.title}</h1>
@@ -375,8 +382,10 @@ function MoreServices({ showLearning }: { showLearning: boolean }) {
   const labels = homeCopy[language];
   const services = [
     {
-      href: "/programme/documents",
-      label: community.documents,
+      href: officeMode ? "/office/surveys" : "/programme/documents",
+      label: officeMode
+        ? { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language]
+        : community.documents,
       icon: FileText,
     },
     {
@@ -423,7 +432,7 @@ function MoreServices({ showLearning }: { showLearning: boolean }) {
 function AppointmentRow({ item, now }: { item: Appointment; now: number }) {
   const { language } = useI18n();
   const active = Date.parse(item.startsAt) <= now;
-  const { status } = appointmentPrompt(item, active, language);
+  const { status } = appointmentPrompt(item, active, language, now);
   return (
     <ScheduleLink className="home-row home-date-row" to={appointmentPath(item)}>
       <time dateTime={item.startsAt} className="home-date">
@@ -569,6 +578,7 @@ export function HomePage() {
               <FeaturedAppointment
                 item={featured}
                 active={Date.parse(featured.startsAt) <= now}
+                now={now}
               />
             ) : (
               <>
@@ -751,9 +761,13 @@ export function HomePage() {
               </ScheduleLink>
               {!desktop && (
                 <>
-                  <ScheduleLink to="/programme/documents">
+                  <ScheduleLink
+                    to={officeMode ? "/office/surveys" : "/programme/documents"}
+                  >
                     <FolderOpen aria-hidden size={20} />
-                    {community.documents}
+                    {officeMode
+                      ? { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language]
+                      : community.documents}
                   </ScheduleLink>
                   <ScheduleLink to="/programme/attendance">
                     <ClipboardCheck aria-hidden size={20} />

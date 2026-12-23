@@ -1,4 +1,4 @@
-import { staffRequest } from "./assistant-requests.js";
+import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
 import type {
   AssistantResult,
   OfficeContext,
@@ -9,28 +9,18 @@ import { reviewConversation } from "./direct.js";
 import { check, type Ctx } from "./facts.js";
 
 const catalog = {
-  my_tasks: [
-    "งานที่ต้องทำก่อน",
-    "งานค้าง ติดตาม ใครเกินนัด งานของฉัน โทรหาใคร วันนี้ คิวงาน overdue tasks",
-  ],
-  team_workload: [
-    "ภาระงานของทีม",
-    "งานทีม ใครมีงานเยอะ ใครว่าง งานของ RM ทั้งทีม มอบหมาย team workload",
-  ],
-  open_cases: [
-    "เคสบริการที่ยังเปิด",
-    "เคสค้าง ใครรอความช่วยเหลือ helpdesk tickets cases",
-  ],
-  next_events: [
-    "กิจกรรมถัดไป",
-    "ตารางเรียน นัดต่อไป เรียนที่ไหน เมื่อไร กี่โมง events schedule",
-  ],
-  attendance: ["การเข้าเรียนแต่ละครั้ง", "มาเรียน กี่คน เข้าร่วม ขาดเรียน attendance"],
-  active_deals: ["ดีลที่ต้องติดตาม", "ธุรกิจ ข้อตกลง ส่งต่อ BD deals"],
-  grades: ["สรุปผลคะแนน", "เกรด คะแนน ผลการเรียน grades scores"],
-  staff: ["บัญชีเจ้าหน้าที่", "เจ้าหน้าที่ ระบบ บัญชีผู้ใช้ staff accounts"],
-  chat_summary: ["สรุปแชตที่เลือก", "สรุปแชต คุยเรื่องอะไร conversation summary"],
-  my_scope: ["สิทธิ์ของฉัน", "ทำอะไรได้บ้าง หน้าที่ สิทธิ์ permissions access"],
+  my_tasks: "งานที่ต้องทำก่อน",
+  team_workload: "ภาระงานของทีม",
+  open_cases: "เคสบริการที่ยังเปิด",
+  next_events: "กิจกรรมถัดไป",
+  attendance: "การเข้าเรียนแต่ละครั้ง",
+  survey_responses: "ผลตอบแบบสำรวจ",
+  chat_waiting: "แชตที่รอทีมตอบ",
+  active_deals: "ดีลที่ต้องติดตาม",
+  grades: "สรุปผลคะแนน",
+  staff: "บัญชีเจ้าหน้าที่",
+  chat_summary: "สรุปแชตที่เลือก",
+  my_scope: "สิทธิ์ของฉัน",
 } as const;
 export type Action = keyof typeof catalog;
 export type Tool = "ask_workspace" | Action;
@@ -46,6 +36,10 @@ export function toolsFor(a: OfficeContext) {
   if (can("schedule")) names.push("next_events");
   if (can("report") && ["X", "H", "L", "V", "P", "D"].includes(a.role))
     names.push("attendance");
+  if (can("report") && ["X", "L", "V", "P", "D"].includes(a.role))
+    names.push("survey_responses");
+  if (can("chats") && a.actions.includes("chat.send"))
+    names.push("chat_waiting");
   if (can("deals") && ["X", "B", "Y"].includes(a.role))
     names.push("active_deals");
   if (can("scores")) names.push("grades");
@@ -58,7 +52,7 @@ export function toolsFor(a: OfficeContext) {
     names.push("chat_summary");
   }
   names.push("my_scope");
-  return names.map((name) => ({ name, title: catalog[name][0] }));
+  return names.map((name) => ({ name, title: catalog[name] }));
 }
 const date = (s: string) =>
   new Date(s).toLocaleString("th-TH", {
@@ -69,27 +63,50 @@ const date = (s: string) =>
     minute: "2-digit",
   });
 const compact = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 220);
-// Nearest prompt by character n-grams works with unsegmented Thai. It never
-// selects an inspection tool from free text. Chat inspection needs a direct action.
-function match(question: string) {
-  function features(text: string) {
-    const s = text.toLowerCase().replace(/\s/g, "");
-    const all = new Set<string>();
-    for (let i = 0; i < s.length - 1; i++)
-      for (const n of [2, 3, 4])
-        if (i + n <= s.length) all.add(s.slice(i, i + n));
-    return all;
-  }
-  const input = features(question);
-  const best = (Object.keys(catalog) as Action[])
-    .map((name) => {
-      const grams = features(catalog[name].join(" "));
-      let score = 0;
-      for (const g of input) if (grams.has(g)) score += g.length - 1;
-      return { name, score };
-    })
-    .sort((a, b) => b.score - a.score)[0];
-  return best && best.score >= 3 ? best.name : undefined;
+// Match the subject before modifiers like today or overdue. A fuzzy match on
+// common Thai syllables can silently fetch a completely unrelated dataset.
+function match(text: string): Action | undefined {
+  if (waitingChatQuestion(text)) return "chat_waiting";
+  if (/เคส|คำขอบริการ|รอความช่วยเหลือ|helpdesk|tickets?|\bcases?\b/i.test(text))
+    return "open_cases";
+  if (/แบบสำรวจ|แบบสอบถาม|ประเมินกิจกรรม|survey|feedback/i.test(text))
+    return "survey_responses";
+  if (/ดีล|ธุรกิจ|ข้อตกลง|\bbd\b|deals?/i.test(text)) return "active_deals";
+  if (/คะแนน|เกรด|ผลการเรียน|grades?|scores?/i.test(text)) return "grades";
+  if (
+    /เข้าเรียน|มาเรียน|ขาดเรียน|มา.?กี่คน|คนเข้าร่วม|เข้าร่วม.*กี่|เช็?[คก]ชื่อ|attendance/i.test(
+      text,
+    )
+  )
+    return "attendance";
+  if (
+    /กิจกรรม|คาบเรียน|ตาราง|มีเรียน|เรียนที่ไหน|เรียน.*กี่โมง|นัดต่อไป|นัดถัดไป|เรียนครั้ง|events?|schedule/i.test(
+      text,
+    )
+  )
+    return "next_events";
+  if (
+    /ทีม.*(?:งาน|RM|เกินนัด)|(?:งาน|RM|เกินนัด).*ทีม|มอบหมาย|ใครมีงาน|ใครว่าง|team|workload/i.test(
+      text,
+    )
+  )
+    return "team_workload";
+  if (
+    /งานค้าง|งานเปิด|งาน.*(?:ฉัน|ผม|ทำ|ก่อน|เกิน|ค้าง|วันนี้)|ตามใคร|ติดตาม|โทรหาใคร|คิวงาน|เกิน(?:นัด|กำหนด)|overdue|tasks?/i.test(
+      text,
+    )
+  )
+    return "my_tasks";
+  if (/บัญชี|เจ้าหน้าที่|staff|accounts?/i.test(text)) return "staff";
+  if (/ทำอะไรได้|สิทธิ์|หน้าที่|permissions?|access/i.test(text)) return "my_scope";
+}
+function bangkokDay(iso: string, offset = 0) {
+  return new Date(Date.parse(iso) + (offset * 24 + 7) * 3_600_000)
+    .toISOString()
+    .slice(0, 10);
+}
+function rate(count: number, base: number) {
+  return base ? " (" + ((count * 100) / base).toFixed(1) + "%)" : "";
 }
 
 export async function assist(
@@ -105,7 +122,8 @@ export async function assist(
     const request = staffRequest(input.question, d);
     if (request) return request;
   }
-  const action = tool === "ask_workspace" ? match(input.question || "") : tool;
+  const question = tool === "ask_workspace" ? (input.question ?? "") : "";
+  const action = tool === "ask_workspace" ? match(question) : tool;
   const roomAction = action === "chat_summary";
   if (
     !action ||
@@ -114,17 +132,46 @@ export async function assist(
   ) {
     return {
       title: "เลือกคำสั่งที่ใช้ได้",
-      summary: roomAction
-        ? "เปิดแชตสมาชิกแล้วเลือกคำสั่งในห้องที่ต้องการโดยตรง"
-        : "ลองถามตามหัวข้อด้านบน ผู้ช่วยเข้าถึงได้เฉพาะงานที่คุณมีสิทธิ์ในรุ่นนี้",
+      summary:
+        action === "team_workload"
+          ? "ไม่มีสิทธิ์ดูยอดรวมของทีม เลือกดูงานที่ได้รับมอบหมายในรุ่นนี้"
+          : action
+            ? "คุณไม่มีสิทธิ์ดูข้อมูลหัวข้อนี้ในรุ่นที่เลือก"
+            : "ยังจับคู่คำถามกับงานในรุ่นนี้ไม่ได้ ลองถามเรื่อง " +
+              available
+                .slice(0, 3)
+                .map((t) => t.title)
+                .join(" หรือ "),
+      localOnly: !!action,
       items: [],
     };
   }
-  const title = catalog[action][0];
+  const title = catalog[action];
   const summary = (
     text: string,
     items: AssistantResult["items"] = [],
-  ): AssistantResult => ({ title, summary: text, items: items.slice(0, 6) });
+  ): AssistantResult => ({
+    title,
+    layout:
+      action === "attendance" || action === "survey_responses"
+        ? "comparison"
+        : action === "next_events"
+          ? "schedule"
+          : [
+                "chat_waiting",
+                "open_cases",
+                "my_tasks",
+                "team_workload",
+                "active_deals",
+              ].includes(action)
+            ? "queue"
+            : "notes",
+    summary: text,
+    items:
+      action === "attendance" || action === "survey_responses"
+        ? items
+        : items.slice(0, 6),
+  });
   if (roomAction) {
     const t = d.chat?.threads.find(
       (r) => r.id === input.room && r.kind === "direct",
@@ -189,6 +236,15 @@ export async function assist(
       reason: title,
     },
   });
+  const lateOnly = /เกินนัด|เกินกำหนด|เลยกำหนด|เลยนัด|overdue/i.test(question);
+  const day = /พรุ่งนี้|tomorrow/i.test(question)
+    ? 1
+    : /วันนี้|today/i.test(question)
+      ? 0
+      : undefined;
+  const when = day === 1 ? "พรุ่งนี้ " : day === 0 ? "วันนี้ " : "";
+  const sameDay = (iso: string) =>
+    day === undefined || bangkokDay(iso) === bangkokDay(d.now, day);
   switch (action) {
     case "my_tasks":
     case "team_workload": {
@@ -196,18 +252,25 @@ export async function assist(
         .filter(
           (t) =>
             !["done", "cancelled"].includes(t.state) &&
-            (action === "team_workload" || t.mine),
+            (action === "team_workload" || t.mine) &&
+            sameDay(t.due),
         )
         .sort((x, y) => x.due.localeCompare(y.due));
       const overdue = open.filter((t) => t.due < d.now);
       const text =
-        "งานเปิด " + open.length + " งาน · เกินนัด " + overdue.length + " งาน";
+        when +
+        "งานเปิด " +
+        open.length +
+        " งาน · เกินนัด " +
+        overdue.length +
+        " งาน";
+      const selected = lateOnly ? overdue : open;
       if (action === "team_workload") {
         const totals = new Map<
           string,
           { label: string; count: number; late: number }
         >();
-        for (const task of open) {
+        for (const task of selected) {
           const key = task.owner || "unassigned";
           const row = totals.get(key) ?? {
             label: task.assignee || "รอมอบหมาย",
@@ -231,20 +294,37 @@ export async function assist(
       }
       return summary(
         text,
-        open.map((t) => ({
+        selected.map((t) => ({
           label: t.name,
-          detail: t.subject + " · " + date(t.due),
+          detail:
+            t.subject +
+            " · " +
+            date(t.due) +
+            (t.state === "pending" ? " · รอรับงาน" : ""),
           view: "tasks",
           id: t.id,
         })),
       );
     }
     case "open_cases": {
+      const urgent = /เร่งด่วน|ด่วน|urgent/i.test(question);
       const rows = d.cases
-        .filter((t) => t.state !== "resolved")
+        .filter(
+          (t) =>
+            t.state !== "resolved" &&
+            (!urgent || t.priority === "high") &&
+            (!lateOnly || (!!t.due && t.due < d.now)) &&
+            (day === undefined || (!!t.due && sameDay(t.due))),
+        )
         .sort((x, y) => (x.due || "z").localeCompare(y.due || "z"));
       return summary(
-        "ยังเปิดอยู่ " + rows.length + " เคส",
+        when +
+          "เคส" +
+          (urgent ? "เร่งด่วน" : "") +
+          (lateOnly ? "เกินกำหนด" : "ที่ยังเปิดอยู่") +
+          " " +
+          rows.length +
+          " เคส",
         rows.map((t) => ({
           label: t.ref + " · " + t.subject,
           detail:
@@ -256,10 +336,18 @@ export async function assist(
     }
     case "next_events": {
       const rows = d.meetings
-        .filter((t) => t.state === "published" && t.ends > d.now)
+        .filter(
+          (t) => t.state === "published" && t.ends > d.now && sameDay(t.starts),
+        )
         .sort((x, y) => x.starts.localeCompare(y.starts));
       return summary(
-        "กำลังจัดและกำลังจะมาถึง " + rows.length + " กิจกรรม",
+        when +
+          "กำลังจัดและกำลังจะมาถึง " +
+          rows.length +
+          " กิจกรรม" +
+          (rows.length
+            ? " · นัดแรก " + date(rows[0]!.starts) + " น. (เวลาไทย)"
+            : ""),
         rows.map((t) => ({
           label: t.title,
           detail: date(t.starts) + " · " + t.venue,
@@ -268,16 +356,130 @@ export async function assist(
         })),
       );
     }
+    case "chat_waiting": {
+      // Queue metadata only. Opening a transcript remains a separate audited action.
+      const threads = (d.chat?.threads ?? [])
+        .filter((t) => t.kind === "direct" && t.awaiting)
+        .sort((x, y) =>
+          (x.waitingSince || "z").localeCompare(y.waitingSince || "z"),
+        );
+      return summary(
+        "รอทีมตอบ " +
+          threads.length +
+          " ห้อง" +
+          (threads.length ? " · เรียงจากรอนานที่สุด" : ""),
+        threads.map((t) => ({
+          label: t.name,
+          detail: [
+            t.waitingSince && "รอตั้งแต่ " + date(t.waitingSince),
+            t.subtitle,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          view: "chats",
+          tab: "waiting",
+          id: t.id,
+        })),
+      );
+    }
+    case "survey_responses": {
+      const lessons = new Map(d.insights?.lessons.map((e) => [e.id, e.title]));
+      const rounds = (d.insights?.responses ?? [])
+        .filter((p) => lessons.has(p.event))
+        .sort((x, y) => y.until.localeCompare(x.until));
+      const closed = rounds.filter((p) => p.state === "closed");
+      const open = rounds.filter((p) => p.state === "open");
+      const closedOnly = /ปิดแล้ว|ปิดรับแล้ว|ที่ปิด|closed/i.test(question);
+      const openOnly = /เปิดรับ|ยังเปิด|ที่เปิดอยู่|open/i.test(question);
+      const visible =
+        closedOnly === openOnly ? rounds : closedOnly ? closed : open;
+      const aggregate = (state: string, entries: typeof rounds) => {
+        if (!entries.length) return "ยังไม่มีรอบที่" + state;
+        const completed = entries.reduce((sum, p) => sum + p.completed, 0);
+        const sent = entries.reduce((sum, p) => sum + p.sent, 0);
+        return (
+          state +
+          " " +
+          entries.length +
+          " รอบ · ตอบ " +
+          completed +
+          " จาก " +
+          sent +
+          " สิทธิ์" +
+          rate(completed, sent)
+        );
+      };
+      return summary(
+        visible === open
+          ? aggregate("เปิดรับ", open)
+          : aggregate("ปิดแล้ว", closed) +
+              (visible === rounds && open.length
+                ? " · ยังเปิดรับ " + open.length + " รอบ"
+                : ""),
+        visible.map((p) => ({
+          label: p.title.includes(lessons.get(p.event)!)
+            ? p.title
+            : p.title + " · " + lessons.get(p.event),
+          metric:
+            p.sent > 0 ? { value: p.completed, total: p.sent } : undefined,
+          detail:
+            (p.state === "closed"
+              ? "ปิดแล้ว"
+              : p.state === "open"
+                ? "เปิดรับ"
+                : "พักรับ") +
+            " · ตอบ " +
+            p.completed +
+            " จาก " +
+            p.sent +
+            " สิทธิ์" +
+            rate(p.completed, p.sent),
+          ...(a.pages.includes("surveys")
+            ? { view: "surveys" as const, id: p.id }
+            : { view: "report" as const, tab: "surveys" }),
+        })),
+      );
+    }
     case "attendance": {
       const rows = (d.insights?.lessons || [])
         .filter((t) => t.state === "closed")
         .sort((x, y) => y.starts.localeCompare(x.starts));
+      const required = rows.filter((t) => t.required);
+      const mandatoryOnly = /คาบบังคับ|เฉพาะ.*บังคับ|mandatory|required/i.test(
+        question,
+      );
+      const visible = mandatoryOnly ? required : rows;
+      const present = required.reduce((sum, t) => sum + t.present, 0);
+      const eligible = required.reduce((sum, t) => sum + t.eligible, 0);
       return summary(
-        "ปิดเช็กชื่อแล้ว " + rows.length + " รอบ",
-        rows.map((t) => ({
+        "ปิดเช็กชื่อและตรวจครบ " +
+          visible.length +
+          " รอบ" +
+          (required.length
+            ? " · คาบบังคับมาเรียน " +
+              present +
+              " จาก " +
+              eligible +
+              " ครั้ง" +
+              rate(present, eligible)
+            : ""),
+        visible.map((t) => ({
           label: t.title,
-          detail: "มาจริง " + t.present + " จาก " + t.eligible + " คน",
+          detail:
+            "มาจริง " +
+            t.present +
+            " จาก " +
+            t.eligible +
+            " คน" +
+            rate(t.present, t.eligible) +
+            (t.required ? " · บังคับ" : " · สมัครใจ"),
           view: "report",
+          metric:
+            t.eligible > 0
+              ? { value: t.present, total: t.eligible }
+              : undefined,
+          tab: "events",
+          event: a.pages.includes("members") ? t.id : undefined,
         })),
       );
     }
@@ -312,27 +514,23 @@ export async function assist(
   }
 }
 
-// Only aggregate counts leave the workspace. Exclude names, task subjects, chats,
-// CRM notes, room IDs and navigation targets, even for a root admin.
-export async function assistantTotals(c: Ctx, d: OfficeData) {
-  const totals: Record<string, string> = {};
-  for (const { name } of toolsFor(c.a)) {
-    switch (name) {
-      case "my_tasks":
-      case "team_workload":
-      case "open_cases":
-      case "next_events":
-      case "attendance":
-      case "active_deals":
-      case "grades":
-      case "staff": {
-        const row = await assist(c, d, name, {});
-        totals[row.title] =
-          name === "attendance"
-            ? [row.summary, ...row.items.map((i) => i.detail)].join(" · ")
-            : row.summary;
-      }
-    }
-  }
+// Only the aggregate generated for this question may leave the workspace.
+// Do not run other tools, log extra reads, or include row details and identifiers.
+export function assistantTotals(
+  result: AssistantResult,
+): Record<string, string> {
+  if (
+    result.localOnly ||
+    result.title === catalog.my_scope ||
+    result.title === catalog.chat_summary ||
+    !Object.values(catalog).some((t) => t === result.title)
+  )
+    return {};
+  const totals: Record<string, string> = { [result.title]: result.summary };
+  if (result.layout === "comparison")
+    result.items.slice(0, 24).forEach(({ metric, detail }, index) => {
+      // These two tools build detail from fixed status labels and numbers only.
+      if (metric) totals["แถวที่ " + (index + 1)] = detail;
+    });
   return totals;
 }

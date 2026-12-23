@@ -6,7 +6,9 @@ The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendan
 
 ## Local C2T Workspace review
 
-After installing the workspace dependencies, run `npm run dev:office` from this directory. Open the [cohort report](http://127.0.0.1:8917/admin/office.html?as=lead&view=report&cohort=c2&tab=events) or [member inbox](http://127.0.0.1:8919/office-member.html?as=c1-e1). These loopback-only review entries use synthetic accounts and a separate SQLite database. See the [Thai walkthrough and checks](OFFICE-HANDOFF.md). Never expose the review sign-in or review database publicly.
+After installing the workspace dependencies, run `npm run dev:office` here. Open [Chen Wei’s member app](http://127.0.0.1:8919/home?as=c1-e1) and [the assigned RM’s inbox](http://127.0.0.1:8917/admin/office.html?as=rm&cohort=c1&view=chats&id=rm.c1-e1) in separate tabs. Both use the same loopback Office API on port 3917 and review SQLite database. The [cohort report](http://127.0.0.1:8917/admin/office.html?as=root&view=report&cohort=c1) includes Ask AI. The original `npm run dev` preview uses separate data.
+
+Use only synthetic information here. Never expose review identities or this database publicly. See the [Thai walkthrough and checks](OFFICE-HANDOFF.md) for demo scope, OpenRouter usage and the disposable end-to-end checks in `npm run test:connected`.
 
 ## Independent applications
 

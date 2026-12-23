@@ -1,12 +1,7 @@
 import { serviceMessage } from "./labels";
 import { api } from "@c2t/api-client/office";
-import type {
-  OfficeData,
-  ChatThread,
-  ChatPost,
-  OfficeContext,
-} from "@c2t/types/office";
-import type { ChatThread as MemberThread, ChatMessage } from "@/api/portal";
+import type { OfficeData, ChatPost, OfficeContext } from "@c2t/types/office";
+import type { ChatMessage } from "@/api/portal";
 
 export async function memberSession() {
   const url = new URL(location.href);
@@ -41,23 +36,7 @@ export function withMember(
 ) {
   return api.post(data.context, data.version, action, payload, request);
 }
-export function asMemberThread(t: ChatThread): MemberThread {
-  return {
-    id: t.id,
-    title: t.name,
-    description: t.subtitle,
-    kind:
-      t.kind === "direct"
-        ? "concierge"
-        : t.kind === "main"
-          ? "cohort"
-          : "subgroup",
-    pinned: !!t.pinned,
-    readOnly: !!t.readOnly,
-    unread: t.unread,
-    muted: !!t.muted,
-  };
-}
+export { asMemberThread } from "@/api/chatProjection";
 export function asReply(x: ChatPost): ChatMessage {
   return {
     id: x.id,
