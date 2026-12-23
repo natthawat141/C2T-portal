@@ -17,6 +17,7 @@ import {
 } from "@/api";
 import { AppearanceProvider } from "@/appearance/AppearanceProvider";
 import { startPortalRead } from "@/api/startPortalRead";
+import { clearSupportRecovery } from "@/features/support/public";
 import { clearChatRecovery } from "@/features/chat/public";
 import { bindMemberEnrollment } from "@c2t/api-client";
 import { useI18n } from "@/i18n";
@@ -146,7 +147,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    if (!verified || session.status !== "approved") clearChatRecovery();
+    if (!verified || session.status !== "approved") {
+      clearChatRecovery();
+      clearSupportRecovery();
+    }
     try {
       if (!verified && contact) {
         sessionStorage.setItem(
@@ -182,6 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       );
       setSession(emptySession);
       clearChatRecovery();
+      clearSupportRecovery();
       setRestoreStatus("expired");
     };
     window.addEventListener("c2t-session-expired", expire, { once: true });

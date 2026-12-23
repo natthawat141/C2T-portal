@@ -39,6 +39,7 @@ paths:
         "401": { $ref: "./openapi.yaml#/components/responses/Unauthorized" }
         "403":
           { $ref: "./openapi.yaml#/components/responses/MembershipRequired" }
+        "409": { description: Enrollment changed or id reused with different content }
         "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
   /support/requests/{requestId}/messages:
     post:
@@ -68,7 +69,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SupportRequest" }
         "409":
-          description: Closed or changed request, or retry with a different message
+          description: Enrollment changed, closed or changed request, or retry with a different message
         "422": { $ref: "./openapi.yaml#/components/responses/ValidationError" }
   /support/requests/{requestId}:
     patch:
@@ -118,7 +119,14 @@ components:
         description: { type: string, minLength: 1, maxLength: 3000 }
     SupportRequest:
       allOf:
-        - $ref: "#/components/schemas/SupportInput"
+        - type: object
+          required: [category, subject, description]
+          properties:
+            category: { $ref: "#/components/schemas/SupportInput/properties/category" }
+            language: { $ref: "#/components/schemas/SupportInput/properties/language" }
+            subject: { $ref: "#/components/schemas/SupportInput/properties/subject" }
+            description: { $ref: "#/components/schemas/SupportInput/properties/description" }
+            clientRequestId: { type: [string, "null"], readOnly: true }
         - type: object
           required: [id, reference, createdAt, status]
           properties:
@@ -134,6 +142,7 @@ components:
                 type: object
                 properties:
                   id: { type: string }
+                  clientMessageId: { type: [string, "null"], readOnly: true }
                   author: { type: string }
                   authorName: { type: [string, "null"] }
                   text: { type: string }

@@ -18,7 +18,8 @@ const stateStyle = {
 export function RequestThread({
   item,
   busy,
-  failed,
+  failure,
+  checking,
   draft,
   setDraft,
   onReply,
@@ -26,7 +27,8 @@ export function RequestThread({
 }: {
   item: SupportRequest;
   busy: boolean;
-  failed: boolean;
+  failure?: string;
+  checking: boolean;
   draft: string;
   setDraft: (value: string) => void;
   onReply: () => void;
@@ -35,7 +37,7 @@ export function RequestThread({
   const { language } = useI18n();
   const copy = supportCopy[language];
   const labels = serviceCopy[language];
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(draft));
   const last = item.messages?.at(-1);
   const preview = last?.text || item.answer;
   const date = new Date(item.createdAt).toLocaleDateString(language, {
@@ -143,13 +145,13 @@ export function RequestThread({
                 disabled={busy}
                 onChange={(event) => setDraft(event.target.value)}
               />
-              {failed && (
+              {failure && (
                 <p role="alert" className="text-cuw-red-text">
-                  {copy.error}
+                  {failure}
                 </p>
               )}
               <Button type="submit" disabled={busy || !draft.trim()}>
-                {labels.sendFollow}
+                {checking ? labels.checking : labels.sendFollow}
               </Button>
             </form>
           ) : (

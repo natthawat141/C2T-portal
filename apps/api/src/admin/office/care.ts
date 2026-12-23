@@ -355,6 +355,7 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     const t = await tx.supportRequest.create({
       data: {
         reference,
+        clientRequestId: key === "member.ask" ? c.request : undefined,
         category,
         subject,
         description: text,
@@ -561,7 +562,12 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       info.waiting = member ? "staff" : "member";
       if (!info.offered) info.due = undefined;
       await tx.supportMessage.create({
-        data: { requestId: id, author: member ? "member" : "staff", text },
+        data: {
+          requestId: id,
+          author: member ? "member" : "staff",
+          text,
+          clientMessageId: member ? c.request : undefined,
+        },
       });
       await tx.supportRequest.update({
         where: { id },

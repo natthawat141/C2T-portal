@@ -27,6 +27,7 @@ const input = z.strictObject({
 const fields = {
   id: true,
   reference: true,
+  clientRequestId: true,
   createdAt: true,
   category: true,
   language: true,
@@ -39,6 +40,7 @@ const fields = {
     select: {
       id: true,
       author: true,
+      clientMessageId: true,
       authorName: true,
       text: true,
       createdAt: true,

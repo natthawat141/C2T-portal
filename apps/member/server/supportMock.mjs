@@ -97,9 +97,33 @@ export function createSupportMockMiddleware({ resolveMembership }) {
       ) {
         return problem(response, 422, "invalid_support_request");
       }
+      const clientRequestId = input.clientRequestId;
+      if (clientRequestId !== undefined) {
+        if (
+          typeof clientRequestId !== "string" ||
+          !/^[a-f0-9-]{36}$/i.test(clientRequestId)
+        )
+          return problem(response, 422, "invalid_request_id");
+        const original = requests.find(
+          (r) =>
+            r.memberId === member.memberId &&
+            r.data.clientRequestId === clientRequestId,
+        )?.data;
+        if (original) {
+          if (
+            original.category !== input.category ||
+            original.description !== description ||
+            original.subject !== subject ||
+            original.language !== (input.language ?? "th")
+          )
+            return problem(response, 409, "request_changed");
+          return send(response, 201, original);
+        }
+      }
       const id = randomUUID();
       const data = {
         id,
+        clientRequestId,
         reference: `CUW-${id.slice(0, 8).toUpperCase()}`,
         category: input.category,
         language: input.language ?? "th",

@@ -207,9 +207,14 @@ export async function checkService({
     await p.goto(portal + "/support");
     await compose(p, title);
     let postCount = 0;
+    let sent;
+    let hold = false;
+    const wait = Promise.withResolvers();
     await p.route("**" + create, async (route) => {
+      if (hold && route.request().method() === "GET") await wait.promise;
       if (route.request().method() !== "POST" || ++postCount > 1)
         return route.continue();
+      sent = route.request().postDataJSON();
       const committed = await route.fetch();
       assert.equal(committed.status(), 201);
       assert.equal(
@@ -228,17 +233,28 @@ export async function checkService({
       where: { subject: title },
     });
     p.on("dialog", (dialog) => dialog.accept());
+    hold = true;
     await p.reload();
+    try {
+      await p.getByText(/กำลังตรวจสอบผลการส่ง/).waitFor();
+      await capture(p, "checking");
+    } finally {
+      wait.resolve();
+    }
+
     await p.locator("#support-history").waitFor();
     const receipt = p
       .locator("[role=status] strong")
       .filter({ hasText: original.reference });
-    if (!(await receipt.isVisible())) {
-      if (!(await p.locator("#support-subject").isVisible()))
-        await compose(p, title);
-      await send(p);
-    }
-    await p.locator("[role=status] strong").first().waitFor();
+    await receipt.waitFor();
+    assert.equal(postCount, 1);
+    assert.equal(sent.clientRequestId, original.clientRequestId);
+    const replay = await p.request.post(target + create, {
+      data: sent,
+      headers: { "X-C2T-Enrollment": first.id },
+    });
+    assert.equal(replay.status(), 201);
+    assert.equal((await replay.json()).reference, original.reference);
     await capture(p, "receipt");
     const records = await db.supportRequest.findMany({
       where: { subject: title },
@@ -253,8 +269,93 @@ export async function checkService({
     assert.equal(records.length, 1);
     assert.equal(records[0].id, original.id);
     assert.equal(await receipt.textContent(), original.reference);
+    const desk = await page(1280, head.contact, true);
+    const list = (await (await desk.request.get(at)).json()).requests;
+    assert.equal(
+      list.filter((r) => r.reference === original.reference).length,
+      1,
+    );
+    const msgPath = create + "/" + original.id + "/messages";
+    await p
+      .getByRole("button", { name: new RegExp(original.reference) })
+      .click();
+    const text = "ขอเพิ่มรายละเอียดในรายการเดิม";
+    await p.getByRole("textbox", { name: "ข้อความติดตามเรื่อง" }).fill(text);
+    await p.route("**" + msgPath, async (route) => {
+      assert.equal((await route.fetch()).status(), 201);
+      return route.abort("connectionfailed");
+    });
+    await Promise.all([
+      p.waitForEvent("requestfailed", (r) => r.url().endsWith(msgPath)),
+      p.getByRole("button", { name: "ส่งข้อความเพิ่มเติม" }).click(),
+    ]);
+    await p.reload();
+    await p
+      .getByRole("button", { name: new RegExp(original.reference) })
+      .click();
+    await p.getByText(text, { exact: true }).first().waitFor();
+    assert.equal(
+      await p.getByRole("textbox", { name: "ข้อความติดตามเรื่อง" }).inputValue(),
+      "",
+    );
+    assert.equal(
+      await db.supportMessage.count({
+        where: { requestId: original.id, text },
+      }),
+      1,
+    );
+    assert.equal(
+      await p.evaluate(
+        () =>
+          Object.keys(sessionStorage).filter((k) =>
+            k.startsWith("c2t.support.pending."),
+          ).length,
+      ),
+      0,
+    );
     await p.context().close();
   });
+  await check(
+    "lost request before commit restores draft, checks server, reuses id",
+    async () => {
+      const p = await page(390, contact);
+      const title = "คำขอที่ส่งไม่ถึงทีม";
+      await p.goto(portal + "/support");
+      await compose(p, title);
+      const ids = [];
+      let recheck = false;
+      let retry = false;
+      await p.route("**" + create, (route) => {
+        if (route.request().method() === "POST") {
+          ids.push(route.request().postDataJSON().clientRequestId);
+          if (ids.length === 1) return route.abort("connectionfailed");
+        } else if (retry) recheck = true;
+        return route.continue();
+      });
+      await send(p);
+      await p.locator("form:has(#support-subject) [role=alert]").waitFor();
+      p.on("dialog", (d) => d.accept());
+      await p.reload();
+      await p.locator("#support-subject").waitFor();
+      assert.equal(await p.locator("#support-subject").inputValue(), title);
+      assert.equal(
+        await p.locator("#support-description").inputValue(),
+        detail,
+      );
+      assert.equal(ids.length, 1);
+      retry = true;
+      await send(p);
+      await p.locator("[role=status] strong").waitFor();
+      assert.ok(recheck);
+      assert.ok(ids[0]);
+      assert.deepEqual(ids, [ids[0], ids[0]]);
+      assert.equal(
+        await db.supportRequest.count({ where: { subject: title } }),
+        1,
+      );
+      await p.context().close();
+    },
+  );
   await check(
     "five outstanding commitments survive revocation and transfer",
     async () => {

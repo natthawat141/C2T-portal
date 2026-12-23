@@ -1,4 +1,10 @@
 const en = {
+  checking: "Checking whether your request was received…",
+  unsent: "We could not confirm delivery. Review your draft and retry.",
+  storage: "Allow tab storage to safely send and recover this request.",
+  uncertain:
+    "Delivery is not confirmed. Retrying will check the original request first.",
+  edits: "The original was received. Your edits have not been sent.",
   replyLanguage: "Reply language",
   general: "Classes and meeting points",
   form: "Course, membership or account help",
@@ -23,6 +29,11 @@ const en = {
     "There’s an unsent message to your RM. Open the conversation without adding a reference?",
 };
 const th: typeof en = {
+  checking: "กำลังตรวจสอบผลการส่ง…",
+  unsent: "ยังไม่พบรายการที่ส่ง โปรดตรวจร่างแล้วลองอีกครั้ง",
+  storage: "ยังไม่ได้ส่ง กรุณาอนุญาตให้เบราว์เซอร์เก็บข้อมูลในแท็บนี้เพื่อป้องกันการส่งซ้ำ",
+  uncertain: "ยังยืนยันผลไม่ได้ เมื่อลองอีกครั้ง ระบบจะตรวจรายการเดิมก่อนส่ง",
+  edits: "ทีมได้รับรายการเดิมแล้ว ข้อความที่แก้ไขยังไม่ได้ส่ง",
   replyLanguage: "ภาษาที่ต้องการรับคำตอบ",
   general: "ถามเรื่องเรียนหรือจุดนัดพบ",
   form: "เรื่องหลักสูตร สมาชิก หรือบัญชีผู้ใช้",
@@ -46,6 +57,11 @@ const th: typeof en = {
   discardDraft: "มีข้อความรอส่งถึงทีมดูแลอยู่ เปิดแชตโดยไม่เพิ่มเลขอ้างอิงหรือไม่",
 };
 const zh: typeof en = {
+  checking: "正在核对发送结果…",
+  unsent: "尚未找到该记录，请检查草稿后重试。",
+  storage: "尚未发送，请允许浏览器使用会话存储以避免重复提交。",
+  uncertain: "暂时无法确认发送结果。重试时将先核对原记录。",
+  edits: "原记录已收到，修改尚未发送。",
   replyLanguage: "回复语言",
   general: "咨询课程或集合地点",
   form: "课程、会员或账户问题",

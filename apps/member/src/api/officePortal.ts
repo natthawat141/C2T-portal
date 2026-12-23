@@ -301,6 +301,7 @@ function ticket(item: CaseItem, grant: string): SupportRequest {
   return {
     id: item.id,
     reference: item.ref,
+    clientRequestId: item.clientRequestId,
     subject: item.subject,
     description: item.description,
     category:
@@ -318,6 +319,7 @@ function ticket(item: CaseItem, grant: string): SupportRequest {
       .map((m) => ({
         id: m.id,
         author: m.owner === grant ? "member" : "staff",
+        clientMessageId: m.owner === grant ? m.request : undefined,
         text: m.text,
         createdAt: m.at,
       })),

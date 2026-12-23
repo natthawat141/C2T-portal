@@ -572,6 +572,9 @@ export async function project(
       data.cases.push({
         id: t.id,
         ref: t.reference,
+        ...(memberRole && canOpen && t.clientRequestId
+          ? { clientRequestId: t.clientRequestId }
+          : {}),
         person: canOpen ? t.enrollmentId : "",
         personName: canOpen
           ? (people.get(t.enrollmentId)?.member.displayName ?? "")

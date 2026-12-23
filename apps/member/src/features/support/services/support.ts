@@ -10,14 +10,21 @@ export interface SupportInput {
   description: string;
 }
 
-export interface SupportRequest extends SupportInput {
+export interface SupportRequest extends Omit<SupportInput, "clientRequestId"> {
+  clientRequestId?: string | null;
   id: string;
   reference: string;
   status: "received" | "in_progress" | "resolved";
   createdAt: string;
   senderName?: string;
   answer?: string | null;
-  messages?: { id: string; author: string; text: string; createdAt: string }[];
+  messages?: {
+    id: string;
+    clientMessageId?: string | null;
+    author: string;
+    text: string;
+    createdAt: string;
+  }[];
 }
 
 interface SupportList {

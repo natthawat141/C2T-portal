@@ -235,6 +235,7 @@ export type Timeline = {
   owner?: string;
 };
 export type CaseItem = {
+  clientRequestId?: string;
   emergencyUntil?: string;
   initiator?: string;
   waiting?: "member" | "team" | "staff";

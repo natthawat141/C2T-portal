@@ -1,3 +1,10 @@
+import {
+  pendingSubmissions,
+  reconcile,
+  recoveryScope,
+  RecoveryUnavailable,
+  submitSupport,
+} from "../services/recovery";
 import { useSession } from "@/state/session";
 import { enrollmentWarning } from "@/i18n/enrollment";
 import { PortalApiError, type ChatThread } from "@/api/portal";
@@ -73,16 +80,19 @@ export default function SupportPage() {
   const roomId = capabilities.office ? officeRoom : (room?.id ?? rmId);
   const [preference, setPreference] = useState<string>();
   const [replyLanguage, setReplyLanguage] = useState<string>();
-  const retries = useRef(
-    new Map<string, { payload: string; request: string }>(),
+  const scope = recoveryScope(
+    profile?.memberId ?? "",
+    profile?.enrollmentId ?? "preview",
   );
-  function retryKey(thread: string, payload: string) {
-    const saved = retries.current.get(thread);
-    if (saved?.payload === payload) return saved.request;
-    const request = crypto.randomUUID();
-    retries.current.set(thread, { payload, request });
-    return request;
-  }
+  const [initial] = useState(() => {
+    try {
+      return pendingSubmissions(scope);
+    } catch {
+      return [];
+    }
+  });
+  const restored = useRef(false);
+  const [checking, setChecking] = useState(false);
   const copy = supportCopy[language];
   const labels = serviceCopy[language];
   const [items, setItems] = useState<SupportRequest[]>([]);
@@ -105,9 +115,12 @@ export default function SupportPage() {
   const [description, setDescription] = useState("");
   const [showForm, setShowForm] = useState(Boolean(request));
   const trigger = useRef<HTMLButtonElement>(null);
-  const [failedReply, setFailedReply] = useState<string>();
+  const [failedReply, setFailedReply] = useState<{
+    id: string;
+    message: string;
+  }>();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<boolean | "cohort">(false);
+  const [error, setError] = useState<string>();
   const [received, setReceived] = useState<SupportRequest>();
   const [changing, setChanging] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -147,6 +160,32 @@ export default function SupportPage() {
       try {
         const result = await supportApi.list(signal);
         if (signal.aborted) return;
+        if (!restored.current && !result.canManage) {
+          for (const record of initial) {
+            const { input } = record;
+            const match = reconcile(scope, record, result.items);
+            if (match) {
+              if (input.kind === "create") {
+                setReceived(match);
+                setShowForm(false);
+              }
+            } else if (input.kind === "create") {
+              setSubject(input.subject);
+              setDescription(input.description);
+              setReplyLanguage(input.language);
+              setCategory(input.category);
+              setShowForm(true);
+              setError(labels.unsent);
+            } else {
+              setFollowText((prev) => ({
+                ...prev,
+                [input.thread]: input.text,
+              }));
+              setFailedReply({ id: input.thread, message: labels.unsent });
+            }
+          }
+          restored.current = true;
+        }
         setPreference(result.serviceLanguage);
         setOfficeRoom(result.rmRoomId);
         setItems(result.items);
@@ -159,7 +198,7 @@ export default function SupportPage() {
         if (!signal.aborted) setRefreshing(false);
       }
     },
-    [busy],
+    [busy, initial, scope, labels.unsent],
   );
   useChatRefresh(read, attempt);
 
@@ -170,11 +209,23 @@ export default function SupportPage() {
     }
   }, [received]);
 
+  function failure(cause: unknown) {
+    if (cause instanceof RecoveryUnavailable) return labels.storage;
+    if (cause instanceof PortalApiError && cause.code === "ENROLLMENT_CHANGED")
+      return enrollmentWarning(language, profile?.cohortLabel ?? "");
+    if (
+      cause instanceof PortalApiError &&
+      cause.status >= 400 &&
+      cause.status < 500
+    )
+      return copy.error;
+    return labels.uncertain;
+  }
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !loaded || !title.trim() || !description.trim()) return;
     setSaving(true);
-    setError(false);
+    setError(undefined);
     try {
       const input = {
         category,
@@ -182,26 +233,26 @@ export default function SupportPage() {
         description: description.trim(),
         language: replyLanguage ?? preference ?? language,
       };
-      const item = await supportApi.create({
-        ...input,
-        clientRequestId: retryKey("create", JSON.stringify(input)),
-      });
-      retries.current.delete("create");
+      const { item, keepEdits } = await submitSupport(
+        scope,
+        { kind: "create", ...input },
+        setChecking,
+      );
       setItems((previous) => [
         item,
         ...previous.filter((entry) => entry.id !== item.id),
       ]);
+      if (keepEdits) {
+        setError(labels.edits + " · " + item.reference);
+        return;
+      }
       setSubject("");
       setCategory("membership");
       setDescription("");
       setShowForm(false);
       setReceived(item);
     } catch (cause) {
-      setError(
-        cause instanceof PortalApiError && cause.code === "ENROLLMENT_CHANGED"
-          ? "cohort"
-          : true,
-      );
+      setError(failure(cause));
     } finally {
       setSaving(false);
     }
@@ -212,7 +263,7 @@ export default function SupportPage() {
     status: (typeof progressStates)[number],
   ) {
     if (busy || !canManage) return;
-    setError(false);
+    setError(undefined);
     setChanging(id);
     try {
       const item = await supportApi.setStatus(id, status);
@@ -220,7 +271,7 @@ export default function SupportPage() {
         previous.map((entry) => (entry.id === id ? item : entry)),
       );
     } catch {
-      setError(true);
+      setError(copy.error);
     } finally {
       setChanging(null);
     }
@@ -232,18 +283,18 @@ export default function SupportPage() {
     setChanging(item.id);
     setFailedReply(undefined);
     try {
-      const updated = await supportApi.followUp(
-        item.id,
-        text,
-        retryKey(item.id, text),
+      const { item: updated, keepEdits } = await submitSupport(
+        scope,
+        { kind: "reply", thread: item.id, text },
+        setChecking,
       );
-      retries.current.delete(item.id);
       setItems((previous) =>
         previous.map((entry) => (entry.id === item.id ? updated : entry)),
       );
-      setFollowText((previous) => ({ ...previous, [item.id]: "" }));
-    } catch {
-      setFailedReply(item.id);
+      if (keepEdits) setFailedReply({ id: item.id, message: labels.edits });
+      else setFollowText((previous) => ({ ...previous, [item.id]: "" }));
+    } catch (cause) {
+      setFailedReply({ id: item.id, message: failure(cause) });
     } finally {
       setChanging(null);
     }
@@ -300,7 +351,11 @@ export default function SupportPage() {
 
       {!loaded && !stale && (
         <div role="status" className="mb-4 grid gap-3">
-          <span className="sr-only">{copy.loading}</span>
+          {initial.length ? (
+            <span className="text-cuw-navy">{labels.checking}</span>
+          ) : (
+            <span className="sr-only">{copy.loading}</span>
+          )}
           <Skeleton className="h-36 rounded-[20px] bg-white sm:h-24" />
           <Skeleton className="h-20 rounded-[20px] bg-white" />
         </div>
@@ -337,7 +392,7 @@ export default function SupportPage() {
           onClick={() => {
             setShowForm(true);
             setReceived(undefined);
-            setError(false);
+            setError(undefined);
           }}
           className="mb-4 flex w-full items-center gap-3 rounded-[20px] bg-white p-4 text-left active:bg-cuw-blue-soft sm:p-5"
         >
@@ -453,9 +508,7 @@ export default function SupportPage() {
             </label>
             {error && (
               <p role="alert" className="text-sm text-cuw-red-text">
-                {error === "cohort"
-                  ? enrollmentWarning(language, profile?.cohortLabel ?? "")
-                  : copy.error}
+                {error}
               </p>
             )}
             <div className="sticky bottom-0 bg-white pt-1">
@@ -466,7 +519,11 @@ export default function SupportPage() {
                 disabled={saving || !title.trim() || !description.trim()}
               >
                 <Send className="size-[18px]" aria-hidden />
-                {saving ? copy.sending : copy.submit}
+                {checking
+                  ? labels.checking
+                  : saving
+                    ? copy.sending
+                    : copy.submit}
               </Button>
             </div>
           </form>
@@ -556,7 +613,12 @@ export default function SupportPage() {
                   key={item.id}
                   item={item}
                   busy={busy || (!capabilities.ticketThread && dirty)}
-                  failed={failedReply === item.id}
+                  failure={
+                    failedReply?.id === item.id
+                      ? failedReply.message
+                      : undefined
+                  }
+                  checking={checking && changing === item.id}
                   draft={followText[item.id] || ""}
                   setDraft={(text) =>
                     setFollowText((previous) => ({
