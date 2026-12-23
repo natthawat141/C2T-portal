@@ -1,3 +1,4 @@
+import { Table as MantineTable } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
@@ -89,48 +90,48 @@ export function PaperRoster({
       {sheet &&
         createPortal(
           <section className="office-paper-roster" aria-hidden="true">
-            <table>
-              <thead>
-                <tr>
-                  <th colSpan={6}>
+            <MantineTable>
+              <MantineTable.Thead>
+                <MantineTable.Tr>
+                  <MantineTable.Th colSpan={6}>
                     <strong>{sheet.title}</strong>
                     <br />
                     {sheet.time} · รายชื่อ ณ {sheet.asOf} · {sheet.rows.length} คน
                     <br />
                     เจ้าหน้าที่ __________________ จุดลงทะเบียน __________________
                     แผ่นที่ ______
-                  </th>
-                </tr>
-                <tr>
-                  <th>ลำดับ</th>
-                  <th>รหัสผู้เรียน</th>
-                  <th>ชื่อ</th>
-                  <th>เวลามาถึง</th>
-                  <th>ผลเช็กชื่อ</th>
-                  <th>ลงระบบแล้ว</th>
-                </tr>
-              </thead>
-              <tbody>
+                  </MantineTable.Th>
+                </MantineTable.Tr>
+                <MantineTable.Tr>
+                  <MantineTable.Th>ลำดับ</MantineTable.Th>
+                  <MantineTable.Th>รหัสผู้เรียน</MantineTable.Th>
+                  <MantineTable.Th>ชื่อ</MantineTable.Th>
+                  <MantineTable.Th>เวลามาถึง</MantineTable.Th>
+                  <MantineTable.Th>ผลเช็กชื่อ</MantineTable.Th>
+                  <MantineTable.Th>ลงระบบแล้ว</MantineTable.Th>
+                </MantineTable.Tr>
+              </MantineTable.Thead>
+              <MantineTable.Tbody>
                 {sheet.rows.map((r, i) => (
-                  <tr key={i}>
-                    <td>{i + 1}</td>
-                    <td>{r.code}</td>
-                    <td>{r.name}</td>
-                    <td />
-                    <td />
-                    <td />
-                  </tr>
+                  <MantineTable.Tr key={i}>
+                    <MantineTable.Td>{i + 1}</MantineTable.Td>
+                    <MantineTable.Td>{r.code}</MantineTable.Td>
+                    <MantineTable.Td>{r.name}</MantineTable.Td>
+                    <MantineTable.Td />
+                    <MantineTable.Td />
+                    <MantineTable.Td />
+                  </MantineTable.Tr>
                 ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={6}>
+              </MantineTable.Tbody>
+              <MantineTable.Tfoot>
+                <MantineTable.Tr>
+                  <MantineTable.Td colSpan={6}>
                     เฉพาะทีมลงทะเบียน · ตรวจชื่อและรหัสก่อนลงผล ·
                     ส่งคืนผู้คุมรอบทันทีเมื่อกระทบยอดเสร็จ
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  </MantineTable.Td>
+                </MantineTable.Tr>
+              </MantineTable.Tfoot>
+            </MantineTable>
           </section>,
           document.body,
         )}

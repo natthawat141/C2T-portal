@@ -1,5 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Drawer, Menu, Modal, Select } from "@mantine/core";
+import {
+  Drawer,
+  Menu,
+  Modal,
+  Select,
+  UnstyledButton,
+  Tabs as MantineTabs,
+  ActionIcon as MantineActionIcon,
+  Button as MantineButton,
+  TextInput,
+  Progress,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
+
 import { useMediaQuery } from "@mantine/hooks";
 import {
   ArrowLeft,
@@ -646,13 +659,13 @@ export default function App() {
       </div>
       <Menu width={185} position="bottom-start" shadow="md">
         <Menu.Target>
-          <button className="cohort">
+          <UnstyledButton className="cohort">
             <span className="cohortMark">
               <UsersRound size={16} />
             </span>
             รุ่น {event.cohort}
             <ChevronsUpDown size={15} />
-          </button>
+          </UnstyledButton>
         </Menu.Target>
         <Menu.Dropdown>
           {[1, 2].map((num) => (
@@ -693,7 +706,7 @@ export default function App() {
                       ? data[k].length
                       : 0;
               return (
-                <button
+                <UnstyledButton
                   className={"navItem " + (view === k ? "chosen" : "")}
                   aria-current={view === k ? "page" : undefined}
                   key={k}
@@ -702,7 +715,7 @@ export default function App() {
                   <Icon size={18} />
                   {nav[k].label}
                   {!!count && <span>{count}</span>}
-                </button>
+                </UnstyledButton>
               );
             })}
         </nav>
@@ -714,15 +727,18 @@ export default function App() {
             {progress}/{mine.length}
           </span>
         </div>
-        <div className="track">
-          <i style={{ width: (100 * progress) / (mine.length || 1) + "%" }} />
-        </div>
+        <Progress
+          my={10}
+          size={6}
+          aria-label="ตอบแล้ว"
+          value={(100 * progress) / (mine.length || 1)}
+        />
         <small>รอคำตอบอีก {mine.length - progress} คน</small>
       </section>
-      <button className="navFoot" onClick={() => setDialog("summary")}>
+      <UnstyledButton className="navFoot" onClick={() => setDialog("summary")}>
         <ListChecks size={17} />
         สรุปการติดตาม <ChevronRight size={15} />
-      </button>
+      </UnstyledButton>
     </div>
   );
   function filterChanged() {
@@ -741,7 +757,9 @@ export default function App() {
         savedPerson &&
         savedPerson.id !== id &&
         !myActive && (
-          <button
+          <MantineAnchor
+            component="button"
+            type="button"
             className="receiptLink"
             onClick={() => {
               if (!canLeave()) return;
@@ -751,11 +769,11 @@ export default function App() {
             }}
           >
             ดูประวัติ
-          </button>
+          </MantineAnchor>
         )}
-      <button aria-label="ปิดการแจ้งผล" onClick={() => tell("")}>
+      <MantineActionIcon aria-label="ปิดการแจ้งผล" onClick={() => tell("")}>
         <X size={16} />
-      </button>
+      </MantineActionIcon>
     </div>
   );
   const waitingCount = mine.filter((p) => p.answer === "waiting").length;
@@ -783,22 +801,26 @@ export default function App() {
       <div className="work">
         <header className="header">
           {suspended ? null : small && phonePage ? (
-            <button className="square" aria-label="กลับคิว" onClick={back}>
+            <MantineActionIcon
+              className="square"
+              aria-label="กลับคิว"
+              onClick={back}
+            >
               <ArrowLeft />
-            </button>
+            </MantineActionIcon>
           ) : (
-            <button
+            <MantineActionIcon
               className="square"
               aria-label="เมนู"
               onClick={() => (narrow ? setNavOpen(true) : collapse(!collapsed))}
             >
               {narrow ? <MenuIcon size={20} /> : <PanelLeft size={19} />}
-            </button>
+            </MantineActionIcon>
           )}
           <span className="headRule" />
           <Menu shadow="md" width={270} position="bottom-start">
             <Menu.Target>
-              <button className="meeting" disabled={suspended}>
+              <UnstyledButton className="meeting" disabled={suspended}>
                 <CalendarDays size={17} />
                 <span>
                   {(narrow || collapsed) && "รุ่น " + event.cohort + " · "}
@@ -810,7 +832,7 @@ export default function App() {
                   </small>
                 </span>
                 <ChevronDown size={15} />
-              </button>
+              </UnstyledButton>
             </Menu.Target>
             <Menu.Dropdown>
               {events.map((e) => (
@@ -828,7 +850,7 @@ export default function App() {
             {room.cancelled ? "ยกเลิก" : room.day + " · " + event.hours + " น."}
           </span>
           <div className="rightHead">
-            <button
+            <UnstyledButton
               className="simButton"
               disabled={suspended}
               onPointerDown={() => {
@@ -844,10 +866,10 @@ export default function App() {
               <FlaskConical size={16} />
               <span>จำลองสถานการณ์</span>
               <b>เดโม</b>
-            </button>
+            </UnstyledButton>
             <Menu shadow="md" width={232} position="bottom-end">
               <Menu.Target>
-                <button
+                <UnstyledButton
                   className="persona"
                   title="สลับบทบาท"
                   aria-label="สลับบทบาท"
@@ -860,7 +882,7 @@ export default function App() {
                     <small>{isLead ? "RM Lead" : "RM"}</small>
                   </span>
                   <ChevronDown size={14} />
-                </button>
+                </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>ทดลองสลับผู้ใช้</Menu.Label>
@@ -888,9 +910,14 @@ export default function App() {
                   ? "กิจกรรมสิ้นสุดแล้ว"
                   : "เลื่อนกิจกรรม · หยุดตามนัดเดิม"}
             </span>
-            <button className="link" onClick={() => showDateInfo(true)}>
+            <MantineAnchor
+              component="button"
+              type="button"
+              className="link"
+              onClick={() => showDateInfo(true)}
+            >
               ดูรายละเอียดนัด
-            </button>
+            </MantineAnchor>
           </div>
         )}
         {suspended ? (
@@ -904,9 +931,13 @@ export default function App() {
             <Inbox />
             <h2>{loading ? "กำลังโหลดคิว…" : "โหลดคิวไม่ได้"}</h2>
             {!loading && (
-              <button className="secondary" onClick={reload}>
+              <MantineButton
+                variant="default"
+                className="secondary"
+                onClick={reload}
+              >
                 ลองใหม่
-              </button>
+              </MantineButton>
             )}
           </div>
         ) : view === "assign" && isLead ? (
@@ -940,7 +971,9 @@ export default function App() {
                 <div className="inline">
                   <div className="search">
                     <Search size={17} />
-                    <input
+                    <TextInput
+                      variant="unstyled"
+                      className="admin-field"
                       aria-label="ค้นหา"
                       value={term}
                       onChange={(e) => {
@@ -953,7 +986,7 @@ export default function App() {
                       }
                     />
                     {term && (
-                      <button
+                      <MantineActionIcon
                         aria-label="ล้างคำค้น"
                         onClick={() => {
                           setTerm("");
@@ -961,12 +994,12 @@ export default function App() {
                         }}
                       >
                         <X size={16} />
-                      </button>
+                      </MantineActionIcon>
                     )}
                   </div>
                   <Menu position="bottom-end" width={155} shadow="md">
                     <Menu.Target>
-                      <button
+                      <MantineActionIcon
                         aria-label="กรองภาษา"
                         className={
                           "secondary square " +
@@ -974,7 +1007,7 @@ export default function App() {
                         }
                       >
                         <ListFilter size={18} />
-                      </button>
+                      </MantineActionIcon>
                     </Menu.Target>
                     <Menu.Dropdown>
                       <Menu.Label>ภาษา</Menu.Label>
@@ -995,30 +1028,34 @@ export default function App() {
                   </Menu>
                 </div>
                 {language !== "ทุกภาษา" && (
-                  <button
+                  <UnstyledButton
                     className="filterTag"
                     onClick={() => languageFilter("ทุกภาษา")}
                   >
                     ภาษา{language} <X size={14} />
-                  </button>
+                  </UnstyledButton>
                 )}
                 {view === "queue" && (
-                  <div className="tabs">
-                    {(Object.keys(tabs) as Tab[]).map((t) => (
-                      <button
-                        key={t}
-                        aria-pressed={t === tab}
-                        onClick={() => changeView("queue", t)}
-                      >
-                        {tabs[t]}{" "}
-                        <span>
-                          {(room.cancelled || reviewing) && t !== "done"
-                            ? 0
-                            : mine.filter((p) => bucket(p, now) === t).length}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <MantineTabs
+                    unstyled
+                    value={tab}
+                    onChange={(t) => {
+                      if (t) changeView("queue", t as Tab);
+                    }}
+                  >
+                    <MantineTabs.List className="tabs">
+                      {(Object.keys(tabs) as Tab[]).map((t) => (
+                        <MantineTabs.Tab key={t} value={t}>
+                          {tabs[t]}{" "}
+                          <span>
+                            {(room.cancelled || reviewing) && t !== "done"
+                              ? 0
+                              : mine.filter((p) => bucket(p, now) === t).length}
+                          </span>
+                        </MantineTabs.Tab>
+                      ))}
+                    </MantineTabs.List>
+                  </MantineTabs>
                 )}
               </div>
               <div className="rowScroll" ref={queueRef}>
@@ -1029,7 +1066,7 @@ export default function App() {
                     : "";
                   const ticket = p.tickets[0];
                   return (
-                    <button
+                    <UnstyledButton
                       type="button"
                       key={p.id}
                       className="personRowBtn"
@@ -1082,7 +1119,7 @@ export default function App() {
                       ) : (
                         <small>{time}</small>
                       )}
-                    </button>
+                    </UnstyledButton>
                   );
                 })}
                 {!rows.length && (
@@ -1094,12 +1131,14 @@ export default function App() {
                         : "ไม่มีงานในคิวนี้"}
                     </h3>
                     {term || language !== "ทุกภาษา" ? (
-                      <button
+                      <MantineAnchor
+                        component="button"
+                        type="button"
                         className="link"
                         onClick={() => changeView(view, tab)}
                       >
                         ล้างตัวกรอง
-                      </button>
+                      </MantineAnchor>
                     ) : (
                       !room.cancelled &&
                       !reviewing &&
@@ -1192,7 +1231,7 @@ export default function App() {
             เก็บประวัติและเคสบริการไว้ตามเดิม
             {reviewDate && !room.cancelled ? " ในเดโมนี้ตามต่อเฉพาะงานที่ยังค้าง" : ""}
           </p>
-          <button
+          <MantineButton
             className="primary"
             onClick={() => {
               confirmDate(meeting + room.day);
@@ -1202,7 +1241,7 @@ export default function App() {
             {reviewDate && !room.cancelled && now < end
               ? "รับทราบและเปิดคิวตามนัดใหม่"
               : "ปิด"}
-          </button>
+          </MantineButton>
         </div>
       </Modal>
       <Modal
@@ -1227,24 +1266,26 @@ export default function App() {
                 <Status answer={member.answer} />
               </div>
               <div className="inline wrap">
-                <button
+                <MantineButton
                   className="primary"
                   disabled={room.cancelled || busy}
                   onClick={() => memberReply("yes")}
                 >
                   <Check size={16} />
                   สมาชิกยืนยันมา
-                </button>
-                <button
+                </MantineButton>
+                <MantineButton
+                  variant="default"
                   className="secondary"
                   disabled={room.cancelled || busy}
                   onClick={() => memberReply("no")}
                 >
                   แจ้งไม่มา
-                </button>
+                </MantineButton>
               </div>
               {member.tickets.map((t) => (
-                <button
+                <MantineButton
+                  variant="default"
                   className="secondary"
                   key={t.ref}
                   onClick={() => {
@@ -1263,9 +1304,10 @@ export default function App() {
                 >
                   <Send size={16} />
                   ตอบกลับเคส {t.title}
-                </button>
+                </MantineButton>
               ))}
-              <button
+              <MantineButton
+                variant="default"
                 className="secondary"
                 disabled={busy || !!db.suspended || view === "tickets"}
                 onClick={() => {
@@ -1278,14 +1320,15 @@ export default function App() {
               >
                 จำลองเปลี่ยนผู้ดูแลเป็น
                 {member.assigned === "pim" ? people.nan : people.pim}
-              </button>
+              </MantineButton>
             </>
           )}
           {isLead && (
             <>
               <h3>โอนงานและพักบัญชี</h3>
               {db.suspended ? (
-                <button
+                <MantineButton
+                  variant="default"
                   className="secondary"
                   onClick={() => {
                     write((s) => {
@@ -1296,7 +1339,7 @@ export default function App() {
                   }}
                 >
                   คืนสิทธิ์ให้{people[db.suspended]}
-                </button>
+                </MantineButton>
               ) : transferFrom ? (
                 <div>
                   <p>
@@ -1305,13 +1348,14 @@ export default function App() {
                     ร่างส่วนตัวจะไม่ถูกส่งต่อ
                   </p>
                   <div className="inline wrap">
-                    <button
+                    <MantineButton
+                      variant="default"
                       className="secondary"
                       onClick={() => selectTransfer(null)}
                     >
                       ย้อนกลับ
-                    </button>
-                    <button
+                    </MantineButton>
+                    <MantineButton
                       className="primary"
                       onClick={() => {
                         if (write((s) => handover(s, transferFrom))) {
@@ -1322,19 +1366,20 @@ export default function App() {
                       }}
                     >
                       ยืนยันโอนงานและพักบัญชี
-                    </button>
+                    </MantineButton>
                   </div>
                 </div>
               ) : (
                 <div className="inline wrap">
                   {(["pim", "nan"] as Owner[]).map((o) => (
-                    <button
+                    <MantineButton
+                      variant="default"
                       key={o}
                       className="secondary"
                       onClick={() => selectTransfer(o)}
                     >
                       ส่งเวรแทน{people[o]}
-                    </button>
+                    </MantineButton>
                   ))}
                 </div>
               )}
@@ -1343,7 +1388,8 @@ export default function App() {
           <h3>ระบบจำลอง · {format(now, "2026-12-01T00:00")} น.</h3>
           <div className="inline wrap">
             {[30, 60, 1440].map((m) => (
-              <button
+              <MantineButton
+                variant="default"
                 key={m}
                 className="secondary"
                 onClick={() =>
@@ -1353,7 +1399,7 @@ export default function App() {
                 }
               >
                 {m === 1440 ? "+ 1 วัน" : "+" + m + " นาที"}
-              </button>
+              </MantineButton>
             ))}
           </div>
           <Select
@@ -1367,7 +1413,8 @@ export default function App() {
             }))}
           />
           <div className="inline wrap">
-            <button
+            <MantineButton
+              variant="default"
               className="secondary"
               onClick={() => {
                 loadFail(true);
@@ -1375,9 +1422,10 @@ export default function App() {
               }}
             >
               จำลองโหลดไม่สำเร็จ
-            </button>
+            </MantineButton>
             {!room.changes && (
-              <button
+              <MantineButton
+                variant="default"
                 className="secondary"
                 disabled={room.cancelled || busy}
                 onClick={() => {
@@ -1395,9 +1443,10 @@ export default function App() {
                 }}
               >
                 เลื่อนกิจกรรม 1 วัน
-              </button>
+              </MantineButton>
             )}
-            <button
+            <MantineButton
+              variant="default"
               className="secondary"
               disabled={busy}
               onClick={() => {
@@ -1412,16 +1461,20 @@ export default function App() {
               }}
             >
               {room.cancelled ? "เปิดกิจกรรมอีกครั้ง" : "ยกเลิกกิจกรรมจำลอง"}
-            </button>
+            </MantineButton>
           </div>
           <div className="line">
-            <button className="textBtn" onClick={() => setDialog("reset")}>
+            <MantineButton
+              variant="default"
+              className="textBtn"
+              onClick={() => setDialog("reset")}
+            >
               <RotateCcw size={15} />
               เริ่มเดโมใหม่
-            </button>
-            <button className="primary" onClick={() => setDialog("")}>
+            </MantineButton>
+            <MantineButton className="primary" onClick={() => setDialog("")}>
               กลับพื้นที่ทำงาน
-            </button>
+            </MantineButton>
           </div>
         </div>
       </Modal>
@@ -1431,7 +1484,7 @@ export default function App() {
         title="กำลังจำลองสายอยู่"
       >
         <p>สิ้นสุดสายก่อนเปลี่ยนงาน ร่างจะยังอยู่ในแบบร่างของคุณ</p>
-        <button
+        <MantineButton
           className="primary"
           onClick={() => {
             write((s) => {
@@ -1444,7 +1497,7 @@ export default function App() {
           }}
         >
           สิ้นสุดสาย
-        </button>
+        </MantineButton>
       </Modal>
       <Modal
         opened={dialog === "reset"}
@@ -1453,10 +1506,14 @@ export default function App() {
       >
         <p>ล้างผลการทดลองและร่างของทุกบทบาทในเบราว์เซอร์นี้</p>
         <div className="line">
-          <button className="textBtn" onClick={() => setDialog("")}>
+          <MantineButton
+            variant="default"
+            className="textBtn"
+            onClick={() => setDialog("")}
+          >
             ยกเลิก
-          </button>
-          <button
+          </MantineButton>
+          <MantineButton
             className="primary"
             onClick={() => {
               localStorage.removeItem(storageKey);
@@ -1467,7 +1524,7 @@ export default function App() {
             }}
           >
             ยืนยันเริ่มใหม่
-          </button>
+          </MantineButton>
         </div>
       </Modal>
       <Modal
@@ -1500,7 +1557,7 @@ export default function App() {
               <strong>{count}</strong>
             </div>
           ))}
-          <button
+          <MantineButton
             className="primary"
             onClick={() => {
               setDialog("");
@@ -1508,7 +1565,7 @@ export default function App() {
             }}
           >
             กลับคิวติดตาม <ArrowRight size={16} />
-          </button>
+          </MantineButton>
         </div>
       </Modal>
     </div>

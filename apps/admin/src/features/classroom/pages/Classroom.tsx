@@ -1,3 +1,4 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import { ClassQr } from "../components/ClassQr";
 import { useSearchParams } from "react-router";
 import { useEffect, useState } from "react";
@@ -10,13 +11,14 @@ import {
   Group,
   Loader,
   Modal,
-  NativeSelect,
   Pagination,
   Stack,
   Table,
   Text,
   TextInput,
+  UnstyledButton,
 } from "@mantine/core";
+
 import { Check, CheckCheck, Pencil, Plus, Search, Shuffle } from "lucide-react";
 import { PortalApiError } from "@c2t/api-client";
 import type { Detail } from "@/api/cohortTypes";
@@ -302,15 +304,15 @@ function Desk({
     <div className="classroom">
       <div className="classroom-head">
         {roll ? (
-          <NativeSelect
+          <AdminSelect
             aria-label="คาบเรียน"
             value={meeting?.id}
             data={sessions.map((s) => ({
               value: s.id,
               label: s.title + " · " + dates.format(new Date(s.startsAt)),
             }))}
-            onChange={(e) => {
-              const sessionId = e.currentTarget.value;
+            onChange={(nextValue) => {
+              const sessionId = nextValue;
               chooseSession(sessionId);
               setParams((previous) => {
                 const next = new URLSearchParams(previous);
@@ -434,7 +436,7 @@ function Desk({
           className="classroom-counts"
         >
           {tally.map((t) => (
-            <button
+            <UnstyledButton
               key={t.value}
               type="button"
               aria-pressed={status === t.value}
@@ -445,7 +447,7 @@ function Desk({
               }}
             >
               {t.label} <strong>{t.count}</strong>
-            </button>
+            </UnstyledButton>
           ))}
         </div>
       )}
@@ -475,7 +477,7 @@ function Desk({
               ...groups.map((g) => ({ ...g, total: sizes.get(g.id) ?? 0 })),
             ].map((g) => (
               <div key={g.id} data-active={group === g.id || undefined}>
-                <button
+                <UnstyledButton
                   type="button"
                   aria-pressed={group === g.id}
                   onClick={() => {
@@ -485,7 +487,7 @@ function Desk({
                   }}
                 >
                   {g.name} <strong>{g.total}</strong>
-                </button>
+                </UnstyledButton>
                 {editGroups && "version" in g && (
                   <ActionIcon
                     aria-label={"เปลี่ยนชื่อ " + g.name}
@@ -517,7 +519,7 @@ function Desk({
               }}
             />
             {!!groups.length && (
-              <NativeSelect
+              <AdminSelect
                 className={roll ? "" : "classroom-mobile-filter"}
                 aria-label="กรองตามกลุ่ม"
                 value={group}
@@ -526,9 +528,9 @@ function Desk({
                   { value: "none", label: "ยังไม่มีกลุ่ม" },
                   ...groupOptions,
                 ]}
-                onChange={(e) => {
-                  chooseGroup(e.currentTarget.value);
-                  setFilter("group", e.currentTarget.value);
+                onChange={(nextValue) => {
+                  chooseGroup(nextValue);
+                  setFilter("group", nextValue);
                   go(1);
                 }}
               />
@@ -638,7 +640,7 @@ function Desk({
                             </Badge>
                           )
                         ) : editGroups && groups.length ? (
-                          <NativeSelect
+                          <AdminSelect
                             aria-label={"กลุ่มของ " + m.name}
                             value={m.assigned ?? ""}
                             data={[
@@ -646,8 +648,8 @@ function Desk({
                               ...groupOptions,
                             ]}
                             disabled={busy}
-                            onChange={(e) => {
-                              const groupId = e.currentTarget.value || null;
+                            onChange={(nextValue) => {
+                              const groupId = nextValue || null;
                               save.mutate({
                                 path: "/placements",
                                 body: {
@@ -864,11 +866,11 @@ function Desk({
               ) : (
                 <>
                   {dialog.type === "new" && (
-                    <NativeSelect
+                    <AdminSelect
                       label="จำนวนกลุ่ม"
                       data={Array.from({ length: 30 }, (_, i) => String(i + 1))}
                       value={amount}
-                      onChange={(e) => setAmount(e.currentTarget.value)}
+                      onChange={(nextValue) => setAmount(nextValue)}
                       disabled={busy}
                     />
                   )}

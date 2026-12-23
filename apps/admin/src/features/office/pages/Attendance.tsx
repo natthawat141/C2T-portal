@@ -1,3 +1,4 @@
+import { UnstyledButton } from "@mantine/core";
 import { PaperRoster, ReconcileRoster } from "../components/PaperRoster";
 import { EventNavigation } from "../components/EventNavigation";
 import { AttendanceCode } from "../components/AttendanceCode";
@@ -315,7 +316,7 @@ function AttendanceSessions() {
                   ).length;
                   const missing = rows.filter((i) => !i.attendance).length;
                   return (
-                    <button
+                    <UnstyledButton
                       key={e.id}
                       onClick={() => go({ view: "attendance", event: e.id })}
                     >
@@ -361,7 +362,7 @@ function AttendanceSessions() {
                           →
                         </span>
                       </div>
-                    </button>
+                    </UnstyledButton>
                   );
                 })}
               </div>

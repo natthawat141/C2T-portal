@@ -5,7 +5,17 @@ import {
   type ReactNode,
   useMemo,
 } from "react";
-import { Checkbox, Menu, Popover } from "@mantine/core";
+import {
+  Checkbox,
+  SegmentedControl,
+  Menu,
+  Popover,
+  Button as MantineButton,
+  ActionIcon as MantineActionIcon,
+  UnstyledButton,
+  Table as MantineTable,
+} from "@mantine/core";
+
 import { useMediaQuery } from "@mantine/hooks";
 import {
   ArrowDown,
@@ -280,19 +290,21 @@ export function List<T extends { id: string }>({
                 })),
               ]}
               trigger={
-                <button className={"btn" + (group ? " chosen" : "")}>
+                <MantineButton className={"btn" + (group ? " chosen" : "")}>
                   <Filter size={14} />
                   {group?.name ?? "ตัวกรอง"}
-                </button>
+                </MantineButton>
               }
             />
           )}
           <Menu withinPortal position="bottom-end" width={200}>
             <Menu.Target>
-              <button className={"btn sort-picker" + (sort ? " chosen" : "")}>
+              <MantineButton
+                className={"btn sort-picker" + (sort ? " chosen" : "")}
+              >
                 <ArrowUpDown size={14} />
                 {sort?.name ?? "เรียงลำดับ"}
-              </button>
+              </MantineButton>
             </Menu.Target>
             <Menu.Dropdown>
               {sort && (
@@ -333,14 +345,14 @@ export function List<T extends { id: string }>({
             withinPortal
           >
             <Popover.Target>
-              <button
+              <MantineButton
                 className="btn"
                 aria-label="เลือกคอลัมน์"
                 onClick={() => setOpenCols(!openCols)}
               >
                 <Columns3 size={14} />
                 <span className="optional-label">คอลัมน์</span>
-              </button>
+              </MantineButton>
             </Popover.Target>
             <Popover.Dropdown className="columns-list">
               {columns.map((c, i) => (
@@ -379,7 +391,7 @@ export function List<T extends { id: string }>({
               withinPortal
             >
               <Popover.Target>
-                <button
+                <MantineActionIcon
                   type="button"
                   className="iconbtn"
                   title="มุมมองของฉัน"
@@ -390,13 +402,13 @@ export function List<T extends { id: string }>({
                     size={16}
                     fill={saved.length ? "currentColor" : "none"}
                   />
-                </button>
+                </MantineActionIcon>
               </Popover.Target>
               <Popover.Dropdown className="saved-views">
                 <strong>มุมมองของฉัน</strong>
                 {saved.map((item) => (
                   <div key={item.name}>
-                    <button
+                    <UnstyledButton
                       onClick={() => {
                         patch({
                           filter: item.filter || "all",
@@ -410,7 +422,7 @@ export function List<T extends { id: string }>({
                       }}
                     >
                       {item.name}
-                    </button>
+                    </UnstyledButton>
                     <IconButton
                       title="ลบมุมมอง"
                       icon={Trash2}
@@ -528,12 +540,12 @@ export function List<T extends { id: string }>({
                     <div className="compact-body">
                       <div className="compact-summary">
                         {onOpen || more ? (
-                          <button
+                          <UnstyledButton
                             className="compact-primary"
                             onClick={() => (onOpen ? onOpen(r) : toggleOpen())}
                           >
                             {first.cell(r)}
-                          </button>
+                          </UnstyledButton>
                         ) : (
                           <div className="compact-primary">{first.cell(r)}</div>
                         )}
@@ -554,7 +566,7 @@ export function List<T extends { id: string }>({
                   {(inline || more) && (
                     <div className="compact-tools">
                       {more && (
-                        <button
+                        <UnstyledButton
                           className="compact-expand"
                           aria-expanded={isOpen}
                           aria-label={
@@ -564,7 +576,7 @@ export function List<T extends { id: string }>({
                         >
                           <ChevronDown size={15} />
                           {isOpen ? "ย่อ" : "รายละเอียด"}
-                        </button>
+                        </UnstyledButton>
                       )}
                       {inline && (
                         <div className="compact-action">{inline.cell(r)}</div>
@@ -588,7 +600,7 @@ export function List<T extends { id: string }>({
         </div>
       ) : (
         <div ref={body} className="grid-scroll">
-          <table className="record-table" style={{ minWidth: totalMin }}>
+          <MantineTable className="record-table" style={{ minWidth: totalMin }}>
             <colgroup>
               {bulk && <col style={{ width: 40 }} />}
               {visible.map((c) => (
@@ -604,20 +616,20 @@ export function List<T extends { id: string }>({
                 />
               ))}
             </colgroup>
-            <thead>
-              <tr>
+            <MantineTable.Thead>
+              <MantineTable.Tr>
                 {bulk && (
-                  <th className="select-cell">
+                  <MantineTable.Th className="select-cell">
                     <Checkbox
                       aria-label="เลือกทั้งหน้านี้"
                       checked={visibleCheck}
                       indeterminate={checked > 0 && !visibleCheck}
                       onChange={togglePage}
                     />
-                  </th>
+                  </MantineTable.Th>
                 )}
                 {visible.map((c) => (
-                  <th
+                  <MantineTable.Th
                     key={c.id}
                     className={c.right ? "right" : ""}
                     aria-sort={
@@ -629,7 +641,7 @@ export function List<T extends { id: string }>({
                     }
                   >
                     {c.value ? (
-                      <button onClick={() => doSort(c.id)}>
+                      <UnstyledButton onClick={() => doSort(c.id)}>
                         {c.name}
                         {sortCol === c.id ? (
                           direction === "desc" ? (
@@ -638,17 +650,17 @@ export function List<T extends { id: string }>({
                             <ArrowUp size={13} />
                           )
                         ) : null}
-                      </button>
+                      </UnstyledButton>
                     ) : (
                       c.name
                     )}
-                  </th>
+                  </MantineTable.Th>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </MantineTable.Tr>
+            </MantineTable.Thead>
+            <MantineTable.Tbody>
               {shown.map((r) => (
-                <tr
+                <MantineTable.Tr
                   key={r.id}
                   className={
                     (onOpen ? "clickable " : "") +
@@ -664,16 +676,16 @@ export function List<T extends { id: string }>({
                   }}
                 >
                   {bulk && (
-                    <td className="select-cell">
+                    <MantineTable.Td className="select-cell">
                       <Checkbox
                         aria-label={"เลือก " + (columns[0]?.value?.(r) ?? r.id)}
                         checked={picked.includes(r.id)}
                         onChange={() => toggle(r.id)}
                       />
-                    </td>
+                    </MantineTable.Td>
                   )}
                   {visible.map((c, i) => (
-                    <td
+                    <MantineTable.Td
                       key={c.id}
                       title={c.value ? String(c.value(r)) : undefined}
                       className={
@@ -682,35 +694,35 @@ export function List<T extends { id: string }>({
                       }
                     >
                       {onOpen && i === 0 ? (
-                        <button className="row-open" onClick={() => onOpen(r)}>
+                        <UnstyledButton
+                          className="row-open"
+                          onClick={() => onOpen(r)}
+                        >
                           {c.cell(r)}
-                        </button>
+                        </UnstyledButton>
                       ) : (
                         <div className="cell">{c.cell(r)}</div>
                       )}
-                    </td>
+                    </MantineTable.Td>
                   ))}
-                </tr>
+                </MantineTable.Tr>
               ))}
-            </tbody>
-          </table>
+            </MantineTable.Tbody>
+          </MantineTable>
         </div>
       )}
       <footer className="pager">
-        <div className="pagesizes">
-          {[20, 50, 100].map((num) => (
-            <button
-              key={num}
-              aria-pressed={num === pageSize}
-              onClick={() => {
-                setPage(0);
-                setPageSize(num);
-              }}
-            >
-              {num}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="xs"
+          className="pagesizes"
+          aria-label="จำนวนรายการต่อหน้า"
+          data={["20", "50", "100"]}
+          value={String(pageSize)}
+          onChange={(size) => {
+            setPage(0);
+            setPageSize(Number(size));
+          }}
+        />
         <div className="space" />
         <span>
           {data.length ? start + 1 : 0}–{start + shown.length} จาก {data.length}{" "}

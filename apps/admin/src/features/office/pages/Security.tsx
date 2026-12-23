@@ -1,3 +1,5 @@
+import { Disclosure } from "@/components/ui/Disclosure";
+import { UnstyledButton } from "@mantine/core";
 import { useState, useEffect, useRef } from "react";
 import {
   Check,
@@ -89,7 +91,7 @@ export function Staff() {
             {d.grants
               .filter((g) => g.user === account.id)
               .map((g) => (
-                <button
+                <UnstyledButton
                   className="line-row"
                   key={g.id}
                   onClick={() => go({ view: "permissions", id: g.id })}
@@ -99,7 +101,7 @@ export function Staff() {
                   </span>
                   <Badge value={g.state} />
                   <ChevronRight size={15} />
-                </button>
+                </UnstyledButton>
               ))}
             {!d.grants.some((g) => g.user === account.id) && (
               <Empty
@@ -620,14 +622,14 @@ function Matrix() {
     <div className="matrix">
       <aside ref={roster}>
         {d.matrix.map((g) => (
-          <button
+          <UnstyledButton
             className={g.role === role.role ? "selected" : ""}
             key={g.role}
             onClick={() => patch({ filter: g.role })}
           >
             <span>{g.title}</span>
             <small>{g.actions.length}</small>
-          </button>
+          </UnstyledButton>
         ))}
       </aside>
       <div className="scroll-page">
@@ -643,11 +645,16 @@ function Matrix() {
             [true, rows],
             [false, outside],
           ].map(([enabled, actions]) => (
-            <details key={String(enabled)} open={!!enabled || !!term}>
-              <summary>
-                {enabled ? "ทำได้ในขอบเขตที่มอบหมาย" : "ไม่มีสิทธิ์ทำ"} ·{" "}
-                {(actions as string[]).length}
-              </summary>
+            <Disclosure
+              key={String(enabled)}
+              open={!!enabled || !!term}
+              summary={
+                <>
+                  {enabled ? "ทำได้ในขอบเขตที่มอบหมาย" : "ไม่มีสิทธิ์ทำ"} ·{" "}
+                  {(actions as string[]).length}
+                </>
+              }
+            >
               {(actions as string[]).map((k) => (
                 <div className="line-row" key={k}>
                   <span>{record(k)}</span>
@@ -655,7 +662,7 @@ function Matrix() {
                   {enabled ? <Check size={14} /> : <LockKeyhole size={14} />}
                 </div>
               ))}
-            </details>
+            </Disclosure>
           ))}
         </div>
       </div>
@@ -754,17 +761,23 @@ function EffectiveAccess({ account }: { account: Account }) {
               (m) => m.owner === s.id && m.status === "approved",
             );
             return (
-              <details className="op-entry" open={selected} key={s.id}>
-                <summary>
-                  <strong>
-                    {course
-                      ? "รุ่น " + course.number + " · " + course.label
-                      : s.cohort
-                        ? "ประจำรุ่น"
-                        : "ทั้งระบบ"}{" "}
-                    · {role?.title}
-                  </strong>
-                </summary>
+              <Disclosure
+                className="op-entry"
+                open={selected}
+                key={s.id}
+                summary={
+                  <>
+                    <strong>
+                      {course
+                        ? "รุ่น " + course.number + " · " + course.label
+                        : s.cohort
+                          ? "ประจำรุ่น"
+                          : "ทั้งระบบ"}{" "}
+                      · {role?.title}
+                    </strong>
+                  </>
+                }
+              >
                 <p>{role?.description}</p>
                 <DetailLine
                   name="ช่วงมีสิทธิ์"
@@ -809,33 +822,37 @@ function EffectiveAccess({ account }: { account: Account }) {
                         </Button>
                       )}
                       {tasks.some((j) => j.history.length > 1) && (
-                        <details className="op-entry">
-                          <summary>ประวัติการรับและโอนงาน</summary>
+                        <Disclosure
+                          className="op-entry"
+                          summary={<> ประวัติการรับและโอนงาน </>}
+                        >
                           {tasks
                             .filter((j) => j.history.length > 1)
                             .map((j) => (
-                              <button
+                              <UnstyledButton
                                 key={j.id}
                                 className="line-row"
                                 onClick={() => go({ view: "tasks", id: j.id })}
                               >
                                 {j.name} · {j.history.at(-1)?.action}
                                 <ChevronRight size={14} />
-                              </button>
+                              </UnstyledButton>
                             ))}
-                        </details>
+                        </Disclosure>
                       )}
                     </>
                   )}
-                <details className="op-entry">
-                  <summary>เมนูและคำสั่งที่อนุญาต</summary>
+                <Disclosure
+                  className="op-entry"
+                  summary={<> เมนูและคำสั่งที่อนุญาต </>}
+                >
                   <p>{role?.pages.map((p) => links[p][0]).join(" · ")}</p>
                   <ul>
                     {role?.actions.map((k) => (
                       <li key={k}>{actionLabels[k] || k}</li>
                     ))}
                   </ul>
-                </details>
+                </Disclosure>
                 {selected && (
                   <Button
                     kind="flat"
@@ -844,7 +861,7 @@ function EffectiveAccess({ account }: { account: Account }) {
                     เปิดประวัติสิทธิ์
                   </Button>
                 )}
-              </details>
+              </Disclosure>
             );
           })
         ) : (

@@ -62,13 +62,6 @@
 .op-alert {
   color: var(--danger);
 }
-.op-link {
-  color: var(--accent);
-  font-weight: 500;
-}
-button.op-link:hover {
-  text-decoration: underline;
-}
 .op-detail > p {
   color: var(--text);
   white-space: pre-wrap;

@@ -78,7 +78,7 @@
   flex: 1 1 225px;
   min-width: 0;
 }
-.inbox-tools .mantine-NativeSelect-root {
+.inbox-tools .mantine-Select-root {
   min-width: 0;
   flex: 0 1 150px;
 }
@@ -259,7 +259,7 @@
   .inbox-tools .mantine-TextInput-root {
     flex-basis: 100%;
   }
-  .inbox-tools .mantine-NativeSelect-root {
+  .inbox-tools .mantine-Select-root {
     flex: 1;
   }
 }

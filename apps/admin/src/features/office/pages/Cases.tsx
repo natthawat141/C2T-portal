@@ -1,3 +1,8 @@
+import {
+  ActionIcon as MantineActionIcon,
+  Textarea,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { toast } from "sonner";
 import { serializeFile } from "../lib/attachment";
 import { CaseFile, FileChoice } from "../components/CaseFile";
@@ -452,9 +457,9 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
         )}
         <Actions
           trigger={
-            <button aria-label="เครื่องมือเคส" className="iconbtn">
+            <MantineActionIcon aria-label="เครื่องมือเคส" className="iconbtn">
               <Ellipsis size={16} />
-            </button>
+            </MantineActionIcon>
           }
           items={[
             can("case.transfer") &&
@@ -618,7 +623,7 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
                 active={mode}
                 onChange={select}
               />
-              <textarea
+              <Textarea
                 placeholder={
                   internal
                     ? "บันทึกสำหรับผู้รับช่วง สมาชิกจะไม่เห็นโน้ตนี้"
@@ -699,12 +704,14 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
             />
             <DetailLine name="อัปเดตล่าสุด" value={when(t.updated)} />
             {link && (
-              <button
+              <MantineAnchor
+                component="button"
+                type="button"
                 className="text-link"
                 onClick={() => patch({ id: link.id })}
               >
                 เคสเดิม · {link.ref}
-              </button>
+              </MantineAnchor>
             )}
           </section>
           {can("case.transfer") && !resolved && !t.offered && (

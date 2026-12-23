@@ -33,12 +33,6 @@
   align-items: center;
   gap: 6px;
 }
-.op-scope-tools input {
-  color: var(--text);
-  border-radius: 6px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-}
 .op-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -144,20 +138,6 @@
 .op-grid .op-rate {
   text-align: left;
 }
-.op-bar {
-  display: block;
-  width: 100%;
-  background: #efefef;
-  height: 7px;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.op-bar > span {
-  display: block;
-  background: #327b8a;
-  height: 100%;
-  border-radius: 3px;
-}
 .op-barrow {
   display: grid;
   align-items: center;
@@ -209,7 +189,7 @@
   color: var(--muted);
   font-size: 13px;
 }
-.op-method summary {
+.op-method .mantine-Accordion-label {
   cursor: pointer;
   color: var(--accent);
   margin-bottom: 8px;
@@ -270,10 +250,10 @@
 .op-matrix th:first-child {
   z-index: 2;
 }
-.op-matrix input {
+.op-matrix .mantine-Checkbox-root {
+  display: inline-block;
   vertical-align: middle;
-  margin: 0 8px 0 0;
-  accent-color: var(--ink);
+  margin-right: 8px;
 }
 .op-matrix-actions {
   justify-content: flex-start;

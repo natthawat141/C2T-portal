@@ -5,7 +5,9 @@ import { sandbox, address, memberAddress } from "./sandbox.mjs";
 const output = ".local/qa/verified";
 mkdirSync(output, { recursive: true });
 const button = (p, name) =>
-  p.getByRole("button", { name, exact: typeof name === "string" });
+  p
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .or(p.getByRole("tab", { name, exact: typeof name === "string" }));
 const click = (p, name) => button(p, name).first().click();
 const visible = async (p, text) =>
   p.getByText(text, { exact: true }).first().waitFor();
@@ -152,14 +154,17 @@ await sandbox(async (role) => {
     );
     await root.goto(location("", "members"));
     await click(root, "หน้าถัดไป");
-    const footer = await root.locator(".pager span").last().innerText();
+    const footer = await root.locator(".pager > span").last().innerText();
     assert.match(footer, /21–40/);
     const rows = root.locator(".grid-scroll");
     await rows.evaluate((el) => (el.scrollTop = 256));
     await rows.locator("tbody .row-open").nth(7).click();
     await visible(root, "การดูแลในรุ่น 1");
     await root.locator(".crumb").click();
-    assert.equal(await root.locator(".pager span").last().innerText(), footer);
+    assert.equal(
+      await root.locator(".pager > span").last().innerText(),
+      footer,
+    );
     assert(await rows.evaluate((el) => el.scrollTop > 0));
     await root.goto(location("", "members&id=c1-e101"));
     await visible(root, "รอตรวจทะเบียนรุ่น 1");
@@ -281,13 +286,16 @@ await sandbox(async (role) => {
     await button(user, "แชตกับสมาชิก").waitFor();
     await snap(user, "accepted");
     await click(user, "นัดครั้งถัดไป");
-    const date = user.locator('input[type="datetime-local"]');
-    await date.fill("2030-01-01T23:30");
+    const date = user.locator(".mantine-DateInput-input");
+    await date.fill("2030-01-01");
+    await date.blur();
+    const clock = user.locator('input[type="time"]');
+    await clock.fill("23:30");
     await user
       .getByText(/นอกเวลาที่สมาชิกสะดวก/)
       .first()
       .waitFor();
-    await date.fill("2030-01-01T14:00");
+    await clock.fill("14:00");
     await user
       .getByText(/นอกเวลาที่สมาชิกสะดวก/)
       .first()
@@ -487,12 +495,16 @@ await sandbox(async (role) => {
     );
     current = officer;
     await officer.goto(location("", "surveys&kind=new"));
-    await officer.getByLabel("เลือกแม่แบบ").selectOption("after");
+    await officer.getByRole("combobox", { name: "เลือกแม่แบบ" }).click();
+    await officer
+      .getByRole("option", { name: "หลังกิจกรรม", exact: true })
+      .click();
     const title = "ประเมินกิจกรรมสำหรับทดสอบ";
     await officer.getByLabel("ชื่อแบบสำรวจ").fill(title);
     await officer
       .getByRole("combobox", { name: "กิจกรรม", exact: true })
-      .selectOption("c1-s1");
+      .click();
+    await officer.locator('[role=option]:visible[value="c1-s1"]').click();
     await officer.getByRole("spinbutton", { name: /คะแนนเสริม/ }).fill("1");
     await snap(officer, "new-survey");
     await click(officer, "เก็บร่าง");
@@ -508,7 +520,10 @@ await sandbox(async (role) => {
     current = member;
     await member.goto(location("", "portal&tab=learning&id=" + poll.id));
     const form = member.locator(".survey-form");
-    const th = async () => form.getByLabel("ภาษาแบบสำรวจ").selectOption("th");
+    const th = async () => {
+      await form.getByRole("combobox", { name: "ภาษาแบบสำรวจ" }).click();
+      await member.getByRole("option", { name: "ไทย", exact: true }).click();
+    };
     await th();
     await form.locator(".survey-scale label").last().click();
     const feedback = "เพิ่มเวลาพบปะช่วงพักอีกสิบนาที";

@@ -20,12 +20,12 @@
 .classroom-head {
   justify-content: space-between;
 }
-.classroom-head .mantine-NativeSelect-root {
+.classroom-head .mantine-Select-root {
   min-width: 0;
   flex: 1 1 230px;
   max-width: 560px;
 }
-.classroom .mantine-NativeSelect-input {
+.classroom .mantine-Select-input {
   text-overflow: ellipsis;
 }
 .classroom .mantine-Button-root {
@@ -92,7 +92,7 @@
   color: #234cac;
   background: #edf3ff;
 }
-.classroom :is(button, select):focus-visible {
+.classroom :is(button, .mantine-Select-input):focus-visible {
   outline: 2px solid #2855c5;
   outline-offset: 1px;
 }
@@ -110,7 +110,7 @@
   min-width: 0;
   max-width: 380px;
 }
-.classroom-filters .mantine-NativeSelect-root {
+.classroom-filters .mantine-Select-root {
   max-width: 100%;
   width: 180px;
 }
@@ -133,7 +133,7 @@
   font-size: 14px;
   border-color: #e6e8ed;
 }
-.classroom-table .mantine-NativeSelect-root {
+.classroom-table .mantine-Select-root {
   max-width: 240px;
 }
 .classroom-actions {
@@ -192,7 +192,7 @@
   .classroom-mobile-filter {
     display: block;
   }
-  .classroom-filters .mantine-NativeSelect-root {
+  .classroom-filters .mantine-Select-root {
     flex: 1 1 140px;
   }
   .classroom-counts {
@@ -209,7 +209,7 @@
     width: 38px;
     height: 38px;
   }
-  .classroom-table .mantine-NativeSelect-input {
+  .classroom-table .mantine-Select-input {
     min-height: 42px;
   }
   .classroom-table .mantine-Table-thead {
@@ -227,7 +227,7 @@
   .classroom-table .mantine-Table-td + .mantine-Table-td {
     padding-top: 0;
   }
-  .classroom-table .mantine-NativeSelect-root {
+  .classroom-table .mantine-Select-root {
     max-width: none;
   }
 }

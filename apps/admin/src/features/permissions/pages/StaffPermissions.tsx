@@ -1,3 +1,5 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { AdminDate } from "@/components/ui/AdminDate";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
@@ -7,13 +9,15 @@ import {
   Group,
   Loader,
   Modal,
-  NativeSelect,
   Table,
   Stack,
   Text,
   Textarea,
   TextInput,
+  Progress,
+  Anchor as MantineAnchor,
 } from "@mantine/core";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
@@ -135,12 +139,12 @@ function Proposal({
         name="contact"
         required
       />
-      <NativeSelect
+      <AdminSelect
         name="role"
         label="บทบาทที่ต้องการ"
         value={role}
         data={options.map((value) => ({ value, label: names[value] }))}
-        onChange={(e) => choose(e.target.value as Role)}
+        onChange={(nextValue) => choose(nextValue as Role)}
       />
       <Text size="sm">
         {role === "S" ? "สิทธิ์ระดับระบบ" : cohort.label} ·
@@ -149,7 +153,7 @@ function Proposal({
       <input type="hidden" name="cohortId" value={cohort.id} />
       {["R", "C", "H"].includes(role) &&
         (leadOnly && !central ? (
-          <NativeSelect
+          <AdminSelect
             name="team"
             label="ทีมดูแล"
             data={[
@@ -162,7 +166,7 @@ function Proposal({
           <TextInput name="team" label="ทีมดูแล" defaultValue="main" required />
         ))}
       {role === "C" && (
-        <NativeSelect
+        <AdminSelect
           label="คิวภาษา"
           name="queue"
           data={[
@@ -173,7 +177,7 @@ function Proposal({
         />
       )}
       {role === "E" && (
-        <NativeSelect
+        <AdminSelect
           label="คาบเรียนที่มอบหมาย"
           name="taskId"
           required
@@ -183,18 +187,13 @@ function Proposal({
           ]}
         />
       )}
-      <TextInput
+      <AdminDate
         label="เริ่มใช้ (เวลาไทย)"
         description="เว้นว่างเพื่อเริ่มทันทีที่เปิดสิทธิ์"
-        type="datetime-local"
+        withTime
         name="startsAt"
       />
-      <TextInput
-        label="สิ้นสุด (เวลาไทย)"
-        type="datetime-local"
-        name="endsAt"
-        required
-      />
+      <AdminDate label="สิ้นสุด (เวลาไทย)" withTime name="endsAt" required />
     </>
   );
 }
@@ -652,11 +651,11 @@ function AccessDesk({
                 to={url("people", "&filter=enabled&role=" + r.role)}
               >
                 <span>{names[r.role]}</span>
-                <div aria-hidden>
-                  <i
-                    style={{ width: (100 * r.count) / roles[0].count + "%" }}
-                  />
-                </div>
+                <Progress
+                  size={6}
+                  value={(100 * r.count) / Math.max(1, roles[0].count)}
+                  aria-hidden
+                />
                 <b>{r.count} คน</b>
               </Link>
             ))}
@@ -823,7 +822,7 @@ function AccessDesk({
           }}
         />
         {(people || requests) && (
-          <NativeSelect
+          <AdminSelect
             aria-label="กรองบทบาท"
             value={selectedRole}
             data={[
@@ -833,18 +832,18 @@ function AccessDesk({
                 label: names[c.role],
               })),
             ]}
-            onChange={(e) => {
-              setRole(e.currentTarget.value);
+            onChange={(nextValue) => {
+              setRole(nextValue);
               setCurrent(1);
             }}
           />
         )}
-        <NativeSelect
+        <AdminSelect
           aria-label={page === "audit" ? "กรองเหตุการณ์" : "กรองสถานะ"}
           value={status}
           data={options}
-          onChange={(e) => {
-            setFilter(e.currentTarget.value);
+          onChange={(nextValue) => {
+            setFilter(nextValue);
             setCurrent(1);
           }}
         />
@@ -892,13 +891,14 @@ function AccessDesk({
                 accounts.slice(from, from + pageSize).map((a) => (
                   <Table.Tr key={a.id}>
                     <Table.Td>
-                      <button
+                      <MantineAnchor
+                        component="button"
                         type="button"
                         className="tech-open"
                         onClick={() => select(a)}
                       >
                         {a.contact}
-                      </button>
+                      </MantineAnchor>
                       {staff.id === a.id && <small>บัญชีของฉัน</small>}
                     </Table.Td>
                     <Table.Td>
@@ -931,13 +931,14 @@ function AccessDesk({
                 entries.slice(from, from + pageSize).map((g) => (
                   <Table.Tr key={g.id}>
                     <Table.Td>
-                      <button
+                      <MantineAnchor
+                        component="button"
                         type="button"
                         className="tech-open"
                         onClick={() => view(g)}
                       >
                         {g.administrator.contact}
-                      </button>
+                      </MantineAnchor>
                     </Table.Td>
                     <Table.Td>
                       <b>{names[g.role]}</b>

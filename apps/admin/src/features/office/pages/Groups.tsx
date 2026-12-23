@@ -1,3 +1,8 @@
+import {
+  UnstyledButton,
+  ActionIcon as MantineActionIcon,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { useState } from "react";
 import {
   ArrowLeftRight,
@@ -230,31 +235,33 @@ export function Groups() {
       {!live && !!waiting.length && (
         <div className="group-remind">
           ยังขาด {waiting.length} คน จัดทุกคนให้ครบก่อนเผยแพร่{" "}
-          <button
+          <MantineAnchor
+            component="button"
+            type="button"
             className="text-link"
             onClick={() => patch({ filter: "unassigned", query: undefined })}
           >
             ดูรายชื่อ
-          </button>
+          </MantineAnchor>
         </div>
       )}
       <div className="groups-work">
         <aside className="group-nav">
-          <button
+          <UnstyledButton
             className={selected === "all" ? "active" : ""}
             onClick={() => patch({ filter: "all" })}
           >
             <UsersRound size={15} />
             ทุกกลุ่ม<span>{people.length}</span>
-          </button>
-          <button
+          </UnstyledButton>
+          <UnstyledButton
             className={selected === "unassigned" ? "active" : ""}
             onClick={() => patch({ filter: "unassigned" })}
           >
             รอจัดกลุ่ม<span>{people.filter((p) => !groupId(p)).length}</span>
-          </button>
+          </UnstyledButton>
           {d.teams.map((t) => (
-            <button
+            <UnstyledButton
               key={t.id}
               className={selected === t.id ? "active" : ""}
               onClick={() => patch({ filter: t.id, query: undefined })}
@@ -262,7 +269,7 @@ export function Groups() {
               <i />
               {t.name}
               <span>{live ? t.published : t.count + "/" + t.limit}</span>
-            </button>
+            </UnstyledButton>
           ))}
         </aside>
         <div className="groups-data">
@@ -365,9 +372,12 @@ export function Groups() {
                 !live && (
                   <Actions
                     trigger={
-                      <button className="iconbtn" aria-label="เมนูกลุ่ม">
+                      <MantineActionIcon
+                        className="iconbtn"
+                        aria-label="เมนูกลุ่ม"
+                      >
                         <Ellipsis size={16} />
-                      </button>
+                      </MantineActionIcon>
                     }
                     items={[
                       {

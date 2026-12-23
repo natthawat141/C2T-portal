@@ -1,3 +1,13 @@
+import { AdminDate } from "@/components/ui/AdminDate";
+import { Disclosure } from "@/components/ui/Disclosure";
+import {
+  Table as MantineTable,
+  UnstyledButton,
+  TextInput,
+  Checkbox,
+  Progress,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { Outcomes, Ratings } from "./OutcomeTables";
 import { ratingsCsv, journeyCsv } from "../lib/outcomes";
 import { useState } from "react";
@@ -94,13 +104,12 @@ function Numbers({
 }
 function Bar({ value, total }: { value: number; total: number }) {
   return (
-    <div className="op-bar" aria-hidden>
-      <span
-        style={{
-          width: (total ? Math.min(100, (100 * value) / total) : 0) + "%",
-        }}
-      />
-    </div>
+    <Progress
+      aria-hidden
+      size={7}
+      color="#327b8a"
+      value={total ? Math.min(100, (100 * value) / total) : 0}
+    />
   );
 }
 function Scope() {
@@ -116,25 +125,23 @@ function Scope() {
         <>
           <label>
             จาก
-            <input
-              type="date"
+            <AdminDate
               aria-label="วันที่เริ่ม"
               value={q.start || ""}
               max={q.end}
-              onChange={(e) =>
-                patch({ start: e.target.value || undefined }, true)
+              onChange={(nextValue) =>
+                patch({ start: nextValue || undefined }, true)
               }
             />
           </label>
           <label>
             ถึง
-            <input
-              type="date"
+            <AdminDate
               aria-label="วันที่สิ้นสุด"
               value={q.end || ""}
               min={q.start}
-              onChange={(e) =>
-                patch({ end: e.target.value || undefined }, true)
+              onChange={(nextValue) =>
+                patch({ end: nextValue || undefined }, true)
               }
             />
           </label>
@@ -211,27 +218,27 @@ function LessonTable({
     );
   return (
     <div className="op-tablewrap">
-      <table className="op-grid">
-        <thead>
-          <tr>
-            <th>กิจกรรม</th>
-            <th>ผู้มีสิทธิ์</th>
-            <th className="op-rate">มาจริง</th>
-            <th>มาตามนัด</th>
-            <th>ผิดนัด</th>
-            <th>มาเพิ่ม</th>
-            <th>ตอบแบบปิดแล้ว</th>
+      <MantineTable className="op-grid">
+        <MantineTable.Thead>
+          <MantineTable.Tr>
+            <MantineTable.Th>กิจกรรม</MantineTable.Th>
+            <MantineTable.Th>ผู้มีสิทธิ์</MantineTable.Th>
+            <MantineTable.Th className="op-rate">มาจริง</MantineTable.Th>
+            <MantineTable.Th>มาตามนัด</MantineTable.Th>
+            <MantineTable.Th>ผิดนัด</MantineTable.Th>
+            <MantineTable.Th>มาเพิ่ม</MantineTable.Th>
+            <MantineTable.Th>ตอบแบบปิดแล้ว</MantineTable.Th>
             {!summary && (
               <>
-                <th>สาย</th>
-                <th>ลา</th>
-                <th>ขาด</th>
-                <th>สถานะ</th>
+                <MantineTable.Th>สาย</MantineTable.Th>
+                <MantineTable.Th>ลา</MantineTable.Th>
+                <MantineTable.Th>ขาด</MantineTable.Th>
+                <MantineTable.Th>สถานะ</MantineTable.Th>
               </>
             )}
-          </tr>
-        </thead>
-        <tbody>
+          </MantineTable.Tr>
+        </MantineTable.Thead>
+        <MantineTable.Tbody>
           {rows.map((r) => {
             const done = r.state === "closed";
             const open = (filter = "all") =>
@@ -247,32 +254,37 @@ function LessonTable({
               !done ? (
                 "—"
               ) : val && drill ? (
-                <button
+                <UnstyledButton
                   className="op-drill"
                   onClick={() => open(filter)}
                   aria-label={r.title + " · " + name + " " + val}
                 >
                   {val}
-                </button>
+                </UnstyledButton>
               ) : (
                 val
               );
             return (
-              <tr key={r.id}>
-                <td>
+              <MantineTable.Tr key={r.id}>
+                <MantineTable.Td>
                   {drill ? (
-                    <button className="op-link" onClick={() => open()}>
+                    <MantineAnchor
+                      component="button"
+                      type="button"
+                      className="op-link"
+                      onClick={() => open()}
+                    >
                       {r.title}
-                    </button>
+                    </MantineAnchor>
                   ) : (
                     <b>{r.title}</b>
                   )}
                   <small>
                     {day(r.starts)} · {r.required ? "บังคับ" : "สมัครใจ"}
                   </small>
-                </td>
-                <td>{r.eligible}</td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>{r.eligible}</MantineTable.Td>
+                <MantineTable.Td>
                   {done ? (
                     <div className="op-barrow">
                       <b>{r.present}</b>
@@ -290,39 +302,49 @@ function LessonTable({
                   ) : (
                     "—"
                   )}
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {done && r.confirmed ? r.kept + " / " + r.confirmed : "—"}
                   {!!confirmedLeave(r) && (
                     <small>ยืนยันแล้วลา {confirmedLeave(r)}</small>
                   )}
-                </td>
-                <td>{amt(r.missed, "missed", "ยืนยันแล้วไม่มา")}</td>
-                <td>{amt(r.present - r.kept, "walkin", "มาโดยไม่ได้ยืนยัน")}</td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
+                  {amt(r.missed, "missed", "ยืนยันแล้วไม่มา")}
+                </MantineTable.Td>
+                <MantineTable.Td>
+                  {amt(r.present - r.kept, "walkin", "มาโดยไม่ได้ยืนยัน")}
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {r.closedRounds
                     ? r.survey.count + " / " + r.survey.base
                     : r.rounds
                       ? "ยังไม่ปิด"
                       : "ไม่มีรอบ"}
-                </td>
+                </MantineTable.Td>
                 {!summary && (
                   <>
-                    <td>{amt(r.late, "late", "สาย")}</td>
-                    <td>{amt(r.leave, "excused", "ลา")}</td>
-                    <td>{amt(r.absent, "absent", "ขาด")}</td>
-                    <td>
+                    <MantineTable.Td>
+                      {amt(r.late, "late", "สาย")}
+                    </MantineTable.Td>
+                    <MantineTable.Td>
+                      {amt(r.leave, "excused", "ลา")}
+                    </MantineTable.Td>
+                    <MantineTable.Td>
+                      {amt(r.absent, "absent", "ขาด")}
+                    </MantineTable.Td>
+                    <MantineTable.Td>
                       <Badge value={done ? "done" : r.state}>
                         {workName(r.state)}
                       </Badge>
-                    </td>
+                    </MantineTable.Td>
                   </>
                 )}
-              </tr>
+              </MantineTable.Tr>
             );
           })}
-        </tbody>
-      </table>
+        </MantineTable.Tbody>
+      </MantineTable>
     </div>
   );
 }
@@ -437,7 +459,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
   return (
     <>
       <div className="op-kpis">
-        <button onClick={() => goTab("events")}>
+        <UnstyledButton onClick={() => goTab("events")}>
           <span>
             เข้าเรียนจริง · {selected}
             <ChevronRight size={14} />
@@ -449,8 +471,8 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
           <div>
             {percent(b.attended, b.eligible)} · {b.sample.length} รอบที่ตรวจครบ
           </div>
-        </button>
-        <button onClick={() => goTab("surveys")}>
+        </UnstyledButton>
+        <UnstyledButton onClick={() => goTab("surveys")}>
           <span>
             ตอบแบบสำรวจที่ปิดแล้ว
             <ChevronRight size={14} />
@@ -467,9 +489,11 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
                 " รอบ"
               : "ยังไม่มีรอบที่ปิด"}
           </div>
-        </button>
+        </UnstyledButton>
         {due && !narrow ? (
-          <button onClick={() => go({ view: "report", tab: "service" })}>
+          <UnstyledButton
+            onClick={() => go({ view: "report", tab: "service" })}
+          >
             <span>
               ปิดงานทันกำหนดเดิม
               <ChevronRight size={14} />
@@ -483,9 +507,9 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
                 ? percent(due.value, due.total) + " · นับงานที่ครบกำหนดแล้ว"
                 : "ยังไม่มีงานครบกำหนด"}
             </div>
-          </button>
+          </UnstyledButton>
         ) : (
-          <button onClick={() => goTab("events")}>
+          <UnstyledButton onClick={() => goTab("events")}>
             <span>
               ยืนยันแล้วมาเรียนตามนัด
               <ChevronRight size={14} />
@@ -495,7 +519,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
               <small> / {totals(b.closed, (r) => r.confirmed)} ครั้ง</small>
             </strong>
             <div>เฉพาะรอบที่ตรวจครบ</div>
-          </button>
+          </UnstyledButton>
         )}
       </div>
       <div className="op-reportline">
@@ -521,18 +545,17 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
       </div>
       <div className="op-watch">
         {tasks.map((t) => (
-          <button key={t.name} disabled={!t.do} onClick={t.do}>
+          <UnstyledButton key={t.name} disabled={!t.do} onClick={t.do}>
             <span>{t.name}</span>
             <strong>
               {fmt(t.n)} {t.unit}
             </strong>
             {t.do && <ChevronRight size={15} />}
-          </button>
+          </UnstyledButton>
         ))}
         {!tasks.length && <p>ยังไม่มีงานที่ตรงเงื่อนไข</p>}
       </div>
-      <details className="op-method">
-        <summary>วิธีนับและขอบเขตข้อมูล</summary>
+      <Disclosure className="op-method" summary={<> วิธีนับและขอบเขตข้อมูล </>}>
         <p>
           นับผู้เรียนหนึ่งคนต่อคาบที่ได้รับสิทธิ์ รวมตรงเวลาและสาย วันลายังอยู่ในฐานการมาจริง
           แยกกิจกรรมสมัครใจออกจากคาบบังคับ รอบที่ยังเปิด ยกเลิก
@@ -542,7 +565,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
           แบบสำรวจนับจากผู้มีสิทธิ์ในแต่ละรอบที่ปิดแล้วตามวันจัดกิจกรรม รวมตัวตั้งและตัวหารก่อนคำนวณ
           ผู้ตอบหลายรอบนับได้หลายครั้ง งานที่ยกเลิกถูกตัดออกจากฐานปิดงานตรงเวลา
         </p>
-      </details>
+      </Disclosure>
     </>
   );
 }
@@ -743,7 +766,7 @@ function Matrix({ b }: { b: Breakdown }) {
       <div className="op-matrix-actions">
         <label className="op-search">
           <Search size={15} />
-          <input
+          <TextInput
             placeholder="ค้นหาชื่อ รหัส หรือ RM"
             value={text}
             onChange={(e) => {
@@ -784,12 +807,12 @@ function Matrix({ b }: { b: Breakdown }) {
         )}
       </div>
       <div className="op-tablewrap op-scrollgrid">
-        <table className="op-grid op-matrix">
-          <thead>
-            <tr>
-              <th>
+        <MantineTable className="op-grid op-matrix">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
+              <MantineTable.Th>
                 {can("task.assign") && (
-                  <input
+                  <Checkbox
                     type="checkbox"
                     aria-label="เลือกทุกคนตามตัวกรอง"
                     checked={
@@ -801,12 +824,14 @@ function Matrix({ b }: { b: Breakdown }) {
                   />
                 )}
                 สมาชิก
-              </th>
-              <th>มา / สิทธิ์</th>
-              <th>ตอบแบบ</th>
+              </MantineTable.Th>
+              <MantineTable.Th>มา / สิทธิ์</MantineTable.Th>
+              <MantineTable.Th>ตอบแบบ</MantineTable.Th>
               {b.sample.map((e, n) => (
-                <th key={e.id}>
-                  <button
+                <MantineTable.Th key={e.id}>
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="op-link"
                     title={e.title}
                     onClick={() =>
@@ -815,46 +840,48 @@ function Matrix({ b }: { b: Breakdown }) {
                   >
                     ครั้ง {n + 1}
                     <small>{day(e.starts)}</small>
-                  </button>
-                </th>
+                  </MantineAnchor>
+                </MantineTable.Th>
               ))}
-              <th>มาล่าสุด</th>
-              <th>RM ปัจจุบัน</th>
-            </tr>
-          </thead>
-          <tbody>
+              <MantineTable.Th>มาล่าสุด</MantineTable.Th>
+              <MantineTable.Th>RM ปัจจุบัน</MantineTable.Th>
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
             {data.map((m) => (
-              <tr key={m.id}>
-                <td>
+              <MantineTable.Tr key={m.id}>
+                <MantineTable.Td>
                   {can("task.assign") && (
-                    <input
+                    <Checkbox
                       type="checkbox"
                       aria-label={"เลือก " + m.person.name}
                       checked={picked.includes(m.id)}
                       onChange={() => toggle(m.id)}
                     />
                   )}
-                  <button
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="op-link"
                     onClick={() => go({ view: "members", id: m.id })}
                   >
                     {m.person.name}
-                  </button>
+                  </MantineAnchor>
                   <small>
                     {m.person.student}{" "}
                     {m.streak > 1 && (
                       <span className="op-alert">ขาด {m.streak} ครั้งติด</span>
                     )}
                   </small>
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {m.count} / {m.total}
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {m.answered.base
                     ? m.answered.count + " / " + m.answered.base
                     : "—"}
-                </td>
+                </MantineTable.Td>
                 {b.sample.map((e) => {
                   const v = m.marks[e.id];
                   const Icon =
@@ -866,7 +893,7 @@ function Matrix({ b }: { b: Breakdown }) {
                           ? X
                           : Minus;
                   return (
-                    <td key={e.id}>
+                    <MantineTable.Td key={e.id}>
                       <span
                         className={"op-mark " + (v || "out")}
                         title={
@@ -884,15 +911,15 @@ function Matrix({ b }: { b: Breakdown }) {
                                 ? "ลา"
                                 : ""}
                       </span>
-                    </td>
+                    </MantineTable.Td>
                   );
                 })}
-                <td>{m.last ? day(m.last) : "—"}</td>
-                <td>{m.person.assigned || "—"}</td>
-              </tr>
+                <MantineTable.Td>{m.last ? day(m.last) : "—"}</MantineTable.Td>
+                <MantineTable.Td>{m.person.assigned || "—"}</MantineTable.Td>
+              </MantineTable.Tr>
             ))}
-          </tbody>
-        </table>
+          </MantineTable.Tbody>
+        </MantineTable>
         {!data.length && (
           <p className="op-empty">ไม่พบผู้มีสิทธิ์ในรอบที่ปิดและตรวจครบตามตัวกรอง</p>
         )}
@@ -924,42 +951,44 @@ function Surveys({ b }: { b: Breakdown }) {
         )}
       </div>
       <div className="op-tablewrap">
-        <table className="op-grid">
-          <thead>
-            <tr>
-              <th>แบบสำรวจ / กิจกรรม</th>
-              <th>ปิดรับ</th>
-              <th>ตอบ / สิทธิ์</th>
-              <th>ค้าง</th>
-              <th>สถานะ</th>
-              <th>ติดตาม</th>
-            </tr>
-          </thead>
-          <tbody>
+        <MantineTable className="op-grid">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
+              <MantineTable.Th>แบบสำรวจ / กิจกรรม</MantineTable.Th>
+              <MantineTable.Th>ปิดรับ</MantineTable.Th>
+              <MantineTable.Th>ตอบ / สิทธิ์</MantineTable.Th>
+              <MantineTable.Th>ค้าง</MantineTable.Th>
+              <MantineTable.Th>สถานะ</MantineTable.Th>
+              <MantineTable.Th>ติดตาม</MantineTable.Th>
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
             {b.responses.map((x) => (
-              <tr key={x.id}>
-                <td>
+              <MantineTable.Tr key={x.id}>
+                <MantineTable.Td>
                   {d.context.pages.includes("surveys") ? (
-                    <button
+                    <MantineAnchor
+                      component="button"
+                      type="button"
                       className="op-link"
                       onClick={() => go({ view: "surveys", id: x.id })}
                     >
                       {x.title}
-                    </button>
+                    </MantineAnchor>
                   ) : (
                     <b>{x.title}</b>
                   )}
                   <small>{byId(b.lessons, x.event)?.title}</small>
-                </td>
-                <td>{dateTime(x.until)}</td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>{dateTime(x.until)}</MantineTable.Td>
+                <MantineTable.Td>
                   {x.completed} / {x.sent} · {percent(x.completed, x.sent)}
-                </td>
-                <td>{x.sent - x.completed}</td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>{x.sent - x.completed}</MantineTable.Td>
+                <MantineTable.Td>
                   <Badge value={x.state} />
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {byId(d.surveys, x.id)?.eligible?.length &&
                   x.state === "open" &&
                   x.sent > x.completed ? (
@@ -969,11 +998,11 @@ function Surveys({ b }: { b: Breakdown }) {
                   ) : (
                     "—"
                   )}
-                </td>
-              </tr>
+                </MantineTable.Td>
+              </MantineTable.Tr>
             ))}
-          </tbody>
-        </table>
+          </MantineTable.Tbody>
+        </MantineTable>
       </div>
       {!b.responses.length && (
         <p className="op-empty">ยังไม่มีรอบสำรวจที่เปิดในช่วงนี้</p>
@@ -997,13 +1026,13 @@ function Surveys({ b }: { b: Breakdown }) {
           </div>
           <div className="op-watch">
             {waiting.map((p) => (
-              <button
+              <UnstyledButton
                 key={p.id}
                 onClick={() => go({ view: "members", id: p.id })}
               >
                 <span>{p.name}</span>
                 {p.assigned || "ยังไม่มีผู้ดูแล"}
-              </button>
+              </UnstyledButton>
             ))}
           </div>
         </section>
@@ -1039,22 +1068,24 @@ function Compare({ a }: { a: Insight }) {
         </div>
       )}
       <div className="op-tablewrap">
-        <table className="op-grid">
-          <thead>
-            <tr>
-              <th>รุ่น</th>
-              <th>เริ่ม</th>
-              <th>ผู้เรียน</th>
-              <th>คาบบังคับที่จบ</th>
-              <th>มาเรียน / สิทธิ์</th>
-              <th>ตอบแบบ / สิทธิ์</th>
-            </tr>
-          </thead>
-          <tbody>
+        <MantineTable className="op-grid">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
+              <MantineTable.Th>รุ่น</MantineTable.Th>
+              <MantineTable.Th>เริ่ม</MantineTable.Th>
+              <MantineTable.Th>ผู้เรียน</MantineTable.Th>
+              <MantineTable.Th>คาบบังคับที่จบ</MantineTable.Th>
+              <MantineTable.Th>มาเรียน / สิทธิ์</MantineTable.Th>
+              <MantineTable.Th>ตอบแบบ / สิทธิ์</MantineTable.Th>
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
             {a.history.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <button
+              <MantineTable.Tr key={r.id}>
+                <MantineTable.Td>
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="op-link"
                     onClick={() => {
                       const scope = session.contexts.find(
@@ -1064,25 +1095,25 @@ function Compare({ a }: { a: Insight }) {
                     }}
                   >
                     {r.name}
-                  </button>
-                </td>
-                <td>{fullDate(r.started)}</td>
-                <td>{r.approved}</td>
-                <td>{r.lessons}</td>
-                <td>
+                  </MantineAnchor>
+                </MantineTable.Td>
+                <MantineTable.Td>{fullDate(r.started)}</MantineTable.Td>
+                <MantineTable.Td>{r.approved}</MantineTable.Td>
+                <MantineTable.Td>{r.lessons}</MantineTable.Td>
+                <MantineTable.Td>
                   {r.returns.base
                     ? r.returns.count + " / " + r.returns.base
                     : "—"}
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {r.answers.base
                     ? r.answers.count + " / " + r.answers.base
                     : "—"}
-                </td>
-              </tr>
+                </MantineTable.Td>
+              </MantineTable.Tr>
             ))}
-          </tbody>
-        </table>
+          </MantineTable.Tbody>
+        </MantineTable>
       </div>
       <p className="op-note">
         นับคนไม่ซ้ำด้วย Member ID ตารางแยกสิทธิ์แต่ละรุ่น ผู้เรียนคนเดิมจึงปรากฏได้หลายรุ่น
@@ -1391,24 +1422,26 @@ export function Report() {
               <h3>สมาชิกและการร่วมกิจกรรม</h3>
               {a.groups.length ? (
                 <div className="op-tablewrap">
-                  <table className="op-grid">
-                    <thead>
-                      <tr>
-                        <th>กลุ่มเรียน</th>
-                        <th>สมาชิกปัจจุบัน</th>
-                        <th>เคยมาเรียน</th>
-                        <th>มาจริง / สิทธิ์</th>
-                        <th>สัดส่วน</th>
-                        <th>เป็นเจ้าภาพ</th>
-                        <th>ผู้ร่วมจากกลุ่มอื่น</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <MantineTable className="op-grid">
+                    <MantineTable.Thead>
+                      <MantineTable.Tr>
+                        <MantineTable.Th>กลุ่มเรียน</MantineTable.Th>
+                        <MantineTable.Th>สมาชิกปัจจุบัน</MantineTable.Th>
+                        <MantineTable.Th>เคยมาเรียน</MantineTable.Th>
+                        <MantineTable.Th>มาจริง / สิทธิ์</MantineTable.Th>
+                        <MantineTable.Th>สัดส่วน</MantineTable.Th>
+                        <MantineTable.Th>เป็นเจ้าภาพ</MantineTable.Th>
+                        <MantineTable.Th>ผู้ร่วมจากกลุ่มอื่น</MantineTable.Th>
+                      </MantineTable.Tr>
+                    </MantineTable.Thead>
+                    <MantineTable.Tbody>
                       {a.groups.map((g) => (
-                        <tr key={g.id}>
-                          <td>
+                        <MantineTable.Tr key={g.id}>
+                          <MantineTable.Td>
                             {drill ? (
-                              <button
+                              <MantineAnchor
+                                component="button"
+                                type="button"
                                 className="op-link"
                                 onClick={() =>
                                   go({
@@ -1419,25 +1452,29 @@ export function Report() {
                                 }
                               >
                                 {g.name}
-                              </button>
+                              </MantineAnchor>
                             ) : (
                               g.name
                             )}
-                          </td>
-                          <td>{g.size || "—"}</td>
-                          <td>{g.visitors}</td>
-                          <td>
+                          </MantineTable.Td>
+                          <MantineTable.Td>{g.size || "—"}</MantineTable.Td>
+                          <MantineTable.Td>{g.visitors}</MantineTable.Td>
+                          <MantineTable.Td>
                             {g.presence.base
                               ? g.presence.count + " / " + g.presence.base
                               : "—"}
-                          </td>
-                          <td>{percent(g.presence.count, g.presence.base)}</td>
-                          <td>{g.hosts} งาน</td>
-                          <td>{g.hosts ? g.external + " ครั้ง" : "—"}</td>
-                        </tr>
+                          </MantineTable.Td>
+                          <MantineTable.Td>
+                            {percent(g.presence.count, g.presence.base)}
+                          </MantineTable.Td>
+                          <MantineTable.Td>{g.hosts} งาน</MantineTable.Td>
+                          <MantineTable.Td>
+                            {g.hosts ? g.external + " ครั้ง" : "—"}
+                          </MantineTable.Td>
+                        </MantineTable.Tr>
                       ))}
-                    </tbody>
-                  </table>
+                    </MantineTable.Tbody>
+                  </MantineTable>
                 </div>
               ) : (
                 <p className="op-empty">ยังไม่มีกลุ่มที่เผยแพร่และเข้าเกณฑ์แสดงผล</p>

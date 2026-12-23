@@ -27,7 +27,7 @@
   flex: 1 1 190px;
   max-width: 360px;
 }
-.rounds-filters .mantine-NativeSelect-root {
+.rounds-filters .mantine-Select-root {
   min-width: 0;
   flex: 1 1 160px;
   max-width: 200px;

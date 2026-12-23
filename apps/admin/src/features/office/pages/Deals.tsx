@@ -1,3 +1,4 @@
+import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { useAssignment } from "../lib/assign";
 import { useState } from "react";
 import {
@@ -464,7 +465,10 @@ export function Deals() {
                       <small>{deals.length}</small>
                     </div>
                     {deals.map((t) => (
-                      <button onClick={() => patch({ id: t.id })} key={t.id}>
+                      <UnstyledButton
+                        onClick={() => patch({ id: t.id })}
+                        key={t.id}
+                      >
                         <strong>{t.topic}</strong>
                         <p>{t.name}</p>
                         <div className="row">
@@ -474,7 +478,7 @@ export function Deals() {
                           <div className="space" />
                           {t.assigned && <Avatar name={t.assigned} size={21} />}
                         </div>
-                      </button>
+                      </UnstyledButton>
                     ))}
                     {!deals.length && <div className="lane-empty">ไม่มีดีล</div>}
                   </section>
@@ -775,9 +779,9 @@ function DealDetail({ deal: t }: { deal: Deal }) {
           t.stage !== "returned" && (
             <Actions
               trigger={
-                <button className="iconbtn" aria-label="จัดการดีล">
+                <MantineActionIcon className="iconbtn" aria-label="จัดการดีล">
                   <Ellipsis size={17} />
-                </button>
+                </MantineActionIcon>
               }
               items={[
                 {

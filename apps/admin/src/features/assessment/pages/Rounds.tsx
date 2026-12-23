@@ -1,3 +1,5 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { AdminDate } from "@/components/ui/AdminDate";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,9 +13,9 @@ import {
   Table,
   Text,
   TextInput,
-  NativeSelect,
   Stack,
 } from "@mantine/core";
+
 import { CheckCheck, Play, Pause, Search } from "lucide-react";
 import { apiRequest } from "@c2t/api-client";
 import type { Detail } from "@/api/cohortTypes";
@@ -152,10 +154,10 @@ export function Rounds({ data }: { data: Detail }) {
               value={q}
               onChange={(e) => search(e.currentTarget.value)}
             />
-            <NativeSelect
+            <AdminSelect
               aria-label="สถานะรอบประเมิน"
               value={filter}
-              onChange={(e) => choose(e.currentTarget.value)}
+              onChange={(nextValue) => choose(nextValue)}
               data={[
                 { value: "", label: "ทุกสถานะ" },
                 ...Object.entries(states).map(([value, [label]]) => ({
@@ -342,10 +344,10 @@ export function Rounds({ data }: { data: Detail }) {
                     ใช้แบบมาตรฐานสำหรับให้คะแนน 1–5 และส่งความคิดเห็น
                     ทีมงานเห็นเฉพาะจำนวนที่ส่ง
                   </Text>
-                  <TextInput
+                  <AdminDate
                     label="ปิดรับคำตอบ (เวลาไทย)"
                     name="closesAt"
-                    type="datetime-local"
+                    withTime
                     required
                     min={thaiDate(now + 60000)}
                     defaultValue={thaiDate(now + 7 * 86400000)}

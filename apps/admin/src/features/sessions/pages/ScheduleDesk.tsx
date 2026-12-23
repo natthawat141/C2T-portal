@@ -1,16 +1,18 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import { useState } from "react";
 import {
   Button,
   Drawer,
   Group,
-  NativeSelect,
   Stack,
   Text,
   TextInput,
   Indicator,
   SegmentedControl,
   Badge,
+  Anchor as MantineAnchor,
 } from "@mantine/core";
+
 import { Calendar } from "@mantine/dates";
 import { CalendarDays, Plus, Search, MapPin, List } from "lucide-react";
 import { Link } from "react-router";
@@ -107,10 +109,10 @@ export function ScheduleDesk({
           value={query}
           onChange={(e) => search(e.target.value)}
         />
-        <NativeSelect
+        <AdminSelect
           aria-label="กรองคาบ"
           value={state}
-          onChange={(e) => filter(e.currentTarget.value)}
+          onChange={(nextValue) => filter(nextValue)}
           data={[
             { value: "", label: "ทุกคาบ" },
             { value: "upcoming", label: "กำลังจะถึง" },
@@ -172,9 +174,14 @@ export function ScheduleDesk({
           {filtered.map((m) => (
             <div className="wb-event" key={m.id}>
               <div style={{ flex: 1, minWidth: 164 }}>
-                <button className="wb-link" onClick={() => select(m.id)}>
+                <MantineAnchor
+                  component="button"
+                  type="button"
+                  className="wb-link"
+                  onClick={() => select(m.id)}
+                >
                   {m.title}
-                </button>
+                </MantineAnchor>
                 <Text size="sm" mt={5}>
                   {dates.formatRange(new Date(m.startsAt), new Date(m.endsAt))}
                 </Text>

@@ -1,3 +1,8 @@
+import {
+  FileButton,
+  UnstyledButton,
+  ActionIcon as MantineActionIcon,
+} from "@mantine/core";
 import { saveOfficeFile } from "@c2t/api-client/office";
 import { useRef, useState } from "react";
 import { Paperclip, X } from "lucide-react";
@@ -12,18 +17,15 @@ export function FileChoice({
   file: File | null;
   choose: (file: File | null) => void;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const reset = useRef<() => void>(null);
   return (
     <div className="case-file">
-      <input
-        type="file"
-        ref={ref}
-        aria-label="เลือกไฟล์แนบ"
-        hidden
+      <FileButton
+        resetRef={reset}
+        inputProps={{ "aria-label": "เลือกไฟล์แนบ" }}
         accept="image/png,image/jpeg,application/pdf"
-        onChange={(e) => {
-          const next = e.target.files?.[0];
-          e.target.value = "";
+        onChange={(next) => {
+          reset.current?.();
           if (!next) return;
           if (
             !["image/png", "image/jpeg", "application/pdf"].includes(
@@ -38,23 +40,26 @@ export function FileChoice({
           }
           choose(next);
         }}
-      />
-      <button
-        type="button"
-        title="แนบ JPG, PNG หรือ PDF ไม่เกิน 1.5 MB"
-        onClick={() => ref.current?.click()}
       >
-        <Paperclip size={15} />
-        <span>{file ? file.name : "แนบไฟล์"}</span>
-      </button>
+        {(props) => (
+          <UnstyledButton
+            {...props}
+            type="button"
+            title="แนบ JPG, PNG หรือ PDF ไม่เกิน 1.5 MB"
+          >
+            <Paperclip size={15} />
+            <span>{file ? file.name : "แนบไฟล์"}</span>
+          </UnstyledButton>
+        )}
+      </FileButton>
       {file && (
-        <button
+        <MantineActionIcon
           type="button"
           aria-label="เอาไฟล์ออก"
           onClick={() => choose(null)}
         >
           <X size={15} />
-        </button>
+        </MantineActionIcon>
       )}
     </div>
   );
@@ -73,7 +78,7 @@ export function CaseFile({ file }: { file: OfficeAttachment }) {
     }
   };
   return (
-    <button
+    <UnstyledButton
       type="button"
       className="case-download"
       disabled={busy}
@@ -81,6 +86,6 @@ export function CaseFile({ file }: { file: OfficeAttachment }) {
     >
       <Paperclip size={14} />
       {file.name} · {Math.max(1, Math.round(file.size / 1024))} KB
-    </button>
+    </UnstyledButton>
   );
 }

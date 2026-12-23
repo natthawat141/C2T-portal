@@ -1,5 +1,13 @@
 import { useState, useEffect, lazy, Suspense } from "react";
-import { Drawer, Menu, Modal, ScrollArea } from "@mantine/core";
+import {
+  Drawer,
+  Menu,
+  Modal,
+  ScrollArea,
+  UnstyledButton,
+  Button as MantineButton,
+} from "@mantine/core";
+
 import {
   BookOpen,
   Layers,
@@ -63,7 +71,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         ? (stats.cases || 0) + (stats.needs || 0)
         : stats[k];
     return (
-      <button
+      <UnstyledButton
         key={k}
         data-tour-nav={k}
         className={
@@ -81,7 +89,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         <Icon size={16} />
         <span>{text}</span>
         {!!label && <em>{label}</em>}
-      </button>
+      </UnstyledButton>
     );
   };
   const scope = session.contexts.filter((x) => x.cohort === d.context.cohort);
@@ -97,7 +105,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         withinPortal
       >
         <Menu.Target>
-          <button
+          <UnstyledButton
             className="workspace-switch"
             aria-label={"สลับบทบาท · " + d.context.title}
           >
@@ -109,7 +117,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
               <small>{d.context.title}</small>
             </span>
             <ChevronsUpDown size={15} />
-          </button>
+          </UnstyledButton>
         </Menu.Target>
         <Menu.Dropdown>
           {scope.length > 1 && (
@@ -163,7 +171,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         </Menu.Dropdown>
       </Menu>
       {many && (
-        <button
+        <UnstyledButton
           className="nav-row nav-cohort"
           onClick={() => chooseDesk()}
           title="กลับไปเลือกรุ่น"
@@ -174,9 +182,9 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             รุ่น {d.cohort.number} · {d.cohort.label}
           </span>
           <ChevronsUpDown size={13} />
-        </button>
+        </UnstyledButton>
       )}
-      <button
+      <UnstyledButton
         className="nav-row searchlink"
         title="ค้นหา"
         onClick={() => {
@@ -187,7 +195,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         <Search size={16} />
         <span>ค้นหา</span>
         <kbd>⌘ K</kbd>
-      </button>
+      </UnstyledButton>
       <nav aria-label="เมนูหลังบ้าน">
         {groups.map((group, i) => (
           <div key={group} className="nav-group">
@@ -206,14 +214,14 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
                     d.context.role === "R" &&
                     session.contexts.filter((c) => c.role === "R").length >
                       1 && (
-                      <button
+                      <UnstyledButton
                         className="nav-row nav-child"
                         title="งานของฉันทุกรุ่น"
                         onClick={() => chooseDesk(true)}
                       >
                         <ListTodo size={16} />
                         <span>งานของฉันทุกรุ่น</span>
-                      </button>
+                      </UnstyledButton>
                     )}
                 </div>
               ))}
@@ -221,7 +229,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         ))}
       </nav>
       <div className="side-footer">
-        <button
+        <UnstyledButton
           type="button"
           className="nav-row"
           title="คู่มือการใช้งาน"
@@ -231,14 +239,17 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         >
           <BookOpen size={16} />
           <span>คู่มือการใช้งาน</span>
-        </button>
+        </UnstyledButton>
         {many && !short && (
-          <button className="nav-row nav-return" onClick={() => chooseDesk()}>
+          <UnstyledButton
+            className="nav-row nav-return"
+            onClick={() => chooseDesk()}
+          >
             <Layers size={15} />
             <span>กลับไปเลือกรุ่น</span>
-          </button>
+          </UnstyledButton>
         )}
-        <button
+        <UnstyledButton
           className="nav-row"
           title="เลือกบัญชีสาธิต"
           onClick={() => setSelecting(true)}
@@ -246,9 +257,9 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           <Avatar name={d.context.name} size={23} />
           <span>{d.context.name.split(" ")[0]}</span>
           <ArrowLeftRight size={14} />
-        </button>
+        </UnstyledButton>
         {!isMobile && (
-          <button
+          <UnstyledButton
             className="nav-row"
             title={short ? "ขยายเมนู" : "ย่อเมนู"}
             onClick={toggle}
@@ -256,7 +267,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             <PanelLeftClose size={16} />
             <span>ย่อเมนู</span>
             <small>สาธิต</small>
-          </button>
+          </UnstyledButton>
         )}
       </div>
     </aside>
@@ -379,7 +390,7 @@ export function Palette({ close }: { close: () => void }) {
         {result.map((x) => {
           const [name, Icon] = links[x.view];
           return (
-            <button
+            <UnstyledButton
               key={x.key}
               onClick={() => {
                 go({ view: x.view, id: x.id });
@@ -389,7 +400,7 @@ export function Palette({ close }: { close: () => void }) {
               <Icon size={16} />
               <span>{x.value}</span>
               <small>{x.id ? name : "เมนู"}</small>
-            </button>
+            </UnstyledButton>
           );
         })}
         {!result.length && <Empty title="ไม่พบรายการที่เปิดได้ในขอบเขตนี้" />}
@@ -425,9 +436,9 @@ export function SignIn({
             {error ||
               (pending ? "กำลังตรวจสอบบัญชี" : "ยังไม่ได้เชื่อมระบบยืนยันตัวตนเจ้าหน้าที่")}
           </p>
-          <button className="btn" disabled={pending} onClick={retry}>
+          <MantineButton className="btn" disabled={pending} onClick={retry}>
             ตรวจสอบอีกครั้ง
-          </button>
+          </MantineButton>
         </div>
       </main>
     );
@@ -443,7 +454,7 @@ export function SignIn({
         <p>ข้อมูลสมมติบนเครื่องนี้ งานที่บันทึกจะส่งต่อถึงบัญชีที่เกี่ยวข้อง</p>
         {error && (
           <div className="error">
-            {error} <button onClick={retry}>ลองใหม่</button>
+            {error} <UnstyledButton onClick={retry}>ลองใหม่</UnstyledButton>
           </div>
         )}
         <SearchBox
@@ -460,7 +471,11 @@ export function SignIn({
                 .includes(search.toLowerCase()),
             )
             .map((p) => (
-              <button key={p.id} disabled={pending} onClick={() => login(p.id)}>
+              <UnstyledButton
+                key={p.id}
+                disabled={pending}
+                onClick={() => login(p.id)}
+              >
                 <Avatar name={p.name} size={34} />
                 <span>
                   <strong>
@@ -469,7 +484,7 @@ export function SignIn({
                   <small>{p.description}</small>
                 </span>
                 <ChevronRight size={16} />
-              </button>
+              </UnstyledButton>
             ))}
         </div>
         {pending && <LoaderCircle className="spin" />}

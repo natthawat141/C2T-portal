@@ -1,4 +1,7 @@
-import { NativeSelect, Text, Textarea, TextInput } from "@mantine/core";
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { AdminDate } from "@/components/ui/AdminDate";
+import { Text, Textarea, TextInput, NumberInput } from "@mantine/core";
+
 import type { Meeting } from "@/api/cohortTypes";
 import { dateInput } from "@/shared/dates";
 import type { Editor } from "@/shared/editing";
@@ -13,8 +16,9 @@ export function EditorFields({
   if (editor === "cohort")
     return (
       <>
-        <TextInput
-          type="number"
+        <NumberInput
+          role="spinbutton"
+          allowDecimal={false}
           label="เลขรุ่น"
           name="number"
           min={1}
@@ -29,7 +33,7 @@ export function EditorFields({
       <>
         <TextInput name="name" label="ชื่อที่ลงทะเบียน" maxLength={100} required />
         <TextInput name="contact" label="อีเมลหรือเบอร์โทร" required />
-        <NativeSelect
+        <AdminSelect
           name="status"
           label="สิทธิ์เข้าใช้"
           data={[
@@ -55,18 +59,18 @@ export function EditorFields({
         required
         maxLength={150}
       />
-      <TextInput
+      <AdminDate
         label="เริ่ม (เวลากรุงเทพฯ)"
         name="startsAt"
         defaultValue={draft ? dateInput(draft.startsAt) : undefined}
-        type="datetime-local"
+        withTime
         required
       />
-      <TextInput
+      <AdminDate
         label="สิ้นสุด (เวลากรุงเทพฯ)"
         name="endsAt"
         defaultValue={draft ? dateInput(draft.endsAt) : undefined}
-        type="datetime-local"
+        withTime
         required
       />
       <Textarea name="description" label="รายละเอียด" maxLength={2000} />

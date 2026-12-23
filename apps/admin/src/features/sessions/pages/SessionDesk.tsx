@@ -1,3 +1,6 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { AdminDate } from "@/components/ui/AdminDate";
 import { TeamResults } from "../components/TeamResults";
 import { Appeals } from "../components/Appeals";
 import { useWorkClock } from "@/hooks/useWorkClock";
@@ -10,7 +13,6 @@ import {
   Checkbox,
   Group,
   Modal,
-  NativeSelect,
   Paper,
   SegmentedControl,
   Stack,
@@ -18,7 +20,10 @@ import {
   Text,
   TextInput,
   ThemeIcon,
+  NumberInput,
+  Anchor as MantineAnchor,
 } from "@mantine/core";
+
 import { Inbox, Phone, Search } from "lucide-react";
 import type { Detail, Mark, Call } from "@/api/cohortTypes";
 import { message } from "@/api/staffApi";
@@ -54,10 +59,13 @@ function Contact({ contact }: { contact?: string }) {
     );
   const mail = contact.includes("@");
   return (
-    <a className="staff-contact" href={(mail ? "mailto:" : "tel:") + contact}>
+    <MantineAnchor
+      className="staff-contact"
+      href={(mail ? "mailto:" : "tel:") + contact}
+    >
       {!mail && <Phone size={15} />}
       {contact}
-    </a>
+    </MantineAnchor>
   );
 }
 function filters<T extends string>(options: Record<T, string>) {
@@ -237,14 +245,14 @@ export function SessionDesk({
           <Alert color="orange">ตรวจรายชื่อคาบเก่ากับต้นฉบับก่อนประกาศคะแนน</Alert>
         )}
         <Group align="flex-end" gap="md">
-          <NativeSelect
+          <AdminSelect
             label="คาบเรียน"
             size="md"
             miw={0}
             flex="1 1 280px"
             value={event.id}
-            onChange={(e) => {
-              update(e.currentTarget.value, "");
+            onChange={(nextValue) => {
+              update(nextValue, "");
               save.reset();
             }}
             data={events.map((s) => ({
@@ -281,11 +289,11 @@ export function SessionDesk({
                 flex="1 1 210px"
                 miw={0}
               />
-              <NativeSelect
+              <AdminSelect
                 aria-label="กรองสถานะ"
                 data={filters({ "": "ทุกสถานะ", ...statuses })}
                 value={state}
-                onChange={(e) => update(event.id, e.currentTarget.value)}
+                onChange={(nextValue) => update(event.id, nextValue)}
               />
             </Group>
             {save.isSuccess && (
@@ -407,10 +415,12 @@ export function SessionDesk({
                     </div>
                     {scoring ? (
                       <>
-                        <TextInput
+                        <NumberInput
+                          role="spinbutton"
+                          allowDecimal={false}
                           name="points"
                           label="คะแนนเต็ม 100"
-                          type="number"
+
                           min={0}
                           max={100}
                           step={1}
@@ -446,23 +456,20 @@ export function SessionDesk({
                       </>
                     ) : (
                       <>
-                        <NativeSelect
+                        <AdminSelect
                           label="ผลการติดต่อ"
                           required
                           name="outcome"
                           data={filters({ "": "เลือกผลการติดต่อ", ...outcomes })}
                           defaultValue={editing.call?.outcome ?? ""}
-                          onChange={(e) =>
-                            setRetry(e.currentTarget.value === "retry")
+                          onChange={(nextValue) =>
+                            setRetry(nextValue === "retry")
                           }
                         />
                         {data.callHistory?.some(
                           (h) => h.enrollmentId === editing.member.id,
                         ) && (
-                          <details>
-                            <summary style={{ cursor: "pointer" }}>
-                              ประวัติการติดตาม
-                            </summary>
+                          <Disclosure summary={<>ประวัติการติดตาม</>}>
                             {data.callHistory
                               .filter(
                                 (h) => h.enrollmentId === editing.member.id,
@@ -473,12 +480,12 @@ export function SessionDesk({
                                   {outcomes[h.outcome]}
                                 </Text>
                               ))}
-                          </details>
+                          </Disclosure>
                         )}
                         {retry && (
-                          <TextInput
+                          <AdminDate
                             name="nextAt"
-                            type="datetime-local"
+                            withTime
                             required
                             label="โทรซ้ำเมื่อไร (เวลาไทย)"
                             description="เลือกเวลาในอนาคตก่อนจบคาบ"

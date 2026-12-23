@@ -1,3 +1,5 @@
+import { Disclosure } from "@/components/ui/Disclosure";
+import { UnstyledButton } from "@mantine/core";
 import { ChevronRight, PenLine, Settings2 } from "lucide-react";
 import {
   useOffice,
@@ -181,12 +183,14 @@ export function CohortHome({
               ).length;
               return (
                 <div className="cohort-link" key={e.id}>
-                  <button onClick={() => go({ view: "schedule", id: e.id })}>
+                  <UnstyledButton
+                    onClick={() => go({ view: "schedule", id: e.id })}
+                  >
                     <strong>{e.title}</strong>
                     <small>
                       {dateTime(e.starts)} น. · {e.venue}
                     </small>
-                  </button>
+                  </UnstyledButton>
                   <span>
                     {e.checkin === "waiting"
                       ? e.respond === false
@@ -221,27 +225,26 @@ export function CohortHome({
             {todo
               .filter((x) => d.context.pages.includes(x.route.view))
               .map((x) => (
-                <button
+                <UnstyledButton
                   className="cohort-index"
                   key={x.title}
                   onClick={() => go(x.route)}
                 >
                   {x.title}
                   <ChevronRight size={15} />
-                </button>
+                </UnstyledButton>
               ))}
             {!todo.length && <p>ไม่มีรายการที่ต้องจัดการเพิ่มเติม</p>}
-            <details>
-              <summary>ความพร้อมก่อนจบรุ่น</summary>
+            <Disclosure summary={<> ความพร้อมก่อนจบรุ่น </>}>
               <CloseSummary />
-            </details>
+            </Disclosure>
           </div>
           <aside>
             <h3>จัดการรุ่น {cfg.number}</h3>
             {jumps.map(({ route, count, title }) => {
               const [text, Icon] = links[route.view];
               return (
-                <button
+                <UnstyledButton
                   className="cohort-index"
                   key={route.view}
                   onClick={() => go(route)}
@@ -250,7 +253,7 @@ export function CohortHome({
                   <span>{title || text}</span>
                   <small>{count}</small>
                   <ChevronRight size={13} />
-                </button>
+                </UnstyledButton>
               );
             })}
             <h3>เมนูสมาชิกที่เปิดอยู่</h3>

@@ -8,7 +8,9 @@ import {
   type FormEvent,
   type ComponentProps,
 } from "react";
+import { AdminDate } from "@/components/ui/AdminDate";
 import {
+  NumberInput,
   Menu,
   Modal,
   Drawer,
@@ -18,7 +20,14 @@ import {
   TextInput,
   Textarea,
   Tooltip,
+  Button as MantineButton,
+  Tabs as MantineTabs,
+  Avatar as MantineAvatar,
+  Badge as MantineBadge,
+  ActionIcon as MantineActionIcon,
+  UnstyledButton,
 } from "@mantine/core";
+
 import {
   ArrowLeft,
   ChevronsUpDown,
@@ -62,14 +71,14 @@ export function Button({
   kind?: "primary" | "danger" | "flat" | "quiet" | "";
 }) {
   return (
-    <button
+    <MantineButton
       type="button"
       className={"btn " + kind + " " + className}
       {...props}
     >
       {Icon && <Icon size={15} aria-hidden />}
       {children}
-    </button>
+    </MantineButton>
   );
 }
 export function IconButton({
@@ -79,9 +88,14 @@ export function IconButton({
 }: ComponentProps<"button"> & { icon: LucideIcon; title: string }) {
   return (
     <Tooltip label={title} openDelay={400}>
-      <button type="button" className="iconbtn" aria-label={title} {...props}>
+      <MantineActionIcon
+        type="button"
+        className="iconbtn"
+        aria-label={title}
+        {...props}
+      >
         <Icon size={16} />
-      </button>
+      </MantineActionIcon>
     </Tooltip>
   );
 }
@@ -93,10 +107,17 @@ export function Badge({
   children?: ReactNode;
 }) {
   return (
-    <span className={"badge " + tone(value)}>
-      <i />
+    <MantineBadge
+      variant="dot"
+      color={tone(value) || "gray"}
+      className="badge"
+      fw={450}
+      tt="none"
+      px={0}
+      styles={{ root: { border: 0, background: "transparent" } }}
+    >
       {children ?? label(value)}
-    </span>
+    </MantineBadge>
   );
 }
 export function Avatar({
@@ -117,17 +138,23 @@ export function Avatar({
     .toUpperCase();
   const color = Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0) % 8;
   return (
-    <span
+    <MantineAvatar
+      component="span"
       aria-hidden
+      size={size}
+      radius="xl"
       className={"avatar av" + color}
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.max(10, size * 0.395),
+      styles={{
+        placeholder: {
+          background: "transparent",
+          color: "inherit",
+          fontSize: Math.max(10, size * 0.395),
+          fontWeight: 540,
+        },
       }}
     >
       {letters || "–"}
-    </span>
+    </MantineAvatar>
   );
 }
 export function Name({
@@ -270,10 +297,10 @@ export function Header({
           )}
           {back ? (
             <>
-              <button className="crumb" onClick={() => go(back)}>
+              <UnstyledButton className="crumb" onClick={() => go(back)}>
                 <ArrowLeft size={16} />
                 {links[back.view][0]}
-              </button>
+              </UnstyledButton>
               <ChevronRight className="slash" size={14} />
             </>
           ) : (
@@ -303,11 +330,14 @@ export function Header({
                   run: () => switchContext(c),
                 }))}
                 trigger={
-                  <button className="cohort-picker" aria-label="เปลี่ยนรุ่น">
+                  <UnstyledButton
+                    className="cohort-picker"
+                    aria-label="เปลี่ยนรุ่น"
+                  >
                     <span>รุ่น {d.cohort.number}</span>
                     <span> · {d.cohort.label}</span>
                     <ChevronDown size={13} />
-                  </button>
+                  </UnstyledButton>
                 }
               />
             ))}
@@ -353,14 +383,14 @@ export function EventPick({
           }),
       }))}
       trigger={
-        <button className="event-picker">
+        <UnstyledButton className="event-picker">
           <CalendarDays size={15} />
           <span>
             {items.find((e) => e.id === current)?.title ?? "เลือกกิจกรรม"}
           </span>
           <span>{day(items.find((e) => e.id === current)?.starts)}</span>
           <ChevronDown size={14} />
-        </button>
+        </UnstyledButton>
       }
     />
   );
@@ -391,24 +421,36 @@ export function Tabs({
         target.left - box.left + (target.width - box.width) / 2;
   }, [active]);
   return (
-    <div className="tabs" ref={strip}>
-      {tabs.map(
-        (t) =>
-          t && (
-            <button
-              key={t.id}
-              data-tour-tab={t.id}
-              className={t.id === active ? "selected" : ""}
-              aria-pressed={active === t.id}
-              onClick={() => onChange(t.id)}
-            >
-              {t.icon && <t.icon size={15} />}
-              {t.label}
-              {t.count !== undefined && <span>{t.count}</span>}
-            </button>
-          ),
-      )}
-    </div>
+    <MantineTabs
+      value={active}
+      onChange={(id) => {
+        if (id !== null) onChange(id);
+      }}
+      className="office-tabs"
+      unstyled
+    >
+      <MantineTabs.List className="tabs" ref={strip}>
+        {tabs.map(
+          (t) =>
+            t && (
+              <MantineTabs.Tab
+                key={t.id}
+                value={t.id}
+                data-tour-tab={t.id}
+                className={t.id === active ? "selected" : ""}
+                leftSection={t.icon && <t.icon size={15} />}
+                rightSection={
+                  t.count !== undefined && (
+                    <span className="tab-count">{t.count}</span>
+                  )
+                }
+              >
+                {t.label}
+              </MantineTabs.Tab>
+            ),
+        )}
+      </MantineTabs.List>
+    </MantineTabs>
   );
 }
 export function SearchBox({
@@ -423,21 +465,26 @@ export function SearchBox({
   autoFocus?: boolean;
 }) {
   return (
-    <label className="searchbox">
-      <Search size={15} />
-      <input
-        value={value}
-        autoFocus={autoFocus}
-        aria-label={placeholder}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.currentTarget.value)}
-      />
-      {!!value && (
-        <button aria-label="ล้างคำค้น" type="button" onClick={() => onChange("")}>
-          <X size={13} />
-        </button>
-      )}
-    </label>
+    <TextInput
+      className="searchbox"
+      value={value}
+      autoFocus={autoFocus}
+      aria-label={placeholder}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.currentTarget.value)}
+      leftSection={<Search size={15} />}
+      rightSection={
+        value ? (
+          <MantineActionIcon
+            aria-label="ล้างคำค้น"
+            size="sm"
+            onClick={() => onChange("")}
+          >
+            <X size={13} />
+          </MantineActionIcon>
+        ) : null
+      }
+    />
   );
 }
 export function Empty({
@@ -558,35 +605,34 @@ export function FieldControl({
     );
   if (f.type === "time" || f.type === "date")
     return (
-      <TextInput
+      <AdminDate
         {...props}
-        type={f.type === "time" ? "datetime-local" : "date"}
+        withTime={f.type === "time"}
         value={dateInput(value).slice(0, f.type === "time" ? 16 : 10)}
-        onChange={(e) =>
+        onChange={(text) =>
           change(
-            e.target.value
-              ? fromInput(e.target.value + (f.type === "time" ? "" : "T00:00"))
-              : "",
+            text ? fromInput(text + (f.type === "time" ? "" : "T00:00")) : "",
           )
         }
+      />
+    );
+  if (f.type === "number")
+    return (
+      <NumberInput
+        {...props}
+        role="spinbutton"
+        value={value}
+        min={f.min}
+        max={f.max}
+        onChange={(n) => change(String(n))}
       />
     );
   return (
     <TextInput
       {...props}
       value={value}
-      min={f.min}
-      max={f.max}
       maxLength={f.max ?? 250}
-      type={
-        f.type === "number"
-          ? "number"
-          : f.type === "email"
-            ? "email"
-            : f.type === "url"
-              ? "url"
-              : "text"
-      }
+      type={f.type === "email" ? "email" : f.type === "url" ? "url" : "text"}
       onChange={(e) => change(e.currentTarget.value)}
     />
   );

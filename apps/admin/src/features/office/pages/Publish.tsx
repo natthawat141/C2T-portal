@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Checkbox } from "@mantine/core";
+import { Checkbox, UnstyledButton } from "@mantine/core";
+
 import { Send, Users, RotateCw } from "lucide-react";
 import type {
   AudienceRow,
@@ -214,7 +215,7 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
                 value={selected.length - picked.length + " รายการ"}
               />
               {!!noRM && (
-                <button
+                <UnstyledButton
                   className="line-row"
                   onClick={() => {
                     search("");
@@ -222,10 +223,10 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
                   }}
                 >
                   ยังไม่มี RM <b>{noRM} คน</b>
-                </button>
+                </UnstyledButton>
               )}
               {!!noContact && (
-                <button
+                <UnstyledButton
                   className="line-row"
                   onClick={() => {
                     search("");
@@ -233,7 +234,7 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
                   }}
                 >
                   ไม่มีเบอร์ติดต่อ <b>{noContact} คน</b>
-                </button>
+                </UnstyledButton>
               )}
               {duplicate.length > 0 && (
                 <p>สมาชิกซ้ำจะได้รับคำเชิญครั้งเดียว โดยให้ RM จากรุ่นผู้จัดติดตามก่อน</p>

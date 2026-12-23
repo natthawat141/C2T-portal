@@ -1,3 +1,5 @@
+import { Disclosure } from "@/components/ui/Disclosure";
+import { Table as MantineTable } from "@mantine/core";
 import { useCallback, useState } from "react";
 import { Tour, type Transport, type SummaryRow } from "@c2t/guide/tour";
 import { api } from "../services/http";
@@ -10,9 +12,9 @@ function Aggregate({ actor }: { actor: OfficeContext }) {
   const [rows, read] = useState<SummaryRow[]>();
   const [error, warn] = useState(false);
   return (
-    <details
-      onToggle={(e) => {
-        if (e.currentTarget.open) {
+    <Disclosure
+      onToggle={(expanded) => {
+        if (expanded) {
           warn(false);
           api
             .tourSummary<SummaryRow[]>(actor)
@@ -20,8 +22,8 @@ function Aggregate({ actor }: { actor: OfficeContext }) {
             .catch(() => warn(true));
         }
       }}
+      summary={<> จุดที่ผู้ใช้หยุดเรียนในรุ่นนี้ </>}
     >
-      <summary>จุดที่ผู้ใช้หยุดเรียนในรุ่นนี้</summary>
       {error ? (
         "โหลดข้อมูลไม่สำเร็จ"
       ) : !rows ? (
@@ -33,26 +35,28 @@ function Aggregate({ actor }: { actor: OfficeContext }) {
           <small>
             สถานะล่าสุดของแต่ละบัญชีตามบทบาท การหยุดอาจเกิดจากข้ามหรือเปลี่ยนหน้า
           </small>
-          <table>
-            <thead>
-              <tr>
-                <th>บทบาท</th>
-                <th>ขั้น</th>
-                <th>สถานะ</th>
-                <th>คน</th>
-              </tr>
-            </thead>
-            <tbody>
+          <MantineTable>
+            <MantineTable.Thead>
+              <MantineTable.Tr>
+                <MantineTable.Th>บทบาท</MantineTable.Th>
+                <MantineTable.Th>ขั้น</MantineTable.Th>
+                <MantineTable.Th>สถานะ</MantineTable.Th>
+                <MantineTable.Th>คน</MantineTable.Th>
+              </MantineTable.Tr>
+            </MantineTable.Thead>
+            <MantineTable.Tbody>
               {rows.map((r, i) => (
-                <tr key={i}>
-                  <td>
+                <MantineTable.Tr key={i}>
+                  <MantineTable.Td>
                     {r.surface === "inbox"
                       ? "แชต"
                       : (d.matrix.find((x) => x.role === r.role)?.title ??
                         r.role)}
-                  </td>
-                  <td>{r.state === "done" ? "—" : r.step + 1}</td>
-                  <td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>
+                    {r.state === "done" ? "—" : r.step + 1}
+                  </MantineTable.Td>
+                  <MantineTable.Td>
                     {
                       {
                         active: "ยังไม่จบ",
@@ -61,15 +65,15 @@ function Aggregate({ actor }: { actor: OfficeContext }) {
                         stuck: "ติดขั้นนี้",
                       }[r.state]
                     }
-                  </td>
-                  <td>{r.count}</td>
-                </tr>
+                  </MantineTable.Td>
+                  <MantineTable.Td>{r.count}</MantineTable.Td>
+                </MantineTable.Tr>
               ))}
-            </tbody>
-          </table>
+            </MantineTable.Tbody>
+          </MantineTable>
         </>
       )}
-    </details>
+    </Disclosure>
   );
 }
 export default function OfficeTour({

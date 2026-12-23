@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Linter } from "eslint";
+import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { boundaries } from "../scripts/import-boundaries.mjs";
 
@@ -59,4 +59,49 @@ test("member shared logic can use portable UI and types without the web shell", 
   check(file, 'import "./agenda.css"', "web");
   check(file, 'import "react-router"', "web");
   check(file, 'import "@/app/App"', "web");
+});
+
+test("Admin uses the shared theme and Mantine controls, allowing hidden form values", async () => {
+  const eslint = new ESLint();
+  const violations = async (filePath, code) => {
+    const [result] = await eslint.lintText(code, { filePath });
+    assert.equal(result.fatalErrorCount, 0);
+    return result.messages.filter((m) =>
+      ["no-restricted-syntax", "no-restricted-imports"].includes(m.ruleId),
+    ).length;
+  };
+  const office = "apps/admin/src/features/office/pages/Example.tsx";
+  for (const name of [
+    "select",
+    "NativeSelect",
+    "button",
+    "input",
+    "textarea",
+    "progress",
+    "table",
+    "details",
+  ]) {
+    assert.equal(
+      await violations(office, "const field = <" + name + " />"),
+      1,
+      name,
+    );
+  }
+  assert.equal(
+    await violations(
+      office,
+      'const field = <><AdminSelect/><input type="hidden" name="id" /></>',
+    ),
+    0,
+  );
+  const duplicate = 'import {createTheme as localTheme} from "@mantine/core"';
+  assert.equal(
+    await violations("apps/admin/src/features/office/local.ts", duplicate),
+    1,
+  );
+  assert.equal(await violations("apps/admin/src/app/theme.ts", duplicate), 0);
+  assert.equal(
+    await violations("apps/member/src/main.tsx", "const field = <select />"),
+    0,
+  );
 });

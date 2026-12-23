@@ -64,10 +64,10 @@
 .cohort-link {
   flex-wrap: wrap;
 }
-.cohort-layout summary {
+.cohort-layout .mantine-Accordion-label {
   cursor: pointer;
 }
-.cohort-layout details,
+.cohort-layout .mantine-Accordion-root,
 .cohort-close {
   padding-top: 22px;
 }

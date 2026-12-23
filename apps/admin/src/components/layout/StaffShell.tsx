@@ -1,3 +1,4 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import { useState, type ReactNode } from "react";
 import { Spotlight, spotlight } from "@mantine/spotlight";
 import type { Detail } from "@/api/cohortTypes";
@@ -6,9 +7,10 @@ import {
   ActionIcon,
   Button,
   Drawer,
-  NativeSelect,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
+
 import { useMediaQuery, useSessionStorage } from "@mantine/hooks";
 import {
   BriefcaseBusiness,
@@ -183,7 +185,7 @@ export function StaffShell({
         )}
       </div>
       <Tooltip label="ค้นหา" disabled={!mini} position="right">
-        <button
+        <UnstyledButton
           type="button"
           className="staff-find"
           aria-label="ค้นหางาน"
@@ -198,7 +200,7 @@ export function StaffShell({
               ค้นหา<kbd>⌘ K</kbd>
             </>
           )}
-        </button>
+        </UnstyledButton>
       </Tooltip>
       <div className="staff-links">
         {links(category, "งานประจำรุ่น")}
@@ -224,7 +226,7 @@ export function StaffShell({
           </div>
         )}
         <Tooltip label="ออกจากระบบ" disabled={!mini} position="right">
-          <button
+          <UnstyledButton
             type="button"
             aria-label="ออกจากระบบ"
             disabled={busy || signingOut}
@@ -232,7 +234,7 @@ export function StaffShell({
           >
             <LogOut size={19} />
             {!mini && (signingOut ? "กำลังออกจากระบบ" : "ออกจากระบบ")}
-          </button>
+          </UnstyledButton>
         </Tooltip>
       </div>
     </div>
@@ -291,7 +293,7 @@ export function StaffShell({
           </div>
           <div className="staff-tools" data-has-cohort={!!cohort || undefined}>
             {cohort && (
-              <NativeSelect
+              <AdminSelect
                 aria-label="รุ่นเรียน"
                 disabled={busy}
                 value={cohort.id}
@@ -299,7 +301,7 @@ export function StaffShell({
                   value: c.id,
                   label: "รุ่น " + c.number + " · " + c.label,
                 }))}
-                onChange={(e) => select(e.currentTarget.value)}
+                onChange={(nextValue) => select(nextValue)}
               />
             )}
             <Tooltip label="โหลดข้อมูลใหม่">

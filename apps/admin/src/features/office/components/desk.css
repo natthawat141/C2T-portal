@@ -155,7 +155,7 @@
   font-size: 14px;
   margin: 0 0 16px;
 }
-.desk-guide summary {
+.desk-guide .mantine-Accordion-label {
   cursor: pointer;
   width: fit-content;
   color: var(--accent);

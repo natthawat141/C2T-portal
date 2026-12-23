@@ -1,3 +1,4 @@
+import { Anchor as MantineAnchor } from "@mantine/core";
 import { CohortHome, CloseSummary } from "./CohortHome";
 import {
   Check,
@@ -572,12 +573,14 @@ export function ByEvent() {
             value: (r) => r.due,
             cell: (r) =>
               r.due && work ? (
-                <button
+                <MantineAnchor
+                  component="button"
+                  type="button"
                   className="text-link"
                   onClick={() => go({ view: "queue", event: r.id })}
                 >
                   {r.due} คน
-                </button>
+                </MantineAnchor>
               ) : (
                 r.due
               ),

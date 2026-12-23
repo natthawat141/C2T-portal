@@ -1,3 +1,4 @@
+import { UnstyledButton, Anchor as MantineAnchor } from "@mantine/core";
 import type { Person } from "@c2t/types/office";
 import { useOffice, byId, dateTime, label } from "../lib/context";
 import { useAssignment } from "../lib/assign";
@@ -28,7 +29,7 @@ export function MemberOverview({
             s.pages.includes("members"),
         );
         return (
-          <button
+          <UnstyledButton
             key={c.id}
             disabled={!next}
             className="line-row"
@@ -37,7 +38,7 @@ export function MemberOverview({
             }
           >
             รุ่น {c.number} · {c.label} <span>ดูทะเบียน →</span>
-          </button>
+          </UnstyledButton>
         );
       })}
     </section>
@@ -163,20 +164,20 @@ export function MemberOverview({
           )}
         </div>
         {!m.activated && can("member.access") && (
-          <button
+          <UnstyledButton
             className="line-row"
             onClick={() =>
               go({ view: "members", tab: "access", query: m.name })
             }
           >
             <span>ยังไม่เข้าใช้งาน</span>ตรวจคำเชิญ →
-          </button>
+          </UnstyledButton>
         )}
         {d.context.pages.includes("tasks") && (
           <>
             <h3>งานติดตาม · ค้าง {jobs.filter((t) => !closed(t)).length} งาน</h3>
             {jobs.map((t) => (
-              <button
+              <UnstyledButton
                 key={t.id}
                 className="line-row member-job"
                 onClick={() =>
@@ -201,33 +202,33 @@ export function MemberOverview({
                   {closed(t) ? "สิ้นสุด " : "กำหนด "}
                   {dateTime(t.ended ?? t.due)} →
                 </small>
-              </button>
+              </UnstyledButton>
             ))}
             {!jobs.length && <p>ยังไม่มีงานติดตามในรุ่นนี้</p>}
           </>
         )}
         {!!cases.length && (
-          <button className="line-row" onClick={() => select("cases")}>
+          <UnstyledButton className="line-row" onClick={() => select("cases")}>
             <span>เคสบริการที่ยังเปิด</span>
             {cases.length} เรื่อง →
-          </button>
+          </UnstyledButton>
         )}
         {!!needs.length && (
-          <button className="line-row" onClick={() => select("needs")}>
+          <UnstyledButton className="line-row" onClick={() => select("needs")}>
             <span>คำขอรอดำเนินการ</span>
             {needs.length} เรื่อง →
-          </button>
+          </UnstyledButton>
         )}
         {d.context.pages.includes("deals") &&
           deals.map((t) => (
-            <button
+            <UnstyledButton
               key={t.id}
               className="line-row"
               onClick={() => go({ view: "deals", id: t.id })}
             >
               <span>{t.topic}</span>
               <Badge value={t.stage} />
-            </button>
+            </UnstyledButton>
           ))}
       </section>
       <section>
@@ -239,36 +240,47 @@ export function MemberOverview({
         </div>
         <Activity items={latest} empty="ยังไม่มีประวัติการติดต่อในรุ่นนี้" />
         {latest.length > 0 && (
-          <button className="op-link" onClick={() => select("activity")}>
+          <MantineAnchor
+            component="button"
+            type="button"
+            className="op-link"
+            onClick={() => select("activity")}
+          >
             ดูประวัติทั้งหมด →
-          </button>
+          </MantineAnchor>
         )}
       </section>
       <section>
         <h2>การเรียนและการเข้าร่วม</h2>
         {next && (
-          <button className="line-row" onClick={() => select("schedule")}>
+          <UnstyledButton
+            className="line-row"
+            onClick={() => select("schedule")}
+          >
             <span>นัดถัดไป · {next.title}</span>
             {dateTime(next.starts)} ·{" "}
             {rsvp === "pending" ? "ยังไม่ตอบ" : label(rsvp || "")} →
-          </button>
+          </UnstyledButton>
         )}
-        <button className="line-row" onClick={() => select("schedule")}>
+        <UnstyledButton className="line-row" onClick={() => select("schedule")}>
           <span>เข้าเรียนคาบบังคับที่ปิดรอบแล้ว</span>
           {lessons.length
             ? here + " / " + lessons.length + " ครั้ง"
             : "ยังไม่มีผลเช็กชื่อ"}{" "}
           →
-        </button>
+        </UnstyledButton>
         {polls.length > 0 && (
-          <button className="line-row" onClick={() => select("surveys")}>
+          <UnstyledButton
+            className="line-row"
+            onClick={() => select("surveys")}
+          >
             <span>แบบสำรวจที่ระบุตัวผู้ตอบ</span>
             {
               polls.filter((s) => s.answers.some((a) => a.person === m.id))
                 .length
             }{" "}
             / {polls.length} ชุด →
-          </button>
+          </UnstyledButton>
         )}
         {transcript && (
           <>

@@ -1,3 +1,13 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { AdminDate } from "@/components/ui/AdminDate";
+import {
+  TextInput,
+  Textarea,
+  Checkbox,
+  NumberInput,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { audiences } from "../lib/survey";
 import { useState } from "react";
 import {
@@ -369,20 +379,21 @@ export function SurveyEditor({
             <main>
               <div className="survey-line">
                 <h2>คำถาม ({items.length})</h2>
-                <select
+                <AdminSelect
                   aria-label="เลือกแม่แบบ"
                   value=""
-                  onChange={(e) => apply(e.target.value)}
-                >
-                  <option value="">เลือกแม่แบบ</option>
-                  <option value="before">ก่อนเรียน</option>
-                  <option value="after">หลังกิจกรรม</option>
-                  <option value="later">ติดตามผลดูงาน</option>
-                </select>
+                  onChange={(nextValue) => apply(nextValue)}
+                  data={[
+                    { value: "", label: "เลือกแม่แบบ" },
+                    { value: "before", label: "ก่อนเรียน" },
+                    { value: "after", label: "หลังกิจกรรม" },
+                    { value: "later", label: "ติดตามผลดูงาน" },
+                  ]}
+                />
               </div>
               <label>
                 ชื่อแบบสำรวจ
-                <input
+                <TextInput
                   value={v.title}
                   maxLength={160}
                   placeholder="เช่น ประสบการณ์หลังดูงาน ครั้งที่ 2"
@@ -391,7 +402,7 @@ export function SurveyEditor({
               </label>
               <label>
                 วัตถุประสงค์ที่สมาชิกเห็น
-                <textarea
+                <Textarea
                   rows={2}
                   maxLength={500}
                   value={v.purpose}
@@ -438,7 +449,7 @@ export function SurveyEditor({
                       </div>
                     </div>
                     <div className="survey-line">
-                      <input
+                      <TextInput
                         aria-label={"คำถามข้อ " + (i + 1)}
                         className="survey-grow"
                         placeholder="พิมพ์คำถาม"
@@ -446,26 +457,24 @@ export function SurveyEditor({
                         maxLength={500}
                         onChange={(e) => change(i, { title: e.target.value })}
                       />
-                      <select
+                      <AdminSelect
                         aria-label={"ประเภทข้อ " + (i + 1)}
                         value={item.type}
-                        onChange={(e) =>
+                        onChange={(nextValue) =>
                           change(i, {
-                            type: e.target.value as Question["type"],
+                            type: nextValue as Question["type"],
                           })
                         }
-                      >
-                        {Object.entries(kinds).map(([key, name]) => (
-                          <option key={key} value={key}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
+                        data={Object.entries(kinds).map(([value, label]) => ({
+                          value,
+                          label,
+                        }))}
+                      />
                     </div>
                     {hasChoices(item) && (
                       <label>
                         ตัวเลือก บรรทัดละหนึ่งข้อ
-                        <textarea
+                        <Textarea
                           value={item.choices}
                           maxLength={3000}
                           rows={3}
@@ -478,7 +487,7 @@ export function SurveyEditor({
                     )}
                     <div className="survey-line">
                       <label className="survey-check">
-                        <input
+                        <Checkbox
                           type="checkbox"
                           checked={item.required}
                           onChange={(e) =>
@@ -488,49 +497,53 @@ export function SurveyEditor({
                         บังคับตอบ
                       </label>
                       {(earlier.length > 0 || item.depends) && (
-                        <select
+                        <AdminSelect
                           aria-label={"เงื่อนไขข้อ " + (i + 1)}
                           value={item.depends}
-                          onChange={(e) =>
-                            change(i, { depends: e.target.value, equals: "" })
+                          onChange={(nextValue) =>
+                            change(i, { depends: nextValue, equals: "" })
                           }
-                        >
-                          <option value="">ถามทุกคน</option>
-                          {earlier.map((x) => (
-                            <option value={x.id} key={x.id}>
-                              ถามเมื่อข้อ {items.indexOf(x) + 1} ตอบ
-                            </option>
-                          ))}
-                        </select>
+                          data={[
+                            { value: "", label: "ถามทุกคน" },
+                            ...earlier.map((x) => ({
+                              value: x.id,
+                              label:
+                                "ถามเมื่อข้อ " + (items.indexOf(x) + 1) + " ตอบ",
+                            })),
+                          ]}
+                        />
                       )}
                       {item.depends && (
-                        <select
+                        <AdminSelect
                           aria-label={"คำตอบตามเงื่อนไขข้อ " + (i + 1)}
                           value={item.equals}
-                          onChange={(e) =>
-                            change(i, { equals: e.target.value })
+                          onChange={(nextValue) =>
+                            change(i, { equals: nextValue })
                           }
-                        >
-                          <option value="">เลือกคำตอบ</option>
-                          {choices(parent?.choices || "").map((x, n) => (
-                            <option key={n}>{x}</option>
-                          ))}
-                        </select>
+                          data={[
+                            { value: "", label: "เลือกคำตอบ" },
+                            ...Array.from(
+                              new Set(choices(parent?.choices || "")),
+                            ).map((x) => ({
+                              value: x,
+                              label: x,
+                            })),
+                          ]}
+                        />
                       )}
                     </div>
-                    <details>
-                      <summary>คำแปล 中文 / English</summary>
+                    <Disclosure summary={<> คำแปล 中文 / English </>}>
                       {(["zh", "en"] as const).map((l) => (
                         <label key={l}>
                           {l === "zh" ? "ภาษาจีน" : "ภาษาอังกฤษ"}
-                          <input
+                          <TextInput
                             aria-label={l + " " + (i + 1)}
                             value={item[l]}
                             maxLength={500}
                             onChange={(e) => change(i, { [l]: e.target.value })}
                           />
                           {hasChoices(item) && (
-                            <textarea
+                            <Textarea
                               aria-label={"ตัวเลือก " + l}
                               placeholder="เรียงตามตัวเลือกภาษาไทย"
                               value={
@@ -547,7 +560,7 @@ export function SurveyEditor({
                           )}
                         </label>
                       ))}
-                    </details>
+                    </Disclosure>
                   </div>
                 );
               })}
@@ -563,76 +576,70 @@ export function SurveyEditor({
               <h3>แจกแบบสำรวจ · รุ่น {d.cohort.number}</h3>
               <label>
                 กิจกรรม
-                <select
+                <AdminSelect
                   value={v.event}
-                  onChange={(e) => update({ event: e.target.value })}
-                >
-                  <option value="">เลือกกิจกรรม</option>
-                  {meetings.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {day(m.starts)} · {m.title}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(nextValue) => update({ event: nextValue })}
+                  data={[
+                    { value: "", label: "เลือกกิจกรรม" },
+                    ...meetings.map((m) => ({
+                      value: m.id,
+                      label: day(m.starts) + " · " + m.title,
+                    })),
+                  ]}
+                />
               </label>
               <label>
                 ผู้รับ
-                <select
+                <AdminSelect
                   value={v.audience}
-                  onChange={(e) =>
-                    update({ audience: e.target.value as typeof v.audience })
+                  onChange={(nextValue) =>
+                    update({ audience: nextValue as typeof v.audience })
                   }
-                >
-                  {Object.entries(audiences).map(([id, title]) => (
-                    <option key={id} value={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
+                  data={Object.entries(audiences).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                />
               </label>
               {v.audience === "group" && (
                 <label>
                   กลุ่มที่เผยแพร่แล้ว
-                  <select
+                  <AdminSelect
                     value={v.group}
-                    onChange={(e) => update({ group: e.target.value })}
-                  >
-                    <option value="">เลือกกลุ่ม</option>
-                    {d.teams
-                      .filter((t) => t.published > 0)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} · {t.published} คน
-                        </option>
-                      ))}
-                  </select>
+                    onChange={(nextValue) => update({ group: nextValue })}
+                    data={[
+                      { value: "", label: "เลือกกลุ่ม" },
+                      ...d.teams
+                        .filter((t) => t.published > 0)
+                        .map((t) => ({
+                          value: t.id,
+                          label: t.name + " · " + t.published + " คน",
+                        })),
+                    ]}
+                  />
                 </label>
               )}
               {v.audience === "present" && event?.checkin !== "closed" && (
                 <p className="survey-help">ต้องปิดรอบเช็กชื่อก่อนเปิดรับคำตอบ</p>
               )}
-              <label>
-                เริ่มรับอัตโนมัติ (ถ้าตั้งเวลา)
-                <input
-                  type="datetime-local"
-                  value={dateInput(v.starts)}
-                  onChange={(e) =>
-                    update({ starts: fromInput(e.target.value) })
-                  }
-                />
-              </label>
-              <label>
-                ปิดรับ (เวลาไทย)
-                <input
-                  type="datetime-local"
-                  value={dateInput(v.deadline)}
-                  onChange={(e) =>
-                    update({ deadline: fromInput(e.target.value) })
-                  }
-                />
-              </label>
+              <AdminDate
+                label="เริ่มรับอัตโนมัติ (ถ้าตั้งเวลา)"
+                withTime
+                value={dateInput(v.starts)}
+                onChange={(nextValue) =>
+                  update({ starts: fromInput(nextValue) })
+                }
+              />
+              <AdminDate
+                label="ปิดรับ (เวลาไทย)"
+                withTime
+                value={dateInput(v.deadline)}
+                onChange={(nextValue) =>
+                  update({ deadline: fromInput(nextValue) })
+                }
+              />
               <label className="survey-check">
-                <input
+                <Checkbox
                   type="checkbox"
                   checked={v.confidential}
                   onChange={(e) =>
@@ -648,12 +655,15 @@ export function SurveyEditor({
               ) : (
                 <label>
                   คะแนนเสริมเมื่อส่งครบ (0–10)
-                  <input
-                    type="number"
+                  <NumberInput
+                    role="spinbutton"
+                    allowDecimal={false}
                     min={0}
                     max={10}
                     value={v.credit}
-                    onChange={(e) => update({ credit: e.target.value })}
+                    onChange={(nextValue) =>
+                      update({ credit: String(nextValue) })
+                    }
                   />
                 </label>
               )}
@@ -663,7 +673,9 @@ export function SurveyEditor({
               {saved && (
                 <div className="survey-line">
                   <small>เก็บการแก้ไขในแท็บนี้แล้ว</small>
-                  <button
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="op-link"
                     onClick={() =>
                       edit({
@@ -679,7 +691,7 @@ export function SurveyEditor({
                     }
                   >
                     ล้าง
-                  </button>
+                  </MantineAnchor>
                 </div>
               )}
             </aside>

@@ -1,5 +1,11 @@
 import { EventNavigation } from "../components/EventNavigation";
-import { Checkbox } from "@mantine/core";
+import {
+  Checkbox,
+  UnstyledButton,
+  ActionIcon as MantineActionIcon,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
+
 import { Publish } from "./Publish";
 import { useState } from "react";
 import {
@@ -639,9 +645,14 @@ export function Schedule() {
         <Actions
           items={actions(e)}
           trigger={
-            <button className="more" aria-label="จัดการนัด">
+            <MantineActionIcon
+              variant="subtle"
+              size="sm"
+              className="more"
+              aria-label="จัดการนัด"
+            >
               <Ellipsis size={16} />
-            </button>
+            </MantineActionIcon>
           }
         />
       ),
@@ -778,13 +789,13 @@ function Month() {
               {d.meetings
                 .filter((m) => dateInput(m.starts).startsWith(dayStr))
                 .map((m) => (
-                  <button
+                  <UnstyledButton
                     key={m.id}
                     title={m.title}
                     onClick={() => patch({ id: m.id })}
                   >
                     <Badge value={m.state}>{time(m.starts)}</Badge> {m.title}
-                  </button>
+                  </UnstyledButton>
                 ))}
             </div>
           );
@@ -862,9 +873,9 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
         <Actions
           items={actions(e)}
           trigger={
-            <button className="iconbtn" aria-label="จัดการกิจกรรม">
+            <MantineActionIcon className="iconbtn" aria-label="จัดการกิจกรรม">
               <Ellipsis size={16} />
-            </button>
+            </MantineActionIcon>
           }
         />
       </Header>
@@ -872,14 +883,14 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
       {q.kind === "material" && e.material ? (
         <div className="op-pad">
           <h2>{e.title}</h2>
-          <a
+          <MantineAnchor
             href={e.material}
             target="_blank"
             rel="noreferrer"
             className="op-link"
           >
             เปิดเอกสารประกอบกิจกรรม ↗
-          </a>
+          </MantineAnchor>
         </div>
       ) : (
         <div className="detail">
@@ -923,7 +934,7 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
                         s === "failed" ? i.delivery === s : i.rsvp === s,
                       ).length;
                       return (
-                        <button
+                        <UnstyledButton
                           className="line-row"
                           key={s}
                           disabled={!n || !pages.includes("invitations")}
@@ -936,7 +947,7 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
                           {pages.includes("invitations") && (
                             <ChevronRight size={16} />
                           )}
-                        </button>
+                        </UnstyledButton>
                       );
                     })}
                     {(e.state === "done" || e.checkin !== "waiting") && (
@@ -1003,17 +1014,17 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
               {e.organizer && <DetailLine name="ผู้จัด" value={e.organizer} />}
               {e.contact && <DetailLine name="หน้างาน" value={e.contact} />}
               {e.material && (
-                <a
+                <MantineAnchor
                   className="row"
                   href={e.material}
                   target="_blank"
                   rel="noreferrer"
                 >
                   <ClipboardList size={15} /> เปิดเอกสาร
-                </a>
+                </MantineAnchor>
               )}
               {e.map && (
-                <a
+                <MantineAnchor
                   className="row"
                   href={e.map}
                   target="_blank"
@@ -1021,7 +1032,7 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
                 >
                   <MapPin size={15} />
                   เปิดแผนที่
-                </a>
+                </MantineAnchor>
               )}
             </section>
             <section>

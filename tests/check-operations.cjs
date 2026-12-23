@@ -215,7 +215,8 @@ async function check() {
     await lead.goto(base + "admin?view=groups&cohort=sim");
     await button(lead, "สร้างกลุ่ม");
     const form = lead.getByRole("dialog", { name: "สร้างกลุ่ม" });
-    await form.getByLabel("จำนวนกลุ่ม").selectOption("10");
+    await form.getByRole("combobox", { name: "จำนวนกลุ่ม" }).click();
+    await form.page().locator('[role=option]:visible[value="10"]').click();
     await form.getByLabel("ชื่อที่ใช้ก่อนหมายเลขกลุ่ม").fill("Group");
     await button(form, "สร้างกลุ่ม");
     await lead.getByText("สร้างแล้ว 10 กลุ่ม").waitFor();

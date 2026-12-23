@@ -53,8 +53,26 @@ async function chooseRole(picker, role) {
     await button(picker, "บทบาทเฉพาะทางและบัญชีทดสอบ");
   await button(picker, role);
 }
-const fill = (page, name, value) =>
-  page.locator('[name="' + name + '"]').fill(value);
+const fill = async (page, name, value) => {
+  const field = page.locator('[name="' + name + '"]');
+  if (name === "startsAt" || name === "endsAt") {
+    const [day, clock] = value.split("T");
+    const wrapper = field.locator("..");
+    const date = wrapper.locator(".mantine-DateInput-input");
+    await date.fill(day);
+    await date.blur();
+    await wrapper.locator("input[type=time]").fill(clock);
+    assert.equal(await field.inputValue(), value);
+  } else await field.fill(value);
+};
+async function choose(page, field, value) {
+  await field.click();
+  await page.locator('[role=option]:visible[value="' + value + '"]').click();
+}
+async function nextCohort(page) {
+  await page.getByRole("combobox", { name: "รุ่นเรียน" }).click();
+  await page.getByRole("option").nth(1).click();
+}
 const expectText = (page, text) =>
   page.getByText(text, { exact: true }).first().waitFor();
 async function check() {
@@ -93,11 +111,13 @@ async function check() {
     await grant(admin, "D", first.id);
     await grant(supervisor, "S", null);
     const staffCohort = async (number) => {
+      const selector = staff.getByRole("combobox", { name: "รุ่นเรียน" });
+      await selector.click();
       await staff
-        .getByRole("combobox", { name: "รุ่นเรียน" })
-        .locator("option")
+        .getByRole("option")
         .filter({ hasText: "รุ่น " + number + " ·" })
-        .waitFor({ state: "attached" });
+        .waitFor();
+      await selector.press("Escape");
       const row = await db.cohort.findUniqueOrThrow({ where: { number } });
       await grant(admin, "P", row.id);
       await grant(director, "D", row.id);
@@ -292,7 +312,11 @@ async function check() {
     await navigate(manager, "กลุ่มผู้เรียน");
     await button(manager, "สร้างกลุ่ม");
     const groupForm = manager.getByRole("dialog", { name: "สร้างกลุ่ม" });
-    await groupForm.getByLabel("จำนวนกลุ่ม").selectOption("10");
+    await choose(
+      manager,
+      groupForm.getByRole("combobox", { name: "จำนวนกลุ่ม" }),
+      "10",
+    );
     await groupForm.getByLabel("ชื่อที่ใช้ก่อนหมายเลขกลุ่ม").fill("Group");
     await button(groupForm, "สร้างกลุ่ม");
     await expectText(manager, "สร้างแล้ว 10 กลุ่ม");
@@ -360,12 +384,16 @@ async function check() {
     });
     await button(manager, "โหลดข้อมูลใหม่");
     await navigate(manager, "เช็กชื่อ");
-    await manager.locator("main select").first().selectOption(past.id);
+    await choose(
+      manager,
+      manager.getByRole("combobox", { name: "คาบเรียน" }),
+      past.id,
+    );
     await manager.reload();
     await expectText(manager, "เช็กแล้ว 0 / 1 คน");
-    assert.equal(
-      await manager.locator("main select").first().inputValue(),
-      past.id,
+    assert.match(
+      await manager.getByRole("combobox", { name: "คาบเรียน" }).inputValue(),
+      /Workshop review/,
     );
     await navigate(manager, "แบบประเมิน");
     await button(manager, "เปิดรอบ");
@@ -401,7 +429,11 @@ async function check() {
     await capture(assignee, "menu-narrow");
     await assignee.keyboard.press("Escape");
     await button(assignee, "บันทึกผล");
-    await assignee.locator('[name="outcome"]').selectOption("confirmed");
+    await choose(
+      assignee,
+      assignee.getByRole("combobox", { name: "ผลการติดต่อ" }),
+      "confirmed",
+    );
     await button(assignee, "ยืนยันผลการติดต่อ");
     await expectText(assignee.getByRole("table"), "ยืนยันมาเรียน");
     await capture(assignee, "call-narrow");
@@ -495,7 +527,11 @@ async function check() {
     await button(staff, "เพิ่มสมาชิก");
     await fill(staff, "name", "Test Member");
     await fill(staff, "contact", "test.member@c2t.test");
-    await staff.locator('[name="status"]').selectOption("approved");
+    await choose(
+      staff,
+      staff.getByRole("combobox", { name: "สิทธิ์เข้าใช้" }),
+      "approved",
+    );
     await button(staff, "บันทึก");
     await expectText(staff, "อนุมัติแล้ว");
     await member.reload();
@@ -536,9 +572,7 @@ async function check() {
     await theme("modern").click();
     await member.locator('html[data-member-theme="modern"]').waitFor();
     console.log("Member appearance persisted across reload and cohort changes");
-    await staff
-      .getByRole("combobox", { name: "รุ่นเรียน" })
-      .selectOption({ index: 1 });
+    await nextCohort(staff);
     await expectText(staff, "อนุมัติแล้ว");
     await navigate(staff, "ตารางเรียน");
     await expectText(staff, "Executive Roundtable");
@@ -572,9 +606,7 @@ async function check() {
       0,
     );
     const care = await signIn("center");
-    await care
-      .getByRole("combobox", { name: "รุ่นเรียน" })
-      .selectOption({ index: 1 });
+    await nextCohort(care);
     await expectText(care, "เรื่องใหม่");
     assert.ok(
       !(await care.locator("body").innerText()).includes("Schedule question"),
@@ -629,9 +661,7 @@ async function check() {
       0,
     );
     const lead = await signIn("director");
-    await lead
-      .getByRole("combobox", { name: "รุ่นเรียน" })
-      .selectOption({ index: 1 });
+    await nextCohort(lead);
     await navigate(lead, /รอพิจารณา/);
     await button(lead, "อนุมัติคำขอ");
     await expectText(lead, "อนุมัติแล้ว รอเจ้าหน้าที่หลักสูตรดำเนินการ");
@@ -657,11 +687,19 @@ async function check() {
     await navigate(staff, "รายการสิทธิ์");
     await button(staff, "ขอสิทธิ์");
     await fill(staff, "contact", "viewer@c2t.test");
-    await staff.locator('[name="role"]').selectOption("V");
+    await choose(
+      staff,
+      staff.getByRole("combobox", { name: "บทบาทที่ต้องการ" }),
+      "V",
+    );
     await fill(staff, "endsAt", day + "T12:00");
     await fill(staff, "reason", "test report");
     await button(staff, "ยืนยันขอสิทธิ์");
-    await staff.getByText("รอพิจารณา", { exact: true }).last().waitFor();
+    await staff
+      .getByText("รอพิจารณา", { exact: true })
+      .filter({ visible: true })
+      .last()
+      .waitFor();
     await navigate(lead, "รายการสิทธิ์");
     await button(lead, "อนุมัติ");
     await button(lead, "ยืนยันอนุมัติ");
@@ -671,7 +709,11 @@ async function check() {
     await system.getByRole("button", { name: "เปิดสิทธิ์", exact: true }).waitFor();
     await capture(system, "permissions-320");
     await navigate(system, /สิทธิ์ตามบทบาท/);
-    await system.getByLabel("เปรียบเทียบกับ").selectOption("R");
+    await choose(
+      system,
+      system.getByRole("combobox", { name: "เปรียบเทียบกับ" }),
+      "R",
+    );
     await system.getByRole("checkbox", { name: "เฉพาะที่ต่างกัน" }).check();
     await capture(system, "catalogue-320");
     await navigate(system, /รายการสิทธิ์/);

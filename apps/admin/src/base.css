@@ -1,12 +1,6 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/noto-sans-thai";
 
-:root {
-  --cuw-font-sans:
-    "Inter Variable", "Noto Sans Thai Variable", "PingFang SC",
-    "Microsoft YaHei", "Noto Sans SC", sans-serif;
-}
-
 .staff-dev-role:hover {
   background-color: #f8fafc;
 }
@@ -30,8 +24,7 @@
   }
   button,
   input,
-  textarea,
-  select {
+  textarea {
     color: inherit;
     font: inherit;
   }
@@ -41,8 +34,7 @@
     background: transparent;
     border: 0;
   }
-  button:enabled,
-  summary {
+  button:enabled {
     cursor: pointer;
   }
   button:disabled {
@@ -53,13 +45,11 @@
     text-decoration: none;
   }
   button,
-  a,
-  summary {
+  a {
     touch-action: manipulation;
   }
   button:focus-visible,
-  a:focus-visible,
-  summary:focus-visible {
+  a:focus-visible {
     outline: 2px solid #2855c5;
     outline-offset: 2px;
   }

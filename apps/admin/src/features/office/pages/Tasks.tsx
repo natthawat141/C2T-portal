@@ -8,7 +8,13 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { useMediaQuery } from "@mantine/hooks";
-import { Drawer } from "@mantine/core";
+import {
+  Drawer,
+  UnstyledButton,
+  Anchor as MantineAnchor,
+  Button as MantineButton,
+} from "@mantine/core";
+
 import {
   closed,
   requested,
@@ -559,10 +565,14 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
                   </Button>
                 )}
                 {r.contact && (
-                  <a className="btn" href={"tel:" + r.contact}>
+                  <MantineButton
+                    component="a"
+                    className="btn"
+                    href={"tel:" + r.contact}
+                  >
                     <Phone size={15} />
                     {r.contact}
-                  </a>
+                  </MantineButton>
                 )}
                 {d.context.pages.includes("members") &&
                   byId(d.people, r.person) && (
@@ -813,9 +823,14 @@ function Team() {
             value: (s) => s.open,
             cell: (s) =>
               s.open ? (
-                <button className="op-link" onClick={() => jobs(s)}>
+                <MantineAnchor
+                  component="button"
+                  type="button"
+                  className="op-link"
+                  onClick={() => jobs(s)}
+                >
                   {s.open} งาน
-                </button>
+                </MantineAnchor>
               ) : (
                 "0"
               ),
@@ -827,9 +842,12 @@ function Team() {
             value: (s) => s.late,
             cell: (s) =>
               s.late ? (
-                <button className="op-alert" onClick={() => jobs(s, "overdue")}>
+                <UnstyledButton
+                  className="op-alert"
+                  onClick={() => jobs(s, "overdue")}
+                >
                   {s.late} งาน
-                </button>
+                </UnstyledButton>
               ) : (
                 "0"
               ),

@@ -1,5 +1,7 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import { useState } from "react";
-import { Button, Group, NativeSelect, TextInput } from "@mantine/core";
+import { Button, Group, TextInput, UnstyledButton } from "@mantine/core";
+
 import { useMediaQuery } from "@mantine/hooks";
 import {
   ArrowRightLeft,
@@ -261,7 +263,7 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
     <div className="support-inbox">
       <div className="inbox-tabs" role="group" aria-label="สถานะคำขอ">
         {keys.map((key) => (
-          <button
+          <UnstyledButton
             type="button"
             key={key}
             aria-pressed={tab === key}
@@ -271,7 +273,7 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
             }}
           >
             {tabs[key]} <span>{queue[key].length}</span>
-          </button>
+          </UnstyledButton>
         ))}
       </div>
       <div className="inbox-tools">
@@ -283,17 +285,17 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
           value={query}
           onChange={(e) => search(e.currentTarget.value)}
         />
-        <NativeSelect
+        <AdminSelect
           aria-label="หมวดคำขอ"
           value={category}
           data={options({ "": "ทุกหมวด", ...categories })}
-          onChange={(e) => chooseCategory(e.currentTarget.value)}
+          onChange={(nextValue) => chooseCategory(nextValue)}
         />
-        <NativeSelect
+        <AdminSelect
           aria-label="ภาษาคำขอ"
           value={language}
           data={options({ "": "ทุกภาษา", ...languages })}
-          onChange={(e) => chooseLanguage(e.currentTarget.value)}
+          onChange={(nextValue) => chooseLanguage(nextValue)}
         />
       </div>
       <div className="inbox-count" role="status">
@@ -309,7 +311,7 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
               const current = t.id === active.id;
               return (
                 <div className="inbox-item" key={t.id}>
-                  <button
+                  <UnstyledButton
                     type="button"
                     aria-current={current ? "true" : undefined}
                     className="inbox-row"
@@ -341,7 +343,7 @@ export function SupportInbox({ data, busy, patch, show }: InboxProps) {
                       size={15}
                       aria-hidden
                     />
-                  </button>
+                  </UnstyledButton>
                   {compact && current && details}
                 </div>
               );

@@ -1,6 +1,19 @@
+import { AdminDate } from "@/components/ui/AdminDate";
 import { Discussion } from "./Chat";
 import { useState, useEffect } from "react";
-import { Checkbox, Popover, TextInput } from "@mantine/core";
+import {
+  Checkbox,
+  Popover,
+  TextInput,
+  Progress,
+  UnstyledButton,
+  Button as MantineButton,
+  ActionIcon as MantineActionIcon,
+  Textarea,
+  Anchor as MantineAnchor,
+  Fieldset,
+} from "@mantine/core";
+
 import {
   AlertCircle,
   ArrowRight,
@@ -207,10 +220,13 @@ export function Queue() {
               <strong>
                 ตอบแล้ว {answered} จาก {inv.length} คน
               </strong>
-              <progress value={answered} max={inv.length || 1} />
+              <Progress
+                value={(100 * answered) / (inv.length || 1)}
+                aria-label="ตอบรับแล้ว"
+              />
             </div>
             {list.map((r) => (
-              <button
+              <UnstyledButton
                 className="line-row"
                 key={r.filter}
                 disabled={!r.value}
@@ -224,7 +240,7 @@ export function Queue() {
                 <span>{r.label}</span>
                 <strong>{r.value}</strong>
                 <ArrowRight size={15} />
-              </button>
+              </UnstyledButton>
             ))}
             <p className="muted">
               การส่งไม่ถึงนับแยกจากคำตอบ สมาชิกอาจตอบผ่านช่องทางอื่นแล้ว
@@ -286,7 +302,7 @@ export function Queue() {
                   shadow="md"
                 >
                   <Popover.Target>
-                    <button
+                    <UnstyledButton
                       className="queue-filter"
                       onClick={() => open(!filtering)}
                     >
@@ -300,11 +316,11 @@ export function Queue() {
                               : "ยังไม่ตอบ")}
                       <span>{items.length}</span>
                       <ChevronDown size={15} />
-                    </button>
+                    </UnstyledButton>
                   </Popover.Target>
                   <Popover.Dropdown>
                     {options.map(([id, name]) => (
-                      <button
+                      <UnstyledButton
                         className="filter-line"
                         key={id}
                         onClick={() => choose(id)}
@@ -314,7 +330,7 @@ export function Queue() {
                           {inv.filter((i) => matches(i, id)).length}
                         </small>
                         {filter === id && <Check size={13} />}
-                      </button>
+                      </UnstyledButton>
                     ))}
                   </Popover.Dropdown>
                 </Popover>
@@ -337,7 +353,7 @@ export function Queue() {
               {items.map((i) => {
                 const person = byId(d.people, i.person);
                 return (
-                  <button
+                  <UnstyledButton
                     className={
                       "queue-item" +
                       (active?.id === i.id && !isMobile ? " selected" : "")
@@ -367,7 +383,7 @@ export function Queue() {
                         {statusDetail(i)}
                       </small>
                     </div>
-                  </button>
+                  </UnstyledButton>
                 );
               })}
               {!items.length && (
@@ -384,12 +400,12 @@ export function Queue() {
               )}
             </div>
             <div className="queue-footer">
-              <button onClick={() => choose("later")}>
+              <UnstyledButton onClick={() => choose("later")}>
                 <Clock3 size={14} />
                 นัดภายหลัง <b>{inv.filter((i) => matches(i, "later")).length}</b>
-              </button>
+              </UnstyledButton>
               {can("call.assign") ? (
-                <button
+                <UnstyledButton
                   onClick={() =>
                     go({ view: "invitations", event, filter: "pending" })
                   }
@@ -397,12 +413,12 @@ export function Queue() {
                   <UserRoundCog size={14} />
                   จัดคิวโทร
                   <ArrowRight size={14} />
-                </button>
+                </UnstyledButton>
               ) : (
-                <button onClick={() => choose("drafts")}>
+                <UnstyledButton onClick={() => choose("drafts")}>
                   <FilePenLine size={14} />
                   แบบร่าง <b>{inv.filter(draft).length}</b>
-                </button>
+                </UnstyledButton>
               )}
             </div>
           </aside>
@@ -610,9 +626,12 @@ function Contact({
                 },
               ]}
               trigger={
-                <button className="iconbtn" aria-label="ตัวเลือกเพิ่มเติม">
+                <MantineActionIcon
+                  className="iconbtn"
+                  aria-label="ตัวเลือกเพิ่มเติม"
+                >
                   <MoreHorizontal size={16} />
-                </button>
+                </MantineActionIcon>
               }
             />
           </div>
@@ -757,8 +776,7 @@ function Contact({
                     <>
                       {!changed && (
                         <>
-                          <fieldset>
-                            <legend>ผลการติดต่อ</legend>
+                          <Fieldset unstyled legend={<> ผลการติดต่อ </>}>
                             <div className="choice-row">
                               {(
                                 [
@@ -772,7 +790,8 @@ function Contact({
                                   ],
                                 ] as const
                               ).map(([id, name, Icon]) => (
-                                <button
+                                <MantineButton
+                                  variant="default"
                                   key={id}
                                   type="button"
                                   aria-pressed={v.outcome === id}
@@ -787,7 +806,7 @@ function Contact({
                                 >
                                   <Icon size={15} />
                                   {name}
-                                </button>
+                                </MantineButton>
                               ))}
                               <Actions
                                 items={[
@@ -813,7 +832,8 @@ function Contact({
                                   },
                                 ]}
                                 trigger={
-                                  <button
+                                  <MantineButton
+                                    variant="default"
                                     aria-pressed={[
                                       "wrong",
                                       "declined",
@@ -825,21 +845,21 @@ function Contact({
                                         ? "งดติดต่อ"
                                         : "อื่น ๆ"}
                                     <ChevronDown size={14} />
-                                  </button>
+                                  </MantineButton>
                                 }
                               />
                             </div>
-                          </fieldset>
+                          </Fieldset>
                           {answeredCall && (
-                            <fieldset>
-                              <legend>คำตอบเข้าร่วม</legend>
+                            <Fieldset unstyled legend={<> คำตอบเข้าร่วม </>}>
                               <div className="choice-row">
                                 {[
                                   ["yes", "เข้าร่วม"],
                                   ["no", "ไม่เข้าร่วม"],
                                   ["pending", "ยังไม่ตัดสินใจ"],
                                 ].map(([id, name]) => (
-                                  <button
+                                  <MantineButton
+                                    variant="default"
                                     key={id}
                                     aria-pressed={v.rsvp === id}
                                     onClick={() =>
@@ -847,20 +867,20 @@ function Contact({
                                     }
                                   >
                                     {name}
-                                  </button>
+                                  </MantineButton>
                                 ))}
                               </div>
-                            </fieldset>
+                            </Fieldset>
                           )}
                           {needsNext && (
                             <div className="retry-row">
-                              <TextInput
-                                type="datetime-local"
+                              <AdminDate
+                                withTime
                                 label="โทรอีกครั้ง (เวลาไทย)"
                                 value={dateInput(v.next)}
                                 disabled={v.review}
-                                onChange={(e) =>
-                                  update({ next: fromInput(e.target.value) })
+                                onChange={(nextValue) =>
+                                  update({ next: fromInput(nextValue) })
                                 }
                               />
                               <Button
@@ -880,21 +900,22 @@ function Contact({
                           )}
                         </>
                       )}
-                      <label className="notes-field">
-                        บันทึกภายใน
-                        <textarea
-                          rows={4}
-                          maxLength={2000}
-                          placeholder="สรุปสิ่งที่คุย สิ่งที่รับปาก และเรื่องที่ต้องทำต่อ…"
-                          value={v.note}
-                          onChange={(e) => update({ note: e.target.value })}
-                        />
-                      </label>
+                      <Textarea
+                        className="notes-field"
+                        label="บันทึกภายใน"
+                        rows={4}
+                        maxLength={2000}
+                        placeholder="สรุปสิ่งที่คุย สิ่งที่รับปาก และเรื่องที่ต้องทำต่อ…"
+                        value={v.note}
+                        onChange={(e) => update({ note: e.target.value })}
+                      />
                       <div className="row">
                         <small>สมาชิกและ BD ไม่เห็นข้อความนี้</small>
                         <div className="space" />
                         {draft.saved && (
-                          <button
+                          <MantineAnchor
+                            component="button"
+                            type="button"
                             className="text-link"
                             onClick={() => {
                               draft.reset();
@@ -902,7 +923,7 @@ function Contact({
                             }}
                           >
                             ล้างร่าง
-                          </button>
+                          </MantineAnchor>
                         )}
                       </div>
                       {error && (
@@ -928,14 +949,14 @@ function Contact({
                   {d.cases
                     .filter((t) => t.person === m.id)
                     .map((t) => (
-                      <button
+                      <UnstyledButton
                         className="line-row"
                         key={t.id}
                         onClick={() => go({ view: "cases", id: t.id })}
                       >
                         <span>{t.subject}</span>
                         <Badge value={t.state} />
-                      </button>
+                      </UnstyledButton>
                     ))}
                   {!d.cases.some((t) => t.person === m.id) && (
                     <Empty title="ยังไม่มีเคสในความรับผิดชอบ" />

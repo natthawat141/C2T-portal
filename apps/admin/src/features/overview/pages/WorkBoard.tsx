@@ -2,7 +2,7 @@ import { ShiftReview } from "../components/ShiftReview";
 import { useWorkClock } from "@/hooks/useWorkClock";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Alert, Loader, Button, Badge } from "@mantine/core";
+import { Alert, Loader, Button, Badge, Progress } from "@mantine/core";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -258,14 +258,17 @@ export function Overview({ data }: { data: Detail }) {
                   </p>
                   {approved.length ? (
                     <>
-                      <div className="wb-meter" aria-hidden>
-                        {states.map(([label, n, shade]) => (
-                          <span
-                            key={label}
-                            style={{ flex: n, background: shade }}
-                          />
-                        ))}
-                      </div>
+                      <Progress.Root size={9} aria-hidden>
+                        {states.map(([label, n, shade]) =>
+                          n > 0 ? (
+                            <Progress.Section
+                              key={label}
+                              value={(100 * n) / approved.length}
+                              color={shade}
+                            />
+                          ) : null,
+                        )}
+                      </Progress.Root>
                       <div className="wb-legend">
                         {states.map(([label, n, shade, filter]) => (
                           <Link
@@ -331,15 +334,13 @@ export function Overview({ data }: { data: Detail }) {
                     return (
                       <div className="wb-load" key={r.id}>
                         <span>{r.administrator.contact}</span>
-                        <div className="wb-meter">
-                          <span
-                            style={{
-                              background: "#4976cd",
-                              width:
-                                (100 * n) / Math.max(approved.length, 1) + "%",
-                            }}
-                          />
-                        </div>
+                        <Progress
+                          flex={1}
+                          size={6}
+                          aria-hidden
+                          color="ink"
+                          value={(100 * n) / Math.max(approved.length, 1)}
+                        />
                         <b>{n} คน</b>
                       </div>
                     );
@@ -512,14 +513,13 @@ export function Reports({ data }: { data: Detail }) {
             return (
               <div className="wb-load" key={g.id ?? "none"}>
                 <span>{g.name}</span>
-                <div className="wb-meter">
-                  <span
-                    style={{
-                      background: g.id ? "#4976cd" : "#9faec1",
-                      width: (n * 100) / Math.max(members.length, 1) + "%",
-                    }}
-                  />
-                </div>
+                <Progress
+                  flex={1}
+                  size={6}
+                  aria-hidden
+                  color={g.id ? "ink" : "gray"}
+                  value={(100 * n) / Math.max(members.length, 1)}
+                />
                 <b>{n} คน</b>
               </div>
             );

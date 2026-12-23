@@ -189,24 +189,20 @@ button.helper-row:hover {
   border-color: #858585;
   box-shadow: 0 0 0 3px #00000009;
 }
-.helper-ask > div:has(select) {
+.helper-ask > div:has(.helper-picker) {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
 }
-.helper-ask > div:has(select) textarea {
+.helper-prompt {
+  flex: 1;
+  min-width: 0;
+}
+.helper-ask > div:has(.helper-picker) .helper-prompt {
   flex: 1 0 100%;
 }
-.helper-ask select {
-  font: 500 13px/1.4 var(--face);
-  color: var(--ink);
-  background: var(--wash);
-  border: 0;
-  border-radius: var(--radius);
-  padding: 5px 8px;
-  max-width: calc(100% - 50px);
-  min-height: 32px;
-  cursor: pointer;
+.helper-picker {
+  width: min(180px, calc(100% - 48px));
 }
 .helper-scroll .helper-notice {
   color: #8b4b12;
@@ -216,30 +212,10 @@ button.helper-row:hover {
   margin: 16px 0 0;
   font-size: 14px;
 }
-.helper-ask textarea {
-  flex: 1;
-  min-width: 0;
-  border: 0;
+.helper-prompt textarea {
   padding: 2px;
-  outline: none;
   font: inherit;
   resize: none;
-}
-.helper-ask button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: #fff;
-  border: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-.helper-ask button:disabled {
-  background: #e9e8ee;
-  color: #777;
-  opacity: 1;
 }
 .helper-ask small {
   margin-top: 10px;

@@ -1,3 +1,11 @@
+import {
+  TextInput,
+  UnstyledButton,
+  Table as MantineTable,
+  ActionIcon as MantineActionIcon,
+  Textarea,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { Assistant, type InsertDraft } from "../components/Assistant";
 import {
   useEffect,
@@ -318,7 +326,9 @@ export function Chats() {
             <aside className="talk-list">
               <label className="op-search">
                 <Search size={15} />
-                <input
+                <TextInput
+                  variant="unstyled"
+                  className="admin-field"
                   value={term}
                   onChange={(e) => search(e.target.value)}
                   aria-label="ค้นหาชื่อหรือรหัส"
@@ -329,7 +339,7 @@ export function Chats() {
                 {list.map((t) => {
                   const u = t.posts.at(-1);
                   return (
-                    <button
+                    <UnstyledButton
                       className="talk-preview"
                       aria-current={t.id === active?.id}
                       key={t.id}
@@ -383,7 +393,7 @@ export function Chats() {
                           )
                         ) : null}
                       </span>
-                    </button>
+                    </UnstyledButton>
                   );
                 })}
                 {!list.length && (
@@ -460,24 +470,29 @@ function Directory({
       </div>
       {current.length ? (
         <div className="op-tablewrap">
-          <table className="op-grid">
-            <thead>
-              <tr>
-                <th>ห้องทางการ</th>
-                <th>อยู่ในห้อง / ทะเบียน</th>
-                <th>ผู้ดูแลหลัก</th>
-                <th>สำรอง</th>
-                <th>รอตรวจ</th>
-                <th>จัดการ</th>
-              </tr>
-            </thead>
-            <tbody>
+          <MantineTable className="op-grid">
+            <MantineTable.Thead>
+              <MantineTable.Tr>
+                <MantineTable.Th>ห้องทางการ</MantineTable.Th>
+                <MantineTable.Th>อยู่ในห้อง / ทะเบียน</MantineTable.Th>
+                <MantineTable.Th>ผู้ดูแลหลัก</MantineTable.Th>
+                <MantineTable.Th>สำรอง</MantineTable.Th>
+                <MantineTable.Th>รอตรวจ</MantineTable.Th>
+                <MantineTable.Th>จัดการ</MantineTable.Th>
+              </MantineTable.Tr>
+            </MantineTable.Thead>
+            <MantineTable.Tbody>
               {current.map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <button className="op-link" onClick={() => open(t)}>
+                <MantineTable.Tr key={t.id}>
+                  <MantineTable.Td>
+                    <MantineAnchor
+                      component="button"
+                      type="button"
+                      className="op-link"
+                      onClick={() => open(t)}
+                    >
                       {t.name}
-                    </button>
+                    </MantineAnchor>
                     <small>
                       {t.frozen
                         ? "อ่านอย่างเดียว"
@@ -485,38 +500,38 @@ function Directory({
                           ? "ห้องหลัก"
                           : "ห้องประจำกลุ่ม"}
                     </small>
-                  </td>
-                  <td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>
                     {t.size} / {t.eligible}
                     {t.size !== t.eligible && (
                       <small className="op-alert">
                         แยกออก {(t.eligible || 0) - (t.size || 0)} คน
                       </small>
                     )}
-                  </td>
-                  <td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>
                     {t.managerName || (
                       <span className="op-alert">รอมอบหมาย</span>
                     )}
-                  </td>
-                  <td>{t.backupName || "—"}</td>
-                  <td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>{t.backupName || "—"}</MantineTable.Td>
+                  <MantineTable.Td>
                     {
                       d.chat!.reports.filter(
                         (x) => x.room === t.id && x.state !== "resolved",
                       ).length
                     }
-                  </td>
-                  <td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>
                     <Button kind="flat" onClick={() => manage(t)}>
                       จัดผู้ดูแล
                     </Button>
                     <Button onClick={() => open(t)}>เข้าห้อง</Button>
-                  </td>
-                </tr>
+                  </MantineTable.Td>
+                </MantineTable.Tr>
               ))}
-            </tbody>
-          </table>
+            </MantineTable.Tbody>
+          </MantineTable>
         </div>
       ) : all.length ? (
         <Empty title="ไม่มีห้องที่ต้องจัดการตามตัวกรองนี้" />
@@ -652,7 +667,9 @@ function Participants({ t, close }: { t: Room; close: () => void }) {
       )}
       <label className="op-search">
         <Search size={15} />
-        <input
+        <TextInput
+          variant="unstyled"
+          className="admin-field"
           aria-label="ค้นหาในห้อง"
           value={name}
           onChange={(e) => set(e.target.value)}
@@ -718,12 +735,12 @@ function Participants({ t, close }: { t: Room; close: () => void }) {
                       },
                     ]}
                     trigger={
-                      <button
+                      <MantineActionIcon
                         className="iconbtn"
                         aria-label={"จัดการ " + m.name}
                       >
                         <Ellipsis size={16} />
-                      </button>
+                      </MantineActionIcon>
                     }
                   />
                 )}
@@ -930,9 +947,9 @@ export function Discussion({
       )}
       <Actions
         trigger={
-          <button className="iconbtn" aria-label="จัดการห้อง">
+          <MantineActionIcon className="iconbtn" aria-label="จัดการห้อง">
             <Ellipsis size={16} />
-          </button>
+          </MantineActionIcon>
         }
         items={[
           direct &&
@@ -1035,10 +1052,13 @@ export function Discussion({
     >
       {!embedded && header}
       {t.pinned && (
-        <button className="talk-pinned" onClick={() => view(t.pinned!.id)}>
+        <UnstyledButton
+          className="talk-pinned"
+          onClick={() => view(t.pinned!.id)}
+        >
           <Pin size={14} />
           <span>{t.pinned.text}</span>
-        </button>
+        </UnstyledButton>
       )}
       <div
         className="talk-stream"
@@ -1079,12 +1099,12 @@ export function Discussion({
                   </div>
                   <div className="talk-bubble">
                     {m.quote && (
-                      <button
+                      <UnstyledButton
                         className="talk-quote"
                         onClick={() => view(m.quote!.id)}
                       >
                         {m.quote.name} · {m.quote.text}
-                      </button>
+                      </UnstyledButton>
                     )}
                     {m.mentioned && <b>กล่าวถึงคุณ · </b>}
                     {m.text}
@@ -1134,12 +1154,12 @@ export function Discussion({
                     )}
                     <Actions
                       trigger={
-                        <button
+                        <MantineActionIcon
                           className="iconbtn"
                           aria-label={"ตัวเลือกข้อความ " + (i + 1)}
                         >
                           <Ellipsis size={15} />
-                        </button>
+                        </MantineActionIcon>
                       }
                       items={[
                         !t.readOnly && {
@@ -1259,7 +1279,9 @@ export function Discussion({
               />
             </div>
           )}
-          <textarea
+          <Textarea
+            variant="unstyled"
+            className="admin-field"
             ref={field}
             maxLength={3000}
             rows={2}

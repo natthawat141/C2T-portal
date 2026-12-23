@@ -1,0 +1,270 @@
+:root {
+  --paper: #fff;
+  --side: oklch(0.979 0 0);
+  --wash: oklch(0.964 0 0);
+  --hover: oklch(0.946 0 0);
+  --line: #e9e9e9;
+  --border: #dedede;
+  --ink: #171717;
+  --text: #333;
+  --muted: #666;
+  --quiet: #747474;
+  --accent: #1665b2;
+  --danger: #b42318;
+  --radius: 7px;
+  --face: var(--cuw-font-sans);
+  --cuw-font-sans:
+    "Inter Variable", "Noto Sans Thai Variable", "PingFang SC",
+    "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.mantine-InputWrapper-root {
+  min-width: 0;
+  max-width: 100%;
+}
+.mantine-Button-label,
+.mantine-ActionIcon-icon {
+  gap: 6px;
+}
+.mantine-Button-root {
+  letter-spacing: normal;
+}
+.mantine-Button-root:focus-visible,
+.mantine-ActionIcon-root:focus-visible,
+.mantine-UnstyledButton-root:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(.mantine-Combobox-dropdown, .mantine-Select-dropdown) {
+  max-width: calc(100vw - 16px);
+}
+:is(.mantine-Combobox-option, .mantine-Select-option) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.mantine-Combobox-option, .mantine-Select-option)[data-combobox-selected],
+.mantine-Menu-item:where(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--ink);
+}
+:is(.mantine-Combobox-option, .mantine-Select-option)[data-combobox-active] {
+  font-weight: 550;
+}
+.mantine-Combobox-option[data-combobox-disabled] {
+  color: var(--muted);
+}
+.mantine-Menu-dropdown,
+.mantine-Popover-dropdown,
+:is(.mantine-Combobox-dropdown, .mantine-Select-dropdown) {
+  border-color: #e5e5e5;
+  border-radius: 9px;
+  box-shadow:
+    0 4px 16px #00000012,
+    0 1px 3px #00000009;
+  padding: 5px;
+}
+.mantine-Menu-item,
+:is(.mantine-Combobox-option, .mantine-Select-option) {
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mantine-Menu-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #777;
+  padding: 7px 10px;
+}
+.mantine-Menu-itemSection {
+  color: #606060;
+}
+.mantine-Menu-item[data-hovered],
+:is(.mantine-Combobox-option, .mantine-Select-option)[data-combobox-active] {
+  background: var(--wash);
+}
+.mantine-InputWrapper-label,
+.mantine-Checkbox-label {
+  font-size: 13px;
+  font-weight: 470;
+  line-height: 1.55;
+}
+.mantine-InputWrapper-label {
+  margin-bottom: 5px;
+}
+.mantine-InputWrapper-description {
+  font-size: 12px;
+  margin: 0 0 5px;
+}
+.mantine-Input-input:not([data-variant="unstyled"]) {
+  font: inherit;
+  line-height: 1.5;
+  font-size: 13.5px;
+  border-color: var(--border);
+  background: #f8f8f8;
+  border-radius: 7px;
+}
+.mantine-Input-input:not([data-variant="unstyled"]):focus,
+.mantine-Input-input:not([data-variant="unstyled"]):focus-within {
+  background: #fff;
+  border-color: #777;
+  box-shadow: 0 0 0 2px #0000000b;
+}
+.compact-select .mantine-Input-input {
+  height: 30px;
+  min-height: 30px;
+  font-size: 13px;
+  background: var(--wash);
+  border-color: transparent;
+  padding-left: 9px;
+}
+.mantine-Checkbox-input {
+  border-color: #c9c9c9;
+  cursor: pointer;
+}
+.mantine-Checkbox-input:checked,
+.mantine-Checkbox-input[data-indeterminate] {
+  border-color: #191919;
+  background: #191919;
+}
+.btn,
+.iconbtn,
+.cohort-picker,
+.event-picker,
+.crumb {
+  justify-content: center;
+  gap: 6px;
+  font-weight: 480;
+  font-size: 13px;
+  line-height: 1.4;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+  color: #353535;
+  flex-shrink: 0;
+}
+.btn {
+  background: var(--wash);
+  box-shadow: inset 0 -1px 0 #00000005;
+}
+.iconbtn {
+  width: 30px;
+  padding: 0;
+  background: var(--wash);
+  color: #575757;
+}
+.btn:hover:not(:disabled),
+.iconbtn:hover:not(:disabled),
+.btn.chosen {
+  background: #e9e9e9;
+}
+.btn:active:not(:disabled),
+.iconbtn:active:not(:disabled) {
+  background: #dfdfdf;
+}
+.btn.primary,
+.product-mark {
+  background: #171717;
+  color: #fff;
+  box-shadow:
+    0 1px 2px #00000014,
+    inset 0 1px 0 #ffffff22;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #333;
+}
+.btn.danger {
+  background: #bc231c;
+  color: white;
+}
+.btn.danger:hover:not(:disabled) {
+  background: #9e1c16;
+}
+.btn.flat,
+.btn.quiet {
+  box-shadow: none;
+  background: transparent;
+}
+.btn.quiet {
+  color: var(--accent);
+}
+.btn.flat:hover:not(:disabled),
+.btn.quiet:hover:not(:disabled),
+.cohort-picker:hover,
+.crumb:hover,
+.event-picker:hover {
+  background: var(--wash);
+}
+.btn svg {
+  stroke-width: 1.75;
+}
+
+.admin-field {
+  min-width: 0;
+  flex: 1;
+}
+.mantine-Button-root.btn {
+  border: none;
+  font-weight: 500;
+}
+.mantine-Button-root.btn .mantine-Button-label {
+  overflow: visible;
+}
+.mantine-ActionIcon-root.iconbtn {
+  border: 0;
+}
+@media (max-width: 670px) {
+  .mantine-Input-input:not([data-variant="unstyled"]):not([readonly]) {
+    font-size: 16px;
+  }
+  .mantine-Menu-item,
+  :is(.mantine-Combobox-option, .mantine-Select-option) {
+    min-height: 38px;
+  }
+}
+
+.mantine-Accordion-label {
+  padding-block: 10px;
+  font-size: 14px;
+}
+.mantine-Accordion-control {
+  padding-inline: 8px;
+  border-radius: var(--radius);
+}
+.mantine-Accordion-content {
+  padding: 4px 8px 12px;
+}
+.mantine-Accordion-item {
+  border-color: var(--line);
+}
+.mantine-Input-input[data-error] {
+  border-color: var(--danger);
+}
+.mantine-Select-input[readonly] {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.mantine-Select-input:disabled {
+  cursor: not-allowed;
+}
+
+.mantine-Button-root[aria-pressed] {
+  font-weight: 500;
+  font-size: 13px;
+  min-height: 33px;
+  height: auto;
+  padding: 6px 10px;
+}
+.mantine-Button-root[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.mantine-Button-root[aria-pressed] .mantine-Button-label {
+  overflow: visible;
+  white-space: normal;
+}

@@ -1,5 +1,21 @@
+import { AdminDate } from "@/components/ui/AdminDate";
 import { useState } from "react";
-import { Menu, Modal, Select } from "@mantine/core";
+import {
+  Menu,
+  Avatar,
+  Badge,
+  Modal,
+  Select,
+  UnstyledButton,
+  Textarea,
+  Button as MantineButton,
+  ActionIcon as MantineActionIcon,
+  Checkbox,
+  TextInput,
+  Anchor as MantineAnchor,
+  Fieldset,
+} from "@mantine/core";
+
 import {
   AlertCircle,
   ArrowRight,
@@ -44,17 +60,34 @@ import {
 export type Update = (fn: (db: DB, p: Person) => void) => void;
 export function Portrait({ p }: { p: Person }) {
   return (
-    <span className={"portrait tint-" + ((p.num - 1) % 6)} aria-hidden>
+    <Avatar
+      component="span"
+      className={"portrait tint-" + ((p.num - 1) % 6)}
+      aria-hidden
+      radius="xl"
+      styles={{
+        placeholder: {
+          background: "transparent",
+          color: "inherit",
+          fontSize: "inherit",
+        },
+      }}
+    >
       {initials(p.name)}
-    </span>
+    </Avatar>
   );
 }
 export function Status({ answer }: { answer: Answer }) {
   return (
-    <span className={"pill " + answer}>
-      <i />
+    <Badge
+      variant="light"
+      color={{ waiting: "orange", yes: "teal", no: "red" }[answer]}
+      tt="none"
+      size="md"
+      className="pill"
+    >
       {responses[answer]}
-    </span>
+    </Badge>
   );
 }
 export function ContactHistory({
@@ -75,14 +108,16 @@ export function ContactHistory({
           <History /> {full ? "ประวัติการโทร" : "ติดต่อล่าสุด"}
         </h3>
         {!full && (
-          <button
+          <MantineAnchor
+            component="button"
+            type="button"
             className="link"
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? "ย่อประวัติ" : "ดูประวัติ"}{" "}
             <ChevronDown size={14} className={expanded ? "turned" : ""} />
-          </button>
+          </MantineAnchor>
         )}
       </div>
       {!p.calls.length ? (
@@ -151,31 +186,33 @@ function CaseDetail({
       ))}
       {t.status !== "ปิดแล้ว" ? (
         <>
-          <textarea
+          <Textarea
             placeholder="ข้อความถึงสมาชิก (จำลอง)"
             aria-label="ตอบเคส"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
           <div className="inline wrap">
-            <button
+            <MantineButton
+              variant="default"
               className="secondary"
               disabled={!text.trim()}
               onClick={() => post(true)}
             >
               ตอบและปิดเคส
-            </button>
-            <button
+            </MantineButton>
+            <MantineButton
               className="primary"
               disabled={!text.trim()}
               onClick={() => post(false)}
             >
               ตอบและรอสมาชิก
-            </button>
+            </MantineButton>
           </div>
         </>
       ) : (
-        <button
+        <MantineButton
+          variant="default"
           className="secondary"
           onClick={() =>
             update((_db, p) => {
@@ -184,7 +221,7 @@ function CaseDetail({
           }
         >
           เปิดเคสอีกครั้ง
-        </button>
+        </MantineButton>
       )}
     </section>
   );
@@ -319,9 +356,12 @@ export function Details({
           </div>
           <Menu position="bottom-end" width={222} shadow="md">
             <Menu.Target>
-              <button aria-label="เพิ่มเติม" className="square secondary">
+              <MantineActionIcon
+                aria-label="เพิ่มเติม"
+                className="square secondary"
+              >
                 <Ellipsis size={19} />
-              </button>
+              </MantineActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Item
@@ -361,7 +401,7 @@ export function Details({
               {p.phone}
             </span>
             {!showCase && (
-              <button
+              <MantineButton
                 className={"dial " + (active ? "hang" : "")}
                 onClick={startCall}
                 disabled={
@@ -376,7 +416,7 @@ export function Details({
               >
                 {active ? <PhoneOff size={16} /> : <PhoneCall size={16} />}
                 {active ? "วางสาย" : otherCall ? "มีผู้รับแล้ว" : "โทรจำลอง"}
-              </button>
+              </MantineButton>
             )}
           </div>
           <span className="inline muted">
@@ -394,9 +434,14 @@ export function Details({
               <h3>
                 <Headphones /> เคสบริการ
               </h3>
-              <button className="link" onClick={goBack}>
+              <MantineAnchor
+                component="button"
+                type="button"
+                className="link"
+                onClick={goBack}
+              >
                 กลับคิวโทร
-              </button>
+              </MantineAnchor>
             </div>
             {p.tickets.map((t) => (
               <CaseDetail
@@ -432,17 +477,17 @@ export function Details({
               </p>
             )}
             {issues.length > 0 && (
-              <button className="caseLink" onClick={onCases}>
+              <UnstyledButton className="caseLink" onClick={onCases}>
                 <Headphones size={16} /> {issues[0].title} · {issues.length}{" "}
                 เคสเปิดอยู่ <ArrowRight size={15} />
-              </button>
+              </UnstyledButton>
             )}
             <ContactHistory p={p} now={now} />
             {active && (
               <div className="callLive">
                 <i />
                 กำลังจำลองสาย · ไม่มีการโทรออกจริง
-                <button onClick={startCall}>สิ้นสุดสาย</button>
+                <UnstyledButton onClick={startCall}>สิ้นสุดสาย</UnstyledButton>
               </div>
             )}
             {otherCall && (
@@ -486,22 +531,25 @@ export function Details({
                         : "ออฟไลน์ · ร่างยังอยู่ในเครื่อง ลองบันทึกใหม่ได้"}
                   </div>
                 )}
-                <fieldset disabled={formDisabled}>
+                <Fieldset unstyled disabled={formDisabled}>
                   {d.actualTime !== undefined && (
                     <label>
                       เวลาที่โทรจริง (เวลาไทย)
-                      <input
-                        type="datetime-local"
+                      <AdminDate
+                        withTime
                         max={now}
                         value={d.actualTime}
-                        onChange={(e) => patch({ actualTime: e.target.value })}
+                        onChange={(nextValue) =>
+                          patch({ actualTime: nextValue })
+                        }
                       />
                     </label>
                   )}
                   <div className="fieldLabel">ผลการโทร</div>
                   <div className="choice" role="group" aria-label="ผลการโทร">
                     {(Object.keys(results) as Outcome[]).map((o) => (
-                      <button
+                      <MantineButton
+                        variant="default"
                         key={o}
                         aria-pressed={d.outcome === o}
                         onClick={() =>
@@ -516,7 +564,7 @@ export function Details({
                         }
                       >
                         {results[o]}
-                      </button>
+                      </MantineButton>
                     ))}
                   </div>
                   {d.outcome === "answered" && (
@@ -528,7 +576,8 @@ export function Details({
                         aria-label="คำตอบการเข้าร่วม"
                       >
                         {(["yes", "no", "waiting"] as Answer[]).map((a) => (
-                          <button
+                          <MantineButton
+                            variant="default"
                             disabled={
                               (collision && p.answer !== "waiting") ||
                               (a === "waiting" && p.answer !== "waiting")
@@ -549,7 +598,7 @@ export function Details({
                             }
                           >
                             {a === "waiting" ? "ยังไม่ตัดสินใจ" : responses[a]}
-                          </button>
+                          </MantineButton>
                         ))}
                       </div>
                     </>
@@ -561,7 +610,7 @@ export function Details({
                   )}
                   {canSchedule && (
                     <label className="tick">
-                      <input
+                      <Checkbox
                         type="checkbox"
                         checked={d.follow}
                         onChange={(e) =>
@@ -597,13 +646,13 @@ export function Details({
                         />
                         <label>
                           เวลานัด (ไทย UTC+7)
-                          <input
+                          <AdminDate
                             aria-label="เวลานัด"
-                            type="datetime-local"
+                            withTime
                             min={now}
                             disabled={autoClosed}
                             value={d.when}
-                            onChange={(e) => patch({ when: e.target.value })}
+                            onChange={(nextValue) => patch({ when: nextValue })}
                           />
                         </label>
                       </div>
@@ -623,13 +672,13 @@ export function Details({
                                 (d.purpose === "other" || date < end),
                             )
                             .map(([label, date]) => (
-                              <button
+                              <UnstyledButton
                                 key={label}
                                 aria-pressed={d.when === date}
                                 onClick={() => patch({ when: date })}
                               >
                                 {label}
-                              </button>
+                              </UnstyledButton>
                             ))}
                         </div>
                       )}
@@ -637,7 +686,7 @@ export function Details({
                         <small>ยุตินัดตามคำตอบนี้ เพราะสมาชิกตอบแล้ว</small>
                       ) : (
                         <>
-                          <input
+                          <TextInput
                             value={d.reason}
                             onChange={(e) => patch({ reason: e.target.value })}
                             placeholder="เหตุผลที่นัดโทรกลับ"
@@ -650,21 +699,23 @@ export function Details({
                   )}
                   <label>
                     บันทึกภายใน <small>สมาชิกไม่เห็น</small>
-                    <textarea
+                    <Textarea
                       rows={3}
                       value={d.note}
                       onChange={(e) => patch({ note: e.target.value })}
                       placeholder="สรุปสิ่งที่คุย หรือเรื่องที่รับปากไว้…"
                     />
                   </label>
-                  <button
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="link addCase"
                     aria-expanded={d.request}
                     onClick={() => patch({ request: !d.request })}
                   >
                     {d.request ? <X size={16} /> : <TicketPlus size={17} />}
                     {d.request ? "ยกเลิกคำขอที่กำลังกรอก" : "เพิ่มคำขอบริการ"}
-                  </button>
+                  </MantineAnchor>
                   {d.request && (
                     <div className="subFields">
                       {p.tickets.length > 0 && (
@@ -685,14 +736,14 @@ export function Details({
                         />
                       )}
                       {!d.existing && (
-                        <input
+                        <TextInput
                           value={d.topic}
                           aria-label="หัวข้อคำขอ"
                           placeholder="หัวข้อ เช่น อาหารพิเศษ"
                           onChange={(e) => patch({ topic: e.target.value })}
                         />
                       )}
-                      <textarea
+                      <Textarea
                         value={d.detail}
                         aria-label="รายละเอียดคำขอ"
                         placeholder="รายละเอียดคำขอและสิ่งที่ต้องช่วย"
@@ -731,7 +782,7 @@ export function Details({
                       <small>เมื่อบันทึกแล้ว ผู้รับจะพบงานในคิวเคสบริการ</small>
                     </div>
                   )}
-                </fieldset>
+                </Fieldset>
               </section>
             ) : (
               <p className="notice info">
@@ -767,20 +818,21 @@ export function Details({
           )}
           <div className="line">
             {!completed && canRecord && !stopped && (
-              <button
+              <MantineButton
+                variant="default"
                 className="textBtn"
                 disabled={busy || active || !!d.sync || storageError || last}
                 onClick={onNext}
               >
                 ข้าม
-              </button>
+              </MantineButton>
             )}
             {completed || !canRecord || stopped ? (
-              <button className="primary" onClick={onNext}>
+              <MantineButton className="primary" onClick={onNext}>
                 {last ? "ดูสรุป" : "ไปคนถัดไป"} <ArrowRight size={17} />
-              </button>
+              </MantineButton>
             ) : (
-              <button
+              <MantineButton
                 className="primary"
                 disabled={busy || otherCall || !dirty || storageError}
                 onClick={submit}
@@ -799,7 +851,7 @@ export function Details({
                             ? "บันทึกและดูสรุป"
                             : "บันทึกและไปคนถัดไป"}{" "}
                 <ArrowRight size={17} />
-              </button>
+              </MantineButton>
             )}
           </div>
         </footer>
@@ -810,7 +862,7 @@ export function Details({
         title="ล้างร่างของคนนี้?"
       >
         <p>บันทึกที่ยืนยันแล้วจะยังอยู่</p>
-        <button
+        <MantineButton
           className="primary"
           onClick={() => {
             clear();
@@ -818,7 +870,7 @@ export function Details({
           }}
         >
           ล้างร่าง
-        </button>
+        </MantineButton>
       </Modal>
       <Modal
         opened={modal === "bd"}
@@ -832,21 +884,21 @@ export function Details({
         ))}
         <label>
           สรุปเฉพาะที่สมาชิกอนุญาต
-          <textarea
+          <Textarea
             aria-label="สรุปให้ BD"
             value={bd}
             onChange={(e) => setBd(e.target.value)}
           />
         </label>
         <label className="tick">
-          <input
+          <Checkbox
             type="checkbox"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
           สมาชิกยอมให้ทีม BD ติดต่อเรื่องนี้
         </label>
-        <button
+        <MantineButton
           className="primary"
           disabled={!bd.trim() || !consent}
           onClick={() => {
@@ -864,7 +916,7 @@ export function Details({
           }}
         >
           ยืนยันส่งต่อในเดโม
-        </button>
+        </MantineButton>
       </Modal>
     </div>
   );

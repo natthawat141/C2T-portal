@@ -161,21 +161,6 @@
 .wb-follow p {
   margin: -4px 0 14px;
 }
-.wb-meter {
-  display: flex;
-  gap: 2px;
-  border-radius: 4px;
-  overflow: hidden;
-  height: 9px;
-}
-.wb-meter span {
-  flex: none;
-}
-.wb-load .wb-meter {
-  flex: 1;
-  height: 6px;
-  background: #eff2f7;
-}
 .wb-load span {
   font-size: 13px;
 }

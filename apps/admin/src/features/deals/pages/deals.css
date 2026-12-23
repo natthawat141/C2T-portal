@@ -325,7 +325,7 @@
   .bd-toolbar .mantine-SegmentedControl-root {
     width: 100%;
   }
-  .bd-toolbar .mantine-NativeSelect-root {
+  .bd-toolbar .mantine-Select-root {
     flex: 1;
     min-width: 0;
   }

@@ -1,3 +1,4 @@
+import { UnstyledButton } from "@mantine/core";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -367,7 +368,7 @@ export function Work() {
                 {s.items.map((t) => {
                   const Icon = links[t.to.view][1];
                   return (
-                    <button
+                    <UnstyledButton
                       className="work-item"
                       key={t.label + "-" + (t.to.event ?? "")}
                       onClick={() => go(t.to)}
@@ -384,7 +385,7 @@ export function Work() {
                         {t.action}
                         <ChevronRight size={14} />
                       </span>
-                    </button>
+                    </UnstyledButton>
                   );
                 })}
               </section>
@@ -393,12 +394,15 @@ export function Work() {
         </div>
         <aside className="inspector work-side">
           <section>
-            <button className="work-title" onClick={() => go({ view: link })}>
+            <UnstyledButton
+              className="work-title"
+              onClick={() => go({ view: link })}
+            >
               รุ่น {d.cohort.number} · {d.cohort.label}
               <ChevronRight size={15} />
-            </button>
+            </UnstyledButton>
             {roles.includes("members") && (
-              <button
+              <UnstyledButton
                 className="work-metric"
                 onClick={() => go({ view: "members", filter: "approved" })}
               >
@@ -406,9 +410,9 @@ export function Work() {
                   {d.context.role === "H" ? "สมาชิกในทีม" : "สมาชิกที่อนุมัติแล้ว"}
                 </span>
                 <strong>{people.length} คน</strong>
-              </button>
+              </UnstyledButton>
             )}
-            <button
+            <UnstyledButton
               className="work-metric"
               onClick={() => go({ view: "schedule", filter: "published" })}
             >
@@ -416,19 +420,19 @@ export function Work() {
               <strong>
                 {d.meetings.filter((m) => m.state === "published").length} นัด
               </strong>
-            </button>
+            </UnstyledButton>
           </section>
           <section>
-            <button
+            <UnstyledButton
               className="work-title"
               onClick={() => go({ view: "schedule" })}
             >
               กิจกรรมถัดไป
               <ChevronRight size={15} />
-            </button>
+            </UnstyledButton>
             {!upcoming.length && <small>ยังไม่มีกิจกรรมที่กำลังจะถึง</small>}
             {upcoming.slice(0, 3).map((m) => (
-              <button
+              <UnstyledButton
                 key={m.id}
                 className="work-next"
                 onClick={() => go({ view: "schedule", id: m.id })}
@@ -440,7 +444,7 @@ export function Work() {
                     {day(m.starts)} · {time(m.starts)}–{time(m.ends)} น.
                   </small>
                 </span>
-              </button>
+              </UnstyledButton>
             ))}
           </section>
           {team.length > 0 &&
@@ -451,14 +455,14 @@ export function Work() {
                 {team
                   .filter((r) => r.assigned)
                   .map((t) => (
-                    <button
+                    <UnstyledButton
                       key={t.id}
                       className="work-metric"
                       onClick={() => go({ view: "members", filter: t.id })}
                     >
                       <span>{t.name}</span>
                       <strong>{t.assigned} คน</strong>
-                    </button>
+                    </UnstyledButton>
                   ))}
               </section>
             )}

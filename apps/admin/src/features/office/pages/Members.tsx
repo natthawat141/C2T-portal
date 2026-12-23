@@ -1,3 +1,4 @@
+import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
 import { MemberOverview } from "./MemberOverview";
@@ -206,9 +207,14 @@ export function Members() {
         <Actions
           items={personActions(m)}
           trigger={
-            <button className="more" aria-label={"จัดการ " + m.name}>
+            <MantineActionIcon
+              variant="subtle"
+              size="sm"
+              className="more"
+              aria-label={"จัดการ " + m.name}
+            >
               <Ellipsis size={17} />
-            </button>
+            </MantineActionIcon>
           }
         />
       ),
@@ -488,9 +494,9 @@ function MemberProfile({ person: m }: { person: Person }) {
         <Actions
           items={personActions(m)}
           trigger={
-            <button className="iconbtn" aria-label="คำสั่งอื่น">
+            <MantineActionIcon className="iconbtn" aria-label="คำสั่งอื่น">
               <Ellipsis size={16} />
-            </button>
+            </MantineActionIcon>
           }
         />
       </Header>
@@ -593,14 +599,14 @@ function MemberProfile({ person: m }: { person: Person }) {
                     )}
                   </div>
                   {cases.map((t) => (
-                    <button
+                    <UnstyledButton
                       key={t.id}
                       className="line-row"
                       onClick={() => go({ view: "cases", id: t.id })}
                     >
                       <span>{t.subject}</span>
                       <Badge value={t.state} />
-                    </button>
+                    </UnstyledButton>
                   ))}
                   {!cases.length && <Empty title="ยังไม่มีเคส" />}
                 </>
@@ -616,14 +622,14 @@ function MemberProfile({ person: m }: { person: Person }) {
                     )}
                   </div>
                   {needs.map((n) => (
-                    <button
+                    <UnstyledButton
                       className="line-row"
                       key={n.id}
                       onClick={() => go({ view: "needs", id: n.id })}
                     >
                       <span>{n.subject}</span>
                       <Badge value={n.status} />
-                    </button>
+                    </UnstyledButton>
                   ))}
                   {!needs.length && <Empty title="ยังไม่มีคำขอ" />}
                 </>
@@ -833,9 +839,14 @@ function AccountAccess() {
                     },
                   ]}
                   trigger={
-                    <button className="more" aria-label={"จัดการ " + m.name}>
+                    <MantineActionIcon
+                      variant="subtle"
+                      size="sm"
+                      className="more"
+                      aria-label={"จัดการ " + m.name}
+                    >
                       <Ellipsis size={17} />
-                    </button>
+                    </MantineActionIcon>
                   }
                 />
               </div>

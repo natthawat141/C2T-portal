@@ -1,3 +1,4 @@
+import { Table as MantineTable, Anchor as MantineAnchor } from "@mantine/core";
 import { useOffice } from "../lib/context";
 import { useState } from "react";
 import type { Journey, Pulse } from "@c2t/types/office";
@@ -30,26 +31,26 @@ export function Outcomes({ data }: { data: Journey }) {
       </div>
       {rows.length > 0 && (
         <div className="op-tablewrap">
-          <table className="op-grid" aria-label="ผลคำขอ">
-            <thead>
-              <tr>
-                <th>{months ? "เปิดเรื่อง" : "ที่มา"}</th>
+          <MantineTable className="op-grid" aria-label="ผลคำขอ">
+            <MantineTable.Thead>
+              <MantineTable.Tr>
+                <MantineTable.Th>{months ? "เปิดเรื่อง" : "ที่มา"}</MantineTable.Th>
                 {names.map((n) => (
-                  <th key={n}>{n}</th>
+                  <MantineTable.Th key={n}>{n}</MantineTable.Th>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </MantineTable.Tr>
+            </MantineTable.Thead>
+            <MantineTable.Tbody>
               {rows.map((r) => (
-                <tr key={r.name}>
-                  <td>{r.name}</td>
+                <MantineTable.Tr key={r.name}>
+                  <MantineTable.Td>{r.name}</MantineTable.Td>
                   {measures(r).map((v, i) => (
-                    <td key={names[i]}>{v}</td>
+                    <MantineTable.Td key={names[i]}>{v}</MantineTable.Td>
                   ))}
-                </tr>
+                </MantineTable.Tr>
               ))}
-            </tbody>
-          </table>
+            </MantineTable.Tbody>
+          </MantineTable>
         </div>
       )}
       {data.limited && <p className="op-note">ซ่อนแถวที่มีสมาชิกน้อยกว่า 5 คน</p>}
@@ -66,21 +67,22 @@ export function Outcomes({ data }: { data: Journey }) {
         <>
           <h3 className="op-wait-title">เรื่องที่ยังรอคนรับช่วง</h3>
           <div className="op-tablewrap">
-            <table className="op-grid" aria-label="เวลารอในแต่ละขั้น">
-              <thead>
-                <tr>
+            <MantineTable className="op-grid" aria-label="เวลารอในแต่ละขั้น">
+              <MantineTable.Thead>
+                <MantineTable.Tr>
                   {waitHeading.map((t) => (
-                    <th key={t}>{t}</th>
+                    <MantineTable.Th key={t}>{t}</MantineTable.Th>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </MantineTable.Tr>
+              </MantineTable.Thead>
+              <MantineTable.Tbody>
                 {data.waiting.map((entry) => (
-                  <tr key={entry.name}>
+                  <MantineTable.Tr key={entry.name}>
                     {waitCells(entry).map((v, i) => (
-                      <td key={waitHeading[i]}>
+                      <MantineTable.Td key={waitHeading[i]}>
                         {!i && entry.records?.length === entry.count ? (
-                          <button
+                          <MantineAnchor
+                            component="button"
                             type="button"
                             className="op-link"
                             onClick={() =>
@@ -93,16 +95,16 @@ export function Outcomes({ data }: { data: Journey }) {
                             }
                           >
                             {v}
-                          </button>
+                          </MantineAnchor>
                         ) : (
                           v
                         )}
-                      </td>
+                      </MantineTable.Td>
                     ))}
-                  </tr>
+                  </MantineTable.Tr>
                 ))}
-              </tbody>
-            </table>
+              </MantineTable.Tbody>
+            </MantineTable>
           </div>
           <p className="op-note">
             นับเวลาจริงรวมวันหยุด ตัดรายการที่ขาดเวลาเริ่มขั้นออกจากการคำนวณเวลา
@@ -120,27 +122,27 @@ export function Ratings({ polls }: { polls: Pulse[] }) {
         <h2>ความเห็นรายข้อ</h2>
       </div>
       <div className="op-tablewrap">
-        <table className="op-grid" aria-label="คะแนนแบบสำรวจรายข้อ">
-          <thead>
-            <tr>
+        <MantineTable className="op-grid" aria-label="คะแนนแบบสำรวจรายข้อ">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
               {ratingHead.map((n) => (
-                <th key={n}>{n}</th>
+                <MantineTable.Th key={n}>{n}</MantineTable.Th>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
             {polls.flatMap((p) =>
               p.ratings.map((q, n) => (
-                <tr key={p.id + n}>
-                  <td className="op-question-title">
+                <MantineTable.Tr key={p.id + n}>
+                  <MantineTable.Td className="op-question-title">
                     {q.name}
                     <small>{p.title}</small>
-                  </td>
-                  <td>{q.shown}</td>
-                  <td>{q.count}</td>
-                  <td>{q.shown - q.count}</td>
+                  </MantineTable.Td>
+                  <MantineTable.Td>{q.shown}</MantineTable.Td>
+                  <MantineTable.Td>{q.count}</MantineTable.Td>
+                  <MantineTable.Td>{q.shown - q.count}</MantineTable.Td>
                   {q.distribution.map((count, i) => (
-                    <td key={i}>
+                    <MantineTable.Td key={i}>
                       <span
                         className="op-dist"
                         style={{
@@ -149,16 +151,16 @@ export function Ratings({ polls }: { polls: Pulse[] }) {
                       >
                         {count}
                       </span>
-                    </td>
+                    </MantineTable.Td>
                   ))}
-                  <td>
+                  <MantineTable.Td>
                     <strong>{(q.sum / q.count).toFixed(2)}</strong>
-                  </td>
-                </tr>
+                  </MantineTable.Td>
+                </MantineTable.Tr>
               )),
             )}
-          </tbody>
-        </table>
+          </MantineTable.Tbody>
+        </MantineTable>
       </div>
       <p className="op-note">
         นับจากแบบที่ส่งแล้วและเข้าเงื่อนไขของข้อนั้น แสดงเมื่อมีอย่างน้อย 5 คำตอบ

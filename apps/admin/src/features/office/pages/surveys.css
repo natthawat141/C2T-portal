@@ -2,7 +2,7 @@
 .survey-row,
 .survey-check,
 .survey-contact label,
-.survey-history summary {
+.survey-history .mantine-Accordion-label {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -10,7 +10,7 @@
 }
 .survey-line,
 .survey-row,
-.survey-history summary {
+.survey-history .mantine-Accordion-label {
   justify-content: space-between;
 }
 .survey-line {
@@ -50,36 +50,11 @@
   gap: 5px;
   margin: 14px 0 0;
 }
-.survey-design input:not([type="checkbox"]),
-.survey-design textarea,
-.survey-design select,
-.survey-form :is(textarea, input:not([type="checkbox"], [type="radio"])),
-.survey-line :is(select, input[type="search"]),
-.survey-overview select {
-  display: block;
-  font: inherit;
-  color: inherit;
-  background: white;
-  border: 1px solid var(--border, #d9dcdf);
-  border-radius: 7px;
-  padding: 7px 10px;
+.survey-line .mantine-Select-root {
   max-width: 100%;
-  min-width: 0;
-  min-height: 34px;
-  line-height: 1.45;
-}
-.survey-design :is(textarea, input:not([type="checkbox"])),
-.survey-design aside select,
-.survey-form :is(textarea, input:not([type="checkbox"], [type="radio"])) {
-  width: 100%;
 }
 .survey-grow {
   flex: 1 1 200px;
-}
-.survey-design :is(input, textarea, select):focus,
-.survey-form :is(input, textarea, select):focus {
-  outline: 2px solid #2765b8;
-  outline-offset: 1px;
 }
 .survey-help,
 .survey-detail div > div,
@@ -89,19 +64,19 @@
   line-height: 1.55;
 }
 .survey-check,
-.survey-item details {
+.survey-item .mantine-Accordion-root {
   margin: 14px 0;
 }
 .survey-line .survey-check {
   margin: 0;
 }
-.survey-design summary,
-.survey-history summary {
+.survey-design .mantine-Accordion-label,
+.survey-history .mantine-Accordion-label {
   cursor: pointer;
   color: var(--muted);
 }
-.survey-design summary:hover,
-.survey-history summary:hover {
+.survey-design .mantine-Accordion-label:hover,
+.survey-history .mantine-Accordion-label:hover {
   color: var(--ink);
 }
 .survey-item {
@@ -122,7 +97,7 @@
 .survey-item .survey-line {
   margin: 8px 0;
 }
-.survey-item details label {
+.survey-item .mantine-Accordion-root label {
   font-size: 13px;
 }
 .survey-preview {
@@ -168,11 +143,10 @@
   flex: 1;
   position: relative;
 }
-.survey-scale input {
+.survey-scale .mantine-Radio-root {
   position: absolute;
+  inset: 0;
   opacity: 0;
-  left: 50%;
-  top: 30%;
 }
 .survey-scale label span {
   display: grid;
@@ -182,11 +156,11 @@
   border: 1px solid var(--border);
   cursor: pointer;
 }
-.survey-scale input:checked + span {
+.survey-scale label:has(:checked) > span {
   background: var(--ink);
   color: white;
 }
-.survey-scale input:focus-visible + span {
+.survey-scale label:has(:focus-visible) > span {
   outline: 2px solid #386bc4;
   outline-offset: 2px;
 }
@@ -198,20 +172,11 @@
   cursor: pointer;
   min-height: 40px;
 }
-.survey-choice input,
-.survey-contact input,
-.survey-check input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--ink);
-  margin: 0;
-  flex-shrink: 0;
-}
 .survey-overview {
   max-width: 960px;
   margin: 0 auto;
 }
-.survey-overview progress {
+.survey-overview .mantine-Progress-root {
   width: 100%;
   height: 9px;
   accent-color: #345e52;
@@ -232,11 +197,11 @@
   width: 100%;
 }
 .survey-row span:first-child,
-.survey-history summary span:first-of-type {
+.survey-history .mantine-Accordion-label span:first-of-type {
   flex: 1;
   min-width: 105px;
 }
-.survey-row progress {
+.survey-row .mantine-Progress-root {
   width: 34%;
 }
 .survey-row strong {
@@ -250,18 +215,10 @@ button.survey-row:disabled {
 button.survey-row:not(:disabled):hover {
   background: var(--hover);
 }
-.survey-history summary {
+.survey-history .mantine-Accordion-label {
   color: var(--ink);
 }
-.survey-history summary:after {
-  content: "+";
-  color: var(--muted);
-  font-size: 18px;
-}
-.survey-history[open] summary:after {
-  content: "−";
-}
-.survey-history summary small {
+.survey-history .mantine-Accordion-label small {
   display: block;
 }
 .survey-detail {
@@ -289,7 +246,7 @@ button.survey-row:not(:disabled):hover {
     border-top: 1px solid var(--line);
     position: static;
   }
-  .survey-line select {
+  .survey-line .mantine-Select-root {
     max-width: 100%;
   }
   .survey-preview {

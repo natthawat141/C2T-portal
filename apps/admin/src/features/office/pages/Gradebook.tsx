@@ -1,3 +1,12 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { Disclosure } from "@/components/ui/Disclosure";
+import {
+  TextInput,
+  Table as MantineTable,
+  UnstyledButton,
+  NumberInput,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
 import { useState } from "react";
 import {
   ClipboardCheck,
@@ -220,39 +229,35 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
   return (
     <>
       <div className="grade-bar">
-        <input
+        <TextInput
           type="search"
           aria-label="ค้นหาผู้เรียน"
           placeholder="ค้นหาผู้เรียน"
           value={search}
           onChange={(e) => find(e.target.value)}
         />
-        <select
+        <AdminSelect
           aria-label="กรองผลสะสม"
           value={filter}
-          onChange={(e) => set(e.target.value)}
-        >
-          <option value="all">ทุกสถานะ</option>
-          <option value="hold">ยังไม่พร้อมรับรอง</option>
-          <option value="eligible">รอรับรอง</option>
-          <option value="ready">รับรองแล้ว</option>
-        </select>
-        <select
+          onChange={(nextValue) => set(nextValue)}
+          data={[
+            { value: "all", label: "ทุกสถานะ" },
+            { value: "hold", label: "ยังไม่พร้อมรับรอง" },
+            { value: "eligible", label: "รอรับรอง" },
+            { value: "ready", label: "รับรองแล้ว" },
+          ]}
+        />
+        <AdminSelect
           aria-label="คาบที่จัดการ"
           value={event || ""}
-          onChange={(e) =>
-            patch({ event: e.target.value, tab: "matrix", id: undefined })
+          onChange={(nextValue) =>
+            patch({ event: nextValue, tab: "matrix", id: undefined })
           }
-        >
-          {events.map((x) => {
+          data={events.map((x) => {
             const m = byId(d.meetings, x.event);
-            return (
-              <option value={x.event} key={x.event}>
-                {day(m?.starts)} · {m?.title}
-              </option>
-            );
+            return { value: x.event, label: day(m?.starts) + " · " + m?.title };
           })}
-        </select>
+        />
         {create.length > 0 && (
           <Button kind="primary" onClick={() => prepare(create)}>
             เตรียมร่าง {create.length} คน
@@ -289,18 +294,18 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
           </div>
           <div className="grade-area">
             <div className="grade-table">
-              <table className="op-grid">
-                <thead>
-                  <tr>
-                    <th>ผู้เรียน ({rows.length})</th>
+              <MantineTable className="op-grid">
+                <MantineTable.Thead>
+                  <MantineTable.Tr>
+                    <MantineTable.Th>ผู้เรียน ({rows.length})</MantineTable.Th>
                     {events.map((r, i) => {
                       const m = byId(d.meetings, r.event);
                       return (
-                        <th
+                        <MantineTable.Th
                           className={r.event === event ? "current" : ""}
                           key={r.event}
                         >
-                          <button
+                          <UnstyledButton
                             title={m?.title}
                             onClick={() =>
                               patch({
@@ -312,37 +317,37 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
                           >
                             ครั้ง {i + 1}
                             <small>{day(m?.starts)}</small>
-                          </button>
-                        </th>
+                          </UnstyledButton>
+                        </MantineTable.Th>
                       );
                     })}
-                    <th>มาเรียน</th>
-                    <th>หลัก</th>
-                    <th>สำรวจ</th>
-                    <th>จิตพิสัย</th>
-                    <th>รวม</th>
-                    <th>ใบรับรอง</th>
-                  </tr>
-                </thead>
-                <tbody>
+                    <MantineTable.Th>มาเรียน</MantineTable.Th>
+                    <MantineTable.Th>หลัก</MantineTable.Th>
+                    <MantineTable.Th>สำรวจ</MantineTable.Th>
+                    <MantineTable.Th>จิตพิสัย</MantineTable.Th>
+                    <MantineTable.Th>รวม</MantineTable.Th>
+                    <MantineTable.Th>ใบรับรอง</MantineTable.Th>
+                  </MantineTable.Tr>
+                </MantineTable.Thead>
+                <MantineTable.Tbody>
                   {rows.map((t) => (
-                    <tr
+                    <MantineTable.Tr
                       key={t.person}
                       className={q.id === t.person ? "picked" : ""}
                     >
-                      <td>
-                        <button
+                      <MantineTable.Td>
+                        <UnstyledButton
                           onClick={() =>
                             patch({ tab: "matrix", id: t.person, event })
                           }
                         >
                           {personName(d, t.person)}
-                        </button>
-                      </td>
+                        </UnstyledButton>
+                      </MantineTable.Td>
                       {events.map((r) => {
                         const x = get(t, r.event);
                         return (
-                          <td
+                          <MantineTable.Td
                             key={r.event}
                             className={r.event === event ? "current" : ""}
                           >
@@ -351,7 +356,7 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
                                 ไม่เกี่ยวข้อง
                               </span>
                             ) : (
-                              <button
+                              <UnstyledButton
                                 onClick={() =>
                                   patch({
                                     tab: "matrix",
@@ -373,34 +378,38 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
                                 }
                               >
                                 {cell(x)}
-                              </button>
+                              </UnstyledButton>
                             )}
-                          </td>
+                          </MantineTable.Td>
                         );
                       })}
-                      <td>
+                      <MantineTable.Td>
                         {t.attended} / {t.sessions}
-                      </td>
-                      <td>{t.base ?? "—"}</td>
-                      <td>{t.base == null ? "—" : "+" + t.survey}</td>
-                      <td>{t.base == null ? "—" : "+" + t.conduct}</td>
-                      <td>
+                      </MantineTable.Td>
+                      <MantineTable.Td>{t.base ?? "—"}</MantineTable.Td>
+                      <MantineTable.Td>
+                        {t.base == null ? "—" : "+" + t.survey}
+                      </MantineTable.Td>
+                      <MantineTable.Td>
+                        {t.base == null ? "—" : "+" + t.conduct}
+                      </MantineTable.Td>
+                      <MantineTable.Td>
                         <strong>{t.total ?? "—"}</strong>
-                      </td>
-                      <td>
-                        <button
+                      </MantineTable.Td>
+                      <MantineTable.Td>
+                        <UnstyledButton
                           title={t.hold.join(" · ")}
                           onClick={() =>
                             patch({ tab: "matrix", id: t.person, event })
                           }
                         >
                           {t.certified ? "รับรองแล้ว" : t.hold[0] || "พร้อมรับรอง"}
-                        </button>
-                      </td>
-                    </tr>
+                        </UnstyledButton>
+                      </MantineTable.Td>
+                    </MantineTable.Tr>
                   ))}
-                </tbody>
-              </table>
+                </MantineTable.Tbody>
+              </MantineTable>
               {!rows.length && <Empty title="ไม่พบผู้เรียนตามตัวกรอง" />}
             </div>
             {track && (
@@ -503,14 +512,13 @@ function Proof({ item }: { item?: LessonGrade }) {
       )}
       {item.release && <p>ผลที่สมาชิกเห็น · {score(item.release)}</p>}
       {!!item.history?.length && (
-        <details>
-          <summary>ประวัติการประกาศ ({item.history.length})</summary>
+        <Disclosure summary={<> ประวัติการประกาศ ({item.history.length}) </>}>
           {item.history.map((x, i) => (
             <p key={i}>
               {dateTime(x.releasedAt)} · {score(x)} คะแนน · {x.reason}
             </p>
           ))}
-        </details>
+        </Disclosure>
       )}
     </div>
   );
@@ -582,12 +590,15 @@ function Settings({ sheet }: { sheet: Gradebook }) {
       {controls.slice(start, end).map(([key, name, min, max]) => (
         <label key={key}>
           {name}
-          <input
-            type="number"
+          <NumberInput
+            role="spinbutton"
+            allowDecimal={false}
             min={min}
             max={max}
             value={Number.isNaN(v[key]) ? "" : v[key]}
-            onChange={(e) => set({ ...v, [key]: e.target.valueAsNumber })}
+            onChange={(nextValue) =>
+              set({ ...v, [key]: nextValue === "" ? NaN : Number(nextValue) })
+            }
           />
         </label>
       ))}
@@ -636,15 +647,16 @@ function Settings({ sheet }: { sheet: Gradebook }) {
         <div className="grade-bar">
           <label>
             เมื่อได้รับอนุญาตให้ลา{" "}
-            <select
+            <AdminSelect
               value={v.leave}
-              onChange={(e) =>
-                set({ ...v, leave: e.target.value as GradingRule["leave"] })
+              onChange={(nextValue) =>
+                set({ ...v, leave: nextValue as GradingRule["leave"] })
               }
-            >
-              <option value="exclude">ไม่นับคาบนั้น</option>
-              <option value="count">นับเป็น 0 คะแนน</option>
-            </select>
+              data={[
+                { value: "exclude", label: "ไม่นับคาบนั้น" },
+                { value: "count", label: "นับเป็น 0 คะแนน" },
+              ]}
+            />
           </label>
         </div>
         <p>
@@ -673,7 +685,7 @@ function Settings({ sheet }: { sheet: Gradebook }) {
         </p>
         {sheet.programme.map((r) => (
           <div key={r.event}>
-            <button
+            <UnstyledButton
               className="survey-row"
               onClick={() =>
                 mark(
@@ -695,18 +707,19 @@ function Settings({ sheet }: { sheet: Gradebook }) {
               </span>
               <span>{r.weight ? "น้ำหนัก " + r.weight : "ไม่นับคาบ"}</span>
               <ChevronRight size={15} />
-            </button>
+            </UnstyledButton>
             {changed?.event === r.event && (
               <div className="grade-lesson">
                 <label>
                   น้ำหนักคาบ
-                  <input
-                    type="number"
+                  <NumberInput
+                    role="spinbutton"
+                    allowDecimal={false}
                     min={0}
                     max={100}
                     value={changed.weight}
-                    onChange={(e) =>
-                      mark({ ...changed, weight: Number(e.target.value) })
+                    onChange={(nextValue) =>
+                      mark({ ...changed, weight: Number(nextValue) })
                     }
                   />
                 </label>
@@ -717,8 +730,9 @@ function Settings({ sheet }: { sheet: Gradebook }) {
                     .map((t) => (
                       <label key={t.id}>
                         {t.name} (%)
-                        <input
-                          type="number"
+                        <NumberInput
+                          role="spinbutton"
+                          allowDecimal={false}
                           min={0}
                           max={100}
                           value={
@@ -726,8 +740,8 @@ function Settings({ sheet }: { sheet: Gradebook }) {
                               ?.share || ""
                           }
                           placeholder="0"
-                          onChange={(e) => {
-                            const share = Number(e.target.value);
+                          onChange={(nextValue) => {
+                            const share = Number(nextValue);
                             const hosts = changed.hosts.filter(
                               (h) => h.group !== t.id,
                             );
@@ -762,16 +776,20 @@ function Settings({ sheet }: { sheet: Gradebook }) {
           <>
             <h2>ประวัติเกณฑ์</h2>
             {sheet.policies.map((x) => (
-              <details key={x.version}>
-                <summary>
-                  ฉบับ {x.version} · {dateTime(x.at)} · {x.reason}
-                </summary>
+              <Disclosure
+                key={x.version}
+                summary={
+                  <>
+                    ฉบับ {x.version} · {dateTime(x.at)} · {x.reason}
+                  </>
+                }
+              >
                 <p>
                   {controls
                     .map(([key, name]) => name + " " + x[key])
                     .join(" · ")}
                 </p>
-              </details>
+              </Disclosure>
             ))}
           </>
         )}
@@ -814,15 +832,18 @@ function League({ sheet }: { sheet: Gradebook }) {
   return (
     <div className="scroll-page">
       <div className="grade-bar">
-        <select
+        <AdminSelect
           aria-label="ชุดคะแนนกลุ่ม"
           value={tab}
-          onChange={(e) => patch({ kind: e.target.value, id: undefined })}
-        >
-          <option value="current">คำนวณจากหลักฐานล่าสุด</option>
-          {sheet.proposed && <option value="pending">รอผู้ตรวจ</option>}
-          {sheet.board && <option value="published">ที่สมาชิกเห็น</option>}
-        </select>
+          onChange={(nextValue) => patch({ kind: nextValue, id: undefined })}
+          data={[
+            { value: "current", label: "คำนวณจากหลักฐานล่าสุด" },
+            ...(sheet.proposed ? [{ value: "pending", label: "รอผู้ตรวจ" }] : []),
+            ...(sheet.board
+              ? [{ value: "published", label: "ที่สมาชิกเห็น" }]
+              : []),
+          ]}
+        />
         {tab === "current" && (
           <Button
             disabled={!rows.some((r) => r.rank)}
@@ -861,47 +882,52 @@ function League({ sheet }: { sheet: Gradebook }) {
         </p>
       )}
       <div className="op-tablewrap">
-        <table className="op-grid">
-          <thead>
-            <tr>
-              <th>กลุ่ม</th>
-              <th>อันดับ</th>
-              <th>มา / สิทธิ์</th>
-              <th>เข้าเรียน</th>
-              <th>จัดงาน</th>
-              <th>ผู้เข้าร่วม</th>
-              <th>รวม</th>
-            </tr>
-          </thead>
-          <tbody>
+        <MantineTable className="op-grid">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
+              <MantineTable.Th>กลุ่ม</MantineTable.Th>
+              <MantineTable.Th>อันดับ</MantineTable.Th>
+              <MantineTable.Th>มา / สิทธิ์</MantineTable.Th>
+              <MantineTable.Th>เข้าเรียน</MantineTable.Th>
+              <MantineTable.Th>จัดงาน</MantineTable.Th>
+              <MantineTable.Th>ผู้เข้าร่วม</MantineTable.Th>
+              <MantineTable.Th>รวม</MantineTable.Th>
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
             {rows.map((g) => (
-              <tr key={g.group} className={q.id === g.group ? "picked" : ""}>
-                <td>
-                  <button
+              <MantineTable.Tr
+                key={g.group}
+                className={q.id === g.group ? "picked" : ""}
+              >
+                <MantineTable.Td>
+                  <MantineAnchor
+                    component="button"
+                    type="button"
                     className="op-link"
                     onClick={() => patch({ id: g.group })}
                   >
                     {g.name}
-                  </button>
-                </td>
-                <td>{g.rank ?? "—"}</td>
-                <td>
+                  </MantineAnchor>
+                </MantineTable.Td>
+                <MantineTable.Td>{g.rank ?? "—"}</MantineTable.Td>
+                <MantineTable.Td>
                   {g.attended} / {g.places}
-                </td>
-                <td>{g.attendancePoints}</td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>{g.attendancePoints}</MantineTable.Td>
+                <MantineTable.Td>
                   {g.hostPoints} ({g.hosts} งาน)
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   {g.guestPoints} ({g.guests})
-                </td>
-                <td>
+                </MantineTable.Td>
+                <MantineTable.Td>
                   <strong>{g.points ?? "—"}</strong>
-                </td>
-              </tr>
+                </MantineTable.Td>
+              </MantineTable.Tr>
             ))}
-          </tbody>
-        </table>
+          </MantineTable.Tbody>
+        </MantineTable>
       </div>
       {!rows.length && <Empty title="ยังไม่มีกลุ่มที่เผยแพร่" />}
       {rows
@@ -991,11 +1017,15 @@ function MyEvidence({ item }: { item: LessonGrade }) {
   const result = item.release!;
   const e = result.evidence;
   return (
-    <details className="survey-history">
-      <summary>
-        <span>{byId(d.meetings, item.event)?.title}</span>
-        {score(result)} คะแนน
-      </summary>
+    <Disclosure
+      className="survey-history"
+      summary={
+        <>
+          <span>{byId(d.meetings, item.event)?.title}</span>
+          {score(result)} คะแนน
+        </>
+      }
+    >
       <p>
         {e ? label(e.status) + " · น้ำหนัก " + e.weight : "ผลเดิม"} · คะแนนหลัก{" "}
         {result.base} · จิตพิสัย +{result.conduct}
@@ -1010,7 +1040,7 @@ function MyEvidence({ item }: { item: LessonGrade }) {
           เครดิตแบบสำรวจหลังใช้เพดาน +{e.extra} · เกณฑ์ฉบับ {e.version || "ทดลอง"}
         </p>
       )}
-    </details>
+    </Disclosure>
   );
 }
 function MemberRanking({ board }: { board: TeamBoard }) {
@@ -1019,15 +1049,20 @@ function MemberRanking({ board }: { board: TeamBoard }) {
       <h2>อันดับกลุ่ม</h2>
       <section>
         {board.rows.map((g) => (
-          <details className="survey-history" key={g.group}>
-            <summary>
-              <span>
-                {g.rank ?? "—"}. {g.name}
-              </span>
-              <b>{g.points ?? "—"}</b>
-            </summary>
+          <Disclosure
+            className="survey-history"
+            key={g.group}
+            summary={
+              <>
+                <span>
+                  {g.rank ?? "—"}. {g.name}
+                </span>
+                <b>{g.points ?? "—"}</b>
+              </>
+            }
+          >
             <GroupDetail g={g} rule={board.rule} />
-          </details>
+          </Disclosure>
         ))}
         <small>อัปเดต {dateTime(board.released)} · ไม่นับรวมในคะแนนรายบุคคล</small>
       </section>

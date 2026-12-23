@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
-import { Badge, Button, Drawer, Group, Stack, Text } from "@mantine/core";
+import {
+  Badge,
+  Button,
+  Drawer,
+  Group,
+  Stack,
+  Text,
+  Anchor as MantineAnchor,
+} from "@mantine/core";
+
 import { useQuery } from "@tanstack/react-query";
 import type { Detail } from "@/api/cohortTypes";
 import { dates } from "@/shared/dates";
@@ -53,7 +62,7 @@ function LearnerDetail({ data, person }: { data: Detail; person: Learner }) {
         {person.contact && (
           <div>
             ติดต่อ
-            <a
+            <MantineAnchor
               className="staff-contact"
               href={
                 (person.contact.includes("@") ? "mailto:" : "tel:") +
@@ -61,7 +70,7 @@ function LearnerDetail({ data, person }: { data: Detail; person: Learner }) {
               }
             >
               {person.contact}
-            </a>
+            </MantineAnchor>
           </div>
         )}
         {person.team && (

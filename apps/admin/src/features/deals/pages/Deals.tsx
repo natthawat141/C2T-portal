@@ -1,3 +1,5 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { AdminDate } from "@/components/ui/AdminDate";
 import { useSearchParams } from "react-router";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -7,14 +9,16 @@ import {
   Drawer,
   Group,
   Modal,
-  NativeSelect,
   SegmentedControl,
   Stack,
   Table,
   Text,
   Textarea,
   TextInput,
+  UnstyledButton,
+  Anchor as MantineAnchor,
 } from "@mantine/core";
+
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -77,10 +81,13 @@ function Status({ stage }: { stage: Stage }) {
 function Contact({ contact }: { contact: string }) {
   const email = contact.includes("@");
   return (
-    <a className="bd-contact" href={(email ? "mailto:" : "tel:") + contact}>
+    <MantineAnchor
+      className="bd-contact"
+      href={(email ? "mailto:" : "tel:") + contact}
+    >
       {email ? <Mail size={14} /> : <Phone size={14} />}
       {contact}
-    </a>
+    </MantineAnchor>
   );
 }
 
@@ -103,13 +110,13 @@ function DealTable({ rows, open }: ViewProps) {
           return (
             <Table.Tr key={d.id}>
               <Table.Td>
-                <button
+                <UnstyledButton
                   type="button"
                   className="bd-topic"
                   onClick={() => open(d)}
                 >
                   {d.topic}
-                </button>
+                </UnstyledButton>
                 {d.nextAt && (
                   <div className="bd-secondary">ติดตาม {stamp(d.nextAt)}</div>
                 )}
@@ -164,7 +171,7 @@ function Board({ rows, open, stage }: ViewProps & { stage: Stage | "" }) {
             </h3>
             {!list.length && <div className="bd-secondary">ยังไม่มีดีล</div>}
             {list.map((d) => (
-              <button
+              <UnstyledButton
                 key={d.id}
                 type="button"
                 className="bd-card"
@@ -182,7 +189,7 @@ function Board({ rows, open, stage }: ViewProps & { stage: Stage | "" }) {
                   <UserRound size={14} />
                   {ownerName(d)}
                 </span>
-              </button>
+              </UnstyledButton>
             ))}
           </section>
         );
@@ -341,7 +348,7 @@ function DealDrawer({
                 />
               )}
               {transfer ? (
-                <NativeSelect
+                <AdminSelect
                   name="ownerId"
                   label="ผู้รับผิดชอบคนใหม่"
                   required
@@ -353,7 +360,7 @@ function DealDrawer({
                     })),
                   ]}
                   value={ownerId}
-                  onChange={(e) => setOwnerId(e.currentTarget.value)}
+                  onChange={(nextValue) => setOwnerId(nextValue)}
                   disabled={!candidates.length || save.isPending}
                   description={
                     candidates.length
@@ -363,7 +370,7 @@ function DealDrawer({
                 />
               ) : (
                 <>
-                  <NativeSelect
+                  <AdminSelect
                     name="stage"
                     label="สถานะที่จะบันทึก"
                     value={stage}
@@ -377,16 +384,16 @@ function DealDrawer({
                             ? "รับไว้ติดตาม · ยังไม่ได้ติดต่อ"
                             : stages[s].label,
                       }))}
-                    onChange={(e) => {
-                      const next = e.currentTarget.value as Stage;
+                    onChange={(nextValue) => {
+                      const next = nextValue as Stage;
                       if (closed(next) !== closed(stage)) setNote("");
                       setStage(next);
                     }}
                   />
                   {!closed(stage) && (
-                    <TextInput
+                    <AdminDate
                       name="nextAt"
-                      type="datetime-local"
+                      withTime
                       label="นัดติดตามครั้งถัดไป (เวลาไทย)"
                       description="เว้นว่างเมื่อไม่มีนัดต่อ"
                       defaultValue={
@@ -583,10 +590,10 @@ export function Deals({ data }: { data: Detail }) {
           type="search"
           className="bd-search"
         />
-        <NativeSelect
+        <AdminSelect
           aria-label="กรองผู้รับผิดชอบ"
           value={owner}
-          onChange={(e) => setOwner(e.currentTarget.value)}
+          onChange={(nextValue) => setOwner(nextValue)}
           data={[
             { value: "", label: "ผู้ดูแลทั้งหมด" },
             { value: "mine", label: "ดีลของฉัน" },
@@ -612,7 +619,7 @@ export function Deals({ data }: { data: Detail }) {
       <div className="bd-stages" role="group" aria-label="กรองดีล">
         {(due ||
           matching.some((d) => d.nextAt && Date.parse(d.nextAt) <= now)) && (
-          <button
+          <UnstyledButton
             type="button"
             aria-pressed={due}
             onClick={() => setStage("due")}
@@ -624,10 +631,10 @@ export function Deals({ data }: { data: Detail }) {
                   .length
               }
             </span>
-          </button>
+          </UnstyledButton>
         )}
         {["" as const, ...order].map((s) => (
-          <button
+          <UnstyledButton
             key={s}
             type="button"
             aria-pressed={!due && stage === s}
@@ -639,7 +646,7 @@ export function Deals({ data }: { data: Detail }) {
                 ? matching.filter((d) => d.stage === s).length
                 : matching.length}
             </span>
-          </button>
+          </UnstyledButton>
         ))}
       </div>
       {notice && (

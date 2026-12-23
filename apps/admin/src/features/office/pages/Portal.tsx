@@ -1,3 +1,5 @@
+import { Anchor as MantineAnchor } from "@mantine/core";
+
 import { MyGrades } from "./Gradebook";
 import { MySurveys } from "./Questions";
 import { saveCalendar } from "../lib/calendar";
@@ -220,10 +222,14 @@ export function Portal() {
                       <p>
                         {e.venue}{" "}
                         {e.map && (
-                          <a href={e.map} target="_blank" rel="noreferrer">
+                          <MantineAnchor
+                            href={e.map}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
                             <MapPin size={14} />
                             แผนที่
-                          </a>
+                          </MantineAnchor>
                         )}
                       </p>
                       {e.description && (
@@ -232,9 +238,13 @@ export function Portal() {
                       {e.contact && <p>ติดต่อหน้างาน · {e.contact}</p>}
                       {e.material && (
                         <p>
-                          <a href={e.material} target="_blank" rel="noreferrer">
+                          <MantineAnchor
+                            href={e.material}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
                             เปิดเอกสารประกอบ
-                          </a>
+                          </MantineAnchor>
                         </p>
                       )}
                       {live && e.respond !== false && e.replyBy && (
@@ -381,7 +391,8 @@ export function Portal() {
                 </div>
                 {!d.cases.length && <Empty title="ยังไม่มีเรื่องที่เปิดไว้" />}
                 {d.cases.map((t) => (
-                  <button
+                  <MantineAnchor
+                    component="button"
                     type="button"
                     className="portal-link"
                     key={t.id}
@@ -392,7 +403,7 @@ export function Portal() {
                       <small>{t.messages.at(-1)?.text || t.description}</small>
                     </span>
                     <Badge value={t.state} />
-                  </button>
+                  </MantineAnchor>
                 ))}
               </>
             ))}

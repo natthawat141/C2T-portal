@@ -1,14 +1,17 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { useState } from "react";
 import {
   Checkbox,
   SegmentedControl,
   Drawer,
   Group,
-  NativeSelect,
   Stack,
   Table,
   TextInput,
+  UnstyledButton,
 } from "@mantine/core";
+
 import { useMediaQuery } from "@mantine/hooks";
 import { ChevronRight, Search, ShieldCheck } from "lucide-react";
 import { menuPolicy, menuPages } from "@/shared/menuPolicy";
@@ -140,26 +143,26 @@ export function TechMatrix({
         ]}
       />
       <div className="tech-role-choices">
-        <NativeSelect
+        <AdminSelect
           label="บทบาท"
           data={roleOptions(cards)}
           value={primary.role}
-          onChange={(e) => {
-            const role = e.currentTarget.value as Role;
+          onChange={(nextValue) => {
+            const role = nextValue as Role;
             if (role === second) compare(primary.role);
             pick(role);
             filter("");
           }}
         />
-        <NativeSelect
+        <AdminSelect
           label="เปรียบเทียบกับ"
           data={[
             { value: "", label: "เลือกบทบาทที่สอง" },
             ...roleOptions(cards.filter((c) => c !== primary)),
           ]}
           value={second}
-          onChange={(e) => {
-            compare(e.currentTarget.value);
+          onChange={(nextValue) => {
+            compare(nextValue);
             filter("");
             setDiff(false);
           }}
@@ -167,17 +170,22 @@ export function TechMatrix({
       </div>
       <div className="tech-role-info">
         {list.map((c) => (
-          <details key={c.role} open={!compact && mode === "catalog"}>
-            <summary>
-              {names[c.role]} ·{" "}
-              {mode === "screens"
-                ? menuPages.filter((page) => menuPolicy[page].scopes[c.role])
-                    .length + " เมนู"
-                : c.rights.length + " รายการ"}
-            </summary>
+          <Disclosure
+            key={c.role}
+            open={!compact && mode === "catalog"}
+            summary={
+              <>
+                {names[c.role]} ·{" "}
+                {mode === "screens"
+                  ? menuPages.filter((page) => menuPolicy[page].scopes[c.role])
+                      .length + " เมนู"
+                  : c.rights.length + " รายการ"}
+              </>
+            }
+          >
             <p>{c.desc}</p>
             <p className="tech-muted">{c.denied}</p>
-          </details>
+          </Disclosure>
         ))}
       </div>
       <p className="tech-muted">
@@ -195,14 +203,14 @@ export function TechMatrix({
           onChange={(e) => search(e.currentTarget.value)}
         />
         {mode === "catalog" && (
-          <NativeSelect
+          <AdminSelect
             aria-label="หมวดงาน"
             value={section}
             data={[
               { value: "", label: "ทุกหมวดงาน" },
               ...areas.map((area) => ({ value: area, label: area })),
             ]}
-            onChange={(e) => filter(e.currentTarget.value)}
+            onChange={(nextValue) => filter(nextValue)}
           />
         )}
         {!!secondary && (
@@ -275,14 +283,14 @@ export function TechMatrix({
                 {items.map((r) => (
                   <Table.Tr key={r.code}>
                     <Table.Td>
-                      <button
+                      <UnstyledButton
                         type="button"
                         className="tech-matrix-item"
                         onClick={() => show(r)}
                       >
                         {r.action}
                         <ChevronRight size={15} aria-hidden />
-                      </button>
+                      </UnstyledButton>
                     </Table.Td>
                     {list.map((c) => (
                       <ScopeCell key={c.role} value={lookup(c, r)} />

@@ -1,12 +1,11 @@
 .rmShell,
 .mantine-Modal-content,
 .popRail {
-  --ink: #19283d;
-  --dim: #627189;
-  --divider: #e3e8ef;
-  --soft: #f6f8fb;
-  --blue: #235abe;
-  --blue-bg: #eaf1ff;
+  --dim: var(--muted);
+  --divider: var(--line);
+  --soft: var(--side);
+  --blue: var(--ink);
+  --blue-bg: var(--wash);
   font-family: var(--cuw-font-sans);
   color: var(--ink);
   font-size: 14px;
@@ -122,56 +121,12 @@
 .meta span {
   margin-inline: 4px;
 }
-button.secondary,
-button.primary,
-button.square,
-button.dial,
-button.link,
-button.textBtn {
-  display: inline-flex;
-  justify-content: center;
-  font-weight: 570;
-  font-size: 14px;
-  border-radius: 8px;
-  white-space: nowrap;
-  min-height: 36px;
-  line-height: 1.35;
-  padding: 7px 13px;
-}
-button.secondary {
-  border: 1px solid #d9e1eb;
-  box-shadow: 0 1px 2px #26334708;
-  color: #34445c;
-  background: white;
-}
 button.square {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  color: #596982;
   flex-shrink: 0;
 }
-button.textBtn {
-  color: var(--dim);
-}
 button.link {
-  padding: 0;
+  color: var(--accent);
   min-height: 30px;
-  font-size: 13px;
-  color: var(--blue);
-}
-button.primary,
-button.dial {
-  background: #245bc2;
-  color: white;
-  border: 1px solid #2156b6;
-  box-shadow: 0 2px 3px #234d9719;
-  min-height: 41px;
-  padding-inline: 18px;
-}
-button.primary:enabled:hover,
-button.dial:enabled:hover {
-  background: #16489e;
 }
 button.link:enabled:hover {
   color: #143f8c;
@@ -183,7 +138,7 @@ button.square:enabled:hover,
 .meeting:hover,
 .persona:hover,
 .navFoot:hover {
-  background: #f0f4fa;
+  background: var(--side);
 }
 button.selected {
   background: var(--blue-bg);
@@ -193,7 +148,7 @@ button.selected {
   width: 215px;
   flex: none;
   border-right: 1px solid var(--divider);
-  background: #f7f9fc;
+  background: var(--side);
 }
 .navInner {
   display: flex;
@@ -232,7 +187,7 @@ button.cohort {
 .cohortMark {
   display: grid;
   place-items: center;
-  background: #e6eefb;
+  background: var(--wash);
   color: var(--blue);
   width: 25px;
   height: 25px;
@@ -261,17 +216,17 @@ button.navFoot {
   gap: 11px;
   min-height: 40px;
   padding: 8px 11px;
-  color: #4a5a70;
+  color: var(--muted);
   border-radius: 8px;
   font-weight: 510;
   white-space: nowrap;
 }
 button.navItem:hover {
-  background: #ecf0f5;
+  background: var(--hover);
 }
 button.navItem.chosen {
-  background: #e1ecff;
-  color: #1d53af;
+  background: var(--wash);
+  color: var(--ink);
   font-weight: 640;
 }
 .navItem span,
@@ -281,14 +236,14 @@ button.navItem.chosen {
   text-align: center;
   padding: 2px 6px;
   border-radius: 6px;
-  background: #e9edf3;
+  background: var(--wash);
   font-size: 12px;
-  color: #52627a;
+  color: var(--muted);
   font-weight: 560;
 }
 .navItem.chosen span {
   color: white;
-  background: #295ec6;
+  background: var(--ink);
 }
 .navInner nav:last-of-type {
   margin-bottom: 40px;
@@ -296,24 +251,11 @@ button.navItem.chosen {
 .progressBox {
   margin: auto 9px 20px;
   font-size: 13px;
-  color: #475973;
+  color: var(--muted);
 }
 .progressBox span {
   font-size: 12px;
   font-weight: 590;
-}
-.track {
-  background: #e3e9f3;
-  height: 6px;
-  border-radius: 8px;
-  margin: 10px 0;
-}
-.track i {
-  display: block;
-  height: 100%;
-  background: #5184d7;
-  border-radius: 8px;
-  transition: width 0.3s;
 }
 button.navFoot {
   border-top: 1px solid var(--divider);
@@ -379,9 +321,9 @@ button.simButton {
   flex: none;
 }
 button.simButton {
-  border: 1px solid #dedff7;
-  background: #f7f7ff;
-  color: #5650a0;
+  border: 1px solid var(--line);
+  background: var(--side);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 550;
   padding: 7px 11px;
@@ -391,7 +333,7 @@ button.simButton {
   display: none;
 }
 button.simButton:hover {
-  background: #e9e8ff;
+  background: var(--wash);
 }
 button.persona {
   padding: 4px;
@@ -412,7 +354,7 @@ button.persona {
   letter-spacing: -0.1px;
 }
 .face {
-  background: #244369;
+  background: var(--ink);
   color: #fff;
   height: 33px;
   width: 33px;
@@ -468,7 +410,7 @@ button.persona {
 }
 .queue h1 span {
   margin-left: 0;
-  background: #edf1f7;
+  background: var(--wash);
   font-size: 13px;
   min-width: 24px;
 }
@@ -486,7 +428,7 @@ button.persona {
   min-width: 0;
   flex: auto;
   color: #7a899e;
-  border: 1px solid #d9e1eb;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0 10px;
   background: white;
@@ -506,7 +448,7 @@ button.persona {
 }
 .search:focus-within {
   border-color: #6594e7;
-  box-shadow: 0 0 0 3px #eaf2ff;
+  box-shadow: 0 0 0 3px var(--wash);
 }
 input::placeholder,
 textarea::placeholder {
@@ -529,14 +471,14 @@ textarea::placeholder {
   white-space: nowrap;
   font-weight: 510;
 }
-.tabs button span {
+.tabs button span span {
   font-size: 12px;
 }
-.tabs button[aria-pressed="true"] {
+.tabs button[aria-selected="true"] {
   font-weight: 650;
   color: var(--blue);
 }
-.tabs button[aria-pressed="true"]:after {
+.tabs button[aria-selected="true"]:after {
   content: "";
   height: 3px;
   background: var(--blue);
@@ -583,7 +525,7 @@ button.personRowBtn:after {
   left: 69px;
   right: 16px;
   height: 1px;
-  background: #edf0f5;
+  background: var(--hover);
 }
 button.personRowBtn:hover {
   background: var(--soft);
@@ -592,11 +534,11 @@ button.personRowBtn:focus-visible {
   outline-offset: -3px;
 }
 button.personRowBtn[aria-current="true"] {
-  background: #eef4ff;
-  box-shadow: inset 3px 0 #2b66cd;
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--ink);
 }
 .personRowBtn[aria-current="true"] .rowName strong {
-  color: #204d9c;
+  color: var(--ink);
 }
 .rowName {
   min-width: 0;
@@ -623,7 +565,7 @@ button.personRowBtn[aria-current="true"] {
   align-items: center;
   gap: 6px;
   font-weight: 550;
-  color: #485c74;
+  color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -637,7 +579,6 @@ button.personRowBtn[aria-current="true"] {
   background: #ffebe1;
 }
 .dotLabel i,
-.pill i,
 .callLive i {
   height: 6px;
   width: 6px;
@@ -646,7 +587,7 @@ button.personRowBtn[aria-current="true"] {
 }
 .dotLabel {
   font-weight: 470;
-  color: #687c97;
+  color: var(--muted);
 }
 .dotLabel i {
   color: #98aac2;
@@ -731,14 +672,14 @@ button.personRowBtn[aria-current="true"] {
 button.dial {
   min-height: 35px;
   padding: 6px 12px;
-  color: #2058b9;
-  background: #eaf1ff;
+  color: var(--ink);
+  background: var(--wash);
   box-shadow: none;
   font-size: 13px;
-  border-color: #d9e6ff;
+  border-color: var(--line);
 }
 button.dial:enabled:hover {
-  background: #dbe9ff;
+  background: var(--hover);
 }
 button.dial.hang {
   color: #a9422b;
@@ -849,27 +790,14 @@ button.caseLink {
 .choice.twoChoice {
   grid-template-columns: 1fr 1fr;
 }
-.choice button {
-  background: white;
-  border: 1px solid #d6dfe9;
-  border-radius: 8px;
-  font-weight: 530;
-  font-size: 13.5px;
+.choice .mantine-Button-root {
+  padding-inline: 3px;
   min-height: 40px;
-  text-align: center;
-  color: #35465e;
-  white-space: nowrap;
-  padding: 5px 3px;
 }
-.choice button:hover {
-  background: var(--soft);
-}
-.choice button[aria-pressed="true"],
 .metrics button[aria-pressed="true"] {
-  background: #edf4ff;
-  color: #1c56bc;
-  border-color: #588be0;
-  box-shadow: 0 0 0 1px #588be0;
+  background: var(--wash);
+  color: var(--ink);
+  border-color: var(--ink);
 }
 label.tick {
   margin-block: 15px 8px;
@@ -884,39 +812,9 @@ label.tick {
 .tick svg {
   color: var(--dim);
 }
-input[type="checkbox"] {
-  margin: 0;
-  accent-color: #235abe;
-  width: 17px;
-  height: 17px;
-  flex: none;
-}
-.logForm textarea,
-.subFields input:not(.mantine-Select-input),
-.logForm input[type="datetime-local"],
-.caseDetail textarea,
-.mantine-Modal-body textarea {
-  background: #fff;
-  width: 100%;
-  display: block;
-  margin-top: 7px;
-  color: #253750;
-  border: 1px solid #d7dfea;
-  border-radius: 8px;
-  padding: 10px 12px;
-  line-height: 1.5;
-  resize: vertical;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 420;
+.logForm .mantine-InputWrapper-root,
+.subFields .mantine-InputWrapper-root {
   min-width: 0;
-  min-height: 40px;
-}
-.logForm textarea:focus,
-.subFields input:focus {
-  outline: none;
-  border-color: #5f92e4;
-  box-shadow: 0 0 0 3px #eaf2ff;
 }
 button.addCase {
   margin-top: 2px;

@@ -1,3 +1,14 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { AdminDate } from "@/components/ui/AdminDate";
+import {
+  TextInput,
+  Textarea,
+  Checkbox,
+  Radio,
+  Anchor as MantineAnchor,
+  Fieldset,
+} from "@mantine/core";
+
 import { visible, formatAnswers } from "../lib/survey";
 import { useState, useLayoutEffect, useRef, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight } from "lucide-react";
@@ -131,15 +142,16 @@ export function Questionnaire({
     <form className="survey-form" lang={lang} onSubmit={submit}>
       <div className="survey-line">
         <h3>{s.title || "แบบสำรวจ"}</h3>
-        <select
+        <AdminSelect
           aria-label="ภาษาแบบสำรวจ"
           value={lang}
-          onChange={(e) => setLang(e.target.value as Lang)}
-        >
-          <option value="th">ไทย</option>
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select>
+          onChange={(nextValue) => setLang(nextValue as Lang)}
+          data={[
+            { value: "th", label: "ไทย" },
+            { value: "zh", label: "中文" },
+            { value: "en", label: "English" },
+          ]}
+        />
       </div>
       {s.purpose && <p>{s.purpose}</p>}
       <p className="survey-help">{strings[s.confidential ? 5 : 4]}</p>
@@ -151,22 +163,30 @@ export function Questionnaire({
       {qs.map((q, index) => {
         const title = (lang !== "th" && q.translations?.[lang]) || q.title;
         const v = values[q.id] || [];
+        const Choice = q.type === "multiple" ? Checkbox : Radio;
         const multiple = q.type === "multiple",
           rating = q.type === "rating";
         return (
-          <fieldset key={q.id} tabIndex={-1} id={"answer-" + q.id}>
-            <legend>
-              {index + 1}. {title}{" "}
-              {q.required ? (
-                <span aria-label="จำเป็น" className="survey-required">
-                  *
-                </span>
-              ) : (
-                <small>({strings[0]})</small>
-              )}
-            </legend>
+          <Fieldset
+            unstyled
+            legend={
+              <>
+                {index + 1}. {title}{" "}
+                {q.required ? (
+                  <span aria-label="จำเป็น" className="survey-required">
+                    *
+                  </span>
+                ) : (
+                  <small>({strings[0]})</small>
+                )}
+              </>
+            }
+            key={q.id}
+            tabIndex={-1}
+            id={"answer-" + q.id}
+          >
             {q.type === "text" ? (
-              <textarea
+              <Textarea
                 aria-label={title}
                 rows={3}
                 maxLength={2500}
@@ -175,19 +195,21 @@ export function Questionnaire({
               />
             ) : ["date", "datetime", "short"].includes(q.type) ? (
               <>
-                <input
-                  aria-label={title}
-                  type={
-                    q.type === "datetime"
-                      ? "datetime-local"
-                      : q.type === "short"
-                        ? "text"
-                        : "date"
-                  }
-                  maxLength={250}
-                  value={v[0] || ""}
-                  onChange={(e) => set(q, [e.target.value])}
-                />
+                {q.type === "short" ? (
+                  <TextInput
+                    aria-label={title}
+                    maxLength={250}
+                    value={v[0] || ""}
+                    onChange={(e) => set(q, [e.currentTarget.value])}
+                  />
+                ) : (
+                  <AdminDate
+                    aria-label={title}
+                    withTime={q.type === "datetime"}
+                    value={v[0] || ""}
+                    onChange={(val) => set(q, [val])}
+                  />
+                )}
                 {q.type === "datetime" && <small>{strings[8]}</small>}
               </>
             ) : (
@@ -195,8 +217,7 @@ export function Questionnaire({
                 {(rating ? ["1", "2", "3", "4", "5"] : q.options).map(
                   (option, i) => (
                     <label key={i}>
-                      <input
-                        type={multiple ? "checkbox" : "radio"}
+                      <Choice
                         name={q.id}
                         value={option}
                         checked={v.includes(option)}
@@ -223,7 +244,8 @@ export function Questionnaire({
             {!q.required &&
               v.length > 0 &&
               ["rating", "single"].includes(q.type) && (
-                <button
+                <MantineAnchor
+                  component="button"
                   type="button"
                   className="op-link"
                   onClick={() => set(q, [])}
@@ -233,20 +255,20 @@ export function Questionnaire({
                     : lang === "en"
                       ? "Clear"
                       : "清除"}
-                </button>
+                </MantineAnchor>
               )}
             {error === q.id && (
               <div role="alert" className="survey-required">
                 {multiple ? strings[7] : strings[9]}
               </div>
             )}
-          </fieldset>
+          </Fieldset>
         );
       })}
       {!s.confidential && (
         <div className="survey-contact">
           <label>
-            <input
+            <Checkbox
               type="checkbox"
               checked={value.callback}
               onChange={(e) => update({ callback: e.target.checked })}
@@ -256,7 +278,7 @@ export function Questionnaire({
           {value.callback && (
             <label>
               {strings[2]}
-              <textarea
+              <Textarea
                 required
                 maxLength={1000}
                 value={value.request}

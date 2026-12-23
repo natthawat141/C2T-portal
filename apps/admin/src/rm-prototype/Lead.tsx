@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Modal, Select } from "@mantine/core";
+import {
+  Modal,
+  Select,
+  UnstyledButton,
+  TextInput,
+  Checkbox,
+  Button as MantineButton,
+} from "@mantine/core";
+
 import { Search, UsersRound, ArrowRight, CheckCircle2 } from "lucide-react";
 import {
   type Room,
@@ -80,17 +88,22 @@ export function Lead({
       </h1>
       <div className="metrics">
         {(Object.keys(counts) as Filter[]).map((f) => (
-          <button key={f} onClick={() => clear(f)} aria-pressed={filter === f}>
+          <UnstyledButton
+            key={f}
+            onClick={() => clear(f)}
+            aria-pressed={filter === f}
+          >
             {counts[f]}
             <strong>{members.filter((p) => match(p, f)).length}</strong>
-          </button>
+          </UnstyledButton>
         ))}
       </div>
       <div className="line wrap leadBar">
         {filter === "waiting" && (
           <div className="choice twoChoice">
             {[false, true].map((l) => (
-              <button
+              <MantineButton
+                variant="default"
                 key={String(l)}
                 aria-pressed={l === later}
                 onClick={() => {
@@ -104,13 +117,15 @@ export function Lead({
                     (p) => bucket(p, now) === (l ? "later" : "now"),
                   ).length
                 }
-              </button>
+              </MantineButton>
             ))}
           </div>
         )}
         <div className="search">
           <Search size={17} />
-          <input
+          <TextInput
+            variant="unstyled"
+            className="admin-field"
             value={term}
             onChange={(e) => {
               setTerm(e.target.value);
@@ -128,7 +143,7 @@ export function Lead({
       )}
       <div className="line wrap leadActions">
         <label className="tick">
-          <input
+          <Checkbox
             type="checkbox"
             checked={!!valid.length && valid.every((p) => ids.includes(p.id))}
             disabled={!valid.length}
@@ -139,9 +154,12 @@ export function Lead({
           เลือกงานถึงเวลาทั้งหมด {valid.length} คน
         </label>
         {ids.length > 0 && (
-          <button className="primary" onClick={() => setCheck(signature)}>
+          <MantineButton
+            className="primary"
+            onClick={() => setCheck(signature)}
+          >
             ตรวจการมอบหมาย ({ids.length}) <ArrowRight size={15} />
-          </button>
+          </MantineButton>
         )}
       </div>
       <div className="leadList">
@@ -155,7 +173,7 @@ export function Lead({
         </div>
         {rows.map((p) => (
           <div key={p.id} className="leadRow leadRecord">
-            <input
+            <Checkbox
               type="checkbox"
               aria-label={"เลือก " + p.name}
               disabled={!eligible(p)}
@@ -168,7 +186,7 @@ export function Lead({
                 )
               }
             />
-            <button className="inline" onClick={() => open(p)}>
+            <UnstyledButton className="inline" onClick={() => open(p)}>
               <Portrait p={p} />
               <div>
                 <strong>{p.name}</strong>
@@ -177,7 +195,7 @@ export function Lead({
                 </small>
                 <small>สะดวก {p.available}</small>
               </div>
-            </button>
+            </UnstyledButton>
             <Status answer={p.answer} />
             <div>
               {p.review
@@ -236,7 +254,7 @@ export function Lead({
         {check !== signature && (
           <div className="notice">ข้อมูลเปลี่ยน กรุณาตรวจชุดใหม่</div>
         )}
-        <button
+        <MantineButton
           className="primary"
           disabled={!accepted.length || to === suspended}
           onClick={() => {
@@ -260,7 +278,7 @@ export function Lead({
           {check !== signature
             ? "ตรวจอีกครั้ง"
             : "ยืนยันมอบหมาย " + accepted.length + " งาน"}
-        </button>
+        </MantineButton>
       </Modal>
     </section>
   );

@@ -1,3 +1,6 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { Progress, UnstyledButton, TextInput } from "@mantine/core";
 import { EventNavigation } from "../components/EventNavigation";
 import { audiences, formatAnswers } from "../lib/survey";
 import { useState } from "react";
@@ -377,7 +380,10 @@ function Round({ s }: { s: Poll }) {
                   {closed ? "ไม่ได้ตอบ" : "ยังไม่ตอบ"} {s.recipients - s.completed}{" "}
                   คน
                 </p>
-                <progress max={s.recipients} value={s.completed} />
+                <Progress
+                  value={(100 * s.completed) / (s.recipients || 1)}
+                  aria-label="สัดส่วนคำตอบ"
+                />
               </>
             ) : (
               <p>ยังไม่เปิดรับคำตอบ</p>
@@ -396,7 +402,7 @@ function Round({ s }: { s: Poll }) {
             )}
             <h3>คำถามในรอบนี้</h3>
             {s.questions?.map((x, i) => (
-              <button
+              <UnstyledButton
                 className="survey-row"
                 key={x.id}
                 onClick={() => patch({ tab: "questions", query: x.id })}
@@ -411,7 +417,7 @@ function Round({ s }: { s: Poll }) {
                     : ""}{" "}
                   ›
                 </span>
-              </button>
+              </UnstyledButton>
             ))}
             {s.improvement && (
               <div className="op-note">แผนปรับปรุง · {s.improvement.text}</div>
@@ -476,18 +482,15 @@ function Breakdown({ s }: { s: Poll }) {
     );
   return (
     <div className="survey-overview">
-      <select
+      <AdminSelect
         aria-label="เลือกคำถาม"
         value={selected?.id || ""}
-        onChange={(e) => patch({ query: e.target.value || undefined })}
-      >
-        <option value="">ทุกคำถาม</option>
-        {qs.map((x, i) => (
-          <option value={x.id} key={x.id}>
-            {i + 1}. {x.title}
-          </option>
-        ))}
-      </select>
+        onChange={(nextValue) => patch({ query: nextValue || undefined })}
+        data={[
+          { value: "", label: "ทุกคำถาม" },
+          ...qs.map((x, i) => ({ value: x.id, label: i + 1 + ". " + x.title })),
+        ]}
+      />
       {(selected ? [selected] : qs).map((item) => (
         <QuestionResult key={item.id} item={item} s={s} />
       ))}
@@ -526,7 +529,10 @@ function QuestionResult({ s, item }: { s: Poll; item: Question }) {
             return (
               <div className="survey-row" key={option}>
                 <span>{option}</span>
-                <progress max={valid.length || 1} value={count} />
+                <Progress
+                  value={(100 * count) / (valid.length || 1)}
+                  aria-label="สัดส่วนคำตอบ"
+                />
                 <strong>{count} คน</strong>
               </div>
             );
@@ -557,22 +563,23 @@ function Respondents({ s }: { s: Poll }) {
   return (
     <div className="op-pad">
       <div className="survey-line">
-        <input
+        <TextInput
           type="search"
           aria-label="ค้นหาผู้ตอบ"
           placeholder="ค้นหาชื่อหรือรหัส"
           value={search}
           onChange={(e) => find(e.target.value)}
         />
-        <select
+        <AdminSelect
           aria-label="สถานะการตอบ"
           value={filter}
-          onChange={(e) => set(e.target.value)}
-        >
-          <option value="all">ทุกสถานะ</option>
-          <option value="done">ตอบแล้ว</option>
-          <option value="waiting">ยังไม่ตอบ</option>
-        </select>
+          onChange={(nextValue) => set(nextValue)}
+          data={[
+            { value: "all", label: "ทุกสถานะ" },
+            { value: "done", label: "ตอบแล้ว" },
+            { value: "waiting", label: "ยังไม่ตอบ" },
+          ]}
+        />
         {can("task.assign") && s.status === "open" && waiting.length > 0 && (
           <Button
             onClick={() =>
@@ -588,7 +595,7 @@ function Respondents({ s }: { s: Poll }) {
         const open = q.query === m.id;
         return (
           <div key={m.id}>
-            <button
+            <UnstyledButton
               className="survey-row"
               aria-expanded={open}
               disabled={!a || !full}
@@ -604,7 +611,7 @@ function Respondents({ s }: { s: Poll }) {
                     ? "ไม่ได้ตอบ"
                     : "ยังไม่ตอบ"}
               </span>
-            </button>
+            </UnstyledButton>
             {open && full && a && <AnswerDetail s={s} answer={a} />}
           </div>
         );
@@ -637,17 +644,22 @@ export function SurveyHistory({ person }: { person: string }) {
                 ? "ปิดรับ · ไม่ได้ตอบ"
                 : "ยังไม่ตอบ";
         return (
-          <details key={r.id} className="survey-history">
-            <summary>
-              <ClipboardList size={16} />
-              <span>
-                {r.title}
-                <small>
-                  {e?.title} · {dateTime(e?.starts)}
-                </small>
-              </span>
-              <span>{status}</span>
-            </summary>
+          <Disclosure
+            key={r.id}
+            className="survey-history"
+            summary={
+              <>
+                <ClipboardList size={16} />
+                <span>
+                  {r.title}
+                  <small>
+                    {e?.title} · {dateTime(e?.starts)}
+                  </small>
+                </span>
+                <span>{status}</span>
+              </>
+            }
+          >
             {a && can("poll.state") ? (
               <AnswerDetail s={r} answer={a} />
             ) : (
@@ -659,7 +671,7 @@ export function SurveyHistory({ person }: { person: string }) {
                     : status}
               </p>
             )}
-          </details>
+          </Disclosure>
         );
       })}
     </>

@@ -1,3 +1,10 @@
+import { Disclosure } from "@/components/ui/Disclosure";
+import {
+  ActionIcon as MantineActionIcon,
+  TextInput,
+  Button as MantineButton,
+  UnstyledButton,
+} from "@mantine/core";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -115,14 +122,14 @@ export function Desk({
         <span className="space" />
         <span>{session.name}</span>
         <span data-tour-dock="desk" />
-        <button
+        <MantineActionIcon
           className="iconbtn"
           onClick={logout}
           title="ออกจากระบบ"
           aria-label="ออกจากระบบ"
         >
           <LogOut size={16} />
-        </button>
+        </MantineActionIcon>
       </header>
       <section>
         <Tour
@@ -158,8 +165,7 @@ export function Desk({
             ? "เฉพาะงานติดตามที่ยังเปิดอยู่ เลือกงานเพื่อเข้ารุ่นและดูรายละเอียด"
             : "เลือกรุ่นเพื่อเปิดงานตามสิทธิ์ของคุณ เปลี่ยนรุ่นได้จากแถบเมนู"}
         </p>
-        <details className="desk-guide">
-          <summary>วิธีเลือกรุ่นและเปิดคู่มือ</summary>
+        <Disclosure className="desk-guide" summary={<> วิธีเลือกรุ่นและเปิดคู่มือ </>}>
           <ol>
             <li>ค้นหาชื่อรุ่นแล้วตรวจชื่อหลักสูตร วันเริ่ม และบทบาทก่อนเลือกแถว</li>
             <li>
@@ -169,14 +175,16 @@ export function Desk({
               หากต้องเปลี่ยนรุ่น ให้กดชื่อรุ่นที่แถบเมนูแล้วเลือกใหม่ ถ้าไม่พบรุ่นที่ดูแล ให้แจ้งผู้ดูแลสิทธิ์
             </li>
           </ol>
-        </details>
+        </Disclosure>
         {invalid && (
           <p className="error">ลิงก์เดิมระบุรุ่นหรือสิทธิ์ที่เปิดไม่ได้ กรุณาเลือกใหม่</p>
         )}
         <div className="desk-tools">
           <label>
             <Search size={16} />
-            <input
+            <TextInput
+              variant="unstyled"
+              className="admin-field"
               type="search"
               aria-label={queue ? "ค้นหางาน" : "ค้นหารุ่น"}
               placeholder={
@@ -187,7 +195,7 @@ export function Desk({
             />
           </label>
           {multi && (
-            <button
+            <MantineButton
               className="btn"
               onClick={() => {
                 setQueue(!queue);
@@ -197,10 +205,10 @@ export function Desk({
             >
               <ListTodo size={16} />
               {queue ? "เลือกรุ่น" : "งานของฉันทุกรุ่น"}
-            </button>
+            </MantineButton>
           )}
           {compared && !queue && (
-            <button
+            <MantineButton
               className="btn"
               onClick={() =>
                 choose(compared.ctx, { view: "report", tab: "compare" })
@@ -208,20 +216,22 @@ export function Desk({
             >
               <ChartNoAxesCombined size={16} />
               เปรียบเทียบรุ่น
-            </button>
+            </MantineButton>
           )}
         </div>
         {failed ? (
           <p role="alert" className="error">
             ยังโหลดรายการไม่ครบ{" "}
-            <button onClick={() => retry((v) => v + 1)}>โหลดใหม่</button>
+            <UnstyledButton onClick={() => retry((v) => v + 1)}>
+              โหลดใหม่
+            </UnstyledButton>
           </p>
         ) : loading ? (
           <p role="status">กำลังตรวจสิทธิ์…</p>
         ) : queue ? (
           <div className="desk-rows">
             {matches.map((j) => (
-              <button
+              <UnstyledButton
                 key={j.course.grant + j.id}
                 onClick={() =>
                   choose(j.course.ctx, {
@@ -258,7 +268,7 @@ export function Desk({
                   </small>
                 </span>
                 <ArrowRight size={16} />
-              </button>
+              </UnstyledButton>
             ))}
             {!matches.length && (
               <p>{query ? "ไม่พบงานตามคำค้น" : "ไม่มีงานค้างในรุ่นที่คุณดูแล"}</p>
@@ -267,7 +277,7 @@ export function Desk({
         ) : (
           <div className="desk-rows">
             {filtered.map((r) => (
-              <button key={r.grant} onClick={() => choose(r.ctx)}>
+              <UnstyledButton key={r.grant} onClick={() => choose(r.ctx)}>
                 <span className="desk-name">
                   <strong>
                     รุ่น {r.number} · {r.label}
@@ -296,16 +306,16 @@ export function Desk({
                 </span>
                 <Badge value={r.state}>{label(r.state)}</Badge>
                 <ArrowRight size={16} />
-              </button>
+              </UnstyledButton>
             ))}
             {!filtered.length && <p>ไม่พบรุ่นที่เข้าถึงได้</p>}
           </div>
         )}
         {cancel && (
-          <button className="btn" onClick={cancel}>
+          <MantineButton className="btn" onClick={cancel}>
             <Layers size={15} />
             กลับไปทำงานเดิม
-          </button>
+          </MantineButton>
         )}
       </section>
     </main>

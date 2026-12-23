@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/Disclosure";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,7 +12,9 @@ import {
   Text,
   Textarea,
   TextInput,
+  NumberInput,
 } from "@mantine/core";
+
 import { apiRequest } from "@c2t/api-client";
 import { message, submit } from "@/api/staffApi";
 
@@ -138,10 +141,12 @@ export function TeamResults({
         >
           {r.groups.map((g) =>
             r.canSubmit ? (
-              <TextInput
+              <NumberInput
+                role="spinbutton"
+                allowDecimal={false}
                 key={g.groupId}
                 label={g.name}
-                type="number"
+
                 min={0}
                 max={100}
                 step={1}
@@ -168,8 +173,7 @@ export function TeamResults({
           <Alert>ผู้เรียนยังเห็นอันดับเดิมจนกว่าจะอนุมัติคะแนนใหม่</Alert>
         )}
         {r.canReopen && (
-          <details>
-            <summary style={{ cursor: "pointer" }}>ขอแก้ไขผลที่ประกาศแล้ว</summary>
+          <Disclosure summary={<> ขอแก้ไขผลที่ประกาศแล้ว </>}>
             <Stack mt="sm">
               <Text size="sm">
                 ผู้ประเมินจะได้รับคะแนนคืนเพื่อตรวจแก้ ผู้เรียนยังเห็นอันดับเดิมจนกว่าจะอนุมัติผลใหม่
@@ -190,7 +194,7 @@ export function TeamResults({
                 ส่งกลับให้ผู้ประเมินแก้ไข
               </Button>
             </Stack>
-          </details>
+          </Disclosure>
         )}
         {(r.canSubmit || r.canReview) && (
           <Textarea

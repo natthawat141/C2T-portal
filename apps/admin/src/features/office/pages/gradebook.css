@@ -7,18 +7,7 @@
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
 }
-.grade-bar :is(select, input),
-.grade-rules input {
-  padding: 7px 10px;
-  min-height: 34px;
-  background: white;
-  max-width: 100%;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  font-size: 14px;
-  min-width: 0;
-}
-.grade-bar select {
+.grade-bar .mantine-Select-root {
   max-width: min(100%, 270px);
 }
 .grade-caption {
@@ -135,8 +124,8 @@
 .grade-proof .detail-line {
   align-items: start;
 }
-.grade-proof summary,
-.grade-rules summary {
+.grade-proof .mantine-Accordion-label,
+.grade-rules .mantine-Accordion-label {
   cursor: pointer;
   color: var(--muted);
 }
@@ -173,7 +162,7 @@
 .grade-lesson > label {
   max-width: 145px;
 }
-.grade-rules details {
+.grade-rules .mantine-Accordion-root {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -191,7 +180,7 @@
     padding: 8px 10px;
     gap: 6px;
   }
-  .grade-bar :is(input, select) {
+  .grade-bar .mantine-InputWrapper-root {
     flex: 1 1 112px;
     min-width: 0;
   }
@@ -209,7 +198,7 @@
   .grade-caption {
     font-size: 12px;
   }
-  .grade-rules select {
+  .grade-rules .mantine-Select-root {
     width: 100%;
   }
 }

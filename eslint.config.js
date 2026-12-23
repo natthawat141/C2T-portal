@@ -42,6 +42,44 @@ export default [
     },
   },
   {
+    files: ["apps/admin/src/**/*.{ts,tsx}"],
+    ignores: ["apps/admin/src/app/theme.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@mantine/core",
+              importNames: ["createTheme", "NativeSelect"],
+              message: "Use the admin app theme and a Mantine Select.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["apps/admin/src/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(select|option|NativeSelect|button|textarea|table|progress|details)$/]",
+          message:
+            "Component First — use the shared Mantine controls in apps/admin/src/components/ui and the app theme.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name='input']:not(:has(JSXAttribute[name.name='type'][value.value='hidden']))",
+          message:
+            "Use Mantine for visible fields. Only form serialization inputs can be hidden.",
+        },
+      ],
+    },
+  },
+  {
     files: ["apps/member/src/components/ui/**/*.{ts,tsx}"],
     rules: {
       "react-refresh/only-export-components": "off",

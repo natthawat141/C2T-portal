@@ -328,8 +328,49 @@ const verifyAssistant = async (role) => {
           const panel = page.locator(".helper-panel");
           await page.locator(".helper-option").first().waitFor();
           assert.equal(await panel.locator(".helper-name svg").count(), 0);
-          const picker = page.getByLabel("โมเดลสำหรับคำถาม");
-          assert.equal(await picker.inputValue(), models[0]);
+          const picker = page.getByRole("combobox", {
+            name: "โมเดลสำหรับคำถาม",
+          });
+          assert.equal(await picker.inputValue(), "Claude Haiku 5.5");
+          const pick = async (label) => {
+            await picker.click();
+            await page
+              .getByRole("option", { name: label, exact: true })
+              .click();
+            assert.equal(await picker.inputValue(), label);
+          };
+          await picker.click();
+          const menu = page
+            .getByRole("listbox")
+            .filter({ hasText: "GPT-6 Luna" });
+          await menu.waitFor();
+          assert.deepEqual(await menu.getByRole("option").allTextContents(), [
+            "Claude Haiku 5.5",
+            "GPT-6 Luna",
+            "Gemini Helium",
+            "ค้นในระบบเท่านั้น",
+          ]);
+          const rect = await menu.boundingBox();
+          const screen = page.viewportSize();
+          assert(
+            rect &&
+              rect.x >= 0 &&
+              rect.y >= 0 &&
+              rect.x + rect.width <= screen.width &&
+              rect.y + rect.height <= screen.height,
+          );
+          await shot(phone ? "model-phone" : "model-desktop");
+          await picker.press("Escape");
+          await menu.waitFor({ state: "hidden" });
+          assert(await panel.isVisible());
+          assert(await picker.evaluate((el) => el === document.activeElement));
+          await picker.press("ArrowDown");
+          await menu.waitFor();
+          await picker.press("ArrowDown");
+          await picker.press("Enter");
+          await menu.waitFor({ state: "hidden" });
+          assert.equal(await picker.inputValue(), "GPT-6 Luna");
+          await pick("Claude Haiku 5.5");
           const side = await panel.boundingBox();
           assert(
             side && Math.abs(side.width - (phone ? 375 : 644)) < 3,
@@ -365,7 +406,7 @@ const verifyAssistant = async (role) => {
               .getByText("ทดสอบ · " + models[0], { exact: false })
               .waitFor();
             await shot("team");
-            await picker.selectOption(models[2]);
+            await pick("Gemini Helium");
             await prompt.fill("ภาระงานของทีม");
             await click("ถาม");
             await panel
@@ -375,14 +416,14 @@ const verifyAssistant = async (role) => {
             await click("ถาม");
             await panel.getByText(/OpenRouter จำกัดจำนวน/).waitFor();
             assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
-            await picker.selectOption("");
+            await pick("ค้นในระบบเท่านั้น");
             await prompt.fill("ภาระงานของทีม");
             await click("ถาม");
             await panel
               .getByText(/งานเปิด .*เกินนัด/)
               .first()
               .waitFor();
-            await picker.selectOption(models[0]);
+            await pick("Claude Haiku 5.5");
           }
           if (phone) {
             const draft = await page.locator(".helper-draft").innerText();

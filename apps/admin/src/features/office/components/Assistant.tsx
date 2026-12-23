@@ -1,5 +1,13 @@
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import { useState, useEffect, useRef } from "react";
-import { Drawer } from "@mantine/core";
+import {
+  Drawer,
+  Button as MantineButton,
+  ActionIcon as MantineActionIcon,
+  UnstyledButton,
+  Textarea,
+} from "@mantine/core";
+
 import {
   ArrowRight,
   Copy,
@@ -87,7 +95,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
   const resize = expanded ? "กลับไปแถบด้านข้าง" : "ขยายเต็มจอ";
   return (
     <>
-      <button
+      <MantineButton
         type="button"
         ref={button}
         className="btn primary office-helper"
@@ -99,7 +107,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
         onClick={() => show(true)}
       >
         Ask AI
-      </button>
+      </MantineButton>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
         position="right"
@@ -111,7 +119,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
         <Drawer.Content>
           <Drawer.Header className="helper-heading">
             <Drawer.Title className="helper-name">Ask AI</Drawer.Title>
-            <button
+            <MantineActionIcon
               type="button"
               className="helper-resize"
               aria-label={resize}
@@ -119,7 +127,7 @@ export function Assistant({ insert }: { insert?: InsertDraft }) {
               onClick={() => expand((v) => !v)}
             >
               {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-            </button>
+            </MantineActionIcon>
             <Drawer.CloseButton className="helper-close" aria-label="ปิดผู้ช่วย" />
           </Drawer.Header>
           <Drawer.Body className="helper-drawer">
@@ -262,7 +270,7 @@ function Workspace({
               <p role="alert">
                 {error}{" "}
                 {!tools.length && (
-                  <button
+                  <MantineButton
                     className="btn"
                     onClick={() => {
                       fail("");
@@ -271,7 +279,7 @@ function Workspace({
                     }}
                   >
                     ลองใหม่
-                  </button>
+                  </MantineButton>
                 )}
               </p>
             )}
@@ -301,7 +309,7 @@ function Workspace({
                     </span>
                   );
                   return view && d.context.pages.includes(view) ? (
-                    <button
+                    <UnstyledButton
                       className="helper-row"
                       key={i}
                       onClick={() => {
@@ -311,7 +319,7 @@ function Workspace({
                     >
                       {text}
                       <ArrowRight size={16} />
-                    </button>
+                    </UnstyledButton>
                   ) : (
                     <div className="helper-row" key={i}>
                       {text}
@@ -322,16 +330,16 @@ function Workspace({
                   <>
                     <p className="helper-draft">{answer.draft}</p>
                     {insert && (
-                      <button
+                      <MantineButton
                         className="btn primary"
                         onClick={() => {
                           if (insert(answer.draft!, answer.basedOn)) close();
                         }}
                       >
                         วางในช่องแชต
-                      </button>
+                      </MantineButton>
                     )}{" "}
-                    <button
+                    <MantineButton
                       className="btn"
                       onClick={() =>
                         void navigator.clipboard.writeText(answer.draft!).then(
@@ -342,7 +350,7 @@ function Workspace({
                     >
                       <Copy size={14} />
                       คัดลอกร่าง
-                    </button>
+                    </MantineButton>
                   </>
                 )}
                 {answer.method && (
@@ -377,7 +385,7 @@ function Workspace({
                   .map((t) => {
                     const Icon = commandIcons[t.name];
                     return (
-                      <button
+                      <UnstyledButton
                         className="helper-option"
                         disabled={!!pending}
                         key={t.name}
@@ -386,7 +394,7 @@ function Workspace({
                         {Icon && <Icon size={17} aria-hidden />}
                         <span>{t.title}</span>
                         <ArrowRight size={15} aria-hidden />
-                      </button>
+                      </UnstyledButton>
                     );
                   })}
               </div>
@@ -402,7 +410,9 @@ function Workspace({
         }}
       >
         <div>
-          <textarea
+          <Textarea
+            variant="unstyled"
+            className="helper-prompt"
             data-autofocus
             rows={2}
             value={question}
@@ -424,30 +434,40 @@ function Workspace({
             }}
           />
           {models?.length ? (
-            <select
+            <AdminSelect
               aria-label="โมเดลสำหรับคำถาม"
               value={model}
               disabled={!!pending}
-              onChange={(e) => {
-                select(e.target.value);
-                sessionStorage.setItem(preference, e.target.value);
+              onChange={(nextValue) => {
+                select(nextValue);
+                sessionStorage.setItem(preference, nextValue);
               }}
-            >
-              {models.map((id) => (
-                <option value={id} key={id}>
-                  {modelLabels[id] ?? id}
-                </option>
-              ))}
-              <option value="">ค้นในระบบเท่านั้น</option>
-            </select>
+              data={[
+                ...models.map((id) => ({
+                  value: id,
+                  label: modelLabels[id] ?? id,
+                })),
+                { value: "", label: "ค้นในระบบเท่านั้น" },
+              ]}
+              className="compact-select helper-picker"
+              comboboxProps={{
+                position: "top-start",
+                width: 210,
+                offset: 6,
+                zIndex: 1200,
+              }}
+            />
           ) : null}
-          <button
+          <MantineActionIcon
+            variant="filled"
+            size={36}
+            radius="lg"
             type="submit"
             aria-label="ถาม"
             disabled={!question.trim() || !!pending || !tools.length}
           >
             <ArrowUp size={17} />
-          </button>
+          </MantineActionIcon>
         </div>
         <small>
           {model

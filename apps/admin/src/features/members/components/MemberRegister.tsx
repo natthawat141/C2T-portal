@@ -7,7 +7,9 @@ import {
   Select,
   Table,
   Text,
+  Anchor as MantineAnchor,
 } from "@mantine/core";
+
 import {
   Ellipsis,
   UserRound,
@@ -94,13 +96,14 @@ export function MemberRegister({
                 </Table.Td>
               )}
               <Table.Td className="reg-person">
-                <button
+                <MantineAnchor
+                  component="button"
                   type="button"
                   className="wb-link"
                   onClick={() => record(id)}
                 >
                   {name}
-                </button>
+                </MantineAnchor>
                 <Text size="sm" c="gray.7">
                   {[contact, studentId].filter(Boolean).join(" · ")}
                 </Text>
