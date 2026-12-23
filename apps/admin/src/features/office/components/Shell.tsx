@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { Drawer, Menu, Modal, ScrollArea } from "@mantine/core";
 import {
+  BookOpen,
   Layers,
   ListTodo,
   PanelLeftClose,
@@ -17,7 +18,8 @@ import type { AccessProfile, PageKey } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
 import { Avatar, Empty, SearchBox } from "./Controls";
-function Side({ hide }: { hide: () => void }) {
+const OfficeGuide = lazy(() => import("./OfficeGuide"));
+function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
   const {
     d,
     q,
@@ -217,6 +219,17 @@ function Side({ hide }: { hide: () => void }) {
         ))}
       </nav>
       <div className="side-footer">
+        <button
+          type="button"
+          className="nav-row"
+          title="คู่มือการใช้งาน"
+          aria-label="คู่มือการใช้งาน"
+          aria-haspopup="dialog"
+          onClick={guide}
+        >
+          <BookOpen size={16} />
+          <span>คู่มือการใช้งาน</span>
+        </button>
         {many && !short && (
           <button className="nav-row nav-return" onClick={() => chooseDesk()}>
             <Layers size={15} />
@@ -255,20 +268,34 @@ export function SidePanel({
   close: () => void;
 }) {
   const { isMobile } = useOffice();
-  return isMobile ? (
-    <Drawer
-      opened={opened}
-      onClose={close}
-      title="เมนู"
-      size={278}
-      padding={0}
-      className="navdrawer"
-      closeButtonProps={{ "aria-label": "ปิดเมนู" }}
-    >
-      <Side hide={close} />
-    </Drawer>
-  ) : (
-    <Side hide={close} />
+  const [guide, showGuide] = useState(() => location.hash === "#guide");
+  function openGuide() {
+    close();
+    showGuide(true);
+  }
+  return (
+    <>
+      {guide && (
+        <Suspense fallback={null}>
+          <OfficeGuide close={() => showGuide(false)} />
+        </Suspense>
+      )}
+      {isMobile ? (
+        <Drawer
+          opened={opened}
+          onClose={close}
+          title="เมนู"
+          size={278}
+          padding={0}
+          className="navdrawer"
+          closeButtonProps={{ "aria-label": "ปิดเมนู" }}
+        >
+          <Side hide={close} guide={openGuide} />
+        </Drawer>
+      ) : (
+        <Side hide={close} guide={openGuide} />
+      )}
+    </>
   );
 }
 export function Palette({ close }: { close: () => void }) {

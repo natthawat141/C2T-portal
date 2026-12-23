@@ -481,7 +481,11 @@ export default function App() {
       }}
     >
       <div className={"office-app" + (compact ? " shrunk" : "")}>
-        <SidePanel opened={menu} close={() => setMenu(false)} />
+        <SidePanel
+          key={d.context.grant}
+          opened={menu}
+          close={() => setMenu(false)}
+        />
         <main className="office-main" aria-busy={busy}>
           {offline && (
             <div className="offline" role="status">

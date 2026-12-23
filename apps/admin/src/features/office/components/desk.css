@@ -151,3 +151,20 @@
 .scope-static:hover {
   background: none;
 }
+.desk-guide {
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+.desk-guide summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent);
+  padding: 5px 0;
+}
+.desk-guide ol {
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+.desk-guide li {
+  margin-bottom: 6px;
+}
