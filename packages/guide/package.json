@@ -3,9 +3,13 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/Guide.tsx" },
+  "exports": {
+    ".": "./src/Guide.tsx",
+    "./tour": "./src/Tour.tsx"
+  },
   "peerDependencies": {
     "lucide-react": "^1.91.0",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
