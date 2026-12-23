@@ -489,6 +489,33 @@ export type OfficeData = {
     description: string;
   }[];
 };
+export type ChatReview = {
+  posts: {
+    id: string;
+    at: string;
+    name: string;
+    staff: boolean;
+    system: boolean;
+    text: string;
+    hasFile: boolean;
+  }[];
+  before?: number;
+  checkedAt: string;
+};
+export type AssistantResult = {
+  title: string;
+  summary: string;
+  items: {
+    label: string;
+    detail: string;
+    view?: PageKey;
+    id?: string;
+    tab?: string;
+  }[];
+  draft?: string;
+  basedOn?: string;
+  method?: "extractive" | "local-model";
+};
 export type CommandResponse = {
   skipped?: { id: string; why: string }[];
   assigned?: { id: string; to: string }[];

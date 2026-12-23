@@ -69,6 +69,7 @@ function choose(me: WorkSession) {
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "ยังเปิดข้อมูลไม่ได้";
 export default function App() {
+  const [review, setReview] = useState(false);
   const [desk, showDesk] = useState<"pick" | "personal" | "invalid">();
   const [profiles, setProfiles] = useState<AccessProfile[]>([]),
     [session, setSession] = useState<WorkSession>(),
@@ -140,10 +141,13 @@ export default function App() {
     reset();
     const n = count.current;
     try {
-      const choices = await api.accounts();
+      const config = await api.authConfig();
+      if (count.current !== n) return;
+      setReview(config.review);
+      const choices = config.review ? await api.accounts() : [];
       if (count.current !== n) return;
       setProfiles(choices);
-      const login = id ?? read().get("as");
+      const login = config.review ? (id ?? read().get("as")) : undefined;
       const me = login ? await api.login(login) : await api.me();
       if (count.current !== n) return;
       if (id) history.replaceState({}, "", location.pathname);
@@ -238,7 +242,7 @@ export default function App() {
         ) {
           const fresh = await api.me();
           setSession(fresh);
-          setProfiles(await api.accounts());
+          setProfiles(fresh.review ? await api.accounts() : []);
           active =
             fresh.contexts.find((c) => c.grant === d.context.grant) ??
             fresh.contexts[0];
@@ -422,6 +426,7 @@ export default function App() {
   if (!d || !session)
     return (
       <SignIn
+        review={review}
         profiles={profiles}
         login={open}
         error={error}

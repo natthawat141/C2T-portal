@@ -24,6 +24,7 @@
   "dependencies": {
     "@c2t/types": "*",
     "@c2t/permissions": "*",
+    "@modelcontextprotocol/server": "2.5.0",
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",

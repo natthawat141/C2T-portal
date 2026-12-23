@@ -1,0 +1,156 @@
+.office-helper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: #343434;
+  background: #f6f6f6;
+  border: 1px solid #e7e7e7;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.office-helper:hover,
+.helper-option:hover,
+button.helper-row:hover {
+  background: #eee;
+}
+.helper-heading {
+  height: 58px;
+  border-bottom: 1px solid #eee;
+}
+.helper-drawer {
+  padding: 0 !important;
+  font-size: 14px;
+  color: #1c1c1c;
+}
+.helper-layout {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 58px);
+  font-size: 14px;
+}
+.helper-scope,
+.helper-scroll,
+.helper-ask {
+  padding: 14px 20px;
+}
+.helper-scope {
+  border-bottom: 1px solid #eee;
+}
+.helper-scope div,
+.helper-layout small,
+.helper-hint {
+  display: block;
+  color: #646464;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.helper-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.helper-scroll h3 {
+  font-size: 15px;
+  margin: 4px 0 9px;
+  font-weight: 600;
+}
+.helper-scroll p {
+  margin: 6px 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.helper-scroll section {
+  margin-bottom: 24px;
+}
+.helper-row,
+.helper-option {
+  width: 100%;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+  background: white;
+  text-align: left;
+  padding: 11px 4px;
+  border-bottom: 1px solid #eee;
+}
+.helper-row svg,
+.helper-option svg {
+  flex: none;
+  color: #737373;
+}
+.helper-row strong {
+  font-weight: 550;
+}
+.helper-scroll button,
+.helper-ask button {
+  cursor: pointer;
+}
+.helper-layout button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.helper-draft {
+  background: #f5f5f5;
+  padding: 10px;
+  border-radius: 8px;
+}
+.helper-ask {
+  border-top: 1px solid #eee;
+}
+.helper-ask > div {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 10px;
+}
+.helper-ask > div:focus-within {
+  border-color: #333;
+}
+.helper-ask textarea {
+  flex: 1;
+  resize: none;
+  font: inherit;
+  border: 0;
+  min-width: 0;
+  outline: none;
+}
+.helper-ask button {
+  display: grid;
+  place-items: center;
+  background: #171717;
+  color: white;
+  border: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+.helper-ask small {
+  margin-top: 9px;
+}
+@media (max-width: 1080px) {
+  .office-helper span {
+    display: none;
+  }
+  .office-helper {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+.helper-scroll section .btn {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-bottom: 5px;
+}

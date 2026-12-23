@@ -1,5 +1,5 @@
 import { progress, tourSummary } from "../../tour-progress.js";
-import { directCommand } from "./direct.js";
+import { directCommand, reviewConversation } from "./direct.js";
 import { roomCommand } from "./rooms.js";
 import {
   visibleTasks,
@@ -10,6 +10,8 @@ import {
 import { polls, launchPolls } from "./polls.js";
 import {
   Body,
+  Inject,
+  Optional,
   Controller,
   Get,
   Post,
@@ -28,6 +30,16 @@ import { parseCookie } from "cookie";
 import { Database } from "../../database/database.module.js";
 import type { Tx } from "../policy.js";
 import type { CommandResponse, OfficeContext } from "@c2t/types/office";
+import {
+  STAFF_VERIFIER,
+  requireReview,
+  reviewEnabled,
+  staffAccount,
+  verifyStaff,
+  type StaffVerifier,
+} from "./staff-auth.js";
+import { assist } from "./assistant.js";
+import { serveMcp } from "./office-mcp.js";
 import { Input } from "./input.js";
 import {
   Facts,
@@ -64,12 +76,14 @@ import { readCaseFile } from "./attachments.js";
 import { governance, clearExpiredAssignments } from "./governance.js";
 
 const cookie = (req: Request) => {
+  if (!reviewEnabled()) return "__Secure-c2t-office";
   const suffix = req.get("x-office-review-tab");
   assert(!suffix || /^[a-f0-9]{20}$/.test(suffix), "เปิดหน้าสาธิตใหม่เพื่อตรวจบัญชี");
   return "c2t-office-review" + (suffix ? "-" + suffix : "");
 };
 const options = {
   httpOnly: true,
+  secure: !reviewEnabled(),
   path: "/api/v1/office",
   sameSite: "strict" as const,
 };
@@ -182,7 +196,12 @@ async function auditDenied(db: Database, actor: OfficeContext | undefined) {
  * sign-in endpoints must never be registered by the production app module. */
 @Controller("office")
 export class OfficeController {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    @Optional()
+    @Inject(STAFF_VERIFIER)
+    private readonly verifier?: StaffVerifier,
+  ) {}
   private async tourOwner(
     tx: Tx,
     req: Request,
@@ -242,6 +261,7 @@ export class OfficeController {
   }
   @Get("accounts")
   async examples() {
+    requireReview();
     const sys = await Facts.load(this.db, "system");
     check(!!sys.get("review", "seed"));
     const accounts = await this.db.administrator.findMany({
@@ -309,13 +329,47 @@ export class OfficeController {
     @Res({ passthrough: true }) res: Response,
     @Body() raw: unknown,
   ) {
+    requireReview();
     const id = new Input(raw).id();
     const which = found(
       (await this.examples()).find((x) => x.id === id),
       "ไม่พบบัญชีสาธิต",
     );
+    return this.startSession(req, res, { review: which });
+  }
+  @Get("auth/config")
+  authConfig() {
+    return {
+      review: reviewEnabled(),
+      staffProviderConfigured: !reviewEnabled() && !!this.verifier,
+    };
+  }
+  @Post("auth/staff/session")
+  async signIn(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() raw: unknown,
+  ) {
+    const verified = await verifyStaff(
+      reviewEnabled() ? undefined : this.verifier,
+      raw,
+    );
+    return this.startSession(req, res, { verified });
+  }
+  private async startSession(
+    req: Request,
+    res: Response,
+    entry:
+      | { review: { id: string; role: string } }
+      | { verified: Awaited<ReturnType<typeof verifyStaff>> },
+  ) {
     const value = randomBytes(32).toString("base64url");
-    const maxAge = 8 * 60 * 60 * 1000;
+    const limit = 8 * 60 * 60 * 1000;
+    const maxAge =
+      "verified" in entry
+        ? Math.min(limit, entry.verified.expiresAt.getTime() - Date.now())
+        : limit;
+    if (maxAge <= 0) throw new UnauthorizedException();
     const session = {
       tokenHash: digest(value),
       expiresAt: new Date(Date.now() + maxAge),
@@ -323,7 +377,11 @@ export class OfficeController {
     const data = await this.db.$transaction(async (tx) => {
       await expire(tx, req);
       const sys = await Facts.load(tx, "system");
-      const member = which.role === "M";
+      const member = "review" in entry && entry.review.role === "M";
+      const id =
+        "review" in entry
+          ? entry.review.id
+          : await staffAccount(tx, entry.verified);
       if (member) {
         const e = found(
           await tx.enrollment.findFirst({ where: { id, status: "approved" } }),
@@ -357,7 +415,7 @@ export class OfficeController {
             permission: login.contexts[0]!.role,
           },
         });
-      return login;
+      return { ...login, review: "review" in entry };
     }, txOptions);
     res.cookie(cookie(req), value, { ...options, maxAge });
     return data;
@@ -483,6 +541,63 @@ export class OfficeController {
       allow(c.a, "event.publish");
       const p = new Input(body);
       return audience(c, p.id("event"), p.ids("cohorts"));
+    }, txOptions);
+  }
+  @Get("cohorts/:cohort/mcp")
+  rejectStream(@Res() res: Response) {
+    res.setHeader("Allow", "POST");
+    res.status(405).end();
+  }
+  @Post("cohorts/:cohort/mcp")
+  async mcp(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Res() res: Response,
+    @Headers("x-office-grant") grant: string,
+    @Body() raw: unknown,
+  ) {
+    assert(
+      !Array.isArray(raw) && JSON.stringify(raw || {}).length <= 16384,
+      "รองรับคำขอทีละรายการเท่านั้น",
+    );
+    const scope = await this.db.$transaction(
+      async (tx) => (await context(tx, req, cohort, grant)).c.a,
+      txOptions,
+    );
+    check(scope.role !== "M");
+    const output = await serveMcp(
+      scope,
+      (name, args) =>
+        this.db.$transaction(async (tx) => {
+          const { c, contexts } = await context(tx, req, cohort, grant);
+          check(
+            c.a.id === scope.id &&
+              c.a.grant === scope.grant &&
+              c.a.role === scope.role,
+          );
+          return assist(c, await project(c, contexts), name, args);
+        }, txOptions),
+      raw,
+      req.get("accept") || "",
+      req.get("mcp-protocol-version"),
+    );
+    res.status(output.status).type("application/json").end(output.body);
+  }
+  @Post("cohorts/:cohort/chat-review")
+  async inspectChat(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Body() raw: unknown,
+  ) {
+    const p = new Input(raw);
+    return this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      return reviewConversation(
+        c,
+        p.id("person"),
+        p.has("before") ? p.num("before", 1, 2147483647) : undefined,
+      );
     }, txOptions);
   }
   @Get("cohorts/:cohort/files/:id")

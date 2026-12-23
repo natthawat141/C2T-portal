@@ -129,7 +129,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
               <Menu.Divider />
             </>
           )}
-          <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>
+          {profiles.length > 0 && <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>}
           <ScrollArea.Autosize mah="min(63dvh,560px)" type="auto">
             {profiles.map((p) => (
               <Menu.Item
@@ -398,12 +398,14 @@ export function Palette({ close }: { close: () => void }) {
   );
 }
 export function SignIn({
+  review,
   profiles,
   login,
   pending,
   error,
   retry,
 }: {
+  review: boolean;
   profiles: AccessProfile[];
   login: (id: string) => void;
   pending: boolean;
@@ -414,6 +416,21 @@ export function SignIn({
   useEffect(() => {
     document.title = "เลือกบัญชี · C2T Workspace";
   }, []);
+  if (!review)
+    return (
+      <main className="login">
+        <div className="signin">
+          <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
+          <p role="status">
+            {error ||
+              (pending ? "กำลังตรวจสอบบัญชี" : "ยังไม่ได้เชื่อมระบบยืนยันตัวตนเจ้าหน้าที่")}
+          </p>
+          <button className="btn" disabled={pending} onClick={retry}>
+            ตรวจสอบอีกครั้ง
+          </button>
+        </div>
+      </main>
+    );
   return (
     <main className="login">
       <div className="signin">

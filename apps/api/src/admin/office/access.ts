@@ -5,6 +5,7 @@ import type {
   WorkSession,
 } from "@c2t/types/office";
 import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import { reviewEnabled } from "./staff-auth.js";
 import { current, type Tx } from "../policy.js";
 import { catalog } from "../catalog.js";
 import { type Facts } from "./facts.js";
@@ -50,14 +51,14 @@ const director =
 export const policies: Record<OfficeRole, Policy> = {
   X: definition(
     "Root Admin",
-    "ดูแลข้ามรุ่น อนุมัติสิทธิ์และรับช่วงงาน มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
+    "ตรวจอ่านแชต RM รายห้องพร้อมประวัติ อนุมัติสิทธิ์และรับช่วงงานข้ามรุ่น มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
     "work tasks members queue chats cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
     [
       programme,
       room,
       roomAdmin,
       direct,
-      "chat.takeover task.hours",
+      "chat.inspect chat.takeover task.hours",
       care,
       manage.replace("case.claimLead ", ""),
       scores,
@@ -257,7 +258,7 @@ export async function workSession(
   }
   if (!contexts.length)
     throw new ForbiddenException("บัญชีนี้ยังไม่มีขอบเขตงานที่เปิดใช้");
-  return { review: true, user, name, contexts };
+  return { review: reviewEnabled(), user, name, contexts };
 }
 export function chooseScope(me: WorkSession, cohort: string, grant: string) {
   const actor = me.contexts.find(

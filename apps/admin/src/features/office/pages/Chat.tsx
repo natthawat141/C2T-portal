@@ -1,7 +1,9 @@
+import { Assistant } from "../components/Assistant";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
+  Eye,
   Lock,
   Info,
   Pin,
@@ -51,6 +53,7 @@ import {
   Name,
 } from "../components/Controls";
 import { CaseFile, FileChoice } from "../components/CaseFile";
+import { ChatInspector } from "../components/ChatInspector";
 import "./chat.css";
 type Room = ChatThread;
 const options = (arr: RoomPerson[]) =>
@@ -199,6 +202,9 @@ export function Chats() {
           ? (a.waitingSince || "").localeCompare(b.waitingSince || "")
           : 0) ||
         Number(!!b.invited) - Number(!!a.invited) ||
+        (d.context.role === "X"
+          ? Number(!!b.awaiting) - Number(!!a.awaiting)
+          : 0) ||
         Number(!!b.unread) - Number(!!a.unread) ||
         b.last.localeCompare(a.last) ||
         Number(!!a.restricted) - Number(!!b.restricted) ||
@@ -234,7 +240,9 @@ export function Chats() {
         can("chat.send") && {
           id: "direct",
           label: member ? "ผู้ดูแล" : "แชต RM",
-          count: threads.filter((t) => !group(t) && t.unread).length,
+          count: threads.filter(
+            (t) => !group(t) && (d.context.role === "X" || t.unread),
+          ).length,
         },
         !member &&
           can("chat.send") && {
@@ -321,7 +329,11 @@ export function Chats() {
                           {t.invited
                             ? t.subtitle
                             : t.restricted
-                              ? "รับช่วงก่อนเข้าห้อง"
+                              ? d.context.role === "X" && !group(t)
+                                ? t.awaiting
+                                  ? "รอทีมตอบ · เปิดอ่านได้"
+                                  : "เปิดอ่านได้"
+                                : "รับช่วงก่อนเข้าห้อง"
                               : u
                                 ? (u.self ? "คุณ · " : "") + u.text
                                 : t.subtitle}
@@ -349,7 +361,11 @@ export function Chats() {
                         ) : t.invited ? (
                           <b>เชิญ</b>
                         ) : t.restricted ? (
-                          <Lock size={12} />
+                          d.context.role === "X" && !group(t) ? (
+                            <Eye size={14} aria-label="เปิดอ่านได้" />
+                          ) : (
+                            <Lock size={12} />
+                          )
                         ) : null}
                       </span>
                     </button>
@@ -861,6 +877,27 @@ export function Discussion({
       <Name value={t.name} size={33} secondary={t.subtitle} />
       <span className="talk-grow" />
       {!embedded && <span data-tour-dock="discussion" />}
+      {!embedded && (
+        <Assistant
+          insert={
+            direct && d.context.role === "R" && !t.restricted && !t.readOnly
+              ? (text, basedOn) => {
+                  if (sending || changed || latest !== basedOn) {
+                    toast.error("มีข้อความเปลี่ยนไป กรุณาอ่านแชตแล้วร่างใหม่");
+                    return false;
+                  }
+                  if (v.text.trim() || file || v.quote) {
+                    toast.error("มีร่างเดิมอยู่แล้ว คัดลอกข้อความเพื่อรวมกับร่างเดิมได้");
+                    return false;
+                  }
+                  update({ text });
+                  window.requestAnimationFrame(() => field.current?.focus());
+                  return true;
+                }
+              : undefined
+          }
+        />
+      )}
       {!direct && !t.invited && (
         <IconButton
           title="ดูสมาชิกและผู้ดูแล"
@@ -869,8 +906,13 @@ export function Discussion({
         />
       )}
       {direct && person && !member && !t.restricted && can("member.note") && (
-        <Button icon={FileText} onClick={() => note(person)}>
-          โน้ตภายใน
+        <Button
+          icon={FileText}
+          aria-label="โน้ตภายใน"
+          title="โน้ตภายใน"
+          onClick={() => note(person)}
+        >
+          <span className="talk-note-label">โน้ตภายใน</span>
         </Button>
       )}
       <Actions
@@ -918,6 +960,15 @@ export function Discussion({
       />
     </div>
   );
+  if (t.restricted && direct && can("chat.inspect") && t.person)
+    return (
+      <ChatInspector
+        key={d.context.cohort + t.id}
+        header={header}
+        person={t.person}
+        take={can("chat.takeover") ? take : undefined}
+      />
+    );
   if (t.restricted)
     return (
       <div className="talk-body">
@@ -1128,6 +1179,11 @@ export function Discussion({
           </div>
         ))}
       </div>
+      {member && direct && (
+        <div className="review-disclosure">
+          ผู้ดูแลระบบหลักตรวจอ่านแชตนี้ได้เพื่อดูแลคุณภาพบริการ ทุกครั้งที่เปิดตรวจจะมีบันทึก
+        </div>
+      )}
       {t.readOnly ? (
         <div className="talk-pinned">
           <Lock size={14} />

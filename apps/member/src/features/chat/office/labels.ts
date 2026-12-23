@@ -61,6 +61,11 @@ const copy = {
     "可上传不超过 1.5 MB 的 PDF、JPG 或 PNG",
   ],
   backList: ["กลับรายการแชต", "Back to chat list", "返回聊天列表"],
+  reviewNotice: [
+    "ผู้ดูแลระบบหลักตรวจอ่านแชตนี้ได้เพื่อดูแลคุณภาพบริการ ทุกครั้งที่เปิดตรวจจะมีบันทึก",
+    "Root administrators may review this chat for service quality. Each review is logged.",
+    "主管理员可为保障服务质量查阅此对话，每次查阅均有记录。",
+  ],
   direct: ["ผู้ดูแลประจำตัว · RM", "Relationship manager", "专属客户经理"],
   invited: ["กำลังเชิญคุณเข้ากลุ่ม", "You’ve been invited", "您收到了小组邀请"],
   count: ["{n} คน", "Members · {n}", "{n} 人"],

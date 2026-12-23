@@ -376,3 +376,51 @@
 .talk-heading .talk-grow {
   display: none;
 }
+
+.review-buttons,
+.review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.review-toolbar,
+.review-disclosure {
+  border-bottom: 1px solid var(--line);
+  background: var(--soft, #f7f7f7);
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.review-toolbar span {
+  margin-right: auto;
+}
+.review-disclosure {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@container (max-width: 460px) {
+  .talk-heading {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .talk-heading .talk-note-label {
+    display: none;
+  }
+  .talk-heading .btn[aria-label="โน้ตภายใน"] {
+    padding-inline: 8px;
+  }
+  .review-toolbar {
+    gap: 4px;
+    justify-content: flex-end;
+    padding: 6px 12px;
+  }
+  .review-toolbar span {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}

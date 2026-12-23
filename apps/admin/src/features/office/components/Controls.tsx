@@ -1,3 +1,4 @@
+import { Assistant } from "./Assistant";
 import { CaseFile } from "./CaseFile";
 import {
   useState,
@@ -278,6 +279,8 @@ export function Header({
           )}
           <h1>{title ?? base}</h1>
           <span data-tour-dock="office" />
+          {(q.view !== "chats" ||
+            !d.chat?.threads.some((t) => t.id === q.id)) && <Assistant />}
           {crumb}
         </div>
         <div className="head-tools">

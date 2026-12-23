@@ -175,7 +175,17 @@ model SupportMessage {
   @@index([requestId, createdAt])
 }
 
+model StaffIdentity {
+  issuer String
+  subject String
+  administratorId String
+  administrator Administrator @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+  @@id([issuer, subject])
+  @@index([administratorId])
+}
+
 model Administrator {
+  identities StaffIdentity[]
   displayName String?
   id       String         @id @default(uuid())
   contact  String         @unique

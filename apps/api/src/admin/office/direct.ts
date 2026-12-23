@@ -1,5 +1,6 @@
 import { turns } from "./service-times.js";
 import type {
+  ChatReview,
   ChatThread,
   ChatPost,
   OfficeAttachment,
@@ -169,13 +170,77 @@ export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
       waitingSince:
         !self && waiting ? new Date(open.get(e.id)!).toISOString() : undefined,
       readOnly: !canOpen
-        ? "ต้องรับช่วงก่อนอ่านบทสนทนา"
+        ? c.a.role === "X"
+          ? "เปิดอ่านได้ รับช่วงเมื่อต้องการตอบ"
+          : "ต้องรับช่วงก่อนอ่านบทสนทนา"
         : !self && extra(c.f, e.id).paused && !waiting
           ? "สมาชิกขอพักการติดต่อเชิงรุก"
           : undefined,
       revision: rows.length,
     };
   });
+}
+// An inspection never creates a handover, changes read receipts, or grants file access.
+export async function reviewConversation(
+  c: Ctx,
+  person: string,
+  before?: number,
+  purpose: "chat.inspect" | "assistant.inspect" = "chat.inspect",
+): Promise<ChatReview> {
+  const { tx, a, cohort, f } = c;
+  check(
+    a.role === "X" &&
+      a.pages.includes("chats") &&
+      a.actions.includes("chat.inspect"),
+  );
+  found(
+    await tx.enrollment.findFirst({
+      where: { id: person, cohortId: cohort, status: "approved" },
+      select: { id: true },
+    }),
+  );
+  const rows = await tx.careMessage.findMany({
+    where: { enrollmentId: person, ...(before ? { seq: { lt: before } } : {}) },
+    select: {
+      id: true,
+      seq: true,
+      author: true,
+      authorName: true,
+      text: true,
+      createdAt: true,
+    },
+    orderBy: { seq: "desc" },
+    take: 101,
+  });
+  const more = rows.length > 100;
+  const batch = rows.slice(0, 100).reverse();
+  const log = await tx.staffAction.create({
+    data: {
+      administratorId: a.id,
+      cohortId: cohort,
+      grantId: a.grant,
+      action: purpose,
+      entityId: person,
+      permission: a.role,
+      reason:
+        purpose === "assistant.inspect"
+          ? "สรุปแชต RM ด้วยผู้ช่วย"
+          : "ตรวจอ่านแชต RM โดยไม่รับช่วง",
+    },
+  });
+  return {
+    posts: batch.map((r) => ({
+      id: r.id,
+      at: r.createdAt.toISOString(),
+      name: r.authorName || "C2T",
+      staff: r.author === "staff",
+      system: r.author === "system",
+      text: r.text,
+      hasFile: !!f.get("directFile", r.id),
+    })),
+    before: more ? batch[0]?.seq : undefined,
+    checkedAt: log.occurredAt.toISOString(),
+  };
 }
 export async function directCommand(
   c: Ctx,

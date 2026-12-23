@@ -403,6 +403,11 @@ export function MemberConversation({
             </button>
           )}
           {notice && <p role="status">{notice}</p>}
+          {direct && (
+            <div className="px-3 py-1 text-center text-xs text-slate-600">
+              {l.reviewNotice}
+            </div>
+          )}
           {t.readOnly ? (
             <p className="club-readonly">
               {t.readOnly.startsWith("พักการโพสต์ถึง ")

@@ -1,4 +1,6 @@
 import type {
+  AssistantResult,
+  ChatReview,
   DeskScope,
   PersonalTask,
   AttendancePreview,
@@ -33,6 +35,7 @@ async function request<T>(
   path: string,
   grant?: string,
   body?: unknown,
+  protocol?: string,
 ): Promise<T> {
   let r: Response;
   try {
@@ -42,6 +45,12 @@ async function request<T>(
       method: body === undefined ? "GET" : "POST",
       headers: {
         ...reviewHeaders,
+        ...(protocol
+          ? {
+              accept: "application/json, text/event-stream",
+              "mcp-protocol-version": protocol,
+            }
+          : {}),
         ...(grant ? { "x-office-grant": grant } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
@@ -51,6 +60,7 @@ async function request<T>(
   } catch {
     throw new Problem(0, "เชื่อมต่อไม่ได้ ข้อมูลอาจยังไม่ถูกบันทึก กรุณาตรวจแล้วลองอีกครั้ง");
   }
+  if (protocol && r.status === 202) return undefined as T;
   const data = await r.json().catch(() => null);
   if (!r.ok || !data)
     throw new Problem(
@@ -61,7 +71,66 @@ async function request<T>(
     );
   return data as T;
 }
+type McpReply<T> = { result?: T; error?: unknown };
+const protocol = "2025-11-25";
+async function rpc<T>(
+  c: OfficeContext,
+  method: string,
+  params: unknown,
+  notify = false,
+) {
+  const result = await request<McpReply<T>>(
+    "cohorts/" + encodeURIComponent(c.cohort) + "/mcp",
+    c.grant,
+    {
+      jsonrpc: "2.0",
+      ...(!notify ? { id: crypto.randomUUID() } : {}),
+      method,
+      params,
+    },
+    protocol,
+  );
+  if (!notify && (!result?.result || result.error))
+    throw new Error("ผู้ช่วยเปิดข้อมูลไม่ได้ โปรดตรวจสอบสิทธิ์แล้วลองอีกครั้ง");
+  return result?.result;
+}
 export const api = {
+  authConfig: () =>
+    request<{ review: boolean; staffProviderConfigured: boolean }>(
+      "auth/config",
+    ),
+  staffSession: (credential: string) =>
+    request<WorkSession>("auth/staff/session", undefined, { credential }),
+  async assistantTools(c: OfficeContext) {
+    const hello = await rpc<{ protocolVersion: string }>(c, "initialize", {
+      protocolVersion: protocol,
+      clientInfo: { name: "c2t-admin", version: "1.0.0" },
+      capabilities: {},
+    });
+    if (hello?.protocolVersion !== protocol)
+      throw new Error("เวอร์ชันผู้ช่วยไม่ตรงกัน");
+    await rpc(c, "notifications/initialized", {}, true);
+    const list = await rpc<{ tools: { name: string; title: string }[] }>(
+      c,
+      "tools/list",
+      {},
+    );
+    if (!list) throw new Error("เปิดรายการคำสั่งไม่ได้");
+    return list.tools;
+  },
+  async assist(
+    c: OfficeContext,
+    name: string,
+    args: { question?: string; room?: string },
+  ) {
+    const r = await rpc<{
+      isError?: boolean;
+      structuredContent?: AssistantResult;
+    }>(c, "tools/call", { name, arguments: args });
+    if (r?.isError || !r?.structuredContent)
+      throw new Error("เปิดข้อมูลนี้ไม่ได้ โปรดตรวจสอบสิทธิ์และรายการที่เลือก");
+    return r.structuredContent;
+  },
   tour: <T>(
     c: Pick<OfficeContext, "cohort" | "grant">,
     surface: "office" | "inbox",
@@ -76,6 +145,12 @@ export const api = {
     request<T>(
       "cohorts/" + encodeURIComponent(c.cohort) + "/guide-summary",
       c.grant,
+    ),
+  inspectChat: (c: OfficeContext, person: string, before?: number) =>
+    request<ChatReview>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/chat-review",
+      c.grant,
+      { person, before },
     ),
   issue: (c: OfficeContext, event: string) =>
     request<{ code: string; validForMs: number }>(

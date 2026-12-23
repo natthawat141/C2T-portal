@@ -1,0 +1,333 @@
+import { strict as assert } from "node:assert";
+import { chromium } from "playwright";
+import { sandbox, address, memberAddress } from "./sandbox.mjs";
+
+const mcpHeaders = {
+  accept: "application/json, text/event-stream",
+  "mcp-protocol-version": "2025-11-25",
+};
+const rpc = async (
+  actor,
+  method,
+  params = {},
+  status = 200,
+  headers = actor.headers,
+) => {
+  const res = await actor.client.post(actor.path + "/mcp", {
+    headers: { ...headers, ...mcpHeaders },
+    data: { jsonrpc: "2.0", method, id: crypto.randomUUID(), params },
+  });
+  assert.equal(
+    res.status(),
+    status,
+    method +
+      " · " +
+      actor.id +
+      " · " +
+      (res.ok() ? "OK" : (await res.text()).slice(0, 100)),
+  );
+  return res.json();
+};
+const list = async (actor) =>
+  (await rpc(actor, "tools/list")).result.tools.map((t) => t.name);
+const call = (actor, name, args = {}) =>
+  rpc(actor, "tools/call", { name, arguments: args });
+function denied(r) {
+  assert(r.error || r.result?.isError, "expected tool refusal");
+  assert(!JSON.stringify(r).includes("QA-ROOM"));
+}
+process.env.C2T_OLLAMA_MODEL = "";
+await sandbox(async (role) => {
+  const root = await role("root"),
+    guest = await role("c1-e1"),
+    lead = await role("lead");
+  const person = guest.id,
+    room = "rm." + person;
+  const thread = async (actor) =>
+    (await actor.get()).chat.threads.find((t) => t.id === room);
+  const owner = (await guest.get()).people[0].owner;
+  const account = (await root.get()).staff.find((s) => s.id === owner).account;
+  const rm = await role(account, "c1", "R");
+  const other = await role(account === "rm" ? "rm2" : "rm", "c1", "R");
+  const transcript = "QA-ROOM สอบถามเวลาเรียนครั้งถัดไปค่ะ";
+  const saved = await guest.cmd("chat.send", {
+    person,
+    last: (await thread(guest)).posts.at(-1)?.id || "",
+    text: transcript,
+  });
+  const unread = (await thread(rm)).unread;
+  assert(unread > 0);
+  assert((await thread(root)).restricted);
+  assert.deepEqual((await thread(root)).posts, []);
+  const inspect = async (actor, who, status, headers = actor.headers) => {
+    const res = await actor.client.post(actor.path + "/chat-review", {
+      headers,
+      data: { person: who },
+    });
+    assert.equal(res.status(), status);
+    return res.json();
+  };
+  for (const actor of [rm, guest, lead]) await inspect(actor, person, 403);
+  await inspect(rm, person, 403, root.headers);
+  await inspect(root, "c2-e1", 404);
+  const audit = await inspect(root, person, 201);
+  assert.equal(audit.posts.at(-1).text, transcript);
+  assert(!("file" in audit.posts.at(-1)));
+  assert(root.ctx.actions.includes("chat.inspect"));
+  assert(!rm.ctx.actions.includes("chat.inspect"));
+  assert.equal((await thread(rm)).unread, unread);
+  await root.cmd("chat.send", { person, last: saved.id, text: "no" }, 403);
+  assert(
+    (await root.get()).audit.some(
+      (t) => t.action === "chat.inspect" && t.item === person,
+    ),
+  );
+  console.log(
+    "PASS · read-only review, unchanged unread count, audit and scope",
+  );
+  const init = await rpc(root, "initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "c2t-qa", version: "1" },
+  });
+  assert.equal(init.result.protocolVersion, "2025-11-25");
+  for (const actor of [
+    root,
+    rm,
+    lead,
+    ...(await Promise.all(
+      [
+        "manager",
+        "director",
+        "tech",
+        "judge",
+        "programme",
+        "exec",
+        "partner",
+        "bd",
+        "service",
+      ].map((id) => role(id)),
+    )),
+  ]) {
+    const tools = await list(actor);
+    assert(tools.includes("my_scope"));
+    assert.equal(
+      tools.includes("team_workload"),
+      ["X", "H", "L"].includes(actor.ctx.role),
+    );
+    assert.equal(
+      tools.includes("chat_summary"),
+      ["X", "R"].includes(actor.ctx.role),
+    );
+    assert.equal(tools.includes("reply_draft"), actor.ctx.role === "R");
+    assert.equal(tools.includes("staff"), ["X", "S"].includes(actor.ctx.role));
+    for (const name of tools.filter(
+      (t) => !["chat_summary", "reply_draft", "ask_workspace"].includes(t),
+    )) {
+      const r = await call(actor, name);
+      assert(
+        r.result?.structuredContent?.title,
+        actor.id + " / " + name + " / " + JSON.stringify(r).slice(0, 160),
+      );
+      for (const item of r.result.structuredContent.items)
+        assert(!item.view || actor.ctx.pages.includes(item.view));
+    }
+  }
+  await rpc(guest, "tools/list", {}, 403);
+  await rpc(rm, "tools/list", {}, 403, root.headers);
+  denied(await call(rm, "team_workload"));
+  denied(await call(rm, "my_tasks", { role: "X" }));
+  denied(await call(other, "chat_summary", { room }));
+  denied(await call(root, "chat_summary", { room: "rm.c2-e1" }));
+  denied(await call(root, "reply_draft", { room }));
+  denied(await call(root, "chat.send", { room }));
+  const safe = (await call(rm, "ask_workspace", { question: "ภาระงานของทีม" }))
+    .result.structuredContent;
+  assert.equal(safe.items.length, 0);
+  assert.equal(
+    (await call(root, "ask_workspace", { question: "ภาระงานของทีม" })).result
+      .structuredContent.title,
+    "ภาระงานของทีม",
+  );
+  const summary = await call(root, "chat_summary", { room });
+  assert(
+    summary.result.structuredContent.items.some((t) => t.detail === transcript),
+  );
+  assert.equal((await thread(rm)).unread, unread);
+  assert((await thread(root)).restricted);
+  assert.equal((await guest.get()).people[0].owner, owner);
+  assert(
+    (await root.get()).audit.some(
+      (t) => t.action === "assistant.inspect" && t.item === person,
+    ),
+  );
+  assert(
+    (await call(rm, "reply_draft", { room })).result.structuredContent.draft,
+  );
+  assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
+  console.log(
+    "PASS · 12 staff roles, member denied, MCP discovery, direct calls, drafts, cross-grant, cross-cohort",
+  );
+  const auth =
+    await import("../../apps/api/.local/office-build/src/admin/office/staff-auth.js");
+  assert.deepEqual(await (await root.client.get("auth/config")).json(), {
+    review: true,
+    staffProviderConfigured: false,
+  });
+  assert.equal(
+    (
+      await root.client.post("auth/staff/session", {
+        data: { credential: "test" },
+      })
+    ).status(),
+    503,
+  );
+  const claims = {
+    issuer: "qa",
+    subject: "employee",
+    expiresAt: new Date(Date.now() + 60000),
+  };
+  const verifier = { issuer: "qa", verify: async () => claims };
+  const body = { credential: "test" };
+  const token = await auth.verifyStaff(verifier, body);
+  assert.equal(token.subject, "employee");
+  for (const changed of [
+    { issuer: "other" },
+    { subject: "" },
+    { expiresAt: new Date(0) },
+  ])
+    await assert.rejects(() =>
+      auth.verifyStaff(
+        { ...verifier, verify: async () => ({ ...claims, ...changed }) },
+        body,
+      ),
+    );
+  await assert.rejects(() =>
+    auth.verifyStaff(verifier, { ...body, role: "X" }),
+  );
+  const store = (enabled) => ({
+    staffIdentity: {
+      findUnique: async ({ where }) => {
+        assert.deepEqual(where.issuer_subject, {
+          issuer: "qa",
+          subject: "employee",
+        });
+        return enabled === null
+          ? null
+          : { administrator: { id: "qa-staff", enabled } };
+      },
+    },
+  });
+  for (const state of [null, false])
+    await assert.rejects(() => auth.staffAccount(store(state), token));
+  assert.equal(await auth.staffAccount(store(true), token), "qa-staff");
+  console.log(
+    "PASS · unconfigured auth, fake verifier, disabled and unmapped accounts",
+  );
+  const browser = await chromium.launch({
+    channel: process.env.C2T_CHROME || "chrome",
+  });
+  try {
+    for (const actor of ["root", account, "inbox"]) {
+      const phone = actor !== "root";
+      const page = await browser.newPage({
+        viewport: { width: phone ? 375 : 1400, height: phone ? 812 : 850 },
+        reducedMotion: "reduce",
+      });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.setDefaultTimeout(9000);
+      const shot = (name) =>
+        page.screenshot({ path: ".local/qa/assistant/" + name + ".png" });
+      const click = (name) =>
+        page.getByRole("button", { name, exact: true }).click();
+      try {
+        if (actor === "inbox") {
+          await page.goto(memberAddress + "?as=" + person);
+          await page
+            .getByText(/QA-ROOM/)
+            .first()
+            .click();
+          await page
+            .getByText(/ผู้ดูแลระบบหลักตรวจอ่าน|Root administrators|主管理员/)
+            .first()
+            .waitFor();
+          await shot("member");
+        } else {
+          await page.goto(
+            address + "?as=" + actor + "&cohort=c1&view=chats&id=" + room,
+          );
+          if (!phone) {
+            await page
+              .getByRole("button", { name: "เปิดอ่าน", exact: true })
+              .waitFor();
+            await shot("before");
+            await click("เปิดอ่าน");
+            await page.locator(".talk-stream").getByText(transcript).waitFor();
+            assert.equal(await page.locator(".talk-body textarea").count(), 0);
+            await shot("desk");
+          } else
+            await page.locator(".talk-stream").getByText(transcript).waitFor();
+          await click("เปิดผู้ช่วย AI");
+          await click(phone ? "ร่างคำตอบให้สมาชิก" : "สรุปแชตที่เลือก");
+          await page.locator(".helper-row").getByText(transcript).waitFor();
+          if (phone)
+            await page.getByRole("button", { name: "คัดลอกร่าง" }).waitFor();
+          await shot(phone ? "rm" : "summary");
+          if (!phone) {
+            await page.getByLabel("ถามผู้ช่วย").fill("ภาระงานของทีม");
+            await click("ถาม");
+            await page
+              .locator(".helper-scroll section h3")
+              .getByText("ภาระงานของทีม")
+              .waitFor();
+            await shot("team");
+          }
+          if (phone) {
+            const draft = await page.locator(".helper-draft").innerText();
+            const writer = page.locator(".talk-body textarea");
+            await click("วางในช่องแชต");
+            await page.locator(".helper-layout").waitFor({ state: "hidden" });
+            assert.equal(await writer.inputValue(), draft);
+            assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
+            await page.locator(".helper-heading").waitFor({ state: "hidden" });
+            await shot("insert");
+            await writer.fill("ยังเขียนไม่เสร็จ");
+            await click("เปิดผู้ช่วย AI");
+            await click("ร่างคำตอบให้สมาชิก");
+            await click("วางในช่องแชต");
+            await page
+              .getByText(/มีร่างเดิมอยู่แล้ว/)
+              .first()
+              .waitFor();
+            assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
+          }
+          await page.keyboard.press("Escape");
+          await page.locator(".helper-layout").waitFor({ state: "hidden" });
+          if (!phone) {
+            await click("ปิดการตรวจอ่าน");
+            await page.setViewportSize({ width: 360, height: 740 });
+            await click("เปิดอ่าน");
+            await page.locator(".talk-stream").getByText(transcript).waitFor();
+            await shot("narrow");
+          }
+        }
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        assert.deepEqual(errors, []);
+        console.log("PASS · browser " + actor);
+      } catch (err) {
+        await shot("error");
+        console.error(errors);
+        throw err;
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}, true);
