@@ -547,7 +547,29 @@ export function Deals() {
       !["พักการติดตาม", "ยังไม่ได้ติดต่อ", "withdrawn"].includes(s) ||
       d.deals.some((t) => stageFor(t) === s),
   );
-  const rows = d.deals.filter((r) =>
+  const bd = import.meta.env.MODE === "portal" && d.context.role === "B";
+  const active = (deal: Deal) =>
+    !deal.paused && ["new", "contacted", "negotiating"].includes(deal.stage);
+  const rank = (deal: Deal) =>
+    !active(deal)
+      ? deal.stage === "returned"
+        ? 3
+        : 4
+      : deal.due && Date.parse(deal.due) < Date.parse(d.now)
+        ? 0
+        : deal.stage === "new" || !deal.due
+          ? 1
+          : 2;
+  const ordered = bd
+    ? [...d.deals].sort(
+        (a, b) =>
+          rank(a) - rank(b) ||
+          (active(a) && active(b)
+            ? (a.due || "z").localeCompare(b.due || "z")
+            : 0),
+      )
+    : d.deals;
+  const rows = ordered.filter((r) =>
     [r.name, r.topic, r.next, r.brief?.company, r.brief?.industry]
       .join(" ")
       .toLowerCase()
@@ -615,7 +637,7 @@ export function Deals() {
         </>
       ) : (
         <List<Deal>
-          rows={d.deals}
+          rows={ordered}
           placeholder="ค้นหาดีล"
           columns={[
             {
@@ -623,7 +645,22 @@ export function Deals() {
               name: partner ? "รายละเอียดงาน" : "ชื่อดีล",
               width: 225,
               value: (r) => (partner ? r.description : r.topic),
-              cell: (r) => (partner ? r.description : r.topic),
+              cell: (r) =>
+                partner ? (
+                  r.description
+                ) : bd && active(r) ? (
+                  <div>
+                    <span>{r.topic}</span>
+                    <div className={rank(r) === 0 ? "op-alert" : "muted"}>
+                      {r.due
+                        ? (rank(r) === 0 ? "เลยนัด " : "นัด ") + dateTime(r.due)
+                        : "ยังไม่นัดครั้งถัดไป"}
+                    </div>
+                    {r.next && <div className="muted">{r.next}</div>}
+                  </div>
+                ) : (
+                  r.topic
+                ),
             },
             ...(!partner
               ? [
@@ -686,9 +723,7 @@ export function Deals() {
               id: "overdue",
               name: "เกินนัดติดตาม",
               match: (r) =>
-                !!r.due &&
-                Date.parse(r.due) < Date.now() &&
-                !["won", "lost", "withdrawn"].includes(r.stage),
+                active(r) && !!r.due && Date.parse(r.due) < Date.parse(d.now),
             },
             ...shownStages.map((id) => ({
               id,

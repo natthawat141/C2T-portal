@@ -166,7 +166,29 @@ async function run() {
     ],
   });
   await root.post("member.review", { id: person, status: "approved" });
+  const registration = async () =>
+    (await root.load()).people.find((p) => p.id === person);
+  assert.equal((await registration()).accessState, "new");
+  assert(!(await registration()).accessUntil);
+  const outreach = { ids: [person], mode: "notified", via: "โทรศัพท์" };
+  await root.post(
+    "member.access",
+    { ...outreach, mode: "resend", reason: "legacy" },
+    400,
+  );
+  await root.post("member.access", { ...outreach, via: "" }, 400);
+  await root.post("member.access", {
+    ...outreach,
+    mode: "help",
+    reason: "ช่วยเข้าใช้งาน",
+  });
+  assert.equal((await registration()).accessState, "help");
+  await root.post("member.access", outreach);
+  assert.equal((await registration()).accessState, "notified");
+  assert.equal((await registration()).activated, false);
   const m = await member.login("member@c2t.test", "member");
+  assert.equal((await registration()).activated, true);
+  await root.post("member.access", outreach, 409);
   assert.equal(m.id, person);
   const fileBody = Buffer.from("%PDF-1.4\nC2T TEST\n%%EOF");
   await root.post("chat.send", {

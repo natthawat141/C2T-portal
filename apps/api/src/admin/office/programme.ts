@@ -487,11 +487,13 @@ export async function programme(
       ...old,
       reason,
       ...(target === "approved" && !old.activated
-        ? {
-            accessAt: now(),
-            accessState: "sent",
-            accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
-          }
+        ? process.env.C2T_POSTGRES_URL
+          ? { accessState: "new", accessAt: "", accessUntil: "" }
+          : {
+              accessAt: now(),
+              accessState: "sent",
+              accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
+            }
         : {}),
     });
     addHistory(c, row.id, "registration", reason || "อนุมัติทะเบียนแล้ว");
@@ -515,8 +517,13 @@ export async function programme(
   }
   if (key === "member.access") {
     const ids = p.ids();
-    const mode = p.one("mode", ["resend", "failed", "help"]);
-    const reason = p.text("reason", 400);
+    const mode = process.env.C2T_POSTGRES_URL
+      ? p.one("mode", ["notified", "failed", "help"])
+      : p.one("mode", ["resend", "failed", "help"]);
+    const reason =
+      mode === "notified"
+        ? p.one("via", ["โทรศัพท์", "แชต", "อีเมล", "แจ้งต่อหน้า"])
+        : p.text("reason", 400);
     for (const id of ids) {
       const e = await getPerson(c, id);
       const data = extra(f, id);
@@ -548,11 +555,13 @@ export async function programme(
         c,
         id,
         "access",
-        (sending
-          ? "ออกคำเชิญใหม่ในโหมดสาธิต"
-          : mode === "failed"
-            ? "แจ้งว่าส่งไม่ถึง"
-            : "ต้องการความช่วยเหลือเข้าใช้งาน") +
+        (mode === "notified"
+          ? "ทีมแจ้งวิธีเข้า Portal แล้ว"
+          : sending
+            ? "ออกคำเชิญใหม่ในโหมดสาธิต"
+            : mode === "failed"
+              ? "แจ้งว่าส่งไม่ถึง"
+              : "ต้องการความช่วยเหลือเข้าใช้งาน") +
           " · " +
           reason,
         { owner: e.rmGrantId ?? undefined },
@@ -561,9 +570,11 @@ export async function programme(
     return {
       count: ids.length,
       message:
-        mode === "resend"
-          ? "ออกคำเชิญสาธิตแล้ว " + ids.length + " คน · ไม่มีการส่งออกนอกระบบ"
-          : "บันทึกปัญหาการเข้าใช้งานแล้ว",
+        mode === "notified"
+          ? "บันทึกว่าแจ้งแล้ว " + ids.length + " คน"
+          : mode === "resend"
+            ? "ออกคำเชิญสาธิตแล้ว " + ids.length + " คน · ไม่มีการส่งออกนอกระบบ"
+            : "บันทึกปัญหาการเข้าใช้งานแล้ว",
     };
   }
   if (["member.assign", "member.cover", "service.update"].includes(key)) {

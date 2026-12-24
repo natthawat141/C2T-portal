@@ -453,12 +453,22 @@ export async function project(
         activated: !!p.activated,
         ...(!p.activated && a.actions.includes("member.access")
           ? {
+              // Old demo invitations did not prove external delivery.
               accessState:
-                p.accessUntil && Date.parse(p.accessUntil) <= Date.now()
-                  ? "expired"
-                  : (p.accessState ?? "new"),
-              accessUntil: p.accessUntil,
-              accessAt: p.accessAt,
+                process.env.C2T_POSTGRES_URL &&
+                (p.accessState === "sent" || p.accessState === "expired")
+                  ? "new"
+                  : p.accessUntil && Date.parse(p.accessUntil) <= Date.now()
+                    ? "expired"
+                    : (p.accessState ?? "new"),
+              accessUntil: process.env.C2T_POSTGRES_URL
+                ? undefined
+                : p.accessUntil,
+              accessAt:
+                process.env.C2T_POSTGRES_URL &&
+                (p.accessState === "sent" || p.accessState === "expired")
+                  ? undefined
+                  : p.accessAt,
             }
           : {}),
         reason: is("P", "X", "L") ? (p.reason ?? "") : "",

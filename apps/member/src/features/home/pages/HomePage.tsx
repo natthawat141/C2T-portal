@@ -1,4 +1,6 @@
-import { officeMode } from "@/api/officeSession";
+import { officeMode, loadOfficeMember } from "@/api/officeSession";
+import { useProgrammeResource } from "@/hooks/useProgrammeResource";
+import { translateGuide } from "@/i18n/guide";
 import { useAppearance } from "@/appearance/useAppearance";
 import { useContext } from "react";
 import { memberChatCopy } from "@/i18n/memberChat";
@@ -453,6 +455,48 @@ function MobileShortcuts({ group }: { group: MemberGroup | null }) {
   );
 }
 
+const portal = import.meta.env.MODE === "portal";
+async function portalActions() {
+  if (!portal) return null;
+  // This shares the in-flight, member-scoped read used by the agenda.
+  const d = await loadOfficeMember();
+  const own = d.context.id;
+  const pending = d.surveys
+    .filter((r) => r.status === "open" && !r.submitted)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+  return {
+    surveys: pending.map((r) => ({
+      id: r.id,
+      title: r.title,
+      deadline: r.deadline,
+    })),
+    approvals: d.needs.filter(
+      (n) =>
+        n.person === own &&
+        n.status === "consent" &&
+        n.shared &&
+        (!n.until || Date.parse(n.until) > Date.parse(d.now)),
+    ).length,
+    scores:
+      d.cohort.features.includes("scores") &&
+      (d.gradebook?.transcripts.some(
+        (t) => t.person === own && t.total !== undefined,
+      ) ||
+        !!d.gradebook?.board?.rows.length),
+    documents: d.meetings.some(
+      (m) =>
+        m.publishedAt &&
+        m.state !== "cancelled" &&
+        m.material?.startsWith("https://") &&
+        d.invites.some((i) => i.event === m.id && i.person === own),
+    ),
+    card:
+      d.cohort.features.includes("cards") &&
+      d.people.some((m) => m.id === own && m.card === "issued"),
+    hasSurveys: d.surveys.length > 0,
+  };
+}
+
 export function HomePage() {
   const { session } = useSession();
   const { language } = useI18n();
@@ -462,6 +506,10 @@ export function HomePage() {
   const { group, seenGroup } = useMemberGroup();
   const desktop = useIsDesktop();
   const art = useMemberArt("roundtable");
+  const actions = useProgrammeResource(portalActions, true);
+  const visible =
+    actions.result && "value" in actions.result ? actions.result.value : null;
+  const translate = translateGuide(language);
   const {
     sessions,
     invitations,
@@ -478,6 +526,9 @@ export function HomePage() {
     invitations,
     now,
   );
+  const waiting =
+    visible?.surveys.filter((s) => Date.parse(s.deadline) > now) ?? [];
+  const first = waiting[0];
   const firstLook =
     group &&
     group.rankingStatus === "pending" &&
@@ -580,6 +631,66 @@ export function HomePage() {
       >
         <div className="home-priorities">
           <MemberCare />
+          {!!visible?.approvals && (
+            <ScheduleLink to="/updates" className="home-row">
+              <ClipboardCheck className="home-symbol" aria-hidden />
+              <span className="flex-1 font-semibold">
+                {translate(
+                  "ตรวจคำขอส่งต่อข้อมูล",
+                  "Review referral requests",
+                  "查看转介请求",
+                )}{" "}
+                ({visible.approvals})
+              </span>
+              <ChevronRight size={18} aria-hidden />
+            </ScheduleLink>
+          )}
+          {first && (
+            <ScheduleLink
+              to={
+                waiting.length === 1
+                  ? "/office/surveys?id=" + encodeURIComponent(first.id)
+                  : "/office/surveys"
+              }
+              className="home-row home-feedback"
+            >
+              <BookOpenCheck className="home-symbol" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {translate("ตอบแบบสำรวจ", "Complete survey", "填写问卷")}{" "}
+                  {waiting.length > 1
+                    ? "(" + waiting.length + ")"
+                    : "· " + first.title}
+                </span>
+                <span className="block text-sm text-cuw-secondary">
+                  {waiting.length > 1 ? first.title + " · " : ""}
+                  {translate("ปิดรับ", "Due", "截止")}{" "}
+                  {new Date(first.deadline).toLocaleString(
+                    memberLocale[language],
+                    {
+                      timeZone: "Asia/Bangkok",
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hourCycle: "h23",
+                    },
+                  )}{" "}
+                  {translate("เวลาไทย", "Thai time", "泰国时间")}
+                </span>
+              </span>
+              <ChevronRight size={18} aria-hidden />
+            </ScheduleLink>
+          )}
+          {portal && actions.result && "error" in actions.result && !failed && (
+            <Button variant="outline" onClick={actions.retry}>
+              {translate(
+                "โหลดรายการของฉันอีกครั้ง",
+                "Reload my actions",
+                "重新加载我的任务",
+              )}
+            </Button>
+          )}
           {teamUnavailable && (
             <div
               className="flex flex-wrap items-center gap-2 py-2 text-[15px]"
@@ -630,7 +741,10 @@ export function HomePage() {
           {!desktop && <MobileShortcuts group={firstLook ? null : group} />}
         </div>
         {(loading ||
-          (featured && (!capabilities.connected || desktop)) ||
+          (featured &&
+            (portal
+              ? desktop || pending.length > 1
+              : !capabilities.connected || desktop)) ||
           hasHistory ||
           upcoming.length > 0) && (
           <div className="home-schedule">
@@ -651,7 +765,7 @@ export function HomePage() {
                   )}
                 </div>
                 <div className="home-next-list">
-                  {capabilities.connected &&
+                  {(capabilities.connected || portal) &&
                     !upcoming.length &&
                     !hasHistory && (
                       <p className="py-3 text-cuw-secondary">
@@ -707,7 +821,19 @@ export function HomePage() {
         )}
         <div className="home-services">
           <div className="home-shortcuts">
-            {(!capabilities.connected || desktop) && (
+            {visible?.scores && (
+              <ScheduleLink to="/office/scores">
+                <Trophy aria-hidden size={20} />
+                {translate("คะแนนของฉัน", "My scores", "我的成绩")}
+              </ScheduleLink>
+            )}
+            {visible?.documents && (
+              <ScheduleLink to="/programme/documents">
+                <FolderOpen aria-hidden size={20} />
+                {community.documents}
+              </ScheduleLink>
+            )}
+            {(portal ? visible?.card : !capabilities.connected || desktop) && (
               <ScheduleLink to="/account/card">
                 <IdCard aria-hidden size={20} />
                 {community.memberCard}
@@ -727,7 +853,7 @@ export function HomePage() {
                   {programmeCopy[language].learning}
                 </ScheduleLink>
               )}
-            {!capabilities.connected && (
+            {!capabilities.connected && (!portal || visible?.hasSurveys) && (
               <ScheduleLink
                 to={officeMode ? "/office/surveys" : "/programme/documents"}
               >

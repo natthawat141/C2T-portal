@@ -7,7 +7,14 @@ import {
   CheckCheck,
 } from "lucide-react";
 import type { OfficeData } from "@c2t/types/office";
-import { useOffice, type Query, day, time, dateTime } from "../lib/context";
+import {
+  useOffice,
+  type Query,
+  day,
+  time,
+  dateTime,
+  dateInput,
+} from "../lib/context";
 import { links } from "../lib/navigation";
 import { taskTests } from "../lib/tasks";
 import {
@@ -27,6 +34,7 @@ type Item = {
   detail: string;
   action: string;
 };
+const portal = import.meta.env.MODE === "portal";
 const theme = ["เร่งด่วน", "ต้องดำเนินการต่อ", "เตรียมงาน"];
 function workItems(d: OfficeData) {
   const tasks: Item[] = [];
@@ -43,7 +51,7 @@ function workItems(d: OfficeData) {
     if (count && d.context.pages.includes(to.view))
       tasks.push({ priority, label, detail, count, unit, action, to });
   };
-  if (import.meta.env.MODE === "portal" && d.context.role === "X") {
+  if (portal && d.context.role === "X" && d.cohort.state !== "alumni") {
     if (!d.cohort.starts)
       add(
         1,
@@ -91,6 +99,22 @@ function workItems(d: OfficeData) {
     tab: "unread",
   });
   const eligible = d.people.filter((p) => p.status === "approved");
+  if (
+    portal &&
+    d.cohort.state !== "alumni" &&
+    eligible.length &&
+    can("event.save") &&
+    !d.meetings.some((m) => m.state !== "cancelled")
+  )
+    add(
+      1,
+      "เพิ่มกิจกรรมแรก",
+      "กำหนดวันเรียน สถานที่ และเอกสาร แล้วตรวจรายชื่อก่อนเผยแพร่",
+      1,
+      "นัด",
+      "เปิดตาราง",
+      { view: "schedule" },
+    );
   const unowned = eligible.filter((p) => !p.owner).length;
   const solo =
     !!d.cohort.operationsOwner && !d.staff.some((s) => s.role === "R");
@@ -168,6 +192,53 @@ function workItems(d: OfficeData) {
     "ส่งต่อ",
     { view: "needs", filter: "ready" },
   );
+  if (portal && can("deal.more")) {
+    const replies = d.deals.filter(
+      (t) =>
+        t.stage === "returned" &&
+        t.owner &&
+        !t.paused &&
+        t.contactAllowed !== false,
+    );
+    if (replies.length)
+      add(
+        1,
+        "BD ขอข้อมูลเพิ่ม",
+        replies[0].topic + " · " + replies[0].next,
+        replies.length,
+        "ดีล",
+        "ตอบ BD",
+        {
+          view: "deals",
+          filter: "returned",
+          id: replies.length === 1 ? replies[0].id : undefined,
+        },
+      );
+  }
+  if (portal && can("deal.transfer")) {
+    const lateDeals = d.deals.filter(
+      (t) =>
+        !!t.owner &&
+        !t.paused &&
+        !!t.due &&
+        Date.parse(t.due) < now &&
+        ["new", "contacted", "negotiating"].includes(t.stage),
+    );
+    if (lateDeals.length)
+      add(
+        0,
+        "BD เลยนัดติดตาม",
+        lateDeals[0].assigned + " · " + lateDeals[0].topic,
+        lateDeals.length,
+        "ดีล",
+        "ดูดีล",
+        {
+          view: "deals",
+          filter: "overdue",
+          id: lateDeals.length === 1 ? lateDeals[0].id : undefined,
+        },
+      );
+  }
   if (can("deal.transfer")) {
     const back = d.deals.filter(
       (t) => !t.owner && !["won", "lost", "withdrawn"].includes(t.stage),
@@ -250,6 +321,62 @@ function workItems(d: OfficeData) {
     const rows = d.invites.filter((i) => i.event === event);
     const detail = m.title + " · " + dateTime(m.starts) + " น.";
     if (m.state === "published") {
+      if (
+        portal &&
+        can("attendance.open") &&
+        !m.mirror &&
+        d.cohort.state !== "alumni"
+      ) {
+        const remaining = rows.filter((i) => !i.attendance).length;
+        const ended = Date.parse(m.ends) <= now;
+        if (
+          m.checkin === "waiting" &&
+          m.required &&
+          rows.length &&
+          dateInput(m.starts).slice(0, 10) <= dateInput(d.now).slice(0, 10)
+        )
+          add(
+            ended ? 0 : 1,
+            ended ? "ยังไม่มีบันทึกเข้าเรียน" : "เตรียมเช็กชื่อวันนี้",
+            detail,
+            rows.length,
+            "คน",
+            "เปิดหน้าเช็กชื่อ",
+            { view: "attendance", event },
+          );
+        if (m.checkin === "open" && !remaining)
+          add(1, "เช็กชื่อครบแล้ว", detail, 1, "นัด", "ตรวจและปิดรอบ", {
+            view: "attendance",
+            event,
+          });
+        if (m.checkin === "closed" && remaining)
+          add(
+            0,
+            "ปิดรอบแล้วแต่ยังมีคนไม่ระบุผล",
+            detail,
+            remaining,
+            "คน",
+            "ตรวจรายชื่อ",
+            { view: "attendance", event, filter: "missing" },
+          );
+        if (m.paperDue)
+          add(0, "รอตรวจยอดใบเช็กชื่อสำรอง", detail, 1, "นัด", "ตรวจยอด", {
+            view: "attendance",
+            event,
+          });
+        if (
+          ended &&
+          can("event.finish") &&
+          m.checkin !== "open" &&
+          !m.paperDue &&
+          (!m.required || m.checkin === "closed") &&
+          (m.checkin !== "closed" || !remaining)
+        )
+          add(1, "รอจบกิจกรรม", detail, 1, "นัด", "ตรวจกิจกรรม", {
+            view: "schedule",
+            id: event,
+          });
+      }
       if (can("attendance.mark") && m.checkin === "open")
         add(
           0,
@@ -347,17 +474,41 @@ function workItems(d: OfficeData) {
       "ตรวจสิทธิ์",
       { view: "permissions", filter: "requested" },
     );
-  if (can("member.access"))
-    add(
-      2,
-      "สมาชิกยังไม่เข้าใช้งาน",
-      "ตรวจอายุคำเชิญก่อนออกลิงก์ใหม่",
-      eligible.filter((m) => !m.activated).length,
-      "คน",
-      "ดูคำเชิญ",
-      { view: "members", tab: "access" },
-    );
-  if (can("group.place") && d.cohort.features.includes("groups"))
+  if (can("member.access")) {
+    const inactive = eligible.filter((m) => !m.activated);
+    if (portal) {
+      const groups = [
+        ["help", "สมาชิกขอความช่วยเหลือเข้า Portal", "ติดต่อกลับเพื่อตรวจปัญหา"],
+        ["failed", "แจ้งวิธีเข้า Portal ไม่สำเร็จ", "ตรวจช่องทางติดต่อและแจ้งสมาชิกอีกครั้ง"],
+        ["new", "ยังไม่มีบันทึกการแจ้งเข้า Portal", "แจ้งลิงก์ให้สมาชิก แล้วบันทึกช่องทางที่ใช้"],
+        ["notified", "แจ้งแล้ว ยังไม่เข้า Portal", "ตรวจรายชื่อก่อนติดต่อซ้ำ"],
+      ] as const;
+      for (const [filter, title, description] of groups)
+        add(
+          filter === "new" || filter === "notified" ? 2 : 1,
+          title,
+          description,
+          inactive.filter((m) => (m.accessState ?? "new") === filter).length,
+          "คน",
+          "ตรวจรายชื่อ",
+          { view: "members", tab: "access", filter },
+        );
+    } else
+      add(
+        2,
+        "สมาชิกยังไม่เข้าใช้งาน",
+        "ตรวจอายุคำเชิญก่อนออกลิงก์ใหม่",
+        inactive.length,
+        "คน",
+        "ดูคำเชิญ",
+        { view: "members", tab: "access" },
+      );
+  }
+  if (
+    can("group.place") &&
+    d.cohort.features.includes("groups") &&
+    (!portal || d.teams.length > 0)
+  )
     add(
       2,
       "รอจัดกลุ่มเรียน",
@@ -423,23 +574,37 @@ export function Work() {
       </Header>
       <div className="detail work-home">
         <div className="detail-main">
-          <Tabs
-            active={tab}
-            onChange={(tab) => patch({ tab })}
-            tabs={[
-              { id: "all", label: "ทั้งหมด", count: all.length },
-              ...slices.map((s) => ({
-                id: String(s.index),
-                label: s.index === 1 ? "ต้องทำต่อ" : s.label,
-                count: s.items.length,
-              })),
-            ]}
-          />
+          {(!portal ||
+            tab !== "all" ||
+            slices.filter((s) => s.items.length).length > 1) && (
+            <Tabs
+              active={tab}
+              onChange={(tab) => patch({ tab })}
+              tabs={[
+                { id: "all", label: "ทั้งหมด", count: all.length },
+                ...slices
+                  .filter(
+                    (s) => !portal || s.items.length || String(s.index) === tab,
+                  )
+                  .map((s) => ({
+                    id: String(s.index),
+                    label: s.index === 1 ? "ต้องทำต่อ" : s.label,
+                    count: s.items.length,
+                  })),
+              ]}
+            />
+          )}
           <div className="scroll-page work-scroll">
             {!relevant.length && (
               <Empty
                 icon={CheckCheck}
-                title={tab === "all" ? "ไม่มีงานค้างในรุ่นนี้" : "ไม่มีงานในหมวดนี้"}
+                title={
+                  tab === "all"
+                    ? portal && d.context.role === "R"
+                      ? "ไม่มีงานค้างของคุณ"
+                      : "ไม่มีงานค้างในรุ่นนี้"
+                    : "ไม่มีงานในหมวดนี้"
+                }
                 action={
                   tab !== "all" ? (
                     <Button onClick={() => patch({ tab: "all" })}>

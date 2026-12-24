@@ -157,6 +157,26 @@ export async function rehearse({ url, rootEmail }) {
     await ok(root, "ยืนยันอนุมัติ 2 คน");
     await dlg(root).waitFor({ state: "hidden" });
     console.log("Root approved both selected registrations");
+    step = "Record outreach separately from approval and first sign-in";
+    await nav(root, "work");
+    await waitText(root, "เพิ่มกิจกรรมแรก");
+    await txt(root, "ยังไม่มีบันทึกการแจ้งเข้า Portal");
+    await waitText(root, "คัดลอกลิงก์เข้า Portal");
+    await root.getByLabel("เลือกทั้งหน้านี้", { exact: true }).click();
+    await btn(root, /บันทึกว่าแจ้งแล้ว .*2/);
+    await input(root, 0).click();
+    await root.getByRole("option", { name: "แชต", exact: true }).waitFor();
+    await shot(root, "access-channel");
+    await root.keyboard.press("Escape");
+    assert(await dlg(root).isVisible());
+    await input(root, 0).click();
+    await opt(root, "แชต");
+    await ok(root, "ยืนยันว่าแจ้งแล้ว 2 คน");
+    await dlg(root).waitFor({ state: "hidden" });
+    await nav(root, "work");
+    await waitText(root, "แจ้งแล้ว ยังไม่เข้า Portal");
+    assert(!(await show(root)).includes("ยังไม่มีบันทึกการแจ้งเข้า Portal"));
+    console.log("Manual outreach recorded, no spurious delivery or expiry");
     await nav(root, "schedule");
     await btn(root, "สร้างกิจกรรม");
     await fill(root, 0, lesson);
@@ -297,8 +317,16 @@ export async function rehearse({ url, rootEmail }) {
     await dlg(root).waitFor({ state: "hidden" });
     await btn(m, "กลับรายการแชต");
     await m.locator('a[href="/home"]:visible').first().click();
-    await txt(m, "แบบสำรวจ");
-    await txt(m, survey);
+    await m
+      .getByText(/ตอบแบบสำรวจ.*ความสนใจหลังเปิดรุ่น/)
+      .first()
+      .waitFor();
+    await shot(m, "home-survey");
+    assert.equal(await m.locator('a[href="/office/scores"]').count(), 0);
+    await m
+      .getByText(/ตอบแบบสำรวจ.*ความสนใจหลังเปิดรุ่น/)
+      .first()
+      .click();
     await visible(m, 0).fill("เจรจาค่าขนส่งข้ามแดน");
     await m.getByRole("checkbox").first().check();
     await m.locator("textarea:visible").fill("ต้องการปรึกษาจัดส่งทางรถไฟ");
@@ -327,7 +355,12 @@ export async function rehearse({ url, rootEmail }) {
     console.log("Survey callback, credit and assigned Root publication for 2");
 
     step = "Member score and staff-only summary";
-    await m.goto(url + "/office/scores");
+    await m.goto(url + "/home");
+    await waitText(m, "คะแนนของฉัน");
+    assert(!(await show(m)).includes("ตอบแบบสำรวจ"));
+    await m.locator('a[href="/programme/documents"]').first().waitFor();
+    await shot(m, "home-released");
+    await txt(m, "คะแนนของฉัน");
     await m.getByText("100 / 100", { exact: false }).first().waitFor();
     await shot(m, "member-score");
     assert(!(await show(m)).includes("นิด ทดสอบ"));
@@ -392,6 +425,11 @@ export async function rehearse({ url, rootEmail }) {
     await ok(rm, "ส่งให้สมาชิกตรวจ");
     await dlg(rm).waitFor({ state: "hidden" });
     await m.locator('a[href="/home"]:visible').first().click();
+    await m
+      .getByText(/ตรวจคำขอส่งต่อข้อมูล/)
+      .first()
+      .waitFor();
+    await shot(m, "home-consent");
     await btn(m, "การแจ้งเตือน");
     await m
       .getByText(/ตรวจการอนุญาตส่งต่อให้ทีมธุรกิจ/)
@@ -465,7 +503,29 @@ export async function rehearse({ url, rootEmail }) {
     await txt(root, "ช่องทางที่มา");
     await root.getByRole("table", { name: "ผลคำขอ" }).waitFor();
     await shot(root, "business-sources");
+    step = "BD asks for details and RM answers via Today";
     await txt(b, survey);
+    await btn(b, "จัดการดีล");
+    await txt(b, "ขอข้อมูลเพิ่มจาก RM");
+    await fill(b, 0, "ต้องการขนส่งไปเมืองใด");
+    await ok(b, "ขอข้อมูลจาก RM");
+    await dlg(b).waitFor({ state: "hidden" });
+    await nav(rm, "work");
+    await waitText(rm, "BD ขอข้อมูลเพิ่ม");
+    await shot(rm, "rm-reply");
+    await txt(rm, "BD ขอข้อมูลเพิ่ม");
+    await btn(rm, "ตอบคำถาม BD");
+    await fill(rm, 0, "ปลายทางเซี่ยงไฮ้");
+    await ok(rm, "ตอบข้อมูลที่ BD ขอ");
+    await dlg(rm).waitFor({ state: "hidden" });
+    await nav(rm, "work");
+    await rm.locator(".work-home").waitFor();
+    assert(!(await show(rm)).includes("BD ขอข้อมูลเพิ่ม"));
+    await b
+      .getByText(/ปลายทางเซี่ยงไฮ้/)
+      .first()
+      .waitFor();
+    console.log("BD question reached Today, RM response reached the same deal");
     await btn(b, "อัปเดตดีล");
     await pick(b, 0, "กำลังเจรจา");
     await fill(b, 1, "คุยค่าระวาง นัดติดตามอีกครั้งพรุ่งนี้");

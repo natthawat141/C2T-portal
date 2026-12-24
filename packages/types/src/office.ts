@@ -136,7 +136,7 @@ export type Person = {
   interests?: string;
   lastSeen?: string;
   extraTo?: string;
-  accessState?: "failed" | "sent" | "help" | "expired" | "new";
+  accessState?: "failed" | "sent" | "help" | "expired" | "new" | "notified";
   accessUntil?: string;
   accessAt?: string;
 };

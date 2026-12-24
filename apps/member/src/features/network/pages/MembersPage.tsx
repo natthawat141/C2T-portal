@@ -1,3 +1,5 @@
+import { chatPath } from "@/features/chat/public";
+import type { ChatThread } from "@/api/portal";
 import { capabilities } from "@/api/capabilities";
 import { officeMode } from "@/api/officeSession";
 import { useMemberDetails } from "../hooks/useMemberDetails";
@@ -22,7 +24,8 @@ export function MembersPage() {
   const t = socialCopy[language];
   const details = useMemberDetails();
   type Directory = { cohort: string; query: string; friendsOnly: boolean };
-  const { directory, setDirectory } = useOutletContext<{
+  const { directory, setDirectory, concierge } = useOutletContext<{
+    concierge?: ChatThread;
     directory: Directory;
     setDirectory: (state: Directory) => void;
   }>();
@@ -48,6 +51,37 @@ export function MembersPage() {
             const visible = members.filter(
               (member) => member.relationship !== "blocked",
             );
+            if (import.meta.env.MODE === "portal" && !visible.length)
+              return (
+                <div className="mx-auto max-w-md space-y-4 px-2 py-8 text-center">
+                  <p role="status" className="text-cuw-secondary">
+                    {
+                      {
+                        th: "ยังไม่มีรายชื่อที่เปิดให้คุณเห็นในรุ่นนี้ หากต้องการรู้จักเพื่อนร่วมรุ่น ให้ผู้ดูแลช่วยแนะนำได้",
+                        en: "No member profiles are visible to you yet. Your RM can help with introductions.",
+                        zh: "本期暂时没有您可查看的会员资料。可联系客户经理协助引荐。",
+                      }[language]
+                    }
+                  </p>
+                  <ScheduleLink
+                    to={
+                      concierge && !concierge.participant
+                        ? chatPath(concierge.id)
+                        : "/chats"
+                    }
+                    className="inline-flex min-h-11 items-center gap-2 font-semibold text-cuw-blue"
+                  >
+                    {
+                      {
+                        th: "เปิดแชตกับผู้ดูแล",
+                        en: "Open RM chat",
+                        zh: "打开客户经理聊天",
+                      }[language]
+                    }
+                    <ChevronRight size={18} aria-hidden />
+                  </ScheduleLink>
+                </div>
+              );
             const cohorts = [
               ...new Set(
                 visible.flatMap((item) =>

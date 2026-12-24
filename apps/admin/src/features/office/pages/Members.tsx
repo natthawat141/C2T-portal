@@ -1,4 +1,8 @@
-import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
+import {
+  CopyButton,
+  UnstyledButton,
+  ActionIcon as MantineActionIcon,
+} from "@mantine/core";
 import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
 import { MemberOverview } from "./MemberOverview";
@@ -762,22 +766,30 @@ function AccountAccess() {
   const { d, q, patch, can } = useOffice();
   const { assign, simple } = useActions();
   const rows = d.people.filter((m) => !m.activated && m.status === "approved");
+  const portal = import.meta.env.MODE === "portal";
+  const send = portal ? "notified" : "resend";
+  const action = portal ? "บันทึกว่าแจ้งแล้ว" : "ออกคำเชิญใหม่";
   const states = {
-    new: "ยังไม่ได้เชิญ",
+    new: portal ? "ยังไม่มีบันทึก" : "ยังไม่ได้เชิญ",
+    notified: "แจ้งแล้ว",
     sent: "รอเปิดบัญชี",
     failed: "ส่งไม่ถึง",
     expired: "หมดอายุ",
     help: "ต้องการคนช่วย",
   };
-  const filters = Object.entries(states).map(([id, name]) => ({
-    id,
-    name,
-    match: (m: Person) => m.accessState === id,
-  }));
+  const filters = Object.entries(states)
+    .filter(([id]) =>
+      portal ? !["sent", "expired"].includes(id) : id !== "notified",
+    )
+    .map(([id, name]) => ({
+      id,
+      name,
+      match: (m: Person) => m.accessState === id,
+    }));
   const work = (chosen: Person[], mode: string, done?: () => void) => {
     const title =
-      mode === "resend"
-        ? "ออกคำเชิญใหม่"
+      mode === send
+        ? action
         : mode === "failed"
           ? "แจ้งว่าส่งไม่ถึง"
           : "แจ้งปัญหาเข้าใช้งาน";
@@ -788,21 +800,41 @@ function AccountAccess() {
         note: (
           <>
             <PeopleList names={chosen.map((m) => m.name + " · " + m.contact)} />
+            {mode === "notified" && (
+              <p>ยืนยันเฉพาะคนที่ทีมแจ้งวิธีเข้า Portal แล้ว การบันทึกนี้จะไม่ส่งข้อความ</p>
+            )}
             {mode === "resend" && (
               <p>บันทึกการติดตามในทะเบียนเท่านั้น ระบบยังไม่ส่งคำเชิญทางอีเมลหรือ SMS</p>
             )}
           </>
         ),
-        fields: [
-          {
-            key: "reason",
-            label: mode === "resend" ? "เหตุผลที่ส่งใหม่" : "รายละเอียดสำหรับทีมดูแล",
-            type: "textarea",
-            max: 400,
-          },
-        ],
+        fields:
+          mode === "notified"
+            ? [
+                {
+                  key: "via",
+                  label: "ช่องทางที่แจ้งสมาชิก",
+                  type: "select",
+                  options: ["โทรศัพท์", "แชต", "อีเมล", "แจ้งต่อหน้า"].map(
+                    (value) => ({ value, label: value }),
+                  ),
+                },
+              ]
+            : [
+                {
+                  key: "reason",
+                  label:
+                    mode === "resend" ? "เหตุผลที่ส่งใหม่" : "รายละเอียดสำหรับทีมดูแล",
+                  type: "textarea",
+                  max: 400,
+                },
+              ],
         submit:
-          mode === "resend" ? "ออกคำเชิญ " + chosen.length + " คน" : "บันทึกปัญหา",
+          mode === "notified"
+            ? "ยืนยันว่าแจ้งแล้ว " + chosen.length + " คน"
+            : mode === "resend"
+              ? "ออกคำเชิญ " + chosen.length + " คน"
+              : "บันทึกปัญหา",
       },
       { mode, ids: chosen.map((m) => m.id) },
       done,
@@ -810,7 +842,17 @@ function AccountAccess() {
   };
   return (
     <>
-      <Header title="ยังไม่เข้าใช้งาน" back={{ view: "members" }} />
+      <Header title="ยังไม่เข้าใช้งาน" back={{ view: "members" }}>
+        {portal && (
+          <CopyButton value={new URL("/login", location.origin).href}>
+            {({ copied, copy }) => (
+              <Button onClick={copy} title="ลิงก์เข้า Portal สำหรับผู้ที่ได้รับอนุมัติแล้ว">
+                {copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์เข้า Portal"}
+              </Button>
+            )}
+          </CopyButton>
+        )}
+      </Header>
       <Tabs
         active={q.filter ?? "all"}
         onChange={(filter) => patch({ filter })}
@@ -870,10 +912,10 @@ function AccountAccess() {
           },
           {
             id: "expiry",
-            name: "หมดอายุ",
+            name: portal ? "บันทึกล่าสุด" : "หมดอายุ",
             width: 130,
-            value: (m) => m.accessUntil ?? "",
-            cell: (m) => dateTime(m.accessUntil),
+            value: (m) => (portal ? m.accessAt : m.accessUntil) ?? "",
+            cell: (m) => dateTime(portal ? m.accessAt : m.accessUntil),
           },
           {
             id: "action",
@@ -882,11 +924,8 @@ function AccountAccess() {
             width: 164,
             cell: (m) => (
               <div className="row">
-                <Button
-                  onClick={() => work([m], "resend")}
-                  disabled={!m.contact}
-                >
-                  ออกคำเชิญใหม่
+                <Button onClick={() => work([m], send)} disabled={!m.contact}>
+                  {action}
                 </Button>
                 <Actions
                   items={[
@@ -923,9 +962,9 @@ function AccountAccess() {
             <Button
               kind="primary"
               disabled={selected.some((m) => !m.contact)}
-              onClick={() => work(selected, "resend", clear)}
+              onClick={() => work(selected, send, clear)}
             >
-              ออกคำเชิญใหม่ ({selected.length})
+              {action} ({selected.length})
             </Button>
           </>
         )}
