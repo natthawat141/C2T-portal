@@ -302,44 +302,6 @@ export const en: Dictionary = {
     panelDesc:
       "Access your schedule, briefing documents, events, and concierge team right away.", // TODO verify
   },
-  homePlaceholder: {
-    greeting: "Hello, {name}", // TODO verify
-    welcomeSubtitle: "Welcome to C2T", // TODO verify
-    meta: "Cohort {cohort} · {tier}", // TODO verify
-    foundingBadge: "Cohort {cohort} · {tier}", // TODO verify
-    conciergeName: "Member Concierge", // TODO verify
-    conciergeMessage: "Are you available to join this Saturday's session?", // TODO verify
-    conciergeAction: "Open chat", // TODO verify
-    bannerTitle: "Home (Placeholder)", // TODO verify
-    bannerBody:
-      "Account activation and first-time onboarding are complete. Schedule, documents, and member chat will connect in the next phase.", // TODO verify
-    logoutDemo: "Sign out (demo)", // TODO verify
-    reviewProfileDemo: "Review profile setup (demo)", // TODO verify
-    servicesTitle: "Your services", // TODO verify
-    comingSoonToast: '"{name}" will open in the next phase (Phase 02).', // TODO verify
-    previewBadge: "Interactive Preview", // TODO verify
-    chatInputPlaceholder: "Write a message to concierge...", // TODO verify
-    chatSend: "Send", // TODO verify
-    chatAutoReply: "Thank you — the concierge team received your preview note.", // TODO verify
-    rsvpAction: "RSVP", // TODO verify
-    rsvpedLabel: "Confirmed", // TODO verify
-    likeAction: "Like", // TODO verify
-    nav: {
-      home: "Home", // TODO verify
-      chats: "Chats", // TODO verify
-      events: "Events", // TODO verify
-      feed: "Feed", // TODO verify
-      me: "Me", // TODO verify
-    },
-    services: {
-      schedule: "Schedule", // TODO verify
-      attendance: "Attendance", // TODO verify
-      documents: "Documents", // TODO verify
-      group: "My group", // TODO verify
-      members: "Members", // TODO verify
-      card: "Student card", // TODO verify
-    },
-  },
   demoNav: {
     trigger: "All Screens", // TODO verify
     title: "Explore All Portal Screens", // TODO verify

@@ -288,44 +288,6 @@ export const zh: Dictionary = {
     panelTitle: "欢迎回到会员俱乐部", // TODO verify
     panelDesc: "立即查看您的课程表、学习资料、专属活动与会员服务团队。", // TODO verify
   },
-  homePlaceholder: {
-    greeting: "您好，{name}", // TODO verify
-    welcomeSubtitle: "欢迎加入 C2T", // TODO verify
-    meta: "第 {cohort} 期 · {tier}", // TODO verify
-    foundingBadge: "第 {cohort} 期 · {tier}", // TODO verify
-    conciergeName: "会员服务团队", // TODO verify
-    conciergeMessage: "本周六的专属活动方便参加吗？", // TODO verify
-    conciergeAction: "查看消息", // TODO verify
-    bannerTitle: "首页占位 (Home Placeholder)", // TODO verify
-    bannerBody:
-      "账号激活与首次资料设置已完成。课程表、资料文件与会员聊天将在后续阶段接入。", // TODO verify
-    logoutDemo: "退出登录 (demo)", // TODO verify
-    reviewProfileDemo: "重新核对资料设置 (demo)", // TODO verify
-    servicesTitle: "您的服务", // TODO verify
-    comingSoonToast: "「{name}」功能将在下一阶段（Phase 02）开放", // TODO verify
-    previewBadge: "界面预览 (Preview)", // TODO verify
-    chatInputPlaceholder: "向会员服务团队发送消息...", // TODO verify
-    chatSend: "发送", // TODO verify
-    chatAutoReply: "已收到，服务团队已记录您的演示消息。", // TODO verify
-    rsvpAction: "确认参加", // TODO verify
-    rsvpedLabel: "已报名", // TODO verify
-    likeAction: "赞", // TODO verify
-    nav: {
-      home: "首页", // TODO verify
-      chats: "聊天", // TODO verify
-      events: "活动", // TODO verify
-      feed: "动态", // TODO verify
-      me: "我", // TODO verify
-    },
-    services: {
-      schedule: "课程表", // TODO verify
-      attendance: "考勤记录", // TODO verify
-      documents: "学习资料", // TODO verify
-      group: "我的小组", // TODO verify
-      members: "会员通讯录", // TODO verify
-      card: "电子学员证", // TODO verify
-    },
-  },
   demoNav: {
     trigger: "浏览全部页面", // TODO verify
     title: "切换浏览所有页面", // TODO verify
