@@ -51,7 +51,8 @@ export function AdaptivePortalLayout({
   const progress = (current / steps.length) * 100;
   const access = variant === "access";
   const showArtwork = useAppearance() === "classic";
-  const showDemo = isLocalDemo && params.get("demo") === "1";
+  const showDemo =
+    import.meta.env.DEV && isLocalDemo && params.get("demo") === "1";
 
   const back = onBack && (
     <Button

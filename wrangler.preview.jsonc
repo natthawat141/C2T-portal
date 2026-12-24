@@ -1,0 +1,10 @@
+{
+  "name": "c2t-portal",
+  "compatibility_date": "2026-08-18",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./apps/member/dist-worker-preview",
+    "not_found_handling": "single-page-application"
+  }
+}

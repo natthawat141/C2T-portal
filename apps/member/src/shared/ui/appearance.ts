@@ -56,6 +56,7 @@ export const themes = {
 } as const;
 export type ThemeId = keyof typeof themes;
 export const defaultTheme: ThemeId = "modern";
+export const firstVisitTheme: ThemeId = "ruby";
 export const ThemeContext = createContext<ThemeId>(defaultTheme);
 
 export function usePalette() {

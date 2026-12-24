@@ -3,20 +3,32 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { portalMockApiPlugin } from "./server/mock-api.mjs";
+import {
+  previewAliases,
+  workerPreviewPlugin,
+} from "./worker-preview/build.mjs";
 
 const portalRoot = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, portalRoot, "VITE_");
   const connected = mode === "sqlite";
+  const workerPreview = mode === "worker-preview";
+  if (
+    workerPreview &&
+    (env.VITE_API_BASE_URL?.trim() || env.VITE_ENABLE_MOCK_API === "false")
+  )
+    throw new Error("The standalone preview cannot use a live API.");
   const useMockApi =
     command === "serve" &&
     !isPreview &&
     !connected &&
+    !workerPreview &&
     !env.VITE_API_BASE_URL?.trim() &&
     env.VITE_ENABLE_MOCK_API !== "false";
 
   return {
+    envPrefix: workerPreview ? "C2T_BROWSER_PREVIEW_PUBLIC_" : "VITE_",
     cacheDir: "node_modules/.vite-" + mode,
     ...(connected
       ? {
@@ -37,6 +49,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     plugins: [
       react(),
       tailwindcss(),
+      ...(workerPreview ? [workerPreviewPlugin()] : []),
       ...(useMockApi ? [portalMockApiPlugin()] : []),
     ],
     // Match production's empty process.env for optional Tamagui feature flags.
@@ -48,6 +61,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     },
     resolve: {
       alias: {
+        ...(workerPreview ? previewAliases : {}),
         "@": fileURLToPath(new URL("./src", import.meta.url)),
       },
     },

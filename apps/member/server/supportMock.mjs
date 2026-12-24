@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { Buffer, randomUUID } from "./fixture-runtime.mjs";
 
 const route = "/api/v1/support/requests";
 const categories = new Set(["programme", "account", "membership", "other"]);

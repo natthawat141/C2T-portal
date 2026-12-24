@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-worker-preview
+.wrangler
 .DS_Store
 
 # Local overrides and data in every workspace

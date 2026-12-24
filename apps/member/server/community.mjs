@@ -3,8 +3,7 @@ import { parseSocialLinks } from "@c2t/types/social-links";
 import { getSocialNetwork, socialDirectory as directory } from "./social.mjs";
 import { feedbackInput } from "./programme-feedback.mjs";
 import { validAvatar } from "./accessMock.mjs";
-import { readFileSync } from "node:fs";
-import { randomBytes, randomUUID } from "node:crypto";
+import { activityPhoto, Buffer, passId, randomUUID } from "./fixture-runtime.mjs";
 import { createProgrammeFixtures } from "./mock-fixtures.mjs";
 
 const root = "/api/v1/community";
@@ -263,12 +262,7 @@ function fixtures(now) {
         id: "programme-news",
         author: "Programme Office",
         text: "A favourite moment from a past programme. Who’s up for a group selfie after our roundtable?",
-        photo:
-          "data:image/webp;base64," +
-          readFileSync(
-            new URL("./feed-activity.webp", import.meta.url),
-            "base64",
-          ),
+        photo: activityPhoto(),
         createdAt: new Date(now - 90 * 60_000).toISOString(),
         reactions: new Map([
           ["wang-li", "love"],
@@ -536,7 +530,7 @@ export function createCommunityMockMiddleware({
         if (rest[0] === "issue" && ["student", "friend"].includes(purpose)) {
           if (purpose === "friend" && profile.visibility !== "members_only")
             return send(response, 200, { hidden: true });
-          const value = "C2T:1:" + purpose + ":" + randomBytes(24).toString("base64url");
+          const value = "C2T:1:" + purpose + ":" + passId();
           const expiresAt = now() + 120000;
           passes.set(value, { purpose, memberId, expiresAt });
           return send(response, 200, { code: value, validForMs: 120000 });

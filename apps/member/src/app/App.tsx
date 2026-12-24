@@ -34,7 +34,9 @@ const QrPage = lazy(() => import("@/features/qr/pages/QrPage"));
 const LoginPage = lazy(() =>
   officeMode
     ? import("@/features/access/pages/OfficeLogin")
-    : import("@/features/access/pages/LoginPage"),
+    : import.meta.env.MODE === "worker-preview"
+      ? import("@/features/access/pages/PreviewEntry")
+      : import("@/features/access/pages/LoginPage"),
 );
 const VerifyPage = lazy(() => import("@/features/access/pages/VerifyPage"));
 const MemberPortalLayout = lazy(() => import("./layout/MemberPortalLayout"));

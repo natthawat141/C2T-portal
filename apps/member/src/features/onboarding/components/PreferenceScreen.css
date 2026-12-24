@@ -17,7 +17,7 @@
   display: grid;
   grid-template-rows: auto minmax(7rem, 1fr);
   place-items: center;
-  background: linear-gradient(#f4f7fb, white 24%);
+  background: linear-gradient(var(--surface-canvas), white 24%);
   color: var(--ink-primary);
   padding-top: max(
     clamp(4.25rem, 24svh - 4rem, 12rem),
@@ -55,7 +55,7 @@
     500 clamp(2.25rem, 5vw, 3rem)/1.25 "Cormorant Editorial",
     Georgia,
     serif;
-  color: #182f4f;
+  color: var(--ink-primary);
   outline: none;
 }
 
@@ -76,7 +76,7 @@
   display: flex;
   align-items: center;
   cursor: pointer;
-  color: #182f4f;
+  color: var(--ink-body);
   transition: background-color 150ms;
 }
 
@@ -105,15 +105,15 @@
   width: 2.75rem;
   height: 2.75rem;
   border-radius: 50%;
-  color: #284c75;
-  background: #eef3f9;
+  color: var(--brand-accent);
+  background: var(--brand-accent-soft);
   font-size: 0.9375rem;
   font-weight: 600;
 }
 
 .first-languages button svg {
   margin-left: auto;
-  color: #5c708a;
+  color: var(--ink-secondary);
 }
 
 .first-languages button[aria-current] .c2t-language-symbol {

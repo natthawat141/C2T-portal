@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import type { Language } from "@/api/types";
 import { LanguageButtons } from "./LanguagePickerContent";
 import { PreferenceScreen } from "./PreferenceScreen";
-import { ThemeContext } from "@/shared/ui/appearance";
+import { firstVisitTheme, ThemeContext } from "@/shared/ui/appearance";
 import { ThemeOptions } from "@/appearance/AppearancePicker";
 import { SelectThemeContext } from "@/appearance/useAppearance";
 import { useI18n } from "@/i18n";
@@ -55,10 +55,11 @@ export function PreferencesPage({ onDone }: { onDone?: () => void }) {
   const [lastLanguage, chooseLanguage] = useState<Language>(
     () => themeFor ?? (hasChosenLanguage ? language : "en"),
   );
-  const [selected, chooseTheme] = useState(theme);
+  const initial = controls?.hasSelection ? theme : firstVisitTheme;
+  const [selected, chooseTheme] = useState(initial);
   const locale = themeFor ?? lastLanguage;
   const copy = labels[locale];
-  const appearance = themeFor ? selected : theme;
+  const appearance = themeFor ? selected : initial;
 
   function openThemes(code: Language) {
     chooseLanguage(code);

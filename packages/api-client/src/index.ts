@@ -1,3 +1,5 @@
+import { browserFixtures, send } from "#c2t-transport";
+
 interface ApiProblem {
   type?: string;
   title?: string;
@@ -22,7 +24,7 @@ export const sqliteMode =
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
 const base = (configuredBase || "/api/v1").replace(/\/+$/, "");
 export const isLocalDemo =
-  import.meta.env.DEV &&
+  (import.meta.env.DEV || browserFixtures) &&
   !configuredBase &&
   import.meta.env.VITE_ENABLE_MOCK_API !== "false";
 // Each browser tab binds only its verified identity. Never read this value
@@ -59,7 +61,7 @@ export async function request(path: string, options: RequestInit = {}) {
   if (isLocalDemo) {
     headers.set("X-CUW-Demo-Client", getDemoClientId());
   }
-  const response = await fetch(`${base}${path}`, {
+  const response = await send(`${base}${path}`, {
     ...options,
     credentials: "include",
     headers,

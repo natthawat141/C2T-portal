@@ -1,5 +1,5 @@
 import { socialDirectory } from "./social.mjs";
-import { randomUUID } from "node:crypto";
+import { Buffer, randomUUID } from "./fixture-runtime.mjs";
 import { createChatFixtures } from "./mock-fixtures.mjs";
 
 const PAGE_SIZE = 20;

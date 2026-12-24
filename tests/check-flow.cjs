@@ -134,7 +134,7 @@ async function next(page, target) {
     await firstVisit.getByRole("heading", { name: "Choose a theme" }).waitFor();
     assert.equal(await languageOptions.count(), 0);
     assert.ok(
-      await themeOptions.getByRole("radio", { name: "Modern" }).isChecked(),
+      await themeOptions.getByRole("radio", { name: "Ruby" }).isChecked(),
     );
     await checkPreferenceScreen(
       "theme-small",
@@ -157,7 +157,6 @@ async function next(page, target) {
     await firstVisit.getByRole("button", { name: "返回" }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await firstVisit.getByText("ภาษาไทย").click();
-    await firstVisit.getByText("Ruby").click();
     assert.ok(await firstVisit.locator("input[value=ruby]").isChecked());
     await checkPreferenceScreen(
       "setup-theme",

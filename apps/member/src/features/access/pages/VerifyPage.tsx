@@ -23,6 +23,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { useSession } from "@/state/session";
 
+const preview = import.meta.env.MODE === "worker-preview";
+
 export default function VerifyPage() {
   const { t, language } = useI18n();
   const { session, setVerifiedAccess, setPendingContact } = useSession();
@@ -141,14 +143,18 @@ export default function VerifyPage() {
           {t.verify.title}
         </h2>
         <p className="m-0 text-base leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-          {sqliteMode
-            ? {
-                th: "ใช้รหัสทดสอบในเครื่อง",
-                en: "Use a local test code",
-                zh: "请使用本地测试验证码",
-              }[language]
-            : t.verify.subtitle}
-          {session.contactMasked ? ` (${session.contactMasked})` : ""}
+          {preview
+            ? t.login.demoCode
+            : sqliteMode
+              ? {
+                  th: "ใช้รหัสทดสอบในเครื่อง",
+                  en: "Use a local test code",
+                  zh: "请使用本地测试验证码",
+                }[language]
+              : t.verify.subtitle}
+          {!preview && session.contactMasked
+            ? ` (${session.contactMasked})`
+            : ""}
         </p>
       </div>
 
@@ -166,7 +172,7 @@ export default function VerifyPage() {
               readOnly={submitting || resending}
               maxLength={6}
               pattern={REGEXP_ONLY_DIGITS}
-              autoComplete="one-time-code"
+              autoComplete={preview ? "off" : "one-time-code"}
               aria-label={t.verify.otpInputLabel}
               value={code}
               onChange={(next) => {
@@ -240,7 +246,7 @@ export default function VerifyPage() {
               size="lg"
               onClick={() => navigate("/login")}
             >
-              {t.verify.changeContact}
+              {preview ? t.common.back : t.verify.changeContact}
             </Button>
           </>
         ) : (
@@ -256,29 +262,37 @@ export default function VerifyPage() {
         )}
       </form>
 
-      <Button
-        variant="link"
-        size="sm"
-        disabled={cooldown > 0 || resending || submitting}
-        onClick={handleResend}
-        className="min-h-11 h-auto w-full whitespace-normal text-base font-medium text-slate-600 hover:text-cuw-navy disabled:opacity-100"
-      >
-        {cooldown > 0
-          ? t.verify.resendCooldown.replace("{seconds}", String(cooldown))
-          : t.verify.resend}
-      </Button>
+      {!preview && (
+        <>
+          <Button
+            variant="link"
+            size="sm"
+            disabled={cooldown > 0 || resending || submitting}
+            onClick={handleResend}
+            className="min-h-11 h-auto w-full whitespace-normal text-base font-medium text-slate-600 hover:text-cuw-navy disabled:opacity-100"
+          >
+            {cooldown > 0
+              ? t.verify.resendCooldown.replace("{seconds}", String(cooldown))
+              : t.verify.resend}
+          </Button>
 
-      <Button type="button" variant="outline" onClick={() => setHelpOpen(true)}>
-        {t.common.contactTeam}
-      </Button>
-      <ResponsiveOverlay
-        open={helpOpen}
-        onOpenChange={setHelpOpen}
-        title={t.loginHelp.navTitle}
-      >
-        <LoginHelpContent onClose={() => setHelpOpen(false)} />
-      </ResponsiveOverlay>
-      {isLocalDemo && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setHelpOpen(true)}
+          >
+            {t.common.contactTeam}
+          </Button>
+          <ResponsiveOverlay
+            open={helpOpen}
+            onOpenChange={setHelpOpen}
+            title={t.loginHelp.navTitle}
+          >
+            <LoginHelpContent onClose={() => setHelpOpen(false)} />
+          </ResponsiveOverlay>
+        </>
+      )}
+      {isLocalDemo && !preview && (
         <p className="text-center text-[15px] text-cuw-secondary">
           {t.login.demoCode}
         </p>

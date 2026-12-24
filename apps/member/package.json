@@ -7,6 +7,7 @@
     "dev": "vite --mode sqlite --host 127.0.0.1 --port 8788 --strictPort",
     "dev:mock": "vite --host 127.0.0.1 --port 8775 --strictPort",
     "build": "npm run typecheck && vite build",
+    "build:worker-preview": "npm run typecheck && vite build --mode worker-preview --outDir dist-worker-preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.shared.json",
     "preview": "vite preview --host 127.0.0.1 --port 8776 --strictPort"
   },
@@ -45,6 +46,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "6.1.2",
+    "buffer": "^5.7.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "vite": "8.3.5"

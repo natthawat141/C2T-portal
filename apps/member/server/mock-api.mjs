@@ -1,5 +1,5 @@
 import { feedbackInput, questionInput } from "./programme-feedback.mjs";
-import { randomUUID } from "node:crypto";
+import { Buffer, randomUUID } from "./fixture-runtime.mjs";
 import { createAccessMockMiddleware } from "./accessMock.mjs";
 import { createCommunityMockMiddleware } from "./community.mjs";
 import { createSupportMockMiddleware } from "./supportMock.mjs";

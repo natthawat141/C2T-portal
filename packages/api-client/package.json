@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.5.1",
   "type": "module",
+  "imports": {
+    "#c2t-transport": "./src/transport.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./office": "./src/office.ts"

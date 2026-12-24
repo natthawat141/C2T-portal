@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   defaultTheme,
+  firstVisitTheme,
   themes,
   ThemeContext,
   type ThemeId,
@@ -34,13 +35,14 @@ function rememberPending(theme?: ThemeId) {
   }
 }
 
-// This is a presentation preference, never a source of membership rights.
-function preference(memberId?: string) {
-  const key = memberId ? "c2t.appearance." + memberId : null;
+// Refreshing the public preview creates a new synthetic ID. Remember only
+// its appearance, separately from any real member's per-account preference.
+const preview = import.meta.env.MODE === "worker-preview";
+function preference(key: string | null) {
   const listeners = new Set<() => void>();
   let inMemory: { temporary: ThemeId } | undefined;
   function read() {
-    if (!key) return pendingTheme() ?? defaultTheme;
+    if (!key) return pendingTheme();
     if (inMemory) return inMemory;
     try {
       const raw = localStorage.getItem(key);
@@ -48,7 +50,7 @@ function preference(memberId?: string) {
     } catch {
       // Storage can be blocked even when the session is valid.
     }
-    return defaultTheme;
+    return undefined;
   }
   function notify() {
     listeners.forEach((listener) => listener());
@@ -82,7 +84,7 @@ function preference(memberId?: string) {
     };
   }
   function applyPending() {
-    if (!key) return;
+    if (!key || preview) return;
     const theme = pendingTheme();
     if (!theme) return;
     rememberPending();
@@ -104,14 +106,22 @@ export function AppearanceProvider({
   memberId?: string;
   children: ReactNode;
 }) {
-  const store = useMemo(() => preference(memberId), [memberId]);
+  const key = preview
+    ? "c2t.preview.theme"
+    : memberId
+      ? "c2t.appearance." + memberId
+      : null;
+  const store = useMemo(() => preference(key), [key]);
   const preferenceValue = useSyncExternalStore(store.subscribe, store.read);
   const temporary = typeof preferenceValue === "object";
-  const selected = temporary ? preferenceValue.temporary : preferenceValue;
+  const hasSelection = preferenceValue !== undefined;
+  const selected = temporary
+    ? preferenceValue.temporary
+    : (preferenceValue ?? (preview ? firstVisitTheme : defaultTheme));
   useLayoutEffect(() => store.applyPending(), [store]);
   const controls = useMemo(
-    () => ({ select: store.select, temporary }),
-    [store, temporary],
+    () => ({ select: store.select, temporary, hasSelection }),
+    [store, temporary, hasSelection],
   );
   useLayoutEffect(() => {
     // Include popovers, dialogs and sheets mounted outside the app root.
