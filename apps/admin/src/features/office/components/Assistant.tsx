@@ -5,16 +5,45 @@ import {
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
 } from "@mantine/core";
+import { useViewportSize } from "@mantine/hooks";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useOffice } from "../lib/context";
 import "./assistant.css";
 
 const Workspace = lazy(() => import("./AssistantWorkspace"));
 
+const widthKey = "c2t.ask.width";
+const minWidth = 420;
+function preferredWidth() {
+  try {
+    return Number(localStorage.getItem(widthKey)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function Assistant() {
   const { d, q } = useOffice();
   const [opened, show] = useState(false);
   const [expanded, expand] = useState(false);
+  const [history, browse] = useState(false);
+  const [width, setWidth] = useState(preferredWidth);
+  const { width: viewport } = useViewportSize();
+  const screen = viewport || window.innerWidth;
+  const maxWidth = Math.max(minWidth, screen - 64);
+  const clamp = (n: number) =>
+    Math.min(maxWidth, Math.max(minWidth, Math.round(n)));
+  const size = clamp(width ?? Math.min(760, Math.max(520, screen * 0.46)));
+  const changeWidth = (n: number) => {
+    const value = clamp(n);
+    setWidth(value);
+    try {
+      localStorage.setItem(widthKey, String(value));
+    } catch {
+      /* Optional display preference. */
+    }
+  };
+  const drag = useRef<{ x: number; width: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const member = d.context.role === "M";
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -54,27 +83,80 @@ export function Assistant() {
       <MantineButton
         type="button"
         ref={button}
-        className="btn primary office-helper"
+        className="btn office-helper"
+        variant="default"
         aria-haspopup="dialog"
         aria-expanded={opened}
         aria-keyshortcuts="Control+I Meta+I"
         aria-label="Ask AI"
         title={"Ask AI · " + shortcut}
-        onClick={() => show(true)}
+        onClick={() => {
+          browse(false);
+          show(true);
+        }}
       >
         Ask AI
       </MantineButton>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
         position="right"
-        size={expanded ? "100%" : "min(100%, clamp(520px, 46vw, 760px))"}
+        size={expanded || screen <= 520 ? "100%" : size}
         opened={opened}
         onClose={() => show(false)}
       >
         <Drawer.Overlay backgroundOpacity={0.12} />
         <Drawer.Content>
+          {!expanded && screen > 520 && (
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              className="helper-grip"
+              aria-label="ปรับความกว้าง Ask AI"
+              aria-valuenow={size}
+              aria-valuemin={minWidth}
+              aria-valuemax={maxWidth}
+              title="ลากเพื่อปรับความกว้าง หรือใช้ปุ่มลูกศรซ้ายขวา"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { x: e.clientX, width: size };
+              }}
+              onPointerMove={(e) => {
+                if (
+                  drag.current &&
+                  e.currentTarget.hasPointerCapture(e.pointerId)
+                )
+                  changeWidth(drag.current.width + drag.current.x - e.clientX);
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+              }}
+              onKeyDown={(e) => {
+                const values: Record<string, number> = {
+                  ArrowLeft: size + 32,
+                  ArrowRight: size - 32,
+                  Home: minWidth,
+                  End: maxWidth,
+                };
+                if (Object.hasOwn(values, e.key)) {
+                  e.preventDefault();
+                  changeWidth(values[e.key]!);
+                }
+              }}
+            />
+          )}
           <Drawer.Header className="helper-heading">
             <Drawer.Title className="helper-name">Ask AI</Drawer.Title>
+            <MantineButton
+              variant={history ? "light" : "subtle"}
+              size="sm"
+
+              aria-expanded={history}
+              onClick={() => browse((v) => !v)}
+            >
+              {history ? "กลับไปแชต" : "ประวัติแชต"}
+            </MantineButton>
             <MantineActionIcon
               type="button"
               className="helper-resize"
@@ -103,6 +185,8 @@ export function Assistant() {
                     q.view,
                     q.id,
                   ].join("/")}
+                  history={history}
+                  closeHistory={() => browse(false)}
                   close={() => show(false)}
                 />
               </Suspense>

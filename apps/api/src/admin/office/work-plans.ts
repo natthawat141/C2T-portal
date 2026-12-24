@@ -36,7 +36,7 @@ function belongs(c: Ctx, r: Private) {
 }
 // A private proposal must disappear with access to any of its subjects.
 // No member, recipient or deal details are copied into a shared draft list.
-function visible(d: OfficeData, kind: WorkKind, v: WorkValues) {
+export function visible(d: OfficeData, kind: WorkKind, v: WorkValues) {
   if (!canPlan(d.context, kind)) return false;
   const people = new Set(d.people.map((m) => m.id));
   return (

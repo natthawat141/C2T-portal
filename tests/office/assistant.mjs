@@ -95,6 +95,9 @@ const verifyAssistant = async (role) => {
     clientInfo: { name: "c2t-qa", version: "1" },
   });
   assert.equal(init.result.protocolVersion, "2025-11-25");
+  assert.match(init.result.instructions, /my_scope/);
+  assert.match(init.result.instructions, /กดปุ่มยืนยันเอง/);
+  assert.match(init.result.instructions, /ห้ามเขียนหรือตอบแชต/);
   const before = await root.get();
   const draft = before.meetings.find((m) => m.state === "draft");
   const scheduled = before.meetings.find(
@@ -220,6 +223,38 @@ const verifyAssistant = async (role) => {
   const plan = async (actor, question, model) =>
     (await call(actor, "ask_workspace", { question, model })).result
       .structuredContent;
+  const guide = await plan(root, "คุณทำอะไรได้บ้าง", models[0]);
+  assert(guide.localOnly && !guide.model && guide.topic === "my_scope");
+  assert.match(guide.summary, /ยืนยันเอง/);
+  const bdScope = await plan(await role("bd"), "what can you do?", models[1]);
+  assert.match(bdScope.summary, /เฉพาะดีลที่มอบหมาย/);
+  assert.doesNotMatch(bdScope.summary, /รายรับจริง|บัญชีเจ้าหน้าที่|ภาระงานของทีม/);
+  assert.equal(
+    (await plan(root, "QA-intent-a", models[0])).topic,
+    "team_workload",
+  );
+  assert.equal(
+    (await plan(root, "QA-intent-b", models[0])).plan.kind,
+    "member.add",
+  );
+  for (const [actor, q] of [
+    [rm, "QA-intent-a"],
+    [root, "QA-intent-fake"],
+    [root, "QA-intent-args"],
+    [root, "QA-intent-many"],
+  ]) {
+    const refused = await plan(actor, q, models[0]);
+    assert(
+      refused.clarify &&
+        !refused.plan &&
+        !refused.proposal &&
+        !refused.topic &&
+        !refused.items.length,
+    );
+  }
+  console.log(
+    "PASS · live scope, system instructions and single authorized tool selection, rejected extra arguments, multiple and unavailable tools",
+  );
   const testDraft = "สร้างกิจกรรม Executive Dinner พรุ่งนี้ 18:00–20:00 ที่ห้องบอลรูม";
   const local = (await plan(root, testDraft)).proposal;
   assert.equal(local.title, "Executive Dinner");
@@ -258,9 +293,29 @@ const verifyAssistant = async (role) => {
       .structuredContent.title,
     "ภาระงานของทีม",
   );
+  const readChat = async (actor, thread, expected = 200) => {
+    const response = await actor.client.get(
+      actor.path + "/assistant/history" + (thread ? "?thread=" + thread : ""),
+      { headers: actor.headers },
+    );
+    assert.equal(response.status(), expected);
+    return response.json();
+  };
+  let rmHistory;
+  const rootOther = await role("root", "c2");
   for (const actor of [root, rm]) {
-    const { structuredContent } = (await call(actor, "chat_summary", { room }))
-      .result;
+    const { structuredContent, _meta } = (
+      await call(actor, "chat_summary", { room })
+    ).result;
+    const key = _meta.thread;
+    if (actor === rm) rmHistory = key;
+    const history = await readChat(actor);
+    assert.equal(history.threads[0].thread, key);
+    const copy = await readChat(actor, key);
+    assert(copy.turns[0].answer.items.some((t) => t.detail === transcript));
+    await readChat(guest, key, 403);
+    await readChat(other, key, 403);
+    await readChat(rootOther, key, 403);
     assert.equal(structuredContent.method, "extractive");
     assert(!structuredContent.model);
     assert(structuredContent.items.some((t) => t.detail === transcript));
@@ -453,7 +508,10 @@ const verifyAssistant = async (role) => {
               await page.getByRole("button", { name: "ขยายเต็มจอ" }).count(),
               0,
             );
-          await click("สรุปแชตที่เลือก");
+          if (phone) {
+            await page.getByLabel("ถามผู้ช่วย").fill("สรุปแชตนี้ให้หน่อย");
+            await click("ถาม");
+          } else await click("สรุปแชตที่เลือก");
           await page.locator(".helper-row").getByText(transcript).waitFor();
           assert.equal(
             await panel
@@ -608,5 +666,18 @@ const verifyAssistant = async (role) => {
   } finally {
     await browser.close();
   }
+  await root.cmd("member.assign", {
+    ids: [person],
+    owner: other.ctx.grant,
+    reason: "ทดสอบเปลี่ยนผู้ดูแลหลังสรุปแชต",
+  });
+  const masked = await readChat(rm, rmHistory);
+  assert(
+    masked.turns[0].hidden && !JSON.stringify(masked).includes(transcript),
+  );
+  await readChat(other, rmHistory, 403);
+  console.log(
+    "PASS · private SQLite history rechecks room visibility on transfer and prevents cross-cohort access",
+  );
 };
 await sandbox(verifyAssistant, true, { mockRouter: true });

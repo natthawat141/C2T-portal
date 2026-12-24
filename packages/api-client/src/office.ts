@@ -1,5 +1,8 @@
 import type {
   AssistantResult,
+  AssistantTurn,
+  AssistantThread,
+  AssistantStep,
   ChatReview,
   DeskScope,
   PersonalTask,
@@ -36,6 +39,7 @@ async function request<T>(
   grant?: string,
   body?: unknown,
   protocol?: string,
+  thread?: string,
 ): Promise<T> {
   let r: Response;
   try {
@@ -45,6 +49,7 @@ async function request<T>(
       method: body === undefined ? "GET" : "POST",
       headers: {
         ...reviewHeaders,
+        ...(thread ? { "x-office-thread": thread } : {}),
         ...(protocol
           ? {
               accept: "application/json, text/event-stream",
@@ -78,6 +83,7 @@ async function rpc<T>(
   method: string,
   params: unknown,
   notify = false,
+  thread?: string,
 ) {
   const result = await request<McpReply<T>>(
     "cohorts/" + encodeURIComponent(c.cohort) + "/mcp",
@@ -89,6 +95,7 @@ async function rpc<T>(
       params,
     },
     protocol,
+    thread,
   );
   if (!notify && (!result?.result || result.error))
     throw new Error("ผู้ช่วยเปิดข้อมูลไม่ได้ โปรดตรวจสอบสิทธิ์แล้วลองอีกครั้ง");
@@ -130,18 +137,54 @@ export const api = {
       models: inputSchema?.properties?.model?.enum,
     }));
   },
+  assistantThreads: (c: OfficeContext, before?: number) =>
+    request<{ threads: AssistantThread[]; more: boolean }>(
+      "cohorts/" +
+        encodeURIComponent(c.cohort) +
+        "/assistant/history" +
+        (before ? "?before=" + before : ""),
+      c.grant,
+    ),
+  assistantHistory: (c: OfficeContext, thread: string, before?: number) =>
+    request<{ turns: AssistantTurn[]; more: boolean }>(
+      "cohorts/" +
+        encodeURIComponent(c.cohort) +
+        "/assistant/history?thread=" +
+        encodeURIComponent(thread) +
+        (before ? "&before=" + before : ""),
+      c.grant,
+    ),
+  assistantFollow: (
+    c: OfficeContext,
+    body: {
+      thread?: string;
+      kind: string;
+      prompt: string;
+      step: AssistantStep;
+      course?: Record<string, string | string[]>;
+    },
+  ) =>
+    request<AssistantTurn>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/assistant/follow-up",
+      c.grant,
+      body,
+    ),
   async assist(
     c: OfficeContext,
     name: string,
     args: { question?: string; room?: string; model?: string },
+    thread?: string,
   ) {
     const r = await rpc<{
       isError?: boolean;
       structuredContent?: AssistantResult;
-    }>(c, "tools/call", { name, arguments: args });
+      _meta?: Omit<AssistantTurn, "answer">;
+    }>(c, "tools/call", { name, arguments: args }, false, thread);
     if (r?.isError || !r?.structuredContent)
       throw new Error("เปิดข้อมูลนี้ไม่ได้ โปรดตรวจสอบสิทธิ์และรายการที่เลือก");
-    return r.structuredContent;
+    if (!r._meta?.thread)
+      throw new Error("บันทึกประวัติไม่ได้ โปรดโหลดระบบเวอร์ชันล่าสุด");
+    return { ...r._meta, answer: r.structuredContent };
   },
   tour: <T>(
     c: Pick<OfficeContext, "cohort" | "grant">,

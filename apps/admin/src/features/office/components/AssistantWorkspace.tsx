@@ -1,6 +1,6 @@
 import {
   canPlan,
-  workKinds,
+  draftOptions,
   workForms,
   type SavedWork,
 } from "@c2t/types/office-plans";
@@ -14,28 +14,17 @@ import {
   Text,
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
-  UnstyledButton,
   Textarea,
 } from "@mantine/core";
 
-import {
-  ArrowRight,
-  ChevronDown,
-  ArrowUp,
-  ListChecks,
-  UsersRound,
-  Headset,
-  CalendarDays,
-  ChartNoAxesCombined,
-  BriefcaseBusiness,
-  GraduationCap,
-  ShieldCheck,
-  MessagesSquare,
-  UserCog,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, ArrowUp } from "lucide-react";
 import { DraftList, ProposalEditor, type Proposal } from "./AssistantDrafts";
-import type { AssistantResult } from "@c2t/types/office";
+import { HistoryPanel, Transcript, Question } from "./AssistantHistory";
+import type {
+  AssistantResult,
+  AssistantStep,
+  AssistantTurn,
+} from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links } from "../lib/navigation";
 import { api } from "../services/http";
@@ -50,24 +39,20 @@ const modelLabels: Record<string, string> = {
   "google/gemini-helium": "Gemini Helium",
 };
 
-const commandIcons: Partial<Record<string, LucideIcon>> = {
-  my_tasks: ListChecks,
-  team_workload: UsersRound,
-  open_cases: Headset,
-  next_events: CalendarDays,
-  attendance: ChartNoAxesCombined,
-  active_deals: BriefcaseBusiness,
-  grades: GraduationCap,
-  staff: UserCog,
-  chat_summary: MessagesSquare,
-  official_topics: MessagesSquare,
-  crm_summary: ListChecks,
-  chat_waiting: MessagesSquare,
-  survey_responses: ChartNoAxesCombined,
-  my_scope: ShieldCheck,
-};
-
-export default function Workspace({ close }: { close: () => void }) {
+export default function Workspace({
+  close,
+  history,
+  closeHistory,
+}: {
+  close: () => void;
+  history: boolean;
+  closeHistory: () => void;
+}) {
+  const [turns, transcribe] = useState<AssistantTurn[]>([]);
+  const last = turns.at(-1);
+  const thread = last?.thread;
+  const latest = useRef<HTMLDivElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
   const [plan, setPlan] = useState<ActivePlan>();
   const [search, filterMenu] = useState("");
   const [filter, filterDrafts] = useState<string[]>();
@@ -76,7 +61,7 @@ export default function Workspace({ close }: { close: () => void }) {
   const [list, review] = useState(false);
   const [source, showSource] = useState("");
   const [focus, highlight] = useState<string>();
-  const { d, q, can, busy } = useOffice();
+  const { d, q, busy } = useOffice();
   const [tools, setTools] = useState<
     Awaited<ReturnType<typeof api.assistantTools>>
   >([]);
@@ -90,6 +75,7 @@ export default function Workspace({ close }: { close: () => void }) {
         ? selected
         : (models?.[0] ?? "");
   const [question, ask] = useState("");
+  const [sending, sendPrompt] = useState("");
   const [pending, wait] = useState("กำลังตรวจสิทธิ์…");
   const [answer, update] = useState<AssistantResult>();
   const [error, fail] = useState("");
@@ -118,8 +104,77 @@ export default function Workspace({ close }: { close: () => void }) {
     };
   }, [attempt]);
   useEffect(() => {
-    scroll.current?.scrollTo({ top: 0 });
-  }, [answer, error, list, proposal, plan?.kind, plan?.review, filter]);
+    const box = scroll.current,
+      target = latest.current;
+    if (!box || !target || history) return;
+    const position = () => {
+      box.scrollTop = target.offsetTop - 14;
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [
+    answer,
+    error,
+    list,
+    proposal,
+    plan?.kind,
+    plan?.review,
+    filter,
+    last,
+    history,
+  ]);
+  function freshChat(next: AssistantTurn[] = []) {
+    transcribe(next);
+    update(undefined);
+    fail("");
+    ask("");
+    review(false);
+    highlight(undefined);
+    filterDrafts(undefined);
+    closeHistory();
+    requestAnimationFrame(() => composerInput.current?.focus());
+  }
+  async function follow(
+    step: AssistantStep,
+    prompt: string,
+    apply?: () => void,
+    values = plan?.values,
+  ) {
+    const kind = plan?.kind || proposal?.kind;
+    if (!kind) return;
+    wait("กำลังตรวจร่าง…");
+    fail("");
+    try {
+      const turn = await api.assistantFollow(d.context, {
+        thread,
+        kind,
+        step,
+        prompt,
+        ...((kind === "course.update" || kind === "course.create") &&
+          values &&
+          (step === "review" || step === "revise") && {
+            course: {
+              ...values,
+              number: values.number || String(d.cohort.number),
+            },
+          }),
+      });
+      transcribe((prev) => [...prev, turn]);
+      if (apply) {
+        ask("");
+        apply();
+      } else {
+        fail(turn.answer.summary);
+        if (step === "chat" || step === "help") ask("");
+      }
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "ยังไม่ได้บันทึกประวัติ ลองอีกครั้ง");
+    } finally {
+      wait("");
+    }
+  }
   function openSaved(r: SavedWork) {
     setPlan({
       kind: r.kind,
@@ -137,12 +192,10 @@ export default function Workspace({ close }: { close: () => void }) {
     if (pending || !tools.some((t) => t.name === name)) return;
     if (busy) return;
     if (plan || proposal) {
+      if (/ทำอะไรได้|ทำได้บ้าง|ทำยังไงต่อ|ช่วยอะไรได้|what can you do/i.test(prompt))
+        return follow("help", prompt);
       const chat = /แช็?[ตท]|chat|ตอบแทน|พิมพ์|ส่งข้อความ|reply|ทักหา/i.test(prompt);
-      if (chat) {
-        fail("ผู้ช่วยไม่พิมพ์หรือตอบแชตแทนเจ้าหน้าที่");
-        ask("");
-        return;
-      }
+      if (chat) return follow("chat", prompt);
       if (
         /^(?:ช่วย|ขอ|กรุณา|กด|ตกลง|โอเค|\s)*(?:เผยแพร่|เผยแผร่|เปิดรุ่น|เปิดรอบ|ยืนยัน|อนุมัติ|publish|approve|ตรวจร่าง|ประกาศเลย|ส่งเลย)/i.test(
           prompt,
@@ -153,60 +206,62 @@ export default function Workspace({ close }: { close: () => void }) {
           cohortNo &&
           Number(cohortNo) !== Number(plan?.values.number || d.cohort.number)
         ) {
-          fail("เลขรุ่นไม่ตรงกับร่างที่เปิดอยู่ กรุณาตรวจรุ่นอีกครั้ง");
-          return;
+          return follow("wrongCohort", prompt);
         }
-        fail("");
-        ask("");
-        if (plan) setPlan({ ...plan, review: true });
-        else publishReview(true);
-        return;
+        return follow("review", prompt, () => {
+          if (plan) setPlan({ ...plan, review: true });
+          else publishReview(true);
+        });
       }
-      if (proposal) {
-        fail("แก้รายละเอียดในร่าง หรือพิมพ์ “เผยแพร่” เพื่อเตรียมตรวจผู้รับ");
-        return;
-      }
+      if (proposal) return follow("proposal", prompt);
     }
     if (plan) {
       if (
         /^(?:ช่วย)?(?:แก้ไข|แก้ร่าง|แก้|ปรับร่าง|edit)(?:ให้หน่อย|ได้ไหม)?$/i.test(prompt)
       ) {
-        ask("");
-        fail("");
-        setPlan({ ...plan, review: false });
-        return;
+        return follow("edit", prompt, () =>
+          setPlan({ ...plan, review: false }),
+        );
       }
       const values = revisePlan(plan, prompt);
       if (values) {
-        fail("");
-        ask("");
-        setPlan({ ...plan, review: false, values });
-        return;
+        return follow(
+          "revise",
+          prompt,
+          () => setPlan({ ...plan, review: false, values }),
+          values,
+        );
       }
       if (!plan.saved || plan.values !== plan.saved.values) {
-        fail("แก้ข้อมูลในแบบร่าง หรือบันทึกร่างก่อนถามเรื่องใหม่");
-        return;
+        return follow("unsaved", prompt);
       }
       setPlan(undefined);
     }
-    const chat = name === "chat_summary";
-    wait(
-      name === "ask_workspace" && model
-        ? "กำลังถาม " + modelLabels[model] + "…"
-        : title,
-    );
+    const selectedChat =
+      name === "ask_workspace" &&
+      !!room &&
+      !!chatTool &&
+      /^(?:ช่วย|ขอ|ลอง|กรุณา|รบกวน|\s)*สรุป(?:ข้อความ|บทสนทนา|แช็?[ทต]|ห้อง)(?:ใน)?(?:ห้อง|นี้|ที่เปิดอยู่|ที่เลือก|ให้หน่อย|หน่อย|ครับ|ค่ะ|ที|\s)*[?？]?$/i.test(
+        prompt,
+      );
+    const chat = name === "chat_summary" || selectedChat;
+    sendPrompt(name === "ask_workspace" ? prompt : title);
+    wait(name === "ask_workspace" ? title : "กำลังตรวจข้อมูล…");
     fail("");
     update(undefined);
     try {
-      const result = await api.assist(
+      const turn = await api.assist(
         d.context,
-        name,
+        selectedChat ? "chat_summary" : name,
         chat
-          ? { room: room?.id }
+          ? { room: room?.id, ...(selectedChat && { question: prompt }) }
           : name === "ask_workspace"
             ? { question: prompt, model: model || undefined }
             : {},
+        thread,
       );
+      transcribe((prev) => [...prev, turn]);
+      const result = turn.answer;
       review(false);
       filterDrafts(undefined);
       highlight(undefined);
@@ -233,12 +288,17 @@ export default function Workspace({ close }: { close: () => void }) {
         );
         prepare(result.proposal);
       } else update(result);
-      if (name === "ask_workspace" && !result.notice)
+      if (
+        name === "ask_workspace" &&
+        !result.notice &&
+        prompt === question.trim()
+      )
         ask((current) => (current === question ? "" : current));
     } catch (e) {
       fail(e instanceof Error ? e.message : "กรุณาลองอีกครั้ง");
     } finally {
       wait("");
+      sendPrompt("");
     }
   }
   const choices = tools.filter(
@@ -263,27 +323,40 @@ export default function Workspace({ close }: { close: () => void }) {
   const sorted = choices.sort(
     (a, b) => Number(b.name === contextTool) - Number(a.name === contextTool),
   );
-  const main = sorted.slice(0, 2);
-  const more = sorted.slice(main.length);
-  const canDraft = can("draft.save") && d.cohort.state !== "alumni";
-  const canRoll = canDraft && can("attendance.open");
-  const permitted = workKinds
-    .filter((k) => canPlan(d.context, k))
-    .sort(
-      (a, b) =>
-        Number(workForms[b].view === q.view) -
-        Number(workForms[a].view === q.view),
-    );
+  const reads = sorted.filter((t) => t.name !== "my_scope");
+  const pageTool = reads.find((t) => t.name === contextTool);
+  const chatTool = pageTool?.name === "chat_summary" ? pageTool : undefined;
+  const newThread =
+    !turns.length &&
+    !error &&
+    !pending &&
+    !plan &&
+    !proposal &&
+    !list &&
+    !answer &&
+    !!tools.length;
+  const {
+    event: canEvent,
+    attendance: canRoll,
+    plans,
+  } = draftOptions(d.context, d.cohort.state);
+  const permitted = plans.sort(
+    (a, b) =>
+      Number(workForms[b].view === q.view) -
+      Number(workForms[a].view === q.view),
+  );
   const matches = (s: string) =>
     s.toLowerCase().includes(search.trim().toLowerCase());
   const shown = permitted.filter((k) =>
     matches(workForms[k].title + " " + links[workForms[k].view][0] + " " + k),
   );
   const showRoll = canRoll && matches("ร่างรอบเช็กชื่อ เช็คชื่อ attendance");
-  const showEvent = canDraft && matches("ร่างกิจกรรม ตารางเรียน นัดหมาย event");
-  const canPrepare = canDraft || permitted.length > 0;
+  const showEvent = canEvent && matches("ร่างกิจกรรม ตารางเรียน นัดหมาย event");
+  const canPrepare = canEvent || canRoll || permitted.length > 0;
   const personal = d.workDrafts.filter((r) => !filter || filter.includes(r.id));
   const total = d.assistantDrafts.length + d.workDrafts.length;
+  const startDraft = (prompt: string) =>
+    void run("ask_workspace", "กำลังเตรียมร่าง…", prompt);
   const draftMenu = canPrepare && (
     <Menu
       onClose={() => filterMenu("")}
@@ -293,7 +366,6 @@ export default function Workspace({ close }: { close: () => void }) {
     >
       <Menu.Target>
         <MantineButton
-          size="xs"
           variant="default"
           rightSection={<ChevronDown size={14} />}
         >
@@ -346,6 +418,43 @@ export default function Workspace({ close }: { close: () => void }) {
       </Menu.Dropdown>
     </Menu>
   );
+  const shortcuts = (
+    <Group gap="xs" justify="center" className="ask-tools">
+      {pageTool && (
+        <MantineButton
+          variant="default"
+          onClick={() => void run(pageTool.name, pageTool.title)}
+        >
+          {pageTool.title}
+        </MantineButton>
+      )}
+      {draftMenu}
+      {!!total && (
+        <MantineButton
+          variant="default"
+          onClick={() => {
+            filterDrafts(undefined);
+            review(true);
+          }}
+        >
+          ร่างรอตรวจ ({total})
+        </MantineButton>
+      )}
+      <MantineButton
+        variant="subtle"
+        className="helper-option"
+        onClick={() => void run("my_scope", "ทำอะไรได้บ้าง")}
+      >
+        ทำอะไรได้บ้าง
+      </MantineButton>
+    </Group>
+  );
+  const guide = answer?.topic === "my_scope" || answer?.clarify;
+  const suggested = answer?.suggestDraft;
+  const suggestedTitle =
+    suggested && permitted.includes(suggested)
+      ? workForms[suggested].title
+      : undefined;
   const composer = (
     <form
       className="helper-ask"
@@ -354,13 +463,16 @@ export default function Workspace({ close }: { close: () => void }) {
         if (question.trim()) void run("ask_workspace", "กำลังตรวจข้อมูล…");
       }}
     >
-      <div>
+      <div className="ask-input">
         <Textarea
+          ref={composerInput}
           variant="unstyled"
           className="helper-prompt"
           data-autofocus
-          rows={proposal || plan || list ? 1 : 2}
-          readOnly={!tools.length || busy}
+          autosize
+          minRows={newThread ? 2 : 1}
+          maxRows={4}
+          readOnly={!tools.length || busy || !!pending}
           value={question}
           maxLength={400}
           onChange={(e) => ask(e.target.value)}
@@ -368,13 +480,15 @@ export default function Workspace({ close }: { close: () => void }) {
           placeholder={
             !tools.length
               ? pending || error || "ยังไม่มีคำสั่งที่ใช้ได้"
-              : proposal || plan || list
-                ? "พิมพ์ “เผยแพร่” เพื่อตรวจร่าง…"
-                : room
-                  ? "ถามเรื่องงาน หรือเลือกสรุปแชตด้านบน…"
-                  : canPrepare
-                    ? "ถามเรื่องงาน หรือบอกสิ่งที่ต้องการให้ร่าง…"
-                    : "ถามเรื่องงานในรุ่นนี้…"
+              : plan
+                ? "ระบุสิ่งที่อยากแก้ในร่าง…"
+                : proposal
+                  ? "พิมพ์ “เผยแพร่” เพื่อตรวจร่าง…"
+                  : list
+                    ? "ระบุชื่อร่างที่ต้องการตรวจ…"
+                    : newThread
+                      ? "ถามเรื่องงาน หรือบอกสิ่งที่ต้องการให้ร่าง…"
+                      : "ถามต่อได้เลย…"
           }
           onKeyDown={(e) => {
             if (
@@ -415,7 +529,6 @@ export default function Workspace({ close }: { close: () => void }) {
         <MantineActionIcon
           variant="filled"
           size={36}
-          radius="lg"
           type="submit"
           aria-label="ถาม"
           disabled={busy || !question.trim() || !!pending || !tools.length}
@@ -423,237 +536,232 @@ export default function Workspace({ close }: { close: () => void }) {
           <ArrowUp size={17} />
         </MantineActionIcon>
       </div>
+      {newThread && shortcuts}
       <small>
         {!proposal && !plan && model
           ? "ส่งคำถามและยอดรวมผ่าน OpenRouter กรุณาเว้นข้อมูลส่วนบุคคล"
-          : "ทำร่างตามสิทธิ์ของคุณ · ต้องกดปุ่มยืนยันก่อนมีผลจริง"}
+          : "บันทึกประวัติอัตโนมัติและลบไม่ได้"}
       </small>
     </form>
   );
-  if (proposal || list || plan)
-    return (
-      <div className="helper-layout">
-        <div className="helper-scroll" ref={scroll}>
+  const editing = !!(proposal || plan || list);
+  const active = editing || !!answer;
+  const current = active && last;
+  return (
+    <>
+      {history && (
+        <HistoryPanel
+          key={d.version}
+          resume={
+            editing || pending || busy || question ? undefined : freshChat
+          }
+          close={closeHistory}
+        />
+      )}
+      <div
+        className="helper-layout"
+        data-welcome={newThread || undefined}
+        hidden={history}
+      >
+        <div className="helper-scope">
+          <strong>
+            {d.context.title} · รุ่น {d.cohort.number}
+          </strong>
+          {!editing && turns.length > 0 ? (
+            <MantineButton
+              size="compact-sm"
+              variant="subtle"
+              disabled={!!pending || busy}
+
+              onClick={() => freshChat()}
+            >
+              แชตใหม่
+            </MantineButton>
+          ) : (
+            <div>
+              {links[q.view][0]}
+              {room && " · " + room.name}
+            </div>
+          )}
+        </div>
+        {newThread && (
+          <div className="ask-intro">
+            <h3>ให้ช่วยเรื่องไหนครับ</h3>
+            {chatTool && (
+              <Text size="sm" c="dimmed">
+                สรุปห้องนี้ได้โดยไม่ตอบแทนคุณ
+                {d.context.role === "X" ? " · บันทึกการเปิดอ่าน" : ""}
+              </Text>
+            )}
+          </div>
+        )}
+        <div className="helper-scroll" ref={scroll} hidden={newThread}>
           <div className="helper-content">
-            {error && (
-              <Text c="red" size="sm" role="alert">
-                {error}
-              </Text>
-            )}
-            {pending && (
-              <Text role="status" size="sm">
-                {pending}
-              </Text>
-            )}
-            {plan ? (
-              <WorkEditor
-                key={plan.kind}
-                plan={plan}
-                change={setPlan}
-                back={() => {
-                  setPlan(undefined);
-                  ask("");
-                  fail("");
-                }}
-                done={(message) => {
-                  setPlan(undefined);
-                  review(false);
-                  fail("");
-                  ask("");
-                  const view = workForms[plan.kind].view;
-                  update({
-                    title: "ยืนยันรายการแล้ว",
-                    summary: message,
-                    items: [
-                      {
-                        view,
-                        label: "เปิด" + links[view][0],
-                        detail: workForms[plan.kind].title,
-                      },
-                    ],
-                  });
-                }}
-              />
-            ) : proposal ? (
-              <ProposalEditor
-                key={proposal.id ?? proposal.kind}
-                publishing={publishing}
-                source={source}
-                proposal={proposal}
-                back={() => {
-                  prepare(undefined);
-                  ask("");
-                  fail("");
-                  publishReview(false);
-                  showSource("");
-                }}
-                done={(id) => {
-                  showSource("");
-                  fail("");
-                  publishReview(false);
-                  highlight(id);
-                  prepare(undefined);
-                  review(true);
-                  ask("");
-                }}
-              />
-            ) : (
-              <DraftList
-                focus={focus}
-                selected={filter}
-                count={personal.length}
-                work={<WorkList rows={personal} open={openSaved} />}
-                back={() => {
-                  review(false);
-                  filterDrafts(undefined);
-                  highlight(undefined);
-                }}
-                open={prepare}
-                close={close}
-              />
-            )}
+            <Transcript turns={current ? turns.slice(0, -1) : turns} />
+            <div ref={latest} className="ask-current">
+              {sending ? (
+                <Question prompt={sending} />
+              ) : (
+                current && <Question prompt={current.prompt} />
+              )}
+              {pending && (
+                <p role="status" className="ask-pending">
+                  {pending}
+                </p>
+              )}
+              {error && (
+                <div
+                  className={
+                    last?.answer.title && error === last.answer.summary
+                      ? "ask-message"
+                      : "ask-error"
+                  }
+                  role="alert"
+                >
+                  {error}{" "}
+                  {!tools.length && (
+                    <MantineButton
+                      size="xs"
+                      variant="light"
+                      onClick={() => {
+                        fail("");
+                        wait("กำลังตรวจสิทธิ์…");
+                        retry((n) => n + 1);
+                      }}
+                    >
+                      ลองใหม่
+                    </MantineButton>
+                  )}
+                </div>
+              )}
+              {editing ? (
+                <div inert={!!pending} className="ask-work">
+                  {plan ? (
+                    <WorkEditor
+                      key={plan.kind}
+                      thread={thread}
+                      plan={plan}
+                      change={setPlan}
+                      back={() => {
+                        setPlan(undefined);
+                        ask("");
+                        fail("");
+                      }}
+                      done={(message, turn) => {
+                        if (turn) transcribe((prev) => [...prev, turn]);
+                        setPlan(undefined);
+                        review(false);
+                        fail("");
+                        ask("");
+                        const view = workForms[plan.kind].view;
+                        update({
+                          title: "ยืนยันรายการแล้ว",
+                          summary: message,
+                          items: [
+                            {
+                              view,
+                              label: "เปิด" + links[view][0],
+                              detail: workForms[plan.kind].title,
+                            },
+                          ],
+                        });
+                      }}
+                    />
+                  ) : proposal ? (
+                    <ProposalEditor
+                      key={proposal.id ?? proposal.kind}
+                      publishing={publishing}
+                      source={source}
+                      proposal={proposal}
+                      back={() => {
+                        prepare(undefined);
+                        ask("");
+                        fail("");
+                        publishReview(false);
+                        showSource("");
+                      }}
+                      done={(id) => {
+                        showSource("");
+                        fail("");
+                        publishReview(false);
+                        highlight(id);
+                        prepare(undefined);
+                        review(true);
+                        ask("");
+                      }}
+                    />
+                  ) : (
+                    <DraftList
+                      focus={focus}
+                      selected={filter}
+                      count={personal.length}
+                      work={<WorkList rows={personal} open={openSaved} />}
+                      back={() => {
+                        review(false);
+                        filterDrafts(undefined);
+                        highlight(undefined);
+                      }}
+                      open={prepare}
+                      close={close}
+                    />
+                  )}
+                </div>
+              ) : answer ? (
+                <section className="ask-answer" aria-live="polite">
+                  <Suspense fallback={<p role="status">กำลังเปิดผลลัพธ์…</p>}>
+                    <AssistantResponse
+                      answer={answer}
+                      model={
+                        answer.model ? modelLabels[answer.model] : undefined
+                      }
+                      close={close}
+                      draft={startDraft}
+                    />
+                  </Suspense>
+                  {guide && (
+                    <Group mt="md" gap="xs" className="ask-guide">
+                      {suggestedTitle && (
+                        <MantineButton
+                          onClick={() => startDraft("ร่าง " + suggestedTitle)}
+                        >
+                          {suggestedTitle}
+                        </MantineButton>
+                      )}
+                      {reads.length > 0 && (
+                        <Menu position="bottom-start" width={230}>
+                          <Menu.Target>
+                            <MantineButton
+                              variant="default"
+                              rightSection={<ChevronDown size={14} />}
+                            >
+                              ดูข้อมูล
+                            </MantineButton>
+                          </Menu.Target>
+                          <Menu.Dropdown
+                            mah="45dvh"
+                            style={{ overflowY: "auto" }}
+                          >
+                            {reads.map((t) => (
+                              <Menu.Item
+                                key={t.name}
+                                onClick={() => void run(t.name, t.title)}
+                              >
+                                {t.title}
+                              </Menu.Item>
+                            ))}
+                          </Menu.Dropdown>
+                        </Menu>
+                      )}
+                      {draftMenu}
+                    </Group>
+                  )}
+                </section>
+              ) : null}
+            </div>
           </div>
         </div>
         {composer}
       </div>
-    );
-  return (
-    <div className="helper-layout">
-      <div className="helper-scope">
-        <strong>
-          {d.context.title} · รุ่น {d.cohort.number}
-        </strong>
-        <div>
-          {links[q.view][0]}
-          {room && " · " + room.name}
-        </div>
-      </div>
-      <div className="helper-scroll" ref={scroll}>
-        <div className="helper-content">
-          <div aria-live="polite">
-            {pending && <p role="status">{pending}</p>}
-            {error && (
-              <p role="alert">
-                {error}{" "}
-                {!tools.length && (
-                  <MantineButton
-                    className="btn"
-                    onClick={() => {
-                      fail("");
-                      wait("กำลังตรวจสิทธิ์…");
-                      retry((n) => n + 1);
-                    }}
-                  >
-                    ลองใหม่
-                  </MantineButton>
-                )}
-              </p>
-            )}
-            {answer && (
-              <section>
-                <Suspense fallback={<p role="status">กำลังเปิดผลลัพธ์…</p>}>
-                  <AssistantResponse
-                    answer={answer}
-                    model={answer.model ? modelLabels[answer.model] : undefined}
-                    close={close}
-                  />
-                </Suspense>
-                <Group mt="md" gap="xs">
-                  {draftMenu}
-                  <MantineButton
-                    size="xs"
-                    variant="default"
-                    onClick={() => {
-                      update(undefined);
-                      fail("");
-                    }}
-                  >
-                    ถามเรื่องอื่น
-                  </MantineButton>
-                </Group>
-              </section>
-            )}
-          </div>
-          {tools.length > 0 && !answer && !pending && (
-            <>
-              <h3>ให้ช่วยเรื่องไหน</h3>
-              {room && choices.some((t) => t.name === "chat_summary") && (
-                <Text className="helper-hint" size="sm" c="dimmed">
-                  สรุปเฉพาะห้องนี้โดยไม่ตอบแทนคุณ
-                  {d.context.role === "X" ? " · บันทึกผู้ตรวจอ่านโดยไม่รับช่วง" : ""}
-                </Text>
-              )}
-              <div className="helper-options">
-                {main.map((t) => {
-                  const Icon = commandIcons[t.name];
-                  return (
-                    <UnstyledButton
-                      className="helper-option"
-                      key={t.name}
-                      onClick={() => void run(t.name, t.title)}
-                    >
-                      {Icon && <Icon size={17} aria-hidden />}
-                      <span>{t.title}</span>
-                      <ArrowRight size={15} aria-hidden />
-                    </UnstyledButton>
-                  );
-                })}
-              </div>
-              <Group mt="md" gap="xs">
-                {draftMenu}
-                {!!total && (
-                  <MantineButton
-                    size="xs"
-                    variant="light"
-                    onClick={() => {
-                      filterDrafts(undefined);
-                      review(true);
-                    }}
-                  >
-                    ร่างรอตรวจ ({total})
-                  </MantineButton>
-                )}
-                {!!more.length && (
-                  <Menu position="bottom-start" width={220}>
-                    <Menu.Target>
-                      <MantineButton
-                        size="xs"
-                        variant="subtle"
-                        rightSection={<ChevronDown size={14} />}
-                      >
-                        คำสั่งอื่น
-                      </MantineButton>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      {more.map((t) => (
-                        <Menu.Item
-                          key={t.name}
-                          onClick={() => void run(t.name, t.title)}
-                        >
-                          {t.title}
-                        </Menu.Item>
-                      ))}
-                    </Menu.Dropdown>
-                  </Menu>
-                )}
-              </Group>
-              {canPrepare && !room && (
-                <Text mt="lg" size="sm" c="dimmed">
-                  ลองพิมพ์ “
-                  {canPlan(d.context, "course.update") &&
-                  d.cohort.state === "planning"
-                    ? "สร้างหลักสูตร C2T รุ่นที่ " + d.cohort.number
-                    : canDraft
-                      ? "สร้างกิจกรรม Executive Dinner พรุ่งนี้ 18:00–20:00 ที่ห้องบอลรูม"
-                      : "ร่าง " + workForms[permitted[0]!].title}
-                  ” แล้วพิมพ์ “เผยแพร่” เพื่อดูปุ่มยืนยัน
-                </Text>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-      {composer}
-    </div>
+    </>
   );
 }

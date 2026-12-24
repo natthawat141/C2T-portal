@@ -8,7 +8,7 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.method, "POST");
   assert.equal(options.redirect, "error");
   assert.equal(options.headers.Authorization, "Bearer qa-placeholder");
-  const { model, messages } = JSON.parse(options.body);
+  const { model, messages, tools } = JSON.parse(options.body);
   assert.equal(messages.length, 2);
   const { question, totals } = JSON.parse(messages[1].content);
   assert(
@@ -16,6 +16,47 @@ globalThis.fetch = async (url, options) => {
       JSON.stringify(messages),
     ),
   );
+  assert.equal(messages[0].role, "system");
+  assert.match(messages[0].content, /ผู้ช่วยงานหลักสูตร C2T/);
+  assert.match(messages[0].content, /ห้ามเขียนหรือตอบแชต/);
+  if (question.startsWith("QA-intent-")) {
+    assert(
+      tools &&
+        tools.every(
+          (t) =>
+            ![
+              "chat_summary",
+              "chat.send",
+              "event.publish",
+              "plan.save",
+            ].includes(t.function.name),
+        ),
+    );
+    const name = question.endsWith("-b")
+      ? "prepare_member_add"
+      : question.endsWith("fake")
+        ? "event.publish"
+        : "team_workload";
+    const call = {
+      type: "function",
+      function: {
+        name,
+        arguments: question.endsWith("args")
+          ? JSON.stringify({ id: "somebody" })
+          : "{}",
+      },
+    };
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: question.endsWith("many") ? [call, call] : [call],
+          },
+        },
+      ],
+    });
+  }
   if (question === "ทดสอบจำกัดคำขอ")
     return Response.json(
       { error: { message: "hidden-body" } },

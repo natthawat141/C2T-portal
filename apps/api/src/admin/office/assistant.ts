@@ -1,64 +1,20 @@
+import { workForms } from "@c2t/types/office-plans";
 import { officialTopics } from "./rooms.js";
 import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
-import type {
-  AssistantResult,
-  OfficeContext,
-  OfficeData,
-  PageKey,
-} from "@c2t/types/office";
+import type { AssistantResult, OfficeData } from "@c2t/types/office";
 import { reviewConversation } from "./direct.js";
 import { check, type Ctx } from "./facts.js";
 
-const catalog = {
-  official_topics: "หัวข้อในห้องทางการ",
-  crm_summary: "สรุปงานดูแลสมาชิก",
-  my_tasks: "งานที่ต้องทำก่อน",
-  team_workload: "ภาระงานของทีม",
-  open_cases: "เคสบริการที่ยังเปิด",
-  next_events: "กิจกรรมถัดไป",
-  attendance: "การเข้าเรียนแต่ละครั้ง",
-  survey_responses: "ผลตอบแบบสำรวจ",
-  chat_waiting: "แชตที่รอทีมตอบ",
-  active_deals: "ดีลที่ต้องติดตาม",
-  grades: "สรุปผลคะแนน",
-  staff: "บัญชีเจ้าหน้าที่",
-  chat_summary: "สรุปแชตที่เลือก",
-  my_scope: "สิทธิ์ของฉัน",
-} as const;
-export type Action = keyof typeof catalog;
-export type Tool = "ask_workspace" | Action;
-export function toolsFor(a: OfficeContext) {
-  const can = (page: PageKey) => a.pages.includes(page);
-  const names: Action[] = [];
-  if (a.role === "M") return [];
-  if (can("tasks")) {
-    names.push("my_tasks");
-    if (["X", "L", "H"].includes(a.role)) names.push("team_workload");
-  }
-  if (can("cases")) names.push("open_cases");
-  if (can("schedule")) names.push("next_events");
-  if (can("report") && ["X", "H", "L", "V", "P", "D"].includes(a.role))
-    names.push("attendance");
-  if (can("report") && ["X", "L", "V", "P", "D"].includes(a.role))
-    names.push("survey_responses");
-  if (can("chats") && a.actions.includes("chat.send"))
-    names.push("chat_waiting");
-  if (can("deals") && ["X", "B", "Y"].includes(a.role))
-    names.push("active_deals");
-  if (can("scores")) names.push("grades");
-  if (can("staff")) names.push("staff");
-  if (
-    can("chats") &&
-    ((a.role === "X" && a.actions.includes("chat.inspect")) ||
-      (a.role === "R" && a.actions.includes("chat.read")))
-  ) {
-    names.push("chat_summary");
-  }
-  if (["X", "L"].includes(a.role)) names.push("official_topics");
-  if (can("needs")) names.push("crm_summary");
-  names.push("my_scope");
-  return names.map((name) => ({ name, title: catalog[name] }));
-}
+import {
+  catalog,
+  toolsFor,
+  capabilities,
+  asksForGuide,
+  followable,
+  type Action,
+  type Tool,
+} from "./assistant-guide.js";
+export { toolsFor, type Tool } from "./assistant-guide.js";
 const date = (s: string) =>
   new Date(s).toLocaleString("th-TH", {
     timeZone: "Asia/Bangkok",
@@ -93,13 +49,13 @@ function match(text: string): Action | undefined {
   )
     return "next_events";
   if (
-    /ทีม.*(?:งาน|RM|เกินนัด)|(?:งาน|RM|เกินนัด).*ทีม|มอบหมาย|ใครมีงาน|ใครว่าง|team|workload/i.test(
+    /ภาระงาน|ทีม.*(?:งาน|RM|เกินนัด)|(?:งาน|RM|เกินนัด).*ทีม|มอบหมาย|ใครมีงาน|ใครว่าง|team|workload/i.test(
       text,
     )
   )
     return "team_workload";
   if (
-    /งานค้าง|งานเปิด|งาน.*(?:ฉัน|ผม|ทำ|ก่อน|เกิน|ค้าง|วันนี้)|ตามใคร|ติดตาม|โทรหาใคร|คิวงาน|เกิน(?:นัด|กำหนด)|overdue|tasks?/i.test(
+    /งานค้าง|งานเปิด|งาน.*(?:ฉัน|ผม|ทำ|ก่อน|เกิน|ค้าง|วันนี้)|ตามใคร|ติดตาม|โทรหาใคร|ทำอะไรก่อน|เริ่มงานไหน|อะไรที่ต้องทำ|คิวงาน|เกิน(?:นัด|กำหนด)|overdue|tasks?/i.test(
       text,
     )
   )
@@ -120,17 +76,59 @@ export async function assist(
   c: Ctx,
   d: OfficeData,
   tool: Tool,
-  input: { question?: string; room?: string },
+  input: {
+    question?: string;
+    room?: string;
+    previous?: Pick<AssistantResult, "topic" | "suggestDraft">;
+  },
 ): Promise<AssistantResult> {
   const a = c.a;
   const available = toolsFor(a);
   check(available.length);
-  if (tool === "ask_workspace" && input.question) {
-    const request = staffRequest(input.question, d);
+  const question = tool === "ask_workspace" ? (input.question ?? "") : "";
+  const previous = followable(question) ? input.previous : undefined;
+  if (
+    tool === "my_scope" ||
+    (asksForGuide(question) &&
+      !/รุ่น\s*(?:ที่)?\s*\d|ลบ|ทัก|ส่งข้อความ|ตอบแช|เขียนแช|พิมพ์แช/i.test(question))
+  )
+    return capabilities(d);
+  if (question) {
+    const suggested = previous?.suggestDraft;
+    if (
+      suggested &&
+      /ทำเลย|เริ่มเลย|ทำให้หน่อย|ร่างเลย|จัดให้หน่อย/.test(question) &&
+      capabilities(d).suggestDraft === suggested
+    ) {
+      return staffRequest("ร่าง " + workForms[suggested].title, d)!;
+    }
+    const request = staffRequest(question, d);
     if (request) return request;
   }
-  const question = tool === "ask_workspace" ? (input.question ?? "") : "";
-  const action = tool === "ask_workspace" ? match(question) : tool;
+  const last = previous?.topic;
+  const repeat =
+    last &&
+    ((["my_tasks", "team_workload"].includes(last) &&
+      /วันนี้|พรุ่งนี้|เกิน|เลยนัด|เลยกำหนด|today|tomorrow|overdue/i.test(question)) ||
+      (last === "next_events" && /วันนี้|พรุ่งนี้|today|tomorrow/i.test(question)) ||
+      (last === "attendance" && /บังคับ/.test(question)) ||
+      (last === "survey_responses" && /รอบที่ปิดแล้ว/.test(question)) ||
+      ([
+        "my_tasks",
+        "team_workload",
+        "attendance",
+        "active_deals",
+        "survey_responses",
+        "next_events",
+        "open_cases",
+      ].includes(last) &&
+        /ทั้งหมด|อีกครั้ง/.test(question)));
+  const action =
+    tool === "ask_workspace"
+      ? repeat
+        ? (last as Action)
+        : match(question)
+      : tool;
   const roomAction = action === "chat_summary";
   if (
     !action ||
@@ -138,36 +136,29 @@ export async function assist(
     (roomAction && tool === "ask_workspace")
   ) {
     return {
-      title: "เลือกคำสั่งที่ใช้ได้",
+      title: action ? "สิทธิ์ในรุ่นนี้" : "ขอรายละเอียดอีกนิดครับ",
+      clarify: !action,
       summary:
         action === "team_workload"
           ? "ไม่มีสิทธิ์ดูยอดรวมของทีม เลือกดูงานที่ได้รับมอบหมายในรุ่นนี้"
           : action
             ? "คุณไม่มีสิทธิ์ดูข้อมูลหัวข้อนี้ในรุ่นที่เลือก"
-            : a.actions.includes("plan.save")
-              ? "เปิดเมนูสร้างร่างเพื่อค้นหางานตามสิทธิ์ หรือระบุสิ่งที่จะทำ เช่น ร่าง" +
-                (a.role === "B"
-                  ? "ผลดีล"
-                  : a.role === "R"
-                    ? "บันทึก CRM"
-                    : a.role === "X"
-                      ? "หลักสูตร C2T รุ่นที่ " + d.cohort.number
-                      : "งานที่ต้องการ")
-              : "ลองถามเรื่อง " +
-                available
-                  .slice(0, 3)
-                  .map((t) => t.title)
-                  .join(" หรือ "),
+            : "อยากให้ผมช่วยดูเรื่องไหนของรุ่น " + d.cohort.number + " ครับ",
       localOnly: !!action,
       items: [],
     };
   }
+  const lateOnly = /เกินนัด|เกินกำหนด|เลยกำหนด|เลยนัด|overdue/i.test(question);
   const title = catalog[action];
   const summary = (
     text: string,
     items: AssistantResult["items"] = [],
+    counts?: AssistantResult["counts"],
   ): AssistantResult => ({
     title,
+    topic: action,
+    ...(counts && lateOnly && { overdueOnly: true }),
+    counts,
     layout:
       action === "attendance" || action === "survey_responses"
         ? "comparison"
@@ -298,7 +289,7 @@ export async function assist(
       reason: title,
     },
   });
-  const lateOnly = /เกินนัด|เกินกำหนด|เลยกำหนด|เลยนัด|overdue/i.test(question);
+
   const day = /พรุ่งนี้|tomorrow/i.test(question)
     ? 1
     : /วันนี้|today/i.test(question)
@@ -326,6 +317,14 @@ export async function assist(
         " งาน · เกินนัด " +
         overdue.length +
         " งาน";
+      const counts = [
+        { label: when + "งานเปิด", value: open.length },
+        {
+          label: "เกินนัด",
+          value: overdue.length,
+          attention: overdue.length > 0,
+        },
+      ];
       const selected = lateOnly ? overdue : open;
       if (action === "team_workload") {
         const totals = new Map<
@@ -352,6 +351,7 @@ export async function assist(
               detail: r.count + " งาน · เกินนัด " + r.late + " งาน",
               view: "tasks",
             })),
+          counts,
         );
       }
       return summary(
@@ -366,6 +366,7 @@ export async function assist(
           view: "tasks",
           id: t.id,
         })),
+        counts,
       );
     }
     case "open_cases": {
@@ -572,7 +573,7 @@ export async function assist(
         { label: "ดูบัญชีเจ้าหน้าที่", detail: "ตรวจสอบสิทธิ์และสถานะ", view: "staff" },
       ]);
     case "my_scope":
-      return summary(a.title + " · " + a.description);
+      return capabilities(d);
   }
 }
 

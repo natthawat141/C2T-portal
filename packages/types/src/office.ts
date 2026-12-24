@@ -539,7 +539,36 @@ export type ChatReview = {
   before?: number;
   checkedAt: string;
 };
+export type AssistantTurn = {
+  seq: number;
+  thread: string;
+  at: string;
+  prompt: string;
+  answer: AssistantResult;
+  hidden?: boolean;
+};
+export type AssistantThread = {
+  thread: string;
+  latest: number;
+  at: string;
+  title: string;
+  count: number;
+};
+export type AssistantStep =
+  | "help"
+  | "review"
+  | "edit"
+  | "revise"
+  | "chat"
+  | "wrongCohort"
+  | "unsaved"
+  | "proposal";
 export type AssistantResult = {
+  clarify?: boolean;
+  overdueOnly?: boolean;
+  suggestDraft?: import("./office-plans.js").WorkKind;
+  topic?: string;
+  counts?: { label: string; value: number; attention?: boolean }[];
   layout?: "comparison" | "schedule" | "queue" | "notes";
   title: string;
   summary: string;
@@ -571,6 +600,7 @@ export type AssistantResult = {
   notice?: string;
 };
 export type CommandResponse = {
+  assistantTurn?: AssistantTurn;
   skipped?: { id: string; why: string }[];
   assigned?: { id: string; to: string }[];
   id?: string;

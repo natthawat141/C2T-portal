@@ -242,3 +242,17 @@ export function canPlan(a: OfficeContext, kind: WorkKind) {
   );
 }
 export const workKinds = Object.keys(workForms) as WorkKind[];
+
+// Shared by MCP discovery, the in-chat guide, and the draft picker. Saving and
+// confirming still require live validation of the record and the staff grant.
+export function draftOptions(a: OfficeContext, state?: string) {
+  const draft =
+    state !== "alumni" && a.role !== "M" && a.actions.includes("draft.save");
+  return {
+    event: draft && a.actions.includes("event.save"),
+    attendance: draft && a.actions.includes("attendance.open"),
+    plans: workKinds.filter(
+      (k) => canPlan(a, k) && (k !== "course.update" || state !== "alumni"),
+    ),
+  };
+}

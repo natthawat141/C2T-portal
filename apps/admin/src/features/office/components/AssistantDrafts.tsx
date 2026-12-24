@@ -217,7 +217,7 @@ export function ProposalEditor({
           </Button>
         </Group>
         <div>
-          <h3>
+          <h3 className="ask-answer-title">
             {original ? "แก้ไขร่าง" : "เตรียมร่าง"}
             {event ? "กิจกรรม" : "รอบเช็กชื่อ"}
           </h3>

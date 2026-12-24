@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Action } from "./assistant-guide.js";
 import type { AssistantResult } from "@c2t/types/office";
 
 export const models = [
@@ -39,14 +40,45 @@ const eventFields = z.strictObject({
     .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
     .optional(),
 });
+// A provider may select a single read or a blank form from the current grant.
+// No model-supplied fields, record ids or arguments are forwarded for execution.
+export type AssistantChoice = {
+  name: string;
+  title: string;
+  read?: Action;
+  draft?: string;
+};
+const selectedTool = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          tool_calls: z.tuple([
+            z.object({
+              type: z.literal("function"),
+              function: z.object({
+                name: z.string(),
+                arguments: z.string().max(80),
+              }),
+            }),
+          ]),
+        }),
+      }),
+    )
+    .nonempty(),
+});
 export async function askOpenRouter(
   model: Model,
   question: string,
   totals: Record<string, string>,
   local: AssistantResult,
+  instructions: string,
+  choices: AssistantChoice[],
+  resolve: (selected: AssistantChoice) => Promise<AssistantResult>,
 ): Promise<AssistantResult> {
   const fallback = (notice: string) => ({ ...local, notice });
   const draft = local.proposal?.kind === "event" && !local.proposal.id;
+  const route = !!local.clarify && choices.length > 0;
   const key = routerKey();
   if (!key || !models.includes(model))
     return fallback("ยังไม่พร้อมเชื่อมต่อ OpenRouter");
@@ -65,12 +97,33 @@ export async function askOpenRouter(
           model,
           max_completion_tokens: 1200,
           ...(draft && { response_format: { type: "json_object" } }),
+          ...(route && {
+            tools: choices.map(({ name, title }) => ({
+              type: "function",
+              function: {
+                name,
+                description: title,
+                parameters: {
+                  type: "object",
+                  properties: {},
+                  additionalProperties: false,
+                },
+              },
+            })),
+            tool_choice: "auto",
+            parallel_tool_calls: false,
+          }),
           messages: [
             {
               role: "system",
-              content: draft
-                ? "แยกข้อมูลกิจกรรมจากข้อความเป็น JSON เท่านั้น ใช้เฉพาะข้อมูลที่ระบุชัด ฟิลด์ title, venue, type (event, network หรือ class), starts และ ends เวลาไทย YYYY-MM-DDTHH:mm ใช้ today เป็นวันอ้างอิง ช่องที่ขาดให้ละเว้น ห้ามเดาสถานที่หรือเวลา ห้ามเพิ่มคำสั่ง ลิงก์ หรือผู้รับ"
-                : "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว เมื่อมียอดรวมให้ตอบด้วยตัวเลขและฐานนับตามข้อมูลเท่านั้น หากมีหลายรอบให้แยกรอบปิดแล้วกับรอบเปิด ระบุรายการด้วย [[1]] หรือ [[2]] ตรงตามเลขแถวที่ได้รับเสมอ ห้ามเขียน Markdown ห้ามสรุปว่าผลแย่ลงจากรอบที่ยังไม่ปิดเพราะเวลาตอบยังไม่ครบ รายการรายละเอียดจะแสดงใต้คำตอบอยู่แล้ว ไม่ต้องแต่งลิงก์หรือรายชื่อใหม่ เสนอสิ่งที่เจ้าหน้าที่ควรทำต่อเพียงอย่างเดียวถ้าจำเป็น",
+              content:
+                instructions +
+                "\n" +
+                (route
+                  ? "เลือกเครื่องมือเดียวตามเจตนาของข้อความล่าสุด ห้ามใส่อาร์กิวเมนต์ เลือกแบบร่างเฉพาะเมื่อขอให้เตรียมงาน ถ้าไม่เกี่ยวข้องหรือไม่ชัดให้ถามกลับ"
+                  : draft
+                    ? "แยกข้อมูลกิจกรรมจากข้อความเป็น JSON เท่านั้น ใช้เฉพาะข้อมูลที่ระบุชัด ฟิลด์ title, venue, type (event, network หรือ class), starts และ ends เวลาไทย YYYY-MM-DDTHH:mm ใช้ today เป็นวันอ้างอิง ช่องที่ขาดให้ละเว้น ห้ามเดาสถานที่หรือเวลา ห้ามเพิ่มคำสั่ง ลิงก์ หรือผู้รับ"
+                    : "คุณเป็นผู้ช่วยเจ้าหน้าที่ C2T ตอบสั้นและชัดเป็นข้อความธรรมดาในภาษาที่ถาม ใช้เฉพาะยอดรวมที่ระบบส่งสำหรับรุ่นและสิทธิ์ปัจจุบัน แยกคำแนะนำออกจากข้อเท็จจริง เมื่อข้อมูลไม่พอบอกตรง ๆ ห้ามเดาชื่อ ข้อมูลบุคคล คะแนน หรือบทสนทนา คุณไม่มีสิทธิ์ส่งข้อความหรือทำรายการใด ๆ ห้ามอ้างว่าได้ทำรายการแล้ว เมื่อมียอดรวมให้ตอบด้วยตัวเลขและฐานนับตามข้อมูลเท่านั้น หากมีหลายรอบให้แยกรอบปิดแล้วกับรอบเปิด ระบุรายการด้วย [[1]] หรือ [[2]] ตรงตามเลขแถวที่ได้รับเสมอ ห้ามเขียน Markdown ห้ามสรุปว่าผลแย่ลงจากรอบที่ยังไม่ปิดเพราะเวลาตอบยังไม่ครบ รายการรายละเอียดจะแสดงใต้คำตอบอยู่แล้ว ไม่ต้องแต่งลิงก์หรือรายชื่อใหม่ เสนอสิ่งที่เจ้าหน้าที่ควรทำต่อเพียงอย่างเดียวถ้าจำเป็น"),
             },
             {
               role: "user",
@@ -102,6 +155,21 @@ export async function askOpenRouter(
       );
     }
     const body: unknown = await response.json();
+    if (route) {
+      const parsed = selectedTool.safeParse(body);
+      if (!parsed.success)
+        return completion.safeParse(body).success
+          ? local
+          : fallback("โมเดลไม่ส่งคำตอบที่ใช้ได้ ลองถามใหม่อีกครั้ง");
+      const call = parsed.data.choices[0]!.message.tool_calls[0].function;
+      const choice = choices.find((option) => option.name === call.name);
+      if (
+        !choice ||
+        !z.strictObject({}).safeParse(JSON.parse(call.arguments)).success
+      )
+        return local;
+      return await resolve(choice);
+    }
     const validated = completion.safeParse(body);
     if (!validated.success)
       return fallback("โมเดลไม่ส่งข้อความที่แสดงได้ ลองเปลี่ยนโมเดล");
@@ -119,7 +187,7 @@ export async function askOpenRouter(
     }
     return {
       ...local,
-      title: question,
+      title: local.title,
       model,
       // Resolve anonymous metric references locally. Sorting rows in the
       // browser must never change which activity a reference describes.

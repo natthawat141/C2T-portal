@@ -94,6 +94,36 @@ export async function checkPlans({
     backup: true,
   });
   await backup.login("backup@c2t.test");
+  const path = "cohorts/" + r.cohort + "/assistant/";
+  const list = await root.send(path + "history");
+  assert.equal(list.threads.length, 20);
+  assert(list.more);
+  const previous = await root.send(
+    path + "history?before=" + list.threads.at(-1).latest,
+  );
+  assert(
+    previous.threads.length &&
+      previous.threads[0].latest < list.threads.at(-1).latest,
+  );
+  assert.deepEqual((await backup.send(path + "history")).threads, []);
+  const thread = list.threads[0].thread;
+  const query = path + "history?thread=" + thread;
+  await backup.send(query, undefined, 403);
+  await backup.send(
+    path + "follow-up",
+    { thread, kind: "course.update", prompt: "เผยแพร่", step: "review" },
+    403,
+  );
+  const original = await root.send(query);
+  assert.equal(original.turns.length, 1);
+  for (const entry of original.turns) {
+    assert(
+      !entry.answer.plan &&
+        !entry.answer.proposal &&
+        !entry.answer.reviewDrafts,
+    );
+    assert(entry.answer.items.every((item) => !item.view && !item.id));
+  }
   assert.deepEqual((await backup.load()).workDrafts, []);
   await backup.post("member.add", ref, 403);
   await root.post("member.add", { ...ref, confirm: false }, 403);
@@ -120,6 +150,8 @@ export async function checkPlans({
   });
   await submit(root, "member.access", { ids, via: "โทรศัพท์" });
   await member.login("member@c2t.test", "member");
+  await member.send(path + "history", undefined, 403);
+  await member.send(query, undefined, 403);
   assert.deepEqual((await member.load()).workDrafts, []);
   await member.post("plan.save", p, 403);
   const staff = async (actor, name, role) => {
@@ -186,6 +218,13 @@ export async function checkPlans({
   assert.equal((await one.load()).deals.length, 0);
   await member.post("member.consent", { id: need, consent: true });
   const { id: deal } = await rm.post("need.refer", handoff);
+  const seenDeal = await one.tool("active_deals");
+  const report = path + "history?thread=" + seenDeal.result._meta.thread;
+  await two.send(report, undefined, 403);
+  assert((await one.send(report)).turns[0].answer.items.length);
+  console.log(
+    "Assistant history account, member and assigned BD isolation and paging verified",
+  );
   seen.add("need.refer");
   await two.post("plan.save", { kind: "deal.work", values: { deal } }, 403);
   const work = await draft(

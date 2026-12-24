@@ -1,13 +1,16 @@
 import { useState } from "react";
 import {
   Checkbox,
+  Menu,
+  ActionIcon,
   Button,
   Group,
   SimpleGrid,
+  UnstyledButton,
   Stack,
   Text,
 } from "@mantine/core";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Ellipsis } from "lucide-react";
 import {
   workForms,
   recordedConsent,
@@ -15,6 +18,7 @@ import {
   type SavedWork,
   type WorkPlan,
 } from "@c2t/types/office-plans";
+import type { AssistantTurn } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { describeField, planFields, validatePlan } from "../lib/planFields";
 import { FieldControl } from "./Controls";
@@ -26,13 +30,15 @@ export type ActivePlan = WorkPlan & {
 };
 export function WorkEditor({
   plan,
+  thread,
   change,
   done,
   back,
 }: {
   plan: ActivePlan;
+  thread?: string;
   change: (v: ActivePlan) => void;
-  done: (message: string) => void;
+  done: (message: string, turn?: AssistantTurn) => void;
   back: () => void;
 }) {
   const { d, run, busy } = useOffice();
@@ -65,7 +71,7 @@ export function WorkEditor({
     : form.verb;
   const summary =
     kind === "course.update"
-      ? "รุ่น " + d.cohort.number + " มีอยู่แล้ว จะปรับรุ่นเดิมและคงรายชื่อกับประวัติทั้งหมด"
+      ? "ปรับรุ่นเดิมโดยเก็บรายชื่อและประวัติไว้ครบ"
       : kind === "event.change"
         ? "ผู้ได้รับเชิญจะเห็นกำหนดการใหม่ แบบสำรวจที่เปิดอยู่ของกิจกรรมนี้จะพักรับคำตอบ"
         : kind === "member.edit"
@@ -157,17 +163,35 @@ export function WorkEditor({
           draftId: draft.id,
           revision: draft.revision,
           confirm: true,
+          ...(thread && { assistantThread: thread }),
           ...(offline && { confirmPermission: allowed }),
         },
         version,
       );
       if (!result) return fail("ยังยืนยันไม่ได้ ตรวจข้อมูลล่าสุดและสิทธิ์ก่อนลองใหม่");
-      done(result.message);
+      done(result.message, result.assistantTurn);
     }
   }
+  function editField(key: string) {
+    edit();
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLElement>(
+        '.ask-work [data-ask-field="' +
+          key +
+          '"] :is(input:not([type=hidden]),button)',
+      );
+      input?.focus();
+      input?.scrollIntoView({ block: "nearest" });
+    });
+  }
+  const show = (key: string) => {
+    const f = fields.find((field) => field.key === key);
+    return f ? describeField(f, v) : "—";
+  };
+  const courseNumber = v.number || d.cohort.number;
   return (
     <Stack gap="sm" className="proposal-form">
-      <Group justify="space-between" gap="xs">
+      <Group justify="space-between" gap="xs" className="ask-draft-nav">
         <Button
           variant="subtle"
           size="compact-sm"
@@ -177,11 +201,27 @@ export function WorkEditor({
         >
           กลับไปถาม
         </Button>
-        <Text size="sm" c="dimmed">
-          {saved ? "ร่างส่วนตัว · ฉบับ " + saved.revision : "ยังไม่บันทึก"}
-        </Text>
+        <Group gap={4}>
+          <Text size="sm" c="dimmed">
+            {saved ? "บันทึกร่างแล้ว · ฉบับ " + saved.revision : "ยังไม่ได้บันทึกร่าง"}
+          </Text>
+          {saved && !stale && !discarding && (
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <ActionIcon disabled={busy} size="lg" aria-label="ตัวเลือกร่าง">
+                  <Ellipsis size={18} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item color="red" onClick={() => drop(true)}>
+                  ทิ้งร่าง
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
       </Group>
-      <h3>
+      <h3 className="ask-answer-title">
         {review ? "ตรวจร่าง" : "ร่าง"}
         {course
           ? kind === "course.create"
@@ -190,9 +230,11 @@ export function WorkEditor({
           : form.title}
         {course ? " " + (v.number || d.cohort.number) : ""}
       </h3>
-      <Text size="sm" c="dimmed">
-        {summary}
-      </Text>
+      {!course || !review ? (
+        <Text size="sm" c="dimmed">
+          {summary}
+        </Text>
+      ) : null}
       {course && (!d.cohort.starts || kind === "course.create") && !review && (
         <Text size="sm">
           ถ้าไม่ได้ระบุวัน ระบบเสนอช่วงเรียน 16 สัปดาห์ โปรดตรวจวันและจำนวนรับ
@@ -206,23 +248,63 @@ export function WorkEditor({
         <>
           {review ? (
             <Stack gap="xs">
-              {fields.map((f) => (
-                <div key={f.key}>
-                  <Text size="sm" c="dimmed">
-                    {f.label}
-                    {Array.isArray(v[f.key])
-                      ? " · " + v[f.key].length + " รายการ"
-                      : ""}
-                  </Text>
-                  <Text
-                    size="sm"
-                    fw={500}
-                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-                  >
-                    {describeField(f, v)}
-                  </Text>
+              {course ? (
+                <div className="ask-course">
+                  <div className="ask-course-name">
+                    <div>
+                      <strong>{show("course")}</strong>
+                      <span>
+                        รุ่น {courseNumber} · {show("label")}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="ask-course-data">
+                    {(["starts", "ends", "capacity"] as const).map((key, i) => {
+                      const title = ["เริ่มหลักสูตร", "สิ้นสุดหลักสูตร", "จำนวนรับ"][i];
+                      return (
+                        <UnstyledButton
+                          key={key}
+                          disabled={busy}
+                          onClick={() => editField(key)}
+                          title={"แก้ไข" + title}
+                        >
+                          <span>{title}</span>
+                          <strong>
+                            {show(key)}
+                            {key === "capacity" ? " คน" : ""}
+                          </strong>
+                        </UnstyledButton>
+                      );
+                    })}
+                  </div>
+                  <div className="ask-course-note">
+                    <span>{summary}</span>
+                  </div>
                 </div>
-              ))}
+              ) : (
+                <div className="ask-fields">
+                  {fields.map((f) => (
+                    <div key={f.key} data-half={!!f.half}>
+                      <Text size="sm" c="dimmed">
+                        {f.label}
+                        {Array.isArray(v[f.key])
+                          ? " · " + v[f.key].length + " รายการ"
+                          : ""}
+                      </Text>
+                      <Text
+                        size="sm"
+                        fw={500}
+                        style={{
+                          whiteSpace: "pre-wrap",
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {describeField(f, v)}
+                      </Text>
+                    </div>
+                  ))}
+                </div>
+              )}
               {offline && (
                 <Checkbox
                   checked={allowed}
@@ -256,10 +338,15 @@ export function WorkEditor({
               )}
             </Stack>
           ) : (
-            <SimpleGrid cols={{ base: 1, sm: 2 }} type="container" spacing="sm">
+            <SimpleGrid
+              cols={{ base: 1, "390px": 2 }}
+              type="container"
+              spacing="sm"
+            >
               {fields.map((f) => (
                 <div
                   key={f.key}
+                  data-ask-field={f.key}
                   style={f.half ? undefined : { gridColumn: "1 / -1" }}
                 >
                   <FieldControl field={f} v={v} set={set} />
@@ -283,7 +370,10 @@ export function WorkEditor({
             </Text>
           )}
           {discarding ? (
-            <Group justify="flex-end">
+            <Group justify="flex-end" className="proposal-footer">
+              <Text size="sm" w="100%">
+                ทิ้งร่างนี้หรือไม่ ประวัติแชตจะยังอยู่
+              </Text>
               <Button variant="default" onClick={() => drop(false)}>
                 เก็บไว้
               </Button>
@@ -299,17 +389,6 @@ export function WorkEditor({
             </Group>
           ) : (
             <Group gap="xs" justify="flex-end" className="proposal-footer">
-              {saved && (
-                <Button
-                  variant="subtle"
-                  color="red"
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => drop(true)}
-                >
-                  ทิ้งร่าง
-                </Button>
-              )}
               {changed ? (
                 <Button onClick={edit}>ตรวจข้อมูลล่าสุด</Button>
               ) : review ? (
@@ -329,6 +408,7 @@ export function WorkEditor({
                 <>
                   <Button
                     variant="default"
+
                     disabled={busy}
                     onClick={() => change({ ...plan, review: true })}
                   >

@@ -48,7 +48,14 @@ import {
   verifyStaff,
   type StaffVerifier,
 } from "./staff-auth.js";
+import { followable } from "./assistant-guide.js";
 import { assist, assistantTotals } from "./assistant.js";
+import {
+  appendTurn,
+  assistantHistory,
+  conversationHint,
+  assistantFollowUp,
+} from "./assistant-history.js";
 import { serveMcp } from "./office-mcp.js";
 import { Input } from "./input.js";
 import {
@@ -605,6 +612,35 @@ export class OfficeController {
       return audience(c, p.id("event"), p.ids("cohorts"));
     }, txOptions);
   }
+  @Get("cohorts/:cohort/assistant/history")
+  history(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c, contexts } = await context(tx, req, cohort, grant);
+      check(c.a.role !== "M");
+      return assistantHistory(
+        c,
+        await project(c, contexts),
+        new Input(req.query),
+      );
+    }, txOptions);
+  }
+  @Post("cohorts/:cohort/assistant/follow-up")
+  followUp(
+    @Param("cohort") cohort: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Body() body: unknown,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      check(c.a.role !== "M");
+      return assistantFollowUp(c, new Input(body));
+    }, txOptions);
+  }
   @Get("cohorts/:cohort/mcp")
   rejectStream(@Res() res: Response) {
     res.setHeader("Allow", "POST");
@@ -638,7 +674,12 @@ export class OfficeController {
               c.a.role === scope.role,
           );
           const data = await project(c, contexts);
-          const result = await assist(c, data, name, args);
+          const thread = req.get("x-office-thread");
+          const previous =
+            thread && args.question && followable(args.question)
+              ? await conversationHint(c, data, thread)
+              : undefined;
+          const result = await assist(c, data, name, { ...args, previous });
           return {
             result,
             totals: args.model
@@ -650,6 +691,16 @@ export class OfficeController {
         }, txOptions),
       raw,
       req.get("accept") || "",
+      (entry) =>
+        this.db.$transaction(async (tx) => {
+          const { c } = await context(tx, req, cohort, grant);
+          check(
+            c.a.id === scope.id &&
+              c.a.grant === scope.grant &&
+              c.a.role === scope.role,
+          );
+          return appendTurn(c, req.get("x-office-thread"), entry);
+        }, txOptions),
       req.get("mcp-protocol-version"),
     );
     res.status(output.status).type("application/json").end(output.body);
@@ -784,7 +835,7 @@ export class OfficeController {
         const execute = confirming
           ? confirmedInput(c, await project(c, contexts), action, data)
           : data;
-        const result = saving
+        const result: CommandResponse = saving
           ? storePlan(c, await project(c, contexts), action, data)
           : await write(c, action, execute);
         if (confirming) {
@@ -797,6 +848,20 @@ export class OfficeController {
               new Input({ id, revision: 1, status: "open" }),
             );
             result.message = published.message;
+          }
+          if (data.has("assistantThread")) {
+            result.assistantTurn = await appendTurn(
+              c,
+              data.id("assistantThread"),
+              {
+                prompt: "กดยืนยันรายการ",
+                answer: {
+                  title: "ยืนยันรายการแล้ว",
+                  summary: result.message,
+                  items: [],
+                },
+              },
+            );
           }
           consume(c, data);
         }

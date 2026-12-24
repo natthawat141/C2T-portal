@@ -1,0 +1,298 @@
+import type {
+  AssistantStep,
+  AssistantThread,
+  AssistantTurn,
+  OfficeData,
+} from "@c2t/types/office";
+import { canPlan, workForms, type WorkKind } from "@c2t/types/office-plans";
+import { toolsFor, type Tool } from "./assistant-guide.js";
+import { check, assert, now, uid, type Ctx } from "./facts.js";
+import { Input } from "./input.js";
+import { visible as visiblePlan } from "./work-plans.js";
+
+type Entry = Pick<AssistantTurn, "prompt" | "answer"> & {
+  tool?: Tool;
+  room?: string;
+};
+type Row = { seq: number; thread: string; recorded_at: string; entry: string };
+type Head = Row & { latest: number; total: number; last_at: string };
+
+// Every query includes the authenticated account, grant, role and cohort.
+// The thread id is a locator, never an authorization credential.
+async function owns(c: Ctx, thread: string) {
+  const { id, grant, role } = c.a;
+  const rows = await c.tx.$queryRaw<
+    { seq: number }[]
+  >`SELECT seq FROM "AssistantTurn"
+    WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+    AND role_key=${role} AND thread=${thread} LIMIT 1`;
+  check(rows.length > 0);
+}
+
+export async function appendTurn(
+  c: Ctx,
+  existing: string | undefined,
+  entry: Entry,
+): Promise<AssistantTurn> {
+  check(c.a.role !== "M");
+  const { id, grant, role } = c.a;
+  if (existing) await owns(c, existing);
+  const thread = existing || uid(),
+    at = now();
+  const [row] = await c.tx.$queryRaw<
+    { seq: number | bigint }[]
+  >`INSERT INTO "AssistantTurn"
+    (owner_key,scope_key,grant_key,role_key,thread,recorded_at,entry)
+    VALUES(${id},${c.cohort},${grant},${role},${thread},${at},${JSON.stringify(entry)}) RETURNING seq`;
+  assert(row, "บันทึกประวัติไม่สำเร็จ");
+  return {
+    seq: Number(row.seq),
+    thread,
+    at,
+    prompt: entry.prompt,
+    answer: entry.answer,
+  };
+}
+
+// A read can happen long after a deal, room or assignment was transferred.
+// Hide even the prompt and thread title when their subject is no longer accessible.
+function permitted(d: OfficeData, { tool, room, answer }: Entry) {
+  if (
+    tool &&
+    tool !== "ask_workspace" &&
+    !toolsFor(d.context).some((t) => t.name === tool)
+  )
+    return false;
+  if (
+    room &&
+    !d.chat?.threads.some(
+      (t) =>
+        t.id === room &&
+        t.kind === "direct" &&
+        (d.context.role === "X" || !t.restricted),
+    )
+  )
+    return false;
+  if (answer.topic && !toolsFor(d.context).some((t) => t.name === answer.topic))
+    return false;
+  if (answer.plan && !visiblePlan(d, answer.plan.kind, answer.plan.values))
+    return false;
+  if (answer.proposal && !d.context.actions.includes("draft.save"))
+    return false;
+  if (
+    answer.proposal?.event &&
+    !d.meetings.some((r) => r.id === answer.proposal?.event)
+  )
+    return false;
+  return answer.items.every(({ view, id, event }) => {
+    if (view && !d.context.pages.includes(view)) return false;
+    if (event && !d.meetings.some((x) => x.id === event)) return false;
+    if (!id) return true;
+    switch (view) {
+      case "deals":
+        return d.deals.some((x) => x.id === id);
+      case "chats":
+        return d.chat?.threads.some((x) => x.id === id);
+      case "tasks":
+        return d.tasks.some((x) => x.id === id);
+      case "cases":
+        return d.cases.some((x) => x.id === id);
+      case "needs":
+        return d.needs.some((x) => x.id === id);
+      case "schedule":
+        return d.meetings.some((x) => x.id === id);
+      case "surveys":
+        return d.surveys.some((x) => x.id === id);
+      default:
+        return false;
+    }
+  });
+}
+
+function describeDraft(v?: Record<string, unknown>, event = false) {
+  if (!v) return "";
+  const text = (key: string) =>
+    typeof v[key] === "string" ? v[key].trim() : "";
+  const date = (val: string) => {
+    if (!val) return "";
+    const date = new Date(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(val) ? val + "+07:00" : val,
+    );
+    if (Number.isNaN(date.getTime())) return val;
+    return date.toLocaleString("th-TH-u-ca-gregory", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Bangkok",
+      ...(event ? { hour: "2-digit", minute: "2-digit" } : {}),
+    });
+  };
+  const name = [
+    text("course"),
+    text("number") && "รุ่น " + text("number"),
+    text("label") !== text("course") && text("label"),
+    text("title"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const period = [date(text("starts")), date(text("ends"))]
+    .filter(Boolean)
+    .join(" – ");
+  return [
+    name,
+    [
+      period,
+      text("venue"),
+      text("capacity") && "รับ " + text("capacity") + " คน",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const unavailable = "ข้อมูลอยู่นอกสิทธิ์ปัจจุบัน";
+function snapshot(d: OfficeData, row: Row): AssistantTurn {
+  const entry = JSON.parse(row.entry) as Entry;
+  const base = {
+    thread: row.thread,
+    seq: Number(row.seq),
+    at: row.recorded_at,
+  };
+  if (!permitted(d, entry))
+    return {
+      ...base,
+      hidden: true,
+      prompt: unavailable,
+      answer: {
+        title: unavailable,
+        summary: "รายการเดิมยังอยู่ในประวัติ",
+        items: [],
+      },
+    };
+  const { answer: a, prompt } = entry;
+  // Old answers are inert snapshots. Never return a live confirmation, draft
+  // id, recipient list for submission, or actionable navigation from storage.
+  const detail = describeDraft(a.plan?.values ?? a.proposal, !!a.proposal);
+  return {
+    ...base,
+    prompt,
+    answer: {
+      title: a.title,
+      summary: [a.summary, detail].filter(Boolean).join("\n"),
+      model: a.model,
+      notice: a.notice,
+      method: a.method,
+      layout: a.layout,
+      items: a.items.map(({ label, detail, metric }) => ({
+        label,
+        detail,
+        metric,
+      })),
+    },
+  };
+}
+
+export async function conversationHint(c: Ctx, d: OfficeData, thread: string) {
+  const { id, grant, role } = c.a;
+  const [row] = await c.tx.$queryRaw<Row[]>`SELECT entry FROM "AssistantTurn"
+    WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+    AND role_key=${role} AND thread=${thread}
+    ORDER BY seq DESC LIMIT 1`;
+  if (!row) return;
+  const entry = JSON.parse(row.entry) as Entry;
+  if (!permitted(d, entry)) return;
+  return { topic: entry.answer.topic, suggestDraft: entry.answer.suggestDraft };
+}
+export async function assistantHistory(c: Ctx, d: OfficeData, query: Input) {
+  const { id, grant, role } = c.a;
+  check(role !== "M");
+  const before = query.num("before", 1, 2147483647, 2147483647);
+  const thread = query.id("thread", true);
+  if (thread) {
+    await owns(c, thread);
+    const rows = await c.tx.$queryRaw<
+      Row[]
+    >`SELECT seq,thread,recorded_at,entry FROM "AssistantTurn"
+      WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+      AND role_key=${role} AND thread=${thread} AND seq<${before}
+      ORDER BY seq DESC LIMIT 31`;
+    return {
+      more: rows.length > 30,
+      turns: rows
+        .slice(0, 30)
+        .reverse()
+        .map((r) => snapshot(d, r)),
+    };
+  }
+  const rows = await c.tx.$queryRaw<Head[]>`WITH recent AS (
+      SELECT MIN(seq) AS first_seq,MAX(seq) AS latest,COUNT(*) AS total FROM "AssistantTurn"
+      WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+      AND role_key=${role} GROUP BY thread HAVING MAX(seq)<${before}
+      ORDER BY MAX(seq) DESC LIMIT 21
+    )
+    SELECT a.seq,a.thread,a.recorded_at,a.entry,b.recorded_at AS last_at,r.latest,r.total
+    FROM recent r JOIN "AssistantTurn" a ON a.seq=r.first_seq JOIN "AssistantTurn" b ON b.seq=r.latest
+    ORDER BY r.latest DESC`;
+  const threads: AssistantThread[] = rows.slice(0, 20).map((r) => ({
+    thread: r.thread,
+    latest: Number(r.latest),
+    at: r.last_at,
+    count: Number(r.total),
+    title: snapshot(d, r).prompt.slice(0, 100),
+  }));
+  return { more: rows.length > 20, threads };
+}
+
+// In-editor text commands never go to a model. Accept only an enumerated
+// response, not client-authored assistant output or arbitrary action payloads.
+const captions: Record<AssistantStep, string> = {
+  help: "แก้ข้อมูลในร่างนี้ได้โดยตรง จากนั้นเลือกตรวจร่างหรือบันทึกร่างไว้ทำต่อ การเผยแพร่ต้องกดยืนยันเอง",
+  review: "ตรวจรายละเอียดแล้วกดปุ่มยืนยันเพื่อดำเนินการ",
+  edit: "เปิดร่างให้แก้ไขแล้ว",
+  revise: "ปรับข้อมูลในร่างแล้ว ตรวจรายละเอียดก่อนยืนยัน",
+  chat: "ผู้ช่วยไม่พิมพ์หรือตอบแชตแทนเจ้าหน้าที่",
+  wrongCohort: "เลขรุ่นไม่ตรงกับร่างที่เปิดอยู่ กรุณาตรวจรุ่นอีกครั้ง",
+  unsaved: "แก้ข้อมูลในแบบร่าง หรือบันทึกร่างก่อนถามเรื่องใหม่",
+  proposal: "แก้รายละเอียดในร่าง หรือพิมพ์ “เผยแพร่” เพื่อเตรียมตรวจผู้รับ",
+};
+export async function assistantFollowUp(c: Ctx, p: Input) {
+  const kind = p.id("kind");
+  const proposal = kind === "event" || kind === "attendance";
+  check(
+    proposal
+      ? c.a.actions.includes("draft.save") &&
+          (kind !== "attendance" || c.a.actions.includes("attendance.open"))
+      : canPlan(c.a, kind as WorkKind),
+  );
+  const step = p.one("step", Object.keys(captions) as AssistantStep[]);
+  const title = proposal
+    ? kind === "event"
+      ? "ร่างกิจกรรม"
+      : "ร่างเช็กชื่อ"
+    : workForms[kind as WorkKind].title;
+  let detail = "";
+  if (
+    (kind === "course.update" || kind === "course.create") &&
+    (step === "review" || step === "revise") &&
+    p.has("course")
+  ) {
+    const fields = new Input(p.raw.course);
+    detail = describeDraft(
+      Object.fromEntries(
+        ["course", "label", "number", "capacity", "starts", "ends"].map(
+          (key) => [key, fields.text(key, 400, true)],
+        ),
+      ),
+    );
+  }
+  return appendTurn(c, p.id("thread", true), {
+    prompt: p.text("prompt", 400),
+    answer: {
+      title,
+      summary: [captions[step], detail].filter(Boolean).join("\n"),
+      items: [],
+    },
+  });
+}
