@@ -501,6 +501,11 @@ export function Reviews() {
             <DetailLine name="คำร้อง" value={r.text} />
             <DetailLine name="รายการที่เปลี่ยน" value={r.details} />
             <DetailLine name="ผลพิจารณา" value={r.decision} />
+            {r.state === "pending" && r.by === d.context.id && (
+              <p className="inline-warning">
+                คุณเป็นผู้บันทึกรายการนี้ ให้ผู้บริหารหรือ Root อีกคนที่ได้รับมอบหมายทบทวนและแจ้งผล
+              </p>
+            )}
             <div className="inline-actions spaced">
               {can("attendance.mark") && r.kind === "attendance" && (
                 <Button

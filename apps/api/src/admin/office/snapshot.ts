@@ -526,7 +526,11 @@ export async function project(
       ...i,
       ...(a.actions.includes("call.log") ? activeCall(c, i) : {}),
       status: statusFor(i),
-      assigned: findName(i.owner),
+      assigned: i.owner
+        ? findName(i.owner)
+        : is("X", "L") && data.cohort.operationsOwner
+          ? "Root ดูแลอยู่"
+          : "",
       attendance: checked.get(i.id) ?? i.attendance,
       ...(is("P", "D", "M")
         ? {
@@ -951,36 +955,39 @@ export async function project(
       const operators = data.staff.filter(
         (s) => s.role === "R" || s.role === "C",
       );
-      data.workloads = [...operators, { id: "", name: "รอมอบหมาย" }].map(
-        (s) => {
-          const assigned = data.people.filter(
-            (m) => m.status === "approved" && m.owner === s.id,
-          );
-          const rows = data.invites.filter(
-            (i) => i.owner === s.id && i.rsvp === "pending",
-          );
-          const due = rows.filter((i) => i.status === "due");
-          return {
-            id: s.id || "unassigned",
-            name: s.name,
-            assigned: assigned.length,
-            due: due.length,
-            late: due.filter(
-              (i) => i.attempts && Date.parse(i.due) < Date.now(),
-            ).length,
-            unreached: assigned.filter(
-              (p) =>
-                !log.some(
-                  (h) =>
-                    h.person === p.id && ["call", "message"].includes(h.type),
-                ),
-            ).length,
-            waiting: data.cases.filter(
-              (t) => t.state !== "resolved" && t.owner === s.id,
-            ).length,
-          };
+      data.workloads = [
+        ...operators,
+        {
+          id: "",
+          name: data.cohort.operationsOwner ? "Root ดูแลอยู่" : "รอมอบหมาย",
         },
-      );
+      ].map((s) => {
+        const assigned = data.people.filter(
+          (m) => m.status === "approved" && m.owner === s.id,
+        );
+        const rows = data.invites.filter(
+          (i) => i.owner === s.id && i.rsvp === "pending",
+        );
+        const due = rows.filter((i) => i.status === "due");
+        return {
+          id: s.id || "unassigned",
+          name: s.name,
+          assigned: assigned.length,
+          due: due.length,
+          late: due.filter((i) => i.attempts && Date.parse(i.due) < Date.now())
+            .length,
+          unreached: assigned.filter(
+            (p) =>
+              !log.some(
+                (h) =>
+                  h.person === p.id && ["call", "message"].includes(h.type),
+              ),
+          ).length,
+          waiting: data.cases.filter(
+            (t) => t.state !== "resolved" && t.owner === s.id,
+          ).length,
+        };
+      });
     }
     const add = (
       category: string,

@@ -78,9 +78,7 @@ export function Attendance() {
         note: (
           <>
             <p>{meeting.title}</p>
-            {closed && (
-              <p>แก้หลังปิดรอบจะส่งให้ Director ทบทวนผลการเรียนและใบรับรอง</p>
-            )}
+            {closed && <p>แก้หลังปิดรอบต้องให้ผู้มีสิทธิ์คนอื่นทบทวนผลการเรียนและใบรับรอง</p>}
             <PeopleList
               names={rows.map(
                 (r) =>
@@ -102,11 +100,25 @@ export function Attendance() {
     (r) => r.kind === "attendance" && r.event === event,
   );
   function setOpen() {
+    const missing = items.filter((i) => !i.attendance);
+    const reviewMissing =
+      open && !proposal && can("attendance.mark") && missing.length > 0;
     simple(
       proposal ? "draft.approve" : open ? "attendance.end" : "attendance.open",
       {
         title: open ? "ปิดรอบเช็กชื่อ" : closed ? "เปิดเช็กชื่ออีกครั้ง" : "เปิดรอบเช็กชื่อ",
-        note:
+        note: reviewMissing ? (
+          <>
+            <p>
+              {meeting!.title} · {dateTime(meeting!.starts)}
+            </p>
+            <p>ยังไม่เช็ก {missing.length} คน ตรวจรายชื่อก่อนปิดรอบ</p>
+            <PeopleList
+              names={missing.map((row) => personName(d, row.person))}
+            />
+            <p>ถ้ายังไม่แน่ใจ ให้เว้นไว้ การแก้หลังปิดรอบต้องให้ผู้มีสิทธิ์คนอื่นทบทวน</p>
+          </>
+        ) : (
           (proposal
             ? "ร่างโดย " + proposal.by + " · ผู้ได้รับเชิญ " + items.length + " คน\n"
             : "") +
@@ -118,8 +130,23 @@ export function Attendance() {
           " · ยังไม่เช็ก " +
           items.filter((i) => !i.attendance).length +
           " คน" +
-          (open ? "\nคนที่ยังไม่เช็กจะคงสถานะเดิมไว้" : ""),
-        fields: closed ? [reason] : [],
+          (open ? "\nคนที่ยังไม่เช็กจะคงสถานะเดิมไว้" : "")
+        ),
+        fields: closed
+          ? [reason]
+          : reviewMissing
+            ? [
+                {
+                  type: "check",
+                  key: "markMissing",
+                  optional: true,
+                  label:
+                    "ตรวจแล้วว่าขาดเรียนทั้ง " +
+                    missing.length +
+                    " คน ให้บันทึกขาดก่อนปิดรอบ",
+                },
+              ]
+            : [],
         submit: proposal ? "อนุมัติและเปิดรอบ" : open ? "ปิดรอบ" : "เปิดรอบ",
       },
       proposal
@@ -129,7 +156,9 @@ export function Attendance() {
             revision: proposal.revision,
             confirm: true,
           }
-        : { event },
+        : reviewMissing
+          ? { event, absentIds: missing.map((i) => i.person) }
+          : { event },
     );
   }
   const editable =

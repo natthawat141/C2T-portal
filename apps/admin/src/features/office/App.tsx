@@ -269,6 +269,38 @@ export default function App() {
       }
       return result;
     } catch (e) {
+      if (
+        action === "deal.work" &&
+        e instanceof Problem &&
+        [403, 404, 409].includes(e.status)
+      ) {
+        try {
+          const synced = await api.load(d.context);
+          if (
+            latest.current.d?.context.grant !== d.context.grant ||
+            latest.current.d?.context.cohort !== d.context.cohort
+          )
+            return null;
+          setD(synced);
+          const id = (body as { id?: string }).id;
+          const current = synced.deals.find((row) => row.id === id);
+          if (
+            !current ||
+            (synced.context.role === "B" &&
+              current.owner !== synced.context.id) ||
+            ["won", "lost", "withdrawn"].includes(current.stage)
+          ) {
+            edit(undefined);
+            toast.warning("ดีลนี้ปิดหรือเปลี่ยนสิทธิ์แล้ว ไม่มีการบันทึกเพิ่ม");
+          } else {
+            toast.warning("ข้อมูลดีลเปลี่ยนแล้ว กรุณาเปิดผลล่าสุดก่อนแก้ไขอีกครั้ง");
+          }
+        } catch {
+          reset();
+          setError("โหลดสิทธิ์ล่าสุดไม่ได้ กรุณาเข้าสู่ระบบอีกครั้ง");
+        }
+        return null;
+      }
       if (e instanceof Problem && [401, 403].includes(e.status)) {
         if (e.status === 401) {
           reset();
@@ -367,6 +399,8 @@ export default function App() {
         "cases",
         "portal",
         "invitations",
+        "needs",
+        "deals",
       ].includes(q.view);
       if (
         latest.current.desk ||

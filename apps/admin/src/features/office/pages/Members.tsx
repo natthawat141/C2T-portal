@@ -45,6 +45,8 @@ import {
   PeopleList,
 } from "../components/Controls";
 
+const fallbackOwner = (active?: string) =>
+  active ? "Root ดูแลอยู่" : "รอมอบหมาย";
 export function Members() {
   const { d, q, can, go, edit, run, patch } = useOffice();
   const { addPerson, assign, personActions, simple } = useActions();
@@ -52,6 +54,32 @@ export function Members() {
   const alumni = q.view === "alumni";
   const open = q.id && byId(d.people, q.id);
   const me = d.context.role === "R";
+  const coveringRoot = fallbackOwner(d.cohort.operationsOwner);
+  const hasRM = d.staff.some((s) => s.role === "R");
+  function approve(rows: Person[], done: () => void) {
+    simple(
+      "member.review",
+      {
+        title: "ตรวจรายชื่อก่อนอนุมัติ",
+        note: (
+          <>
+            <p>
+              อนุมัติให้เข้าเรียนในรุ่น {d.cohort.number} ทั้งหมด {rows.length} คน
+            </p>
+            <PeopleList
+              names={rows.map((m) =>
+                [m.name, m.contact].filter(Boolean).join(" · "),
+              )}
+            />
+          </>
+        ),
+        fields: [],
+        submit: "ยืนยันอนุมัติ " + rows.length + " คน",
+      },
+      { ids: rows.map((m) => m.id), status: "approved" },
+      done,
+    );
+  }
   function importPeople() {
     const parse = (text: unknown) =>
       String(text ?? "")
@@ -170,7 +198,9 @@ export function Members() {
         m.assigned ? (
           <Name size={21} value={m.assigned.split(" ")[0]} />
         ) : (
-          <span className="muted">รอมอบหมาย</span>
+          <span className="muted">
+            {m.status === "approved" ? coveringRoot : "—"}
+          </span>
         ),
     },
     {
@@ -327,7 +357,7 @@ export function Members() {
             ? [
                 {
                   id: "unassigned",
-                  name: "รอมอบหมาย",
+                  name: coveringRoot,
                   match: (m: Person) => !m.owner && m.status === "approved",
                 },
               ]
@@ -341,65 +371,91 @@ export function Members() {
             })),
         ]}
         bulk={
-          can("member.assign")
-            ? (rows, clear) => (
-                <>
-                  {can("task.assign") && (
-                    <Button
-                      onClick={() =>
-                        assignTask(rows, "care", "", "ติดตามสมาชิก", clear)
-                      }
-                    >
-                      ฝากงานติดตาม
-                    </Button>
-                  )}
-                  {alumni && can("service.update") && (
-                    <Button
-                      onClick={() =>
-                        simple(
-                          "service.update",
-                          {
-                            title: "บริการเสริมหลังจบรุ่น",
-                            note: "กำหนดช่วงเวลาทดลอง ไม่มีการคิดค่าบริการ เว้นว่างเพื่อคืนสิทธิ์พื้นฐาน",
-                            fields: [
-                              {
-                                key: "extraTo",
-                                label: "ใช้บริการเสริมถึง",
-                                type: "time",
-                                optional: true,
-                              },
-                              { key: "reason", label: "เหตุผล" },
-                            ],
-                            submit: "ยืนยัน",
-                          },
-                          { ids: rows.map((r) => r.id) },
-                          clear,
-                        )
-                      }
-                    >
-                      ขอบเขตบริการ
-                    </Button>
-                  )}
+          can("member.assign") || (can("member.review") && !alumni)
+            ? (rows, clear) =>
+                !alumni &&
+                rows.every((m) => m.status === "pending") &&
+                can("member.review") ? (
                   <Button
-                    icon={CalendarDays}
-                    disabled={rows.some((m) => m.status !== "approved")}
-                    onClick={() => assign(rows, true, clear)}
-                  >
-                    ผู้รับเวร
-                  </Button>
-                  <Button
-                    icon={UserRoundCog}
-                    disabled={rows.some((m) => m.status !== "approved")}
                     kind="primary"
-                    onClick={() => assign(rows, false, clear)}
+                    icon={UserRoundCheck}
+                    onClick={() => approve(rows, clear)}
                   >
-                    มอบหมายผู้ดูแล
+                    อนุมัติที่เลือก {rows.length} คน
                   </Button>
-                  {rows.some((m) => m.status !== "approved") && (
-                    <small>เลือกเฉพาะคนที่อนุมัติแล้ว</small>
-                  )}
-                </>
-              )
+                ) : !can("member.assign") ? (
+                  <small>เลือกเฉพาะรายชื่อที่รอพิจารณา</small>
+                ) : (
+                  <>
+                    {can("task.assign") && (
+                      <Button
+                        onClick={() =>
+                          assignTask(rows, "care", "", "ติดตามสมาชิก", clear)
+                        }
+                      >
+                        ฝากงานติดตาม
+                      </Button>
+                    )}
+                    {alumni && can("service.update") && (
+                      <Button
+                        onClick={() =>
+                          simple(
+                            "service.update",
+                            {
+                              title: "บริการเสริมหลังจบรุ่น",
+                              note: "กำหนดช่วงเวลาทดลอง ไม่มีการคิดค่าบริการ เว้นว่างเพื่อคืนสิทธิ์พื้นฐาน",
+                              fields: [
+                                {
+                                  key: "extraTo",
+                                  label: "ใช้บริการเสริมถึง",
+                                  type: "time",
+                                  optional: true,
+                                },
+                                { key: "reason", label: "เหตุผล" },
+                              ],
+                              submit: "ยืนยัน",
+                            },
+                            { ids: rows.map((r) => r.id) },
+                            clear,
+                          )
+                        }
+                      >
+                        ขอบเขตบริการ
+                      </Button>
+                    )}
+                    {!hasRM && d.cohort.operationsOwner ? (
+                      <>
+                        <small>Root ดูแลอยู่ เพิ่ม RM ก่อนส่งงานหรือจัดเวร</small>
+                        {can("staff.create") && (
+                          <Button onClick={() => go({ view: "staff" })}>
+                            เพิ่มเจ้าหน้าที่
+                          </Button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          icon={CalendarDays}
+                          disabled={rows.some((m) => m.status !== "approved")}
+                          onClick={() => assign(rows, true, clear)}
+                        >
+                          ผู้รับเวร
+                        </Button>
+                        <Button
+                          icon={UserRoundCog}
+                          disabled={rows.some((m) => m.status !== "approved")}
+                          kind="primary"
+                          onClick={() => assign(rows, false, clear)}
+                        >
+                          มอบหมายผู้ดูแล
+                        </Button>
+                      </>
+                    )}
+                    {rows.some((m) => m.status !== "approved") && (
+                      <small>เลือกเฉพาะคนที่อนุมัติแล้ว</small>
+                    )}
+                  </>
+                )
             : undefined
         }
         onOpen={(m) => patch({ id: m.id })}
@@ -684,7 +740,10 @@ function MemberProfile({ person: m }: { person: Person }) {
           {d.context.role !== "D" && (
             <section>
               <h3>การดูแล</h3>
-              <DetailLine name="ผู้ดูแล" value={m.assigned || "รอมอบหมาย"} />
+              <DetailLine
+                name="ผู้ดูแล"
+                value={m.assigned || fallbackOwner(d.cohort.operationsOwner)}
+              />
               <DetailLine name="ภาษา" value={label(m.language)} />
               <DetailLine name="เวลาที่สะดวก" value={m.hours} />
               <DetailLine name="ช่องทาง" value={m.preferred} />
@@ -807,7 +866,7 @@ function AccountAccess() {
             name: "ผู้รับผิดชอบ",
             width: 144,
             value: (m) => m.assigned,
-            cell: (m) => m.assigned || "รอมอบหมาย",
+            cell: (m) => m.assigned || fallbackOwner(d.cohort.operationsOwner),
           },
           {
             id: "expiry",

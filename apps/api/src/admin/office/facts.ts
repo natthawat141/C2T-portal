@@ -370,7 +370,11 @@ export async function getPerson(c: Ctx, id: string, allowInactive = false) {
   return row;
 }
 export const statusFor = (i: Invite) =>
-  i.status === "later" && Date.parse(i.due) <= Date.now() ? "due" : i.status;
+  i.attendance && i.rsvp === "pending"
+    ? "hold"
+    : i.status === "later" && Date.parse(i.due) <= Date.now()
+      ? "due"
+      : i.status;
 export function findInvite(c: Ctx, event: string, person: string) {
   return found(
     c.f.get<Invite>("invite", keyFor(event, person)),

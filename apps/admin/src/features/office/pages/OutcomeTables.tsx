@@ -12,7 +12,6 @@ import {
   ratingHead,
 } from "../lib/outcomes";
 export function Outcomes({ data }: { data: Journey }) {
-  const { go } = useOffice();
   const [view, select] = useState("months");
   const months = view === "months";
   const rows = months ? data.months : data.channels;
@@ -63,54 +62,58 @@ export function Outcomes({ data }: { data: Journey }) {
           “สรุปโจทย์” เริ่มเมื่อส่งขออนุญาตจากสมาชิก
         </p>
       )}
-      {data.waiting.length > 0 && (
-        <>
-          <h3 className="op-wait-title">เรื่องที่ยังรอคนรับช่วง</h3>
-          <div className="op-tablewrap">
-            <MantineTable className="op-grid" aria-label="เวลารอในแต่ละขั้น">
-              <MantineTable.Thead>
-                <MantineTable.Tr>
-                  {waitHeading.map((t) => (
-                    <MantineTable.Th key={t}>{t}</MantineTable.Th>
-                  ))}
-                </MantineTable.Tr>
-              </MantineTable.Thead>
-              <MantineTable.Tbody>
-                {data.waiting.map((entry) => (
-                  <MantineTable.Tr key={entry.name}>
-                    {waitCells(entry).map((v, i) => (
-                      <MantineTable.Td key={waitHeading[i]}>
-                        {!i && entry.records?.length === entry.count ? (
-                          <MantineAnchor
-                            component="button"
-                            type="button"
-                            className="op-link"
-                            onClick={() =>
-                              go({
-                                view:
-                                  entry.key === "pickup" ? "deals" : "needs",
-                                filter: "journey-" + entry.key,
-                                from: "report",
-                              })
-                            }
-                          >
-                            {v}
-                          </MantineAnchor>
-                        ) : (
-                          v
-                        )}
-                      </MantineTable.Td>
-                    ))}
-                  </MantineTable.Tr>
+    </>
+  );
+}
+
+export function Waiting({ data }: { data: Journey }) {
+  const { go } = useOffice();
+  if (!data.waiting.length) return null;
+  return (
+    <>
+      <h3 className="op-wait-title">เรื่องที่ยังรอคนรับช่วง</h3>
+      <div className="op-tablewrap">
+        <MantineTable className="op-grid" aria-label="เวลารอในแต่ละขั้น">
+          <MantineTable.Thead>
+            <MantineTable.Tr>
+              {waitHeading.map((t) => (
+                <MantineTable.Th key={t}>{t}</MantineTable.Th>
+              ))}
+            </MantineTable.Tr>
+          </MantineTable.Thead>
+          <MantineTable.Tbody>
+            {data.waiting.map((entry) => (
+              <MantineTable.Tr key={entry.name}>
+                {waitCells(entry).map((v, i) => (
+                  <MantineTable.Td key={waitHeading[i]}>
+                    {!i && entry.records?.length === entry.count ? (
+                      <MantineAnchor
+                        component="button"
+                        type="button"
+                        className="op-link"
+                        onClick={() =>
+                          go({
+                            view: entry.key === "pickup" ? "deals" : "needs",
+                            filter: "journey-" + entry.key,
+                            from: "report",
+                          })
+                        }
+                      >
+                        {v}
+                      </MantineAnchor>
+                    ) : (
+                      v
+                    )}
+                  </MantineTable.Td>
                 ))}
-              </MantineTable.Tbody>
-            </MantineTable>
-          </div>
-          <p className="op-note">
-            นับเวลาจริงรวมวันหยุด ตัดรายการที่ขาดเวลาเริ่มขั้นออกจากการคำนวณเวลา
-          </p>
-        </>
-      )}
+              </MantineTable.Tr>
+            ))}
+          </MantineTable.Tbody>
+        </MantineTable>
+      </div>
+      <p className="op-note">
+        นับเวลาจริงรวมวันหยุด ตัดรายการที่ขาดเวลาเริ่มขั้นออกจากการคำนวณเวลา
+      </p>
     </>
   );
 }

@@ -118,10 +118,30 @@ export function useActions() {
   };
   const assign = (people: Person[], cover = false, done?: () => void) => {
     const owners = d.staff.filter((s) => s.role === "R");
+    if (!owners.length && d.cohort.operationsOwner) {
+      edit({
+        title: "ยังไม่มี RM ในรุ่นนี้",
+        note: "Root ดูแลสมาชิกอยู่ เพิ่มบัญชี RM ในรุ่นนี้ก่อนมอบหมาย",
+        submit: can("staff.create") ? "เปิดบัญชีเจ้าหน้าที่" : "กลับ",
+        save: () => {
+          if (can("staff.create")) go({ view: "staff" });
+          return true;
+        },
+      });
+      return;
+    }
+    const firstAssignment =
+      !!d.cohort.operationsOwner && !cover && people.every((m) => !m.owner);
     simple(
       cover ? "member.cover" : "member.assign",
       {
         title: cover ? "กำหนดผู้รับเวร" : "มอบหมายผู้ดูแลหลัก",
+        initial: {
+          ...(owners.length === 1 && !cover ? { owner: owners[0].id } : {}),
+          ...(firstAssignment
+            ? { reason: "รับช่วงดูแลจาก Root พร้อมงานและนัดที่ค้าง" }
+            : {}),
+        },
         note:
           "รุ่น " +
           d.cohort.number +
@@ -130,7 +150,7 @@ export function useActions() {
           " คน" +
           (cover
             ? " · เจ้าของเดิมยังดูแลอยู่"
-            : " · ย้ายงานโทรและเคสส่วนตัวที่ยังเปิดอยู่ไปด้วย"),
+            : " · โอนคิวโทร คำขอติดต่อ นัด และงานบริการที่ยังเปิดอยู่ไปด้วย"),
         fields: [
           {
             key: "owner",
@@ -157,7 +177,10 @@ export function useActions() {
             <h3>ส่งให้ {byId(owners, String(v.owner))?.name}</h3>
             <PeopleList
               names={people.map(
-                (m) => m.name + " · เดิม " + (m.assigned || "ยังไม่มี RM"),
+                (m) =>
+                  m.name +
+                  " · เดิม " +
+                  (m.assigned || (firstAssignment ? "Root" : "ยังไม่มี RM")),
               )}
             />
           </>

@@ -8,7 +8,7 @@ import type {
   Review,
   Post,
 } from "@c2t/types/office";
-import type { Input } from "./input.js";
+import { Input } from "./input.js";
 import {
   type Ctx,
   now,
@@ -233,6 +233,24 @@ async function attendance(
   if (key === "attendance.open" || key === "attendance.end") {
     const open = key === "attendance.open";
     fresh(open ? m.checkin !== "open" : m.checkin === "open");
+    if (!open && p.bool("markMissing")) {
+      check(c.a.actions.includes("attendance.mark"));
+      const ids = p.ids("absentIds");
+      const missing = f
+        .list<Invite>("invite")
+        .filter((x) => x.event === id && !x.attendance);
+      const selected = new Set(ids);
+      fresh(
+        missing.length === ids.length &&
+          missing.every((inv) => selected.has(inv.person)),
+        "รายการเช็กชื่อเปลี่ยนแล้ว ตรวจคนที่เหลืออีกครั้ง",
+      );
+      await attendance(
+        c,
+        "attendance.mark",
+        new Input({ event: id, ids, status: "absent" }),
+      );
+    }
     if (open && m.checkin === "waiting") {
       const membership = new Map(
         (

@@ -269,6 +269,23 @@ function useEventActions() {
           : "สร้างกิจกรรม · รุ่น " + d.cohort.number,
       size: 660,
       fields,
+      more:
+        !e && import.meta.env.MODE === "portal"
+          ? {
+              summary: "แผนที่ ที่นั่ง ผู้ติดต่อ นัดซ้ำ และการเตือน",
+              keys: [
+                "map",
+                "capacity",
+                "hostGroup",
+                "contact",
+                "repeat",
+                "weeks",
+                "informOnly",
+                "replyBy",
+                "remindAt",
+              ],
+            }
+          : undefined,
       initial: {
         type: "class",
         target: "all",

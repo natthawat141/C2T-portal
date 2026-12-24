@@ -767,6 +767,10 @@ export class OfficeController {
             "task.move",
             "task.cancel",
             "task.reopen",
+            // deal.work and deal.income both require the current deal version.
+            // Recheck ownership and permission inside this transaction.
+            "deal.work",
+            "deal.income",
             "poll.respond",
             "report.export",
           ].includes(action)

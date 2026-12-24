@@ -19,6 +19,7 @@
     "dev:mock": "node scripts/dev.mjs",
     "dev:office": "node scripts/office-review.mjs",
     "test:portal":"node tests/portal.mjs",
+    "test:portal:day": "C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",
     "test:connected": "node tests/office/member-connected.mjs && node tests/office/member-schedule.mjs && node tests/office/ai-utility.mjs",
     "test:assistant": "node tests/office/assistant.mjs",
     "test:tours": "node tests/office/tours.mjs",

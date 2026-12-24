@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/Disclosure";
 import { Assistant } from "./Assistant";
 import { CaseFile } from "./CaseFile";
 import {
@@ -344,7 +345,9 @@ export function Header({
         </div>
         <Assistant />
       </header>
-      <div data-tour-start="" />
+      {(q.view === "work" || q.view === d.context.pages[0]) && (
+        <div data-tour-start="" />
+      )}
     </>
   );
 }
@@ -641,6 +644,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
     [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { d } = useOffice();
+  const [expand, setExpand] = useState(false);
   const [seen, setSeen] = useState(d.version);
   const changed = seen !== d.version;
   const fields = edit.fields?.filter((f) => !f.when || f.when(v)) ?? [];
@@ -660,6 +664,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
         (f.type === "check" ? !v[f.key] : !textValue(v[f.key]).trim()),
     );
     if (missing) {
+      if (edit.more?.keys.includes(missing.key)) setExpand(true);
       setError("กรุณาระบุ " + missing.label);
       return;
     }
@@ -684,6 +689,22 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
       setPending(false);
     }
   };
+  const renderField = (f: Field) => (
+    <div
+      className={f.half ? "half" : "full"}
+      key={f.key}
+      data-tour-field={f.key}
+    >
+      <FieldControl
+        field={f}
+        v={v}
+        set={(k, val) => {
+          setV((old) => ({ ...old, [k]: val }));
+          setError("");
+        }}
+      />
+    </div>
+  );
   const content = (
     <form onSubmit={submit}>
       <div className="edit-scroll">
@@ -701,22 +722,24 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
           edit.review(v)
         ) : (
           <div className="edit-grid">
-            {fields.map((f) => (
-              <div
-                className={f.half ? "half" : "full"}
-                key={f.key}
-                data-tour-field={f.key}
-              >
-                <FieldControl
-                  field={f}
-                  v={v}
-                  set={(k, val) => {
-                    setV((old) => ({ ...old, [k]: val }));
-                    setError("");
-                  }}
-                />
+            {fields
+              .filter((f) => !edit.more?.keys.includes(f.key))
+              .map(renderField)}
+            {edit.more && (
+              <div className="full">
+                <Disclosure
+                  open={expand}
+                  onToggle={setExpand}
+                  summary={edit.more.summary}
+                >
+                  <div className="edit-grid">
+                    {fields
+                      .filter((f) => edit.more?.keys.includes(f.key))
+                      .map(renderField)}
+                  </div>
+                </Disclosure>
               </div>
-            ))}
+            )}
           </div>
         )}
         {error && (

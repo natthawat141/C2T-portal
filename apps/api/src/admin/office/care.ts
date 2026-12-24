@@ -13,6 +13,7 @@ import {
   fresh,
   found,
   extra,
+  meta,
   eventMeta,
   now,
   uid,
@@ -125,7 +126,10 @@ async function logCall(
     "ปิดกิจกรรมแล้ว",
   );
   fresh(
-    !!old.owner && old.status !== "hold" && !extra(f, person).paused,
+    (!!old.owner || (a.role === "X" && !!meta(f).operationsOwner)) &&
+      !old.attendance &&
+      old.status !== "hold" &&
+      !extra(f, person).paused,
     "พักการติดต่อ หรือยังไม่มีผู้รับงาน",
   );
   if (key === "call.begin") {
@@ -298,7 +302,10 @@ async function callOwners(c: Ctx, p: Input) {
       "กรุณาเลือก RM ประจำตัวหรือผู้รับเวร หรือทีมกลางที่ตรงภาษาและทีม",
     );
     fresh(
-      old.rsvp === "pending" && !old.shadow && old.status !== "hold",
+      old.rsvp === "pending" &&
+        !old.shadow &&
+        !old.attendance &&
+        old.status !== "hold",
       "มีสมาชิกตอบแล้วหรือแจ้งงดติดต่อ โปรดตรวจรายการใหม่",
     );
     if (old.owner === owner.id && !next && old.status !== "review") continue;
@@ -672,6 +679,7 @@ export async function care(
     const row = await readEvent(c, event);
     check(
       old.rsvp === "pending" &&
+        !old.attendance &&
         !old.shadow &&
         old.status !== "hold" &&
         !extra(c.f, person).paused &&
@@ -1025,7 +1033,11 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         topic: n.subject,
         ownerId: n.recipient,
         nextStep: "ติดต่อสมาชิก",
-        nextAt: p.raw.due ? new Date(p.date("due", false, true)) : null,
+        nextAt: p.raw.due
+          ? new Date(p.date("due", false, true))
+          : !p.has("due") && n.due && Date.parse(n.due) > Date.now()
+            ? new Date(n.due)
+            : null,
       },
     });
     await trackDeal(tx, a.id, "deal.referred", null, deal);

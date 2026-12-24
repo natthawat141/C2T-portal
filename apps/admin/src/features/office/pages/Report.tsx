@@ -8,7 +8,7 @@ import {
   Progress,
   Anchor as MantineAnchor,
 } from "@mantine/core";
-import { Outcomes, Ratings } from "./OutcomeTables";
+import { Outcomes, Ratings, Waiting } from "./OutcomeTables";
 import { ratingsCsv, journeyCsv } from "../lib/outcomes";
 import { useState } from "react";
 import {
@@ -1238,6 +1238,73 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
       rows.push([label(t.label), t.count, "", "ดีล", ""]);
   return rows;
 }
+function BusinessResults({ a }: { a: Insight }) {
+  // The API supplies only the figures visible to this role. Missing income is not zero.
+  const follow = new Set([
+    "noRm",
+    "permission",
+    "new",
+    "missing",
+    "overdue",
+    "age",
+  ]);
+  const pending: Dimension[] = [];
+  const summary: Dimension[] = [];
+  const detail: Dimension[] = [];
+  for (const row of a.business) {
+    if (follow.has(row.id)) {
+      if (row.value > 0) pending.push(row);
+    } else if (row.id === "sources" || row.id === "cycle") detail.push(row);
+    else summary.push(row);
+  }
+  detail.push(...(a.journey?.speed || []));
+  return (
+    <>
+      <div className="op-compare">
+        <div>
+          <Numbers rows={summary} />
+        </div>
+        <div>
+          {pending.length > 0 && (
+            <>
+              <h3>งานที่ต้องติดตาม</h3>
+              <Numbers rows={pending} />
+            </>
+          )}
+          <h3>ดีลตามสถานะปัจจุบัน</h3>
+          {a.stages.map((s) => (
+            <div className="op-stage" key={s.label}>
+              <span>{label(s.label)}</span>
+              <Bar value={s.count} total={totals(a.stages, (g) => g.count)} />
+              <b>{s.count}</b>
+            </div>
+          ))}
+          {a.losses.length > 0 && <h3>เหตุผลที่ปิดไม่สำเร็จ</h3>}
+          {a.losses.map((s) => (
+            <div className="op-stage" key={s.label}>
+              <span>{s.label}</span>
+              <Bar value={s.count} total={totals(a.losses, (g) => g.count)} />
+              <b>{s.count}</b>
+            </div>
+          ))}
+        </div>
+      </div>
+      {a.journey && <Waiting data={a.journey} />}
+      {(a.journey || detail.length > 0) && (
+        <Disclosure
+          className="op-method"
+          summary={
+            a.journey ? "ดูรายละเอียดตามเดือน ช่องทาง และระยะเวลา" : "ดูระยะเวลาปิดดีล"
+          }
+        >
+          {a.journey && <Outcomes data={a.journey} />}
+          <Numbers rows={detail} />
+        </Disclosure>
+      )}
+    </>
+  );
+}
+
 export function Report() {
   const { q, d, go, edit, run, can } = useOffice();
   const a = d.insights;
@@ -1607,41 +1674,7 @@ export function Report() {
                   </Button>
                 )}
               </div>
-              {a.journey && <Outcomes data={a.journey} />}
-              <div className="op-compare">
-                <div>
-                  <Numbers
-                    rows={[...a.business, ...(a.journey?.speed || [])]}
-                  />
-                </div>
-                <div>
-                  <h3>ดีลตามสถานะปัจจุบัน</h3>
-                  {a.stages.map((s) => (
-                    <div className="op-stage" key={s.label}>
-                      <span>{label(s.label)}</span>
-                      <Bar
-                        value={s.count}
-                        total={totals(a.stages, (g) => g.count)}
-                      />
-                      <b>{s.count}</b>
-                    </div>
-                  ))}
-                  <h3>เหตุผลที่ปิดไม่สำเร็จ</h3>
-                  {a.losses.map((s) => (
-                    <div className="op-stage" key={s.label}>
-                      <span>{s.label}</span>
-                      <Bar
-                        value={s.count}
-                        total={totals(a.losses, (g) => g.count)}
-                      />
-                      <b>{s.count}</b>
-                    </div>
-                  ))}
-                  {!a.losses.length && (
-                    <p className="op-note">ยังไม่มีดีลที่ปิดไม่สำเร็จ</p>
-                  )}
-                </div>
-              </div>
+              <BusinessResults a={a} />
             </>
           )}
           {compare && <Compare a={a} />}

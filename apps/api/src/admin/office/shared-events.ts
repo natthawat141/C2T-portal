@@ -95,7 +95,9 @@ export async function audience(
         group: memberships.get(e.id) ?? "",
         reachable: !!e.member.contact,
         assigned: managers.has(e.rmGrantId ?? ""),
-        ownerName: managers.get(e.rmGrantId ?? "") ?? "",
+        ownerName:
+          managers.get(e.rmGrantId ?? "") ??
+          (meta(f).operationsOwner ? "Root ดูแลอยู่" : ""),
       });
   }
   const fingerprint = createHash("sha256")

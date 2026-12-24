@@ -469,16 +469,19 @@ function Workspace({ close }: { close: () => void }) {
             className="helper-prompt"
             data-autofocus
             rows={2}
+            readOnly={!tools.length}
             value={question}
             maxLength={400}
             onChange={(e) => ask(e.target.value)}
             aria-label="ถามผู้ช่วย"
             placeholder={
-              room
-                ? "ถามเรื่องงาน หรือเลือกสรุปแชตด้านบน…"
-                : canDraft
-                  ? "ถามเรื่องงาน หรือบอกสิ่งที่ต้องการให้ร่าง…"
-                  : "ถามเรื่องงานในรุ่นนี้…"
+              !tools.length
+                ? pending || error || "ยังไม่มีคำสั่งที่ใช้ได้"
+                : room
+                  ? "ถามเรื่องงาน หรือเลือกสรุปแชตด้านบน…"
+                  : canDraft
+                    ? "ถามเรื่องงาน หรือบอกสิ่งที่ต้องการให้ร่าง…"
+                    : "ถามเรื่องงานในรุ่นนี้…"
             }
             onKeyDown={(e) => {
               if (

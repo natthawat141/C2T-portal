@@ -96,9 +96,11 @@ function workItems(d: OfficeData) {
     !!d.cohort.operationsOwner && !d.staff.some((s) => s.role === "R");
   if (can("member.assign") && !solo)
     add(
-      0,
-      "สมาชิกยังไม่มีผู้ดูแลหลัก",
-      "มอบหมาย RM ก่อนเริ่มติดตาม",
+      d.cohort.operationsOwner ? 2 : 0,
+      d.cohort.operationsOwner ? "สมาชิกที่ Root ยังดูแลอยู่" : "สมาชิกยังไม่มีผู้ดูแลหลัก",
+      d.cohort.operationsOwner
+        ? "เลือกสมาชิกเมื่อต้องการส่งต่อให้ RM"
+        : "มอบหมาย RM ก่อนเริ่มติดตาม",
       unowned,
       "คน",
       "มอบหมาย",
@@ -138,7 +140,10 @@ function workItems(d: OfficeData) {
   }
   const pending = d.needs
     .filter((n) => n.callback && n.status === "pending")
-    .sort((a, b) => (a.due || a.at).localeCompare(b.due || b.at));
+    .sort(
+      (a, b) =>
+        (a.due || "z").localeCompare(b.due || "z") || a.at.localeCompare(b.at),
+    );
   const first = pending[0];
   if (first)
     add(
@@ -223,9 +228,21 @@ function workItems(d: OfficeData) {
       0,
       "คำร้องรอทบทวนผล",
       "ตรวจหลักฐานก่อนแจ้งผลให้สมาชิก",
-      d.reviews.filter((r) => r.state === "pending").length,
+      d.reviews.filter((r) => r.state === "pending" && r.by !== d.context.id)
+        .length,
       "เรื่อง",
       "ทบทวน",
+      { view: "reviews", filter: "pending" },
+    );
+  if (can("review.decide"))
+    add(
+      1,
+      "รอผู้มีสิทธิ์อีกคนทบทวน",
+      "รายการที่คุณแก้เองต้องให้ผู้มีสิทธิ์อีกคนตรวจ",
+      d.reviews.filter((r) => r.state === "pending" && r.by === d.context.id)
+        .length,
+      "เรื่อง",
+      "ดูรายการ",
       { view: "reviews", filter: "pending" },
     );
   for (const m of d.meetings) {

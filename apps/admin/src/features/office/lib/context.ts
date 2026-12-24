@@ -55,6 +55,7 @@ export type Edit = {
   note?: ReactNode;
   initial?: Data;
   fields?: Field[];
+  more?: { summary: string; keys: string[] };
   submit: string;
   danger?: boolean;
   size?: number;

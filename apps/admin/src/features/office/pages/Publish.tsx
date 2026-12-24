@@ -90,6 +90,11 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
   );
   const count = visible.filter((p) => !excluded.has(p.member)).length;
   const noRM = picked.filter((p) => !p.assigned).length;
+  const rootCover =
+    noRM > 0 &&
+    picked
+      .filter((p) => !p.assigned)
+      .every((p) => p.ownerName === "Root ดูแลอยู่");
   const noContact = picked.filter((p) => !p.reachable).length;
   function select(rows: Recipient[], add: boolean) {
     const next = new Set(excluded);
@@ -128,7 +133,13 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
               ? " · แจ้งเพื่อทราบเท่านั้น"
               : " พร้อมสร้างคิวติดตามคนที่ยังไม่ตอบ"}
           </p>
-          {!!noRM && <p>ยังไม่มี RM {noRM} คน หัวหน้าทีมจะเห็นงานรอมอบหมาย</p>}
+          {!!noRM && (
+            <p>
+              {rootCover
+                ? "Root ดูแลสมาชิก " + noRM + " คน จนกว่าจะมอบหมาย RM"
+                : "ยังไม่มี RM " + noRM + " คน ตรวจผู้ดูแลของแต่ละรุ่น"}
+            </p>
+          )}
           {!!noContact && <p>ไม่มีเบอร์ติดต่อ {noContact} คน ยังรับคำเชิญในระบบได้</p>}
           {e.remindAt && <p>เตือนผู้ที่ยังไม่ตอบ {dateTime(e.remindAt)} น.</p>}
         </>
@@ -228,7 +239,7 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
                     filter("missing");
                   }}
                 >
-                  ยังไม่มี RM <b>{noRM} คน</b>
+                  {rootCover ? "Root ดูแลอยู่" : "ยังไม่มี RM"} <b>{noRM} คน</b>
                 </UnstyledButton>
               )}
               {!!noContact && (
@@ -272,7 +283,10 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
                   value: "duplicate",
                   label: "หลายรุ่น (" + duplicate.length + ")",
                 },
-                { value: "missing", label: "ยังไม่มี RM" },
+                {
+                  value: "missing",
+                  label: rootCover ? "Root ดูแลอยู่" : "ยังไม่มี RM",
+                },
                 { value: "unreachable", label: "ไม่มีเบอร์ติดต่อ" },
               ]}
             />

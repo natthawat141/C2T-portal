@@ -37,6 +37,8 @@ function identity(data: OfficeData, me: Person): SessionResponse {
     contactMasked: me.contact ? "•••• " + me.contact.slice(-4) : "",
     onboardingCompleted: true,
     profile: {
+      preferredLanguage:
+        me.language === "zh" || me.language === "en" ? me.language : "th",
       enrollmentId: me.id,
       memberId: me.memberId,
       registeredName: me.name,

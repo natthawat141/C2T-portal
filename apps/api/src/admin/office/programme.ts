@@ -349,6 +349,17 @@ export async function programme(
     assert(info.state !== "alumni", "ปิดรับรายชื่อของรุ่นนี้แล้ว");
     return addPeople(c, p);
   }
+  if (key === "member.review" && p.has("ids")) {
+    assert(!p.has("id") && p.raw.status === "approved", "กรุณาตรวจรายชื่อที่รออนุมัติ");
+    const ids = p.ids("ids", false, 100);
+    // Reuse the same cohort, capacity and pending-state checks in one transaction.
+    for (const id of ids)
+      await programme(c, key, new Input({ id, status: "approved" }));
+    return {
+      count: ids.length,
+      message: "อนุมัติทะเบียนแล้ว " + ids.length + " คน",
+    };
+  }
   if (
     ["member.review", "member.status", "member.edit", "member.move"].includes(
       key,

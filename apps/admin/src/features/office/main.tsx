@@ -16,6 +16,8 @@ createRoot(document.getElementById("root")!).render(
     <App />
     <Toaster
       position="bottom-center"
+      mobileOffset={{ bottom: 82 }}
+      offset={{ bottom: 80 }}
       visibleToasts={2}
       closeButton
       duration={3200}

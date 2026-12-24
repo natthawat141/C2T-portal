@@ -39,6 +39,7 @@ interface LanguageContextValue {
   language: Language;
   hasChosenLanguage: boolean;
   setLanguage: (lang: Language) => void;
+  applyDefaultLanguage: (lang: Language) => void;
   t: Dictionary;
 }
 
@@ -62,14 +63,22 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const applyDefault = useCallback((next: Language) => {
+    setLanguageState((current) =>
+      current.hasChosenLanguage || next === current.language
+        ? current
+        : { language: next, hasChosenLanguage: false },
+    );
+  }, []);
   const value = useMemo<LanguageContextValue>(
     () => ({
       language,
       hasChosenLanguage,
       setLanguage,
+      applyDefaultLanguage: applyDefault,
       t: dictionaries[language],
     }),
-    [language, hasChosenLanguage, setLanguage],
+    [language, hasChosenLanguage, setLanguage, applyDefault],
   );
 
   return (

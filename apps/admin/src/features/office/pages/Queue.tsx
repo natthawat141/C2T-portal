@@ -87,6 +87,7 @@ const filters = [
   ["done", "ตอบแล้ว"],
 ] as const;
 function statusDetail(i: Invite) {
+  if (i.attendance && i.rsvp === "pending") return "บันทึกการเข้าเรียนแล้ว";
   return i.working
     ? i.working.mine
       ? "กำลังโทร"
@@ -102,7 +103,7 @@ function statusDetail(i: Invite) {
             : i.rsvp !== "pending"
               ? label(i.rsvp)
               : !i.owner
-                ? "รอมอบหมาย"
+                ? i.assigned || "รอมอบหมาย"
                 : i.attempts
                   ? "เลยนัด · " + dateTime(i.due)
                   : "ยังไม่เคยโทร";
@@ -496,7 +497,8 @@ function Contact({
     i.status !== "hold" &&
     !m.paused &&
     !answered &&
-    !!i.owner &&
+    (!!i.owner || (d.context.role === "X" && !!d.cohort.operationsOwner)) &&
+    !i.attendance &&
     byId(d.meetings, i.event)?.state === "published";
   const answeredCall = ["reached", "chat"].includes(v.outcome);
   const needsNext =
@@ -668,7 +670,12 @@ function Contact({
             <div className="call-form">
               <div className="inline-detail">
                 {label(m.language)} · {m.hours} (ไทย)
-                {m.assigned ? " · RM " + m.assigned : ""}
+                {m.assigned
+                  ? " · RM " + m.assigned
+                  : d.cohort.operationsOwner
+                    ? " · Root ดูแลอยู่"
+                    : ""}
+                {allowed && m.contact && <div>ช่องทางติดต่อ · {m.contact}</div>}
               </div>
               {tab === "call" && (
                 <>
@@ -715,9 +722,11 @@ function Contact({
                       title={
                         answered
                           ? "สมาชิกตอบแล้ว · " + label(i.rsvp)
-                          : !i.owner
-                            ? "ยังไม่มีผู้รับผิดชอบ"
-                            : "พักการติดตาม"
+                          : i.attendance
+                            ? "บันทึกการเข้าเรียนแล้ว"
+                            : !i.owner
+                              ? "ยังไม่มีผู้รับผิดชอบ"
+                              : "พักการติดตาม"
                       }
                       hint={
                         answered
@@ -993,8 +1002,14 @@ function Contact({
           <h3>รายละเอียดการติดต่อ</h3>
           <DetailLine name="ภาษา" value={label(m.language)} />
           <DetailLine name="เวลาไทย" value={m.hours} />
-          <DetailLine name="ช่องทาง" value={m.preferred} />
-          <DetailLine name="ผู้ดูแล" value={m.assigned} />
+          <DetailLine
+            name="ช่องทาง"
+            value={m.preferred || (allowed ? m.contact : "")}
+          />
+          <DetailLine
+            name="ผู้ดูแล"
+            value={m.assigned || (d.cohort.operationsOwner ? "Root ดูแลอยู่" : "")}
+          />
           <DetailLine name="ผู้รับงาน" value={i.assigned} />
         </section>
         <section>

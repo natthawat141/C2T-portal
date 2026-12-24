@@ -65,6 +65,8 @@ export function Needs() {
   const { d, q, can, go, patch } = useOffice();
   const { need, simple } = useActions();
   const record = byId(d.needs, q.id);
+  const hasBD = d.staff.some((s) => s.role === "B");
+  const canSend = can("need.refer") && hasBD;
   if (!record)
     return (
       <>
@@ -82,14 +84,30 @@ export function Needs() {
           )}
         </Header>
         <List<Need>
-          rows={d.needs}
+          rows={
+            q.filter === "callback"
+              ? [...d.needs].sort(
+                  (a, b) =>
+                    (a.due || "z").localeCompare(b.due || "z") ||
+                    a.at.localeCompare(b.at),
+                )
+              : d.needs
+          }
           columns={[
             {
               id: "subject",
               name: "เรื่องที่ต้องดูแล",
               width: 230,
               value: (n) => n.subject,
-              cell: (n) => n.subject,
+              cell: (n) =>
+                n.due && n.status === "pending" ? (
+                  <div>
+                    {n.subject && <span>{n.subject}</span>}
+                    <div className="muted">นัด {dateTime(n.due)}</div>
+                  </div>
+                ) : (
+                  n.subject
+                ),
             },
             {
               id: "person",
@@ -231,6 +249,17 @@ export function Needs() {
       .filter((s) => s.role === "B")
       .map((s) => ({ value: s.account, label: s.name })),
   };
+  const nextAppointment =
+    n.due && Date.parse(n.due) > Date.parse(d.now) ? n.due : "";
+  const appointment: Field = {
+    key: "due",
+    type: "time",
+    optional: true,
+    label: "นัดที่ให้ BD ติดต่อ (ถ้ามี)",
+    hint: nextAppointment
+      ? "ใช้เวลาที่นัดไว้กับสมาชิก ตรวจเวลาและขอบเขตก่อนส่ง"
+      : undefined,
+  };
   const recordApproval = () =>
     simple(
       "need.refer",
@@ -241,7 +270,9 @@ export function Needs() {
           recipient,
           ...permissionFields,
           { ...contactText, label: "สรุปที่สมาชิกอนุญาต", max: 1200 },
+          appointment,
         ],
+        initial: { due: nextAppointment },
         submit: "ยืนยันและส่งให้ BD",
       },
       { id: n.id },
@@ -288,9 +319,8 @@ export function Needs() {
             <DetailLine name="ผู้รับ" value={n.recipientName} />
           </>
         ),
-        fields: [
-          { key: "due", type: "time", optional: true, label: "นัดติดตาม (ถ้ามี)" },
-        ],
+        fields: [appointment],
+        initial: { due: nextAppointment },
         submit: "ส่งต่อให้ BD",
       },
       { id: n.id },
@@ -314,7 +344,8 @@ export function Needs() {
             เปิดดีล
             <ArrowRight size={14} />
           </Button>
-        ) : n.status === "ready" ? (
+        ) : !canSend ? null : n.status === "ready" &&
+          d.staff.some((s) => s.role === "B" && s.account === n.recipient) ? (
           <Button kind="primary" onClick={refer} icon={Send}>
             ตรวจและส่งให้ BD
           </Button>
@@ -361,7 +392,24 @@ export function Needs() {
               />
               {n.due && <DetailLine name="นัดติดต่อกลับ" value={dateTime(n.due)} />}
               <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
-              {can("need.update") &&
+              {!hasBD &&
+                can("need.refer") &&
+                !n.deal &&
+                ["pending", "contacted", "consent", "ready"].includes(
+                  n.status,
+                ) && (
+                  <p className="inline-warning">
+                    รุ่นนี้ยังไม่มี BD ให้ Root เพิ่มบัญชี BD ในรุ่นนี้ก่อนส่งต่อ
+                    ระหว่างนี้บันทึกผลติดต่อได้ตามปกติ
+                    {can("staff.create") && (
+                      <Button onClick={() => go({ view: "staff" })}>
+                        เปิดบัญชีเจ้าหน้าที่
+                      </Button>
+                    )}
+                  </p>
+                )}
+              {canSend &&
+                can("need.update") &&
                 !n.deal &&
                 ["ready", "consent"].includes(n.status) && (
                   <Button onClick={() => update("consent")}>
@@ -397,7 +445,7 @@ export function Needs() {
                     ลงผลการติดต่อ
                   </Button>
                 )}
-                {can("need.refer") &&
+                {canSend &&
                   ["pending", "contacted", "consent"].includes(n.status) && (
                     <Button onClick={recordApproval}>
                       อนุญาตทางโทรศัพท์หรือแชตแล้ว

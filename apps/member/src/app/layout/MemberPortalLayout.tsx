@@ -33,6 +33,12 @@ import { useChatUnread } from "@/features/notifications/hooks/useChatUnread";
 
 export default function MemberPortalLayout() {
   const { session } = useSession();
+  const { applyDefaultLanguage } = useI18n();
+  const preferred = session.profile?.preferredLanguage;
+  useEffect(() => {
+    if (import.meta.env.MODE === "portal" && preferred)
+      applyDefaultLanguage(preferred);
+  }, [preferred, applyDefaultLanguage]);
   const { pathname } = useLocation();
   if (capabilities.connected) {
     // Old bookmarks must not open actions that require the preview-only services.

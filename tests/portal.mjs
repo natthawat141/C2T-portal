@@ -37,7 +37,7 @@ for (const k of [
 ])
   delete process.env[k];
 let app;
-try {
+async function run() {
   await db.connect();
   await install(db, { newOnly: true });
   await install(db);
@@ -46,6 +46,10 @@ try {
   app = await createApp();
   await app.listen(0, "127.0.0.1");
   const url = await app.getUrl();
+  if (process.env.C2T_PORTAL_COURSE_DAY === "1") {
+    const { rehearse } = await import("./portal-day.mjs");
+    return rehearse({ url, rootEmail });
+  }
   const service = url + "/api/v1/office/";
   function client() {
     let cookie = "",
@@ -268,6 +272,7 @@ try {
         subject,
         description: "ข้อมูลภายใน RM",
         callback: true,
+        due: callAt,
       })
     ).id;
   const id = await need("เรื่องหนึ่ง");
@@ -284,6 +289,8 @@ try {
   await rm.post("need.refer", { id }, 409);
   await member.post("member.consent", { id, consent: true });
   const deal = (await rm.post("need.refer", { id })).id;
+  const beforeAnotherDeal = await one.load();
+  assert.equal(beforeAnotherDeal.deals[0].due, callAt);
   const id2 = await need("เรื่องสอง");
   await rm.post(
     "need.refer",
@@ -322,7 +329,16 @@ try {
   };
   await two.post("deal.work", cmd, 403);
   await one.post("deal.work", { ...cmd, income: 25000 }, 403);
-  await one.post("deal.work", cmd);
+  assert.equal(d2.deals[0].due, callAt);
+  assert.notEqual(d1.version, beforeAnotherDeal.version);
+  await one.post(
+    "deal.work",
+    cmd,
+    undefined,
+    randomUUID(),
+    beforeAnotherDeal.version,
+  );
+  await one.post("deal.work", cmd, 409);
   let won = (await root.load()).deals.find((t) => t.id === deal);
   assert.equal(won.value, 1000000);
   assert.equal(won.income, undefined);
@@ -407,6 +423,15 @@ try {
     ids: [person],
     status: "present",
   });
+  await root.post(
+    "attendance.end",
+    { event, markMissing: true, absentIds: [person] },
+    409,
+  );
+  assert.equal(
+    (await member.load()).invites.find((i) => i.event === event).attendance,
+    "present",
+  );
   await root.post("attendance.end", { event });
   await root.post("attendance.mark", {
     event,
@@ -669,7 +694,34 @@ try {
   assert.equal(result2.meetings.length, 0);
   assert.equal(result2.needs.length, 0);
   await switched.send("session", undefined, 401);
+  const pending = (
+    await root.post("member.add", {
+      people: [
+        { name: "Pending", language: "th", contact: "pending@c2t.test" },
+      ],
+    })
+  ).id;
+  const checkBatch = await root.load();
+  await root.post(
+    "member.review",
+    { ids: [pending, person], status: "approved" },
+    400,
+  );
+  await root.post(
+    "member.review",
+    { ids: [pending, pending], status: "approved" },
+    400,
+  );
+  await one.post("member.review", { ids: [pending], status: "approved" }, 403);
   const beforeRestart = await root.load();
+  assert.equal(beforeRestart.version, checkBatch.version);
+  assert.equal(
+    beforeRestart.people.find((p) => p.id === pending).status,
+    "pending",
+  );
+  console.log(
+    "Stale attendance, mixed registrations and same-deal edits were blocked",
+  );
   if (process.env.C2T_ROLLBACK_TEST) {
     await app.close();
     app = undefined;
@@ -701,6 +753,9 @@ try {
   console.log(
     "Shared member identity across two isolated enrolments and logout",
   );
+}
+try {
+  await run();
 } finally {
   if (app) await app.close();
   await db.end();
