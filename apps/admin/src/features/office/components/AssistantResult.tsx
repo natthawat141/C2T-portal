@@ -217,7 +217,10 @@ function NextSteps() {
     can("draft.save") &&
     can("event.save") &&
     d.cohort.state !== "alumni";
-  const kinds = (nextDrafts[topic] ?? []).filter(
+  const suggestedKinds: WorkKind[] = answer.overdueOnly
+    ? [topic === "team_workload" ? "task.remind" : "task.progress"]
+    : (nextDrafts[topic] ?? []);
+  const kinds = suggestedKinds.filter(
     (kind) =>
       canPlan(d.context, kind) &&
       !planFields(d, { kind, values: {} }).some(
@@ -225,6 +228,7 @@ function NextSteps() {
       ),
   );
   if (
+    !answer.overdueOnly &&
     topic === "team_workload" &&
     !kinds.length &&
     !d.people.some((x) => x.status === "approved")

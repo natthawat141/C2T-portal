@@ -486,6 +486,22 @@ button.helper-row:hover,
     width: 100%;
   }
 }
+@container ai (max-width: 445px) {
+  .helper-layout .ask-guide,
+  .helper-layout .ask-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .helper-layout :is(.ask-guide, .ask-actions) .mantine-Button-root {
+    padding-inline: 8px;
+    min-height: 44px;
+  }
+  :is(.ask-guide, .ask-actions) > button:only-of-type,
+  .ask-guide:has(> button:nth-of-type(3)) > button:first-of-type {
+    grid-column: 1 / -1;
+  }
+}
 @container ai (max-width: 365px) {
   .ask-fields {
     grid-template-columns: 1fr;

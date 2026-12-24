@@ -455,6 +455,9 @@ export default function Workspace({
     suggested && permitted.includes(suggested)
       ? workForms[suggested].title
       : undefined;
+  const onlyRead = reads.length === 1 ? reads[0] : undefined;
+  const otherDrafts =
+    canEvent || canRoll || permitted.some((kind) => kind !== suggested);
   const composer = (
     <form
       className="helper-ask"
@@ -487,7 +490,7 @@ export default function Workspace({
                   : list
                     ? "ระบุชื่อร่างที่ต้องการตรวจ…"
                     : newThread
-                      ? "ถามเรื่องงาน หรือบอกสิ่งที่ต้องการให้ร่าง…"
+                      ? "ถามเรื่องงานหรือให้ช่วยร่าง…"
                       : "ถามต่อได้เลย…"
           }
           onKeyDown={(e) => {
@@ -724,35 +727,54 @@ export default function Workspace({
                         <MantineButton
                           onClick={() => startDraft("ร่าง " + suggestedTitle)}
                         >
-                          {suggestedTitle}
+                          {suggested === "deal.work"
+                            ? "ร่างผลดีล"
+                            : suggested === "member.note"
+                              ? "ร่างบันทึก CRM"
+                              : suggested === "member.review"
+                                ? "เตรียมรายชื่อรอตรวจ"
+                                : suggestedTitle}
                         </MantineButton>
                       )}
-                      {reads.length > 0 && (
-                        <Menu position="bottom-start" width={230}>
-                          <Menu.Target>
-                            <MantineButton
-                              variant="default"
-                              rightSection={<ChevronDown size={14} />}
-                            >
-                              ดูข้อมูล
-                            </MantineButton>
-                          </Menu.Target>
-                          <Menu.Dropdown
-                            mah="45dvh"
-                            style={{ overflowY: "auto" }}
-                          >
-                            {reads.map((t) => (
-                              <Menu.Item
-                                key={t.name}
-                                onClick={() => void run(t.name, t.title)}
+                      {onlyRead ? (
+                        <MantineButton
+                          variant="default"
+                          onClick={() =>
+                            void run(onlyRead.name, onlyRead.title)
+                          }
+                        >
+                          {onlyRead.name === "active_deals"
+                            ? "ดูข้อมูลดีล"
+                            : onlyRead.title}
+                        </MantineButton>
+                      ) : (
+                        reads.length > 0 && (
+                          <Menu position="bottom-start" width={230}>
+                            <Menu.Target>
+                              <MantineButton
+                                variant="default"
+                                rightSection={<ChevronDown size={14} />}
                               >
-                                {t.title}
-                              </Menu.Item>
-                            ))}
-                          </Menu.Dropdown>
-                        </Menu>
+                                ดูข้อมูล
+                              </MantineButton>
+                            </Menu.Target>
+                            <Menu.Dropdown
+                              mah="45dvh"
+                              style={{ overflowY: "auto" }}
+                            >
+                              {reads.map((t) => (
+                                <Menu.Item
+                                  key={t.name}
+                                  onClick={() => void run(t.name, t.title)}
+                                >
+                                  {t.title}
+                                </Menu.Item>
+                              ))}
+                            </Menu.Dropdown>
+                          </Menu>
+                        )
                       )}
-                      {draftMenu}
+                      {otherDrafts && draftMenu}
                     </Group>
                   )}
                 </section>
