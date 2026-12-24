@@ -37,7 +37,7 @@ export async function storeCaseFile(
     "." +
     ext;
   await c.tx
-    .$executeRaw`INSERT INTO OfficeFile(id,scope,caseId,public,fileName,mime,body) VALUES (${id},${c.cohort},${caseId},${Number(visible)},${name},${mime},${bytes})`;
+    .$executeRaw`INSERT INTO "OfficeFile"(id,scope,"caseId","public","fileName",mime,body) VALUES (${id},${c.cohort},${caseId},${visible},${name},${mime},${bytes})`;
   return { id, name, size: bytes.length, mime } satisfies OfficeAttachment;
 }
 export async function readCaseFile(c: Ctx, id: string) {
@@ -45,7 +45,7 @@ export async function readCaseFile(c: Ctx, id: string) {
     (
       await c.tx.$queryRaw<
         { caseId: string; public: number; fileName: string; mime: string }[]
-      >`SELECT caseId,public,fileName,mime FROM OfficeFile WHERE id=${id} AND scope=${c.cohort}`
+      >`SELECT "caseId","public","fileName",mime FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
   if (row.caseId.startsWith("post.")) {
@@ -71,7 +71,7 @@ export async function readCaseFile(c: Ctx, id: string) {
     (
       await c.tx.$queryRaw<
         { body: Uint8Array }[]
-      >`SELECT body FROM OfficeFile WHERE id=${id} AND scope=${c.cohort}`
+      >`SELECT body FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
   return { ...row, body: Buffer.from(body.body) };

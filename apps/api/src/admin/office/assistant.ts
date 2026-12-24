@@ -1,3 +1,4 @@
+import { officialTopics } from "./rooms.js";
 import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
 import type {
   AssistantResult,
@@ -9,6 +10,8 @@ import { reviewConversation } from "./direct.js";
 import { check, type Ctx } from "./facts.js";
 
 const catalog = {
+  official_topics: "หัวข้อในห้องทางการ",
+  crm_summary: "สรุปงานดูแลสมาชิก",
   my_tasks: "งานที่ต้องทำก่อน",
   team_workload: "ภาระงานของทีม",
   open_cases: "เคสบริการที่ยังเปิด",
@@ -51,6 +54,8 @@ export function toolsFor(a: OfficeContext) {
   ) {
     names.push("chat_summary");
   }
+  if (["X", "L"].includes(a.role)) names.push("official_topics");
+  if (can("needs")) names.push("crm_summary");
   names.push("my_scope");
   return names.map((name) => ({ name, title: catalog[name] }));
 }
@@ -66,6 +71,8 @@ const compact = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 220);
 // Match the subject before modifiers like today or overdue. A fuzzy match on
 // common Thai syllables can silently fetch a completely unrelated dataset.
 function match(text: string): Action | undefined {
+  if (/ห้องทางการ|หัวข้อแชต|official topics/i.test(text)) return "official_topics";
+  if (/CRM|สรุปงานดูแล|สรุปคำขอ/i.test(text)) return "crm_summary";
   if (waitingChatQuestion(text)) return "chat_waiting";
   if (/เคส|คำขอบริการ|รอความช่วยเหลือ|helpdesk|tickets?|\bcases?\b/i.test(text))
     return "open_cases";
@@ -172,6 +179,52 @@ export async function assist(
         ? items
         : items.slice(0, 6),
   });
+  if (action === "official_topics" || action === "crm_summary")
+    await c.tx.staffAction.create({
+      data: {
+        administratorId: a.id,
+        cohortId: c.cohort,
+        grantId: a.grant,
+        action: "assistant." + action,
+        entityId: c.cohort,
+        permission: a.role,
+        reason: title,
+      },
+    });
+  if (action === "official_topics") {
+    const labels = await officialTopics(c);
+    return {
+      ...summary(
+        !labels
+          ? "Root เปิดสรุปได้หลังแจ้งสมาชิกในรุ่นแล้ว"
+          : labels.length
+            ? "สรุปจากคำที่สมาชิกอย่างน้อย 3 คนกล่าวถึงในห้องรุ่นและกลุ่มทางการหลังแจ้งสมาชิก โปรดตรวจสอบก่อนใช้"
+            : "ยังไม่มีหัวข้อที่สมาชิกอย่างน้อย 3 คนกล่าวถึง",
+        (labels ?? []).map((label) => ({ label, detail: "หัวข้อที่พบร่วมกัน" })),
+      ),
+      localOnly: true,
+    };
+  }
+  if (action === "crm_summary") {
+    const waiting = d.needs.filter((n) => n.callback && n.status === "pending");
+    const ready = d.needs.filter((n) => n.status === "ready" && n.consent);
+    return {
+      ...summary(
+        "จาก CRM · ขอให้ติดต่อกลับ " +
+          waiting.length +
+          " เรื่อง · อนุญาตแล้วรอส่ง " +
+          ready.length +
+          " เรื่อง ตรวจสอบก่อนติดตาม",
+        [...waiting, ...ready].map((n) => ({
+          label: n.subject,
+          detail: n.status === "ready" ? "อนุญาตแล้ว" : "รอติดต่อกลับ",
+          page: "needs" as const,
+          id: n.id,
+        })),
+      ),
+      localOnly: true,
+    };
+  }
   if (roomAction) {
     const t = d.chat?.threads.find(
       (r) => r.id === input.room && r.kind === "direct",

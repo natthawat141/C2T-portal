@@ -56,6 +56,8 @@ const commandIcons: Partial<Record<string, LucideIcon>> = {
   grades: GraduationCap,
   staff: UserCog,
   chat_summary: MessagesSquare,
+  official_topics: MessagesSquare,
+  crm_summary: ListChecks,
   chat_waiting: MessagesSquare,
   survey_responses: ChartNoAxesCombined,
   my_scope: ShieldCheck,

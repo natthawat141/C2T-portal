@@ -95,6 +95,12 @@ async function rpc<T>(
   return result?.result;
 }
 export const api = {
+  requestCode: (scope: "admin" | "member", contact: string) =>
+    request<{ localCode?: string }>(`auth/${scope}/request`, undefined, {
+      contact,
+    }),
+  verifyCode: (scope: "admin" | "member", contact: string, code: string) =>
+    request<WorkSession>(`auth/${scope}/verify`, undefined, { contact, code }),
   authConfig: () =>
     request<{ review: boolean; staffProviderConfigured: boolean }>(
       "auth/config",

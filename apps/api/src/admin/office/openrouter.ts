@@ -8,6 +8,7 @@ export const models = [
 ] as const;
 export type Model = (typeof models)[number];
 export function routerKey() {
+  if (process.env.C2T_POSTGRES_URL) return undefined;
   return (
     process.env.OPENROUTER_API_KEY || process.env.open_router_api_key
   )?.trim();

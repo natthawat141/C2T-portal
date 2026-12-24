@@ -1,3 +1,4 @@
+import { portalDb, PostgresDatabase } from "./postgres.js";
 import {
   Injectable,
   Module,
@@ -24,5 +25,13 @@ export class Database
   }
 }
 
-@Module({ providers: [Database], exports: [Database] })
+@Module({
+  providers: [
+    {
+      provide: Database,
+      useFactory: () => (portalDb() ? new PostgresDatabase() : new Database()),
+    },
+  ],
+  exports: [Database],
+})
 export class DatabaseModule {}

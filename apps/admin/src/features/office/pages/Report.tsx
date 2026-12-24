@@ -1395,7 +1395,8 @@ export function Report() {
                     : compare
                       ? "ข้อมูลสรุป"
                       : "อนุมัติแล้ว " + d.cohort.count + " คน"}{" "}
-                · ข้อมูลสาธิต ณ {dateTime(d.now)} น. (ไทย)
+                · {import.meta.env.MODE === "portal" ? "ข้อมูล ณ" : "ข้อมูลสาธิต ณ"}{" "}
+                {dateTime(d.now)} น. (ไทย)
               </span>
             </div>
             {range && <Scope />}

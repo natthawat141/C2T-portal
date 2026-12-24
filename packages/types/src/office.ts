@@ -60,6 +60,10 @@ export type WorkSession = {
   contexts: OfficeContext[];
 };
 export type Course = {
+  operationsOwner?: string;
+  scoreMode?: "during" | "hidden" | "end";
+  scoreReleased?: boolean;
+  topicSummary?: boolean;
   id: string;
   label: string;
   number: number;
@@ -151,6 +155,7 @@ export type AudienceRow = {
 };
 export type PublicationPreview = { rows: AudienceRow[]; fingerprint: string };
 export type Meeting = {
+  publishedAt?: string;
   series?: string;
   contact?: string;
   material?: string;
@@ -267,6 +272,12 @@ export type CaseItem = {
   type: string;
 };
 export type Need = {
+  due?: string;
+  recipient?: string;
+  recipientName?: string;
+  via?: "portal" | "call" | "chat";
+  recordedBy?: string;
+  confirmedAt?: string;
   memberRequest?: string;
   round?: string;
   id: string;
@@ -320,6 +331,7 @@ export type Deal = {
   partnerNote?: string;
   value?: number;
   income?: number;
+  receipts?: { amount: number; evidence: string; at: string; by: string }[];
   loss?: string;
   contactAllowed?: boolean;
   history: Timeline[];

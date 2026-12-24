@@ -44,6 +44,9 @@ export class OtpService {
       throw new HttpException("OTP_EMAIL_REQUIRED", 422);
     const eligible =
       local ||
+      (scope === "admin" &&
+        contact === process.env.C2T_FIRST_ROOT?.trim().toLowerCase() &&
+        !(await this.db.administrator.count())) ||
       (scope === "admin"
         ? !!(await this.db.administrator.findFirst({
             where: { contact, enabled: true },

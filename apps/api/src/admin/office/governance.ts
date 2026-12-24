@@ -256,12 +256,58 @@ export async function governance(
   if (key === "staff.create") {
     const contact = p.text("contact", 120).toLowerCase();
     assert(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact), "กรุณาตรวจอีเมลเจ้าหน้าที่");
-    assert(
-      !(await tx.administrator.findUnique({ where: { contact } })),
-      "อีเมลนี้มีบัญชีแล้ว",
-    );
-    const account = await tx.administrator.create({ data: { contact } });
-    sys.set("name", account.id, p.text("name", 120));
+    const existing = await tx.administrator.findUnique({
+      where: { contact },
+      include: { grants: { where: { state: "active" } } },
+    });
+    if (existing) {
+      check(
+        a.role === "X" &&
+          a.id !== existing.id &&
+          existing.enabled &&
+          !sys.get("trust", existing.id),
+        "เลือกบัญชีปกติที่เปิดใช้งาน",
+      );
+      assert(
+        !!p.raw.role && !existing.grants.some((g) => g.cohortId === cohort),
+        "มีบัญชีหรือหน้าที่ในรุ่นนี้แล้ว",
+      );
+      check(
+        existing.grants.every((g) => (g.role === "B") === (p.raw.role === "B")),
+        "แยกบัญชี BD ออกจากทีมภายใน",
+      );
+    }
+    const account =
+      existing ?? (await tx.administrator.create({ data: { contact } }));
+    if (!existing) sys.set("name", account.id, p.text("name", 120));
+    if (
+      !existing &&
+      a.role === "X" &&
+      process.env.C2T_POSTGRES_URL &&
+      !p.raw.role &&
+      contact === process.env.C2T_BACKUP_ROOT?.trim().toLowerCase()
+    ) {
+      check(p.bool("backup"), "ยืนยันการมอบหมาย Root สำรอง");
+      sys.set("trust", account.id, { role: "X" });
+      return { id: account.id, message: "เปิดบัญชี Root สำรองตามรายชื่อที่กำหนดแล้ว" };
+    }
+    check(!p.bool("backup"), "บัญชีนี้ไม่อยู่ในรายชื่อ Root สำรอง");
+    if (p.has("role") && p.raw.role) {
+      check(a.role === "X");
+      const role = p.one("role", ["R", "B", "D", "P"]);
+      await tx.staffGrant.create({
+        data: {
+          administratorId: account.id,
+          role,
+          cohortId: cohort,
+          team: role === "R" ? "main" : null,
+          state: "active",
+          reason: "Root มอบหมายในรุ่นนี้",
+          appliedBy: a.id,
+        },
+      });
+      return { id: account.id, message: "สร้างบัญชีและมอบหมายหน้าที่ในรุ่นนี้แล้ว" };
+    }
     return { id: account.id, message: "สร้างบัญชีแล้ว ต้องอนุมัติบทบาทก่อนเข้าถึงข้อมูล" };
   }
   if (key === "staff.suspend" || key === "staff.restore") {

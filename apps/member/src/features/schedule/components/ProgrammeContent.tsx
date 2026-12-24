@@ -225,6 +225,17 @@ export function DownloadDocument({
   const copy = memberCopy[language];
   const [status, setStatus] = useState<"idle" | "pending" | "error">("idle");
 
+  if (document.href?.startsWith("https://"))
+    return (
+      <a
+        className="inline-flex min-h-11 items-center text-cuw-blue underline"
+        href={document.href}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        {{ th: "เปิดเอกสาร", en: "Open material", zh: "打开资料" }[language]}
+      </a>
+    );
   async function download() {
     setStatus("pending");
     try {

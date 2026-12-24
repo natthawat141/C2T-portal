@@ -71,7 +71,7 @@ export function OfficeNotices({ compact }: { compact: boolean }) {
             {!compact &&
               requests.map((n) => {
                 const pendingConsent = n.status === "consent";
-                const expired = !n.until || Date.parse(n.until) <= Date.now();
+                const expired = !!n.until && Date.parse(n.until) <= Date.now();
                 return (
                   <article
                     key={n.id}
@@ -86,14 +86,35 @@ export function OfficeNotices({ compact }: { compact: boolean }) {
                       )}
                     </p>
                     <p className="whitespace-pre-wrap">{n.shared}</p>
+                    {n.recipientName && (
+                      <p>
+                        {t(
+                          "ผู้รับ BD ภายนอก",
+                          "External BD recipient",
+                          "外部业务接收人",
+                        )}{" "}
+                        · {n.recipientName} ·{" "}
+                        {n.via === "call"
+                          ? t("โทรศัพท์", "Phone", "电话")
+                          : n.via === "chat"
+                            ? t("แชต", "Chat", "聊天")
+                            : "Portal"}
+                      </p>
+                    )}
                     {pendingConsent ? (
                       <>
                         <p>
-                          {t(
-                            "ให้ทีมธุรกิจติดต่อเรื่องนี้ได้ 30 วัน ถอนการอนุญาตได้ที่นี่",
-                            "Allow contact about this request for 30 days. You can withdraw here.",
-                            "授权业务团队就此事联系您 30 天，您可在此撤回授权。",
-                          )}
+                          {n.recipientName
+                            ? t(
+                                "ส่งชื่อ ช่องทางติดต่อ หัวข้อและสรุปนี้ให้ผู้รับข้างต้น ถอนการอนุญาตได้ที่นี่ระหว่างดำเนินเรื่อง",
+                                "Share your name, contact, topic and summary with this recipient. Withdraw here while active.",
+                                "向该接收人提供姓名、联系方式、主题和摘要，办理期间可在此撤回。",
+                              )
+                            : t(
+                                "ให้ทีมธุรกิจติดต่อเรื่องนี้ได้ 30 วัน ถอนการอนุญาตได้ที่นี่",
+                                "Allow contact about this request for 30 days. You can withdraw here.",
+                                "授权业务团队就此事联系您 30 天，您可在此撤回授权。",
+                              )}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <Button
@@ -121,13 +142,18 @@ export function OfficeNotices({ compact }: { compact: boolean }) {
                       </p>
                     ) : (
                       <>
-                        <p>
-                          {t("อนุญาตถึง", "Allowed until", "授权截至")}{" "}
-                          {new Date(n.until!).toLocaleString(
-                            memberLocale[language],
-                            { timeZone: "Asia/Bangkok", timeZoneName: "short" },
-                          )}
-                        </p>
+                        {n.until && (
+                          <p>
+                            {t("อนุญาตถึง", "Allowed until", "授权截至")}{" "}
+                            {new Date(n.until!).toLocaleString(
+                              memberLocale[language],
+                              {
+                                timeZone: "Asia/Bangkok",
+                                timeZoneName: "short",
+                              },
+                            )}
+                          </p>
+                        )}
                         <Button
                           variant="outline"
                           disabled={!!pending}

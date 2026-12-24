@@ -1,7 +1,8 @@
 import { PortalApiError } from "@c2t/api-client";
 import type { OfficeContext, OfficeData, WorkSession } from "@c2t/types/office";
 
-export const officeMode = import.meta.env.MODE === "office";
+export const officeMode =
+  import.meta.env.MODE === "office" || import.meta.env.MODE === "portal";
 let active: Promise<OfficeContext> | undefined;
 let reading: Promise<OfficeData> | undefined;
 let contexts: OfficeContext[] = [];
@@ -12,10 +13,12 @@ const choice = "c2t.member.enrollment";
 async function identify() {
   const { api } = await import("@c2t/api-client/office");
   const url = new URL(location.href);
-  const id = url.searchParams.get("as");
+  const id =
+    import.meta.env.MODE === "portal" ? null : url.searchParams.get("as");
   if (id !== null && !/^c\d+-e\d+$/.test(id)) throw new PortalApiError(403);
   const session: WorkSession = id ? await api.login(id) : await api.me();
-  if (!session.review) throw new PortalApiError(403);
+  if (session.review !== (import.meta.env.MODE === "office"))
+    throw new PortalApiError(403);
   contexts = session.contexts.filter((c) => c.role === "M");
   const selected = id || sessionStorage.getItem(choice);
   const member =

@@ -81,7 +81,11 @@ export function NetworkNav({ onSelect }: { onSelect: MemberTabPress }) {
       Icon: UsersRound,
       active: pathname === "/group",
     },
-  ].filter((link) => link.href !== "/group" || group);
+  ].filter(
+    (link) =>
+      (link.href !== "/group" || group) &&
+      !(import.meta.env.MODE === "portal" && link.href === "/feed"),
+  );
   const current = links.find((link) => link.active);
   if (!current) return null;
   return (

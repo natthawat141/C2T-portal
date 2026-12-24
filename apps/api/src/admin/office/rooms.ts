@@ -396,6 +396,29 @@ export function roomSnapshot(
     reports: viewReports(c),
   };
 }
+export async function officialTopics(c: Ctx) {
+  check(["X", "L"].includes(c.a.role));
+  const since = meta(c.f).topicSummary && c.f.get<string>("topics", "since");
+  if (!since) return;
+  const d = await directory(c);
+  const rows = roomList(c, d)
+    .filter((room) => room.kind === "main" || room.kind === "class")
+    .flatMap((room) => policy(c, d, room).messages)
+    .filter(
+      (x) => !x.staff && !x.hidden && x.at >= since && d.people.has(x.by),
+    );
+  const categories = [
+    ["วันเวลาและสถานที่", /เวลา|ที่ไหน|ตาราง|schedule|场地|时间|地点/i],
+    ["เอกสารการเรียน", /เอกสาร|สไลด์|slides?|materials?|文件|资料/i],
+    ["การเดินทาง", /เดินทาง|จอดรถ|เที่ยวบิน|transport|parking|交通|停车/i],
+    ["ความร่วมมือทางธุรกิจ", /พันธมิตร|คู่ค้า|จับคู่|partner|合作|对接/i],
+  ] as const;
+  return categories.flatMap(([label, pattern]) =>
+    new Set(rows.filter((x) => pattern.test(x.text)).map((x) => x.by)).size >= 3
+      ? [label]
+      : [],
+  );
+}
 export function roomMetrics(c: Ctx, d: Directory): Dimension[] {
   const main = roomList(c, d).filter((r) => r.kind !== "circle");
   const rows = c.f

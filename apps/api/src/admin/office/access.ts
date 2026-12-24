@@ -63,7 +63,7 @@ export const policies: Record<OfficeRole, Policy> = {
       manage.replace("case.claimLead ", ""),
       scores,
       auth,
-      "need.reassign grant.request grant.review deal.work deal.transfer deal.partner report.export root.takeover",
+      "need.reassign grant.request grant.review deal.work deal.transfer deal.income deal.partner score.release report.export root.takeover",
     ].join(" "),
   ),
   L: definition(
@@ -111,7 +111,7 @@ export const policies: Record<OfficeRole, Policy> = {
   ),
   P: definition(
     "Programme Admin",
-    "ดูแลทะเบียน ตาราง ห้องทางการ และแบบสำรวจ ไม่อ่านแชตส่วนตัวหรือแก้คะแนน",
+    "ดูแลทะเบียน ตาราง ห้องทางการ และแบบสำรวจ บันทึกร่างคะแนนตามที่ผู้บริหารแจ้ง",
     "work schedule members cohorts invitations attendance groups surveys notices chats community cards reviews report permissions",
     room + " " + roomAdmin + " " + programme + " grant.request report.export",
   ),
@@ -119,13 +119,13 @@ export const policies: Record<OfficeRole, Policy> = {
     "Programme Director",
     "ดูข้อมูลการเรียน ประเมินและรับรองผล ไม่มีสิทธิ์ตอบแชตและสั่งงาน RM",
     director,
-    scores + " grant.request report.export",
+    scores + " score.release grant.request report.export",
   ),
   B: definition(
     "Business Development",
     "เปิดเฉพาะข้อมูลที่สมาชิกให้ส่งต่อ รับดีล นัดครั้งต่อไป คืนเรื่อง หรือปิดผล",
     "deals report",
-    "deal.work deal.transfer deal.partner",
+    "deal.work",
   ),
   E: definition(
     "Evaluator",
@@ -202,6 +202,7 @@ export async function workSession(
   identity: Identity,
 ): Promise<WorkSession> {
   const contexts: OfficeContext[] = [];
+  const scoreScopes = new Set<string>();
   const user = identity.staff ?? identity.enrollment!;
   let name = sys.get<string>("name", user) ?? "";
   const scope = (
@@ -249,8 +250,14 @@ export async function workSession(
       if (special.role === "X")
         for (const c of await tx.cohort.findMany({
           orderBy: { number: "asc" },
-        }))
+        })) {
           scope("X", "root:" + c.id, c.id);
+          const configured = (process.env.C2T_SCORE_PUBLISHERS ?? "")
+            .split(",")
+            .map((v) => v.trim().toLowerCase());
+          if (configured.includes(c.number + "=" + staff.contact.toLowerCase()))
+            scoreScopes.add(c.id);
+        }
       if (special.role === "Y" && special.cohort)
         scope("Y", "partner:" + user, special.cohort);
     }
@@ -266,6 +273,37 @@ export async function workSession(
           language: g.queue ?? undefined,
           task: g.taskId ?? undefined,
         });
+    }
+  }
+  if (process.env.C2T_POSTGRES_URL) {
+    for (const ctx of contexts) {
+      if (ctx.role === "P") {
+        ctx.pages = [...ctx.pages, "scores"];
+        ctx.actions = [...ctx.actions, "score.save"];
+      }
+      ctx.pages = ctx.pages.filter(
+        (p) => p !== "community" && !(ctx.role === "B" && p === "team"),
+      );
+      ctx.actions = ctx.actions.filter(
+        (action) =>
+          !action.startsWith("post.") &&
+          !action.startsWith("member.post") &&
+          action !== "deal.partner" &&
+          !(ctx.role === "B" && action.startsWith("internal.")) &&
+          !(
+            ctx.role === "X" &&
+            !scoreScopes.has(ctx.cohort) &&
+            [
+              "score.release",
+              "score.publish",
+              "score.revise",
+              "grade.certify",
+              "team.release",
+              "team.confirm",
+              "review.decide",
+            ].includes(action)
+          ),
+      );
     }
   }
   if (!contexts.length)
@@ -287,6 +325,7 @@ export function allow(actor: OfficeContext, action: string) {
 /** Academic corrections require a deliberate reopen. Member care, appeals and
  * replacing a lost certificate are independent of the teaching calendar. */
 export const academicWrite = (action: string) =>
+  action !== "score.release" &&
   /^(draft|event|group|score|team|grade|attendance|survey|poll)\.|^member\.(rsvp|checkin|survey|add|review|move)$/.test(
     action,
   );

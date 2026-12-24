@@ -207,12 +207,19 @@ export function pipeline(
   const needs = f.list<Need>("need");
   const deals = rows.map((row) => {
     const m = f.get<DealMeta>("deal", row.id);
-    // The unassigned queue is visible to BD for claiming work, but the
-    // financials from a previous owner's notes must not affect its totals.
     return {
       ...row,
       stage: m?.stage ?? row.stage,
-      meta: scope === "B" && !row.ownerId ? undefined : m,
+      meta:
+        !m || (scope === "B" && !row.ownerId)
+          ? undefined
+          : {
+              ...m,
+              income:
+                scope === "X"
+                  ? f.get<{ amount: number }>("income", row.id)?.amount
+                  : undefined,
+            },
     };
   });
   const unique = (xs: string[]) => new Set(xs).size;
@@ -312,7 +319,7 @@ export function pipeline(
     ["income", "รายรับ C2T ที่ยืนยัน", won],
   ] as const) {
     const known = items.filter((x) => typeof x.meta?.[field] === "number");
-    if (scope === "L") continue;
+    if (scope === "L" || (field === "income" && scope !== "X")) continue;
     if (known.length)
       business.push({
         id: name,

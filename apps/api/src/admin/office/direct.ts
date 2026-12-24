@@ -13,6 +13,7 @@ import {
   found,
   fresh,
   extra,
+  meta,
   assignedTo,
   now,
   uid,
@@ -66,7 +67,8 @@ function rights(c: Ctx, e: RecordRow) {
     scoped ||
     current?.grant === a.grant ||
     shared?.id === a.grant ||
-    (!agent && a.role === "L");
+    (!agent &&
+      (a.role === "L" || (a.role === "X" && !!meta(f).operationsOwner)));
   return {
     self,
     scoped,

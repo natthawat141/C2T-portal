@@ -582,6 +582,8 @@ export async function learning(
     if (kind === "appeal")
       assert(
         meta(f).features.includes("scores") &&
+          meta(f).scoreMode !== "hidden" &&
+          (meta(f).scoreMode !== "end" || meta(f).scoreReleased) &&
           (f.get<PersonalMark>("personalScore", keyFor(event, a.id))
             ?.published !== undefined ||
             !!(await tx.classMark.findFirst({

@@ -117,7 +117,7 @@ export function publicDeal(
       !!meta.partnerUntil &&
       Date.parse(meta.partnerUntil) > Date.now()
     );
-  if (a.role === "B") return !owner || owner === a.id;
+  if (a.role === "B") return !!owner && owner === a.id;
   return a.role === "X" || (["R", "L"].includes(a.role) && allowedPerson);
 }
 async function accessDetails(c: Ctx, d: OfficeData) {
@@ -274,6 +274,13 @@ export async function project(
   )) {
     const row =
       id === cohort ? course : await describe(tx, await Facts.load(tx, id));
+    if (
+      is("M") &&
+      (row.scoreMode === "hidden" ||
+        (row.scoreMode === "end" && !row.scoreReleased))
+    )
+      row.features = row.features.filter((v) => v !== "scores");
+    if (is("M", "B", "Y")) delete row.operationsOwner;
     courses.push(
       is("S", "C", "R", "B", "H", "Y", "E", "M")
         ? {
@@ -392,12 +399,12 @@ export async function project(
     (s) =>
       is("X", "L", "P") ||
       (is("H") && s.team === a.team) ||
-      (is("R") && s.id === a.grant) ||
+      (is("R") && (s.id === a.grant || s.role === "B")) ||
       (is("M") && s.id === people.get(a.id)?.rmGrantId) ||
-      (is("B") && s.role === "B") ||
+      (is("B") && s.account === a.id) ||
       (is("C") && s.id === a.grant),
   );
-  if (is("X", "B"))
+  if (is("X"))
     for (const p of await tx.administrator.findMany({
       where: { enabled: true },
     })) {
@@ -483,6 +490,7 @@ export async function project(
   const meetings = sessions.map((e): Meeting => ({
     id: e.id,
     title: e.title,
+    publishedAt: e.publishedAt?.toISOString(),
     venue: e.venue,
     description: e.description,
     starts: e.startsAt.toISOString(),
@@ -497,6 +505,7 @@ export async function project(
       (is("H", "C", "R") && e.state !== "draft") ||
       (memberRole &&
         e.state !== "draft" &&
+        e.state !== "cancelled" &&
         f.get("invite", keyFor(e.id, a.id))),
   );
   if (a.actions.includes("draft.save"))
@@ -538,7 +547,9 @@ export async function project(
         !h.caseId &&
         !h.deal &&
         (memberRole
-          ? h.visible && h.person === a.id
+          ? h.visible &&
+            h.person === a.id &&
+            (course.features.includes("scores") || h.type !== "score")
           : is("C")
             ? h.owner === a.grant && eligible(h.person)
             : allowed.has(h.person) &&
@@ -631,12 +642,23 @@ export async function project(
       )
       .map((n) =>
         memberRole
-          ? { ...n, description: "", owner: "", consentBy: undefined }
+          ? {
+              ...n,
+              description: "",
+              owner: "",
+              consentBy: undefined,
+              recordedBy: undefined,
+              recipient: undefined,
+            }
           : n,
       );
   const deals = await tx.businessDeal.findMany({
     include: { brief: is("X", "B") },
-    where: { officeManaged: true, enrollment: { cohortId: cohort } },
+    where: {
+      officeManaged: true,
+      enrollment: { cohortId: cohort },
+      ...(is("B") ? { ownerId: a.id } : {}),
+    },
     orderBy: { updatedAt: "desc" },
   });
   if (can("deals"))
@@ -650,12 +672,24 @@ export async function project(
       const contact = !!(
         m.contactAllowed &&
         need.consent &&
-        need.until &&
-        Date.parse(need.until) > Date.now()
+        (need.until
+          ? Date.parse(need.until) > Date.now()
+          : !!need.recipient && need.recipient === t.ownerId) &&
+        !["won", "lost", "withdrawn"].includes(m.stage ?? t.stage)
       );
       const person = people.get(t.enrollmentId);
       const partner = is("Y");
-      if ((partner || is("B")) && !contact) continue;
+      if (
+        (partner || is("B")) &&
+        !contact &&
+        !(
+          is("B") &&
+          need.consent &&
+          need.status === "closed" &&
+          ["won", "lost"].includes(m.stage ?? t.stage)
+        )
+      )
+        continue;
       if (person?.status !== "approved") {
         if (partner) continue;
         data.deals.push({
@@ -678,19 +712,14 @@ export async function project(
         });
         continue;
       }
-      // Returned-to-queue deals may have a previous owner's financial notes.
-      // Show the shared referral until another BD explicitly takes ownership.
-      const queued = is("B") && !t.ownerId;
       const privateDeal = is("X") || (is("B") && t.ownerId === a.id);
-      const history = queued
-        ? []
-        : log.filter(
-            (h) =>
-              h.deal === t.id &&
-              (partner
-                ? h.type === "partner" && h.owner === a.id
-                : privateDeal || h.visible),
-          );
+      const history = log.filter(
+        (h) =>
+          h.deal === t.id &&
+          (partner
+            ? h.type === "partner" && h.owner === a.id
+            : privateDeal || h.visible),
+      );
       data.deals.push({
         id: t.id,
         person: partner || is("B") ? "" : t.enrollmentId,
@@ -699,18 +728,14 @@ export async function project(
           : !is("B") || contact
             ? (person?.member.displayName ?? "")
             : "ปิดข้อมูลติดต่อ",
-        contact:
-          partner || queued || !contact ? "" : (person?.member.contact ?? ""),
+        contact: partner || !contact ? "" : (person?.member.contact ?? ""),
         topic: partner ? "งานที่ได้รับมอบหมาย" : t.topic,
         description: partner ? (m.partnerNote ?? "") : m.description,
         owner: partner ? "" : (t.ownerId ?? ""),
         assigned: partner ? "" : findName(t.ownerId ?? ""),
         stage: m.stage ?? t.stage,
-        next: partner || queued ? "" : (t.nextStep ?? ""),
-        due:
-          partner || (queued && t.version > 1)
-            ? ""
-            : (t.nextAt?.toISOString() ?? ""),
+        next: partner ? "" : (t.nextStep ?? ""),
+        due: partner ? "" : (t.nextAt?.toISOString() ?? ""),
         updated: t.updatedAt.toISOString(),
         version: t.version,
         need: partner ? "" : m.need,
@@ -725,7 +750,21 @@ export async function project(
               partnerUntil: m.partnerUntil,
               partnerNote: m.partnerNote,
               value: m.value,
-              income: m.income,
+              income: is("X")
+                ? f.get<{ amount: number }>("income", t.id)?.amount
+                : undefined,
+              receipts: is("X")
+                ? f
+                    .list<{
+                      deal: string;
+                      amount: number;
+                      by: string;
+                      at: string;
+                      evidence: string;
+                    }>("incomeLog")
+                    .filter((r) => r.deal === t.id)
+                    .map((r) => ({ ...r, by: findName(r.by) }))
+                : undefined,
               loss: m.loss,
               contactAllowed: contact,
             }
@@ -738,7 +777,9 @@ export async function project(
   if (can("notices") || memberRole)
     data.notices = notices.filter((n) =>
       memberRole
-        ? n.person === a.id && ["sent", "read"].includes(n.status)
+        ? n.person === a.id &&
+          ["sent", "read"].includes(n.status) &&
+          (n.type !== "score" || course.features.includes("scores"))
         : allowed.has(n.person) &&
           (is("X") ||
             !["message", "ticket", "need", "deal", "score"].includes(n.type)),
@@ -816,7 +857,11 @@ export async function project(
   }
   const surveys = await readPolls(c);
   data.surveys = visiblePolls(c, surveys, allowed);
-  if (is("D", "X") || (memberRole && course.features.includes("scores"))) {
+  if (
+    is("D", "X") ||
+    (is("P") && can("scores")) ||
+    (memberRole && course.features.includes("scores"))
+  ) {
     data.gradebook = await gradebook(c, surveys);
     const board = data.gradebook.board;
     if (board)
@@ -833,7 +878,9 @@ export async function project(
       .list<Review>("review")
       .filter((r) =>
         memberRole
-          ? r.person === a.id
+          ? r.person === a.id &&
+            (course.features.includes("scores") ||
+              !["appeal", "score"].includes(r.kind))
           : is("P")
             ? !["appeal", "score"].includes(r.kind)
             : true,
@@ -843,7 +890,10 @@ export async function project(
       )
       .sort(byTime);
   }
-  if (can("community") || (memberRole && course.features.includes("community")))
+  if (
+    !process.env.C2T_POSTGRES_URL &&
+    (can("community") || (memberRole && course.features.includes("community")))
+  )
     data.posts = [...f.list<Post>("post"), ...sys.list<Post>("global")]
       .filter(
         (p) =>
@@ -1113,7 +1163,8 @@ export async function project(
           "พร้อมส่งต่อ",
           needs.filter(
             (n) =>
-              n.status === "ready" && Date.parse(n.until ?? "") > Date.now(),
+              n.status === "ready" &&
+              (n.until ? Date.parse(n.until) > Date.now() : !!n.recipient),
           ).length,
           needs.length,
           "needs",

@@ -252,7 +252,9 @@ export interface OfficeFeedScope {
 }
 
 function feedScope(data: OfficeData, me: Person): OfficeFeedScope {
-  const enabled = data.cohort.features.includes("community");
+  const enabled =
+    import.meta.env.MODE !== "portal" &&
+    data.cohort.features.includes("community");
   const team = group(data, me);
   return {
     enabled,
@@ -352,8 +354,24 @@ function read(path: string, data: OfficeData, me: Person) {
     case "/onboarding/draft":
       return null;
     case "/programme/sessions":
-    case "/programme/documents":
       return [];
+    case "/programme/documents":
+      return invitations(data, me).flatMap(({ meeting }) =>
+        meeting.material?.startsWith("https://") && meeting.publishedAt
+          ? [
+              {
+                id: meeting.id,
+                sessionId: meeting.id,
+                title: meeting.title,
+                description: new URL(meeting.material).hostname,
+                href: meeting.material,
+                fileName: "",
+                mimeType: "text/uri-list",
+                publishedAt: meeting.publishedAt,
+              },
+            ]
+          : [],
+      );
     case "/community/events":
       return events(data, me);
     case "/community/attendance":

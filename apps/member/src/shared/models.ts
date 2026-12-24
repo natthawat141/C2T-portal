@@ -1,5 +1,6 @@
 // Member-facing records. Keep HTTP, session storage and environment flags in the app.
 export interface ProgrammeDocument {
+  href?: string;
   id: string;
   title: string;
   description: string;

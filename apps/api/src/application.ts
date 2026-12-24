@@ -1,3 +1,7 @@
+import { resolve } from "node:path";
+import { static as serve } from "express";
+import { portalDb } from "./database/postgres.js";
+import { PortalModule } from "./portal.module.js";
 import "reflect-metadata";
 import {
   ArgumentsHost,
@@ -96,9 +100,21 @@ export function publicOrigin() {
 }
 export async function createApp() {
   const allowedOrigin = publicOrigin();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    logger: ["warn", "error"],
-  });
+  if (process.env.NODE_ENV === "production" && !portalDb())
+    throw Error("PostgreSQL is required in production");
+  if (
+    portalDb() &&
+    (process.env.C2T_OFFICE_REVIEW ||
+      (process.env.NODE_ENV === "production" &&
+        process.env.C2T_OTP_DELIVERY !== "resend"))
+  )
+    throw Error("Configure a real portal identity provider before launch");
+  const app = await NestFactory.create<NestExpressApplication>(
+    portalDb() ? PortalModule : AppModule,
+    {
+      logger: ["warn", "error"],
+    },
+  );
   return configureApp(app, allowedOrigin);
 }
 
@@ -106,7 +122,7 @@ export function configureApp(
   app: NestExpressApplication,
   allowedOrigin = publicOrigin(),
 ) {
-  app.useBodyParser("json", { limit: "256kb" });
+  app.useBodyParser("json", { limit: portalDb() ? "3mb" : "256kb" });
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");
     next();
@@ -127,7 +143,31 @@ export function configureApp(
     }
     next();
   });
+  const web = process.env.C2T_WEB_ROOT;
+  if (portalDb() && web) {
+    const root = resolve(web);
+    app.use(
+      "/admin",
+      serve(resolve(root, "admin"), { index: "office.html", redirect: false }),
+    );
+    app.use(serve(resolve(root, "member"), { index: "index.html" }));
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (
+        req.method !== "GET" ||
+        req.path.startsWith("/api") ||
+        !req.accepts("html") ||
+        req.path.includes(".")
+      )
+        return next();
+      return res.sendFile(
+        /^\/admin(\/|$)/.test(req.path)
+          ? "admin/office.html"
+          : "member/index.html",
+        { root },
+      );
+    });
+  }
   app.setGlobalPrefix("api/v1");
-  app.useGlobalFilters(new ProblemFilter(app.get(Database)));
+  if (!portalDb()) app.useGlobalFilters(new ProblemFilter(app.get(Database)));
   return app;
 }

@@ -762,12 +762,14 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       subject,
       description,
       callback: key === "member.feedback" || p.bool("callback"),
+      due: p.raw.due ? p.date("due", false, true) : undefined,
       consent: false,
       at: now(),
       source: a.role === "M" ? "member" : "rm",
       owner: e.rmGrantId ?? "",
       status: "pending",
     };
+    if (n.due) assert(n.callback, "ระบุว่าสมาชิกขอให้ติดต่อกลับก่อนลงนัด");
     await linkFromChat(c, p, person, "needs", id);
     f.set("need", id, n);
     addHistory(c, person, "need", "คำขอ · " + subject, { owner: n.owner });
@@ -787,6 +789,16 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
           n.status === "consent" && !!n.shared,
           "โปรดตรวจขอบเขตที่ทีมแจ้งก่อนอนุญาต",
         );
+      f.set("handoffLog", uid(), {
+        need: n.id,
+        person: e.id,
+        recipient: n.recipient,
+        summary: n.shared,
+        via: "portal",
+        by: a.id,
+        at: now(),
+        consent,
+      });
       markRequest(f, n.id, consent ? "approved" : "declined");
       f.set("need", n.id, {
         ...n,
@@ -799,9 +811,13 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
             ? "withdrawn"
             : "declined",
         consentBy: consent ? a.id : "",
-        until: consent
-          ? new Date(Date.now() + 30 * 86400000).toISOString()
-          : "",
+        via: "portal",
+        recordedBy: a.id,
+        confirmedAt: now(),
+        until:
+          consent && !n.recipient
+            ? new Date(Date.now() + 30 * 86400000).toISOString()
+            : "",
       });
       if (n.deal) {
         const old = found(f.get<DealMeta>("deal", n.deal));
@@ -840,6 +856,15 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     if (key === "need.update") {
       fresh(n.status !== "closed" && n.status !== "withdrawn", "คำขอนี้ปิดแล้ว");
       const next = p.one("status", ["contacted", "consent", "closed"]);
+      const target =
+        next === "consent" && (process.env.C2T_POSTGRES_URL || p.has("owner"))
+          ? found(
+              c.staff.find(
+                (s) => s.role === "B" && s.account === p.id("owner"),
+              ),
+              "เลือก BD ที่จะรับเรื่อง",
+            )
+          : undefined;
       if (n.deal) {
         fresh(
           next === "consent" &&
@@ -891,6 +916,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       f.set("need", n.id, {
         ...n,
         status: next,
+        recipient: target?.account,
+        recipientName: target?.name,
         shared: next === "consent" ? text : n.shared,
         consent: false,
         consentBy: "",
@@ -898,7 +925,15 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       });
       addHistory(c, n.person, "need", text, { topic: n.id });
       if (next === "consent")
-        pushNotice(f, n.person, "need", "ขออนุญาตส่งให้ทีมธุรกิจ", text, "", n.id);
+        pushNotice(
+          f,
+          n.person,
+          "need",
+          "ขออนุญาตส่งให้ BD ภายนอก",
+          [target?.name, text].filter(Boolean).join(" · "),
+          "",
+          n.id,
+        );
       return {
         id: n.id,
         message:
@@ -924,12 +959,63 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       return { id: n.id, message: "มอบหมายคำขอแล้ว" };
     }
     check(key === "need.refer");
+    if (p.has("via")) {
+      fresh(
+        !n.deal && ["pending", "contacted", "consent"].includes(n.status),
+        "เรื่องนี้ไม่อยู่ระหว่างขออนุญาต",
+      );
+      const owner = found(
+        c.staff.find((s) => s.role === "B" && s.account === p.id("owner")),
+      );
+      check(p.bool("confirmed"), "กรุณายืนยันคำอนุญาตของสมาชิก");
+      Object.assign(n, {
+        recipient: owner.account,
+        recipientName: owner.name,
+        via: p.one("via", ["call", "chat"]),
+        recordedBy: a.id,
+        confirmedAt: now(),
+        consentBy: e.id,
+        consent: true,
+        shared: p.text("text", 1200),
+        status: "ready",
+        until: "",
+      });
+      f.set("handoffLog", uid(), {
+        need: n.id,
+        person: e.id,
+        recipient: n.recipient,
+        summary: n.shared,
+        via: n.via,
+        by: a.id,
+        at: n.confirmedAt,
+        consent: true,
+      });
+      markRequest(f, n.id, "confirmed");
+      markRequest(f, n.id, "approved");
+      addHistory(
+        c,
+        e.id,
+        "need",
+        "บันทึกคำอนุญาตทาง" +
+          (n.via === "call" ? "โทรศัพท์" : "แชต") +
+          " ให้ " +
+          owner.name +
+          " · " +
+          n.shared,
+        { topic: n.id },
+      );
+    }
     fresh(!n.deal && n.status === "ready", "เรื่องนี้ส่งไปแล้วหรือยังไม่ได้รับอนุญาต");
+    if (n.recipient || process.env.C2T_POSTGRES_URL)
+      check(
+        !!n.recipient &&
+          c.staff.some((s) => s.role === "B" && s.account === n.recipient),
+        "โปรดขออนุญาตสำหรับผู้รับอีกครั้ง",
+      );
     check(
       n.consent &&
         n.consentBy === e.id &&
-        !!n.until &&
-        Date.parse(n.until) > Date.now() &&
+        (n.until ? Date.parse(n.until) > Date.now() : !!n.recipient) &&
         !!n.shared,
       "ต้องได้รับอนุญาตที่ยังไม่หมดอายุเป็นรายเรื่อง",
     );
@@ -937,8 +1023,9 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       data: {
         enrollmentId: e.id,
         topic: n.subject,
-        nextStep: "รอ BD รับเรื่อง",
-        nextAt: new Date(p.date("due", false, true)),
+        ownerId: n.recipient || null,
+        nextStep: n.recipient ? "ติดต่อสมาชิก" : "รอ BD รับเรื่อง",
+        nextAt: p.raw.due ? new Date(p.date("due", false, true)) : null,
       },
     });
     await trackDeal(tx, a.id, "deal.referred", null, deal);
@@ -948,12 +1035,21 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       contactAllowed: true,
     });
     markRequest(f, n.id, "referred");
+    if (n.recipient) markRequest(f, n.id, "accepted");
     f.set("need", n.id, { ...n, status: "referred", deal: deal.id });
     addHistory(c, e.id, "deal", "ส่งให้ทีม BD · " + n.subject, {
       deal: deal.id,
       visible: true,
     });
-    pushNotice(f, e.id, "deal", "ทีมได้รับเรื่องแล้ว", n.subject, "", deal.id);
+    pushNotice(
+      f,
+      e.id,
+      "deal",
+      "ทีมได้รับเรื่องแล้ว",
+      [n.subject, n.recipientName, n.shared].filter(Boolean).join(" · "),
+      "",
+      deal.id,
+    );
     return { id: deal.id, message: "ส่งเฉพาะข้อมูลที่ตกลงให้ BD แล้ว" };
   }
   const id = p.id();
@@ -971,12 +1067,33 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     }),
   );
   check(publicDeal(a, m, row.ownerId, assignedTo(a, f, person)));
+  if (key === "deal.income") {
+    check(a.role === "X" && row.stage === "won" && m.stage === "won");
+    fresh(row.version === p.num("version", 1, 100000));
+    const receipt = {
+      amount: p.num("income", 0, 999999999999),
+      evidence: p.text("evidence", 300),
+      by: a.id,
+      at: now(),
+    };
+    f.set("income", id, receipt);
+    f.set("incomeLog", uid(), { ...receipt, deal: id });
+    await tx.businessDeal.update({
+      where: { id },
+      data: { version: { increment: 1 } },
+    });
+    return { id, message: "ยืนยันรายรับ C2T แล้ว" };
+  }
+  check(!p.has("income"), "Root ยืนยันรายรับแยกจากผลดีล");
   fresh(person.status === "approved", "พักการติดตามระหว่างพักสิทธิ์การเรียน");
   check(
     need.consent &&
       m.contactAllowed &&
-      !!need.until &&
-      Date.parse(need.until) > Date.now(),
+      (need.until
+        ? Date.parse(need.until) > Date.now()
+        : !!need.recipient &&
+          (need.recipient === row.ownerId ||
+            (!row.ownerId && a.role === "X" && key === "deal.transfer"))),
     "การอนุญาตสิ้นสุดแล้ว โปรดให้ RM ขออนุญาตอีกครั้ง",
   );
   fresh(row.version === p.num("version", 1, 100000));
@@ -1024,11 +1141,38 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     const owner = found(
       c.staff.find((s) => s.account === p.id("owner") && s.role === "B"),
     );
-    fresh(
-      !!row.ownerId && owner.account !== row.ownerId,
-      "กรุณาเลือกผู้รับผิดชอบใหม่",
+    fresh(owner.account !== row.ownerId, "กรุณาเลือกผู้รับผิดชอบใหม่");
+    check(a.role === "X" && p.bool("confirmed"), "ให้สมาชิกอนุญาตผู้รับใหม่ก่อนส่งต่อ");
+    const via = p.one("via", ["call", "chat"]);
+    f.set("handoffLog", uid(), {
+      need: need.id,
+      person: need.person,
+      recipient: owner.account,
+      summary: need.shared,
+      via,
+      by: a.id,
+      at: now(),
+      consent: true,
+    });
+    f.set("need", need.id, {
+      ...need,
+      recipient: owner.account,
+      recipientName: owner.name,
+      recordedBy: a.id,
+      confirmedAt: now(),
+      via,
+    });
+    pushNotice(
+      f,
+      need.person,
+      "need",
+      "เปลี่ยนผู้ดูแลตามที่อนุญาต",
+      owner.name + " · " + need.shared,
+      "",
+      need.id,
     );
     update.ownerId = owner.account;
+    updated = { ...updated, partner: "", partnerNote: "", partnerUntil: "" };
     addHistory(c, person.id, "deal", "ส่งต่อให้ " + owner.name + " · " + note, {
       deal: id,
       visible: true,
@@ -1075,8 +1219,6 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     if (p.has("value") && p.raw.value !== "")
       updated.value = p.num("value", 0, 999999999999);
     if (next === "won") {
-      if (p.has("income") && p.raw.income !== "")
-        updated.income = p.num("income", 0, 999999999999);
       if (!p.has("value") || p.raw.value === "") updated.value = undefined;
     }
     if (next === "lost")
@@ -1090,7 +1232,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       ]);
     if (closed) updated.closedAt = now();
     updated.stage = next;
-    update.nextAt = closed ? null : new Date(p.date("due", false, true));
+    update.nextAt =
+      closed || !p.raw.due ? null : new Date(p.date("due", false, true));
     update.nextStep = note;
     addHistory(c, person.id, "deal", !row.ownerId ? "รับดีล · " + note : note, {
       deal: id,

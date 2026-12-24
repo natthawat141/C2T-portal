@@ -80,6 +80,7 @@ export async function strategyChecks(role, dir) {
   await rm.cmd("need.update", {
     id,
     status: "consent",
+    owner: bd.id,
     text: "คุยเรื่องค้าชายแดน",
   });
   await member.cmd("member.consent", { id, consent: true });
@@ -89,9 +90,9 @@ export async function strategyChecks(role, dir) {
   const inbound = await referral();
   assert(inbound && inbound.description === "คุยเรื่องค้าชายแดน");
   assert.equal(inbound.stage, "new");
-  assert.equal(inbound.contact, "");
-  assert.deepEqual(inbound.history, []);
-  assert.equal(inbound.next, "");
+  assert.equal(inbound.owner, bd.id);
+  assert(inbound.contact);
+  assert.equal(inbound.next, "ติดต่อสมาชิก");
   assert.equal(inbound.due, due);
   const snapshot = await root.get();
   const before = snapshot.insights.journey.channels.find(
@@ -138,11 +139,20 @@ export async function strategyChecks(role, dir) {
     text: "ตกลงเงื่อนไขแล้ว",
     stage: "won",
     value: 850000,
-    income: 32100,
   });
+  const win = await referral();
+  assert.equal(win.income, undefined);
+  const pay = {
+    id: result.id,
+    version: win.version,
+    income: 32100,
+    evidence: "ตรวจยอดทดสอบ",
+  };
+  await bd.cmd("deal.income", pay, 403);
+  await root.cmd("deal.income", pay);
   const stats = (await root.get()).insights;
   const after = stats.journey.channels.find((x) => x.name === before.name);
-  assert.equal(after.pickedUp, before.pickedUp + 1);
+  assert.equal(after.pickedUp, before.pickedUp);
   assert.equal(after.won, before.won + 1);
   assert.equal(after.requests, before.requests);
   const income = (s) =>
@@ -163,6 +173,7 @@ export async function strategyChecks(role, dir) {
   await rm.cmd("need.update", {
     id: next.id,
     status: "consent",
+    owner: bd.id,
     text: "ส่งเพื่อนัดหมาย",
   });
   await member.cmd("member.consent", { id: next.id, consent: true });
@@ -179,18 +190,13 @@ export async function strategyChecks(role, dir) {
     // Simulate a released deal with a previous owner's notes in this disposable fixture.
     assert.equal(assign.run(null, result.id).changes, 1);
     const unassigned = await referral();
-    assert.equal(unassigned.contact, "");
-    assert.equal(unassigned.next, "");
-    assert.equal(unassigned.value, undefined);
-    assert.equal(unassigned.income, undefined);
-    assert.equal(unassigned.brief, undefined);
-    assert.deepEqual(unassigned.history, []);
+    assert.equal(unassigned, undefined);
     assert.equal(assign.run(received.owner, result.id).changes, 1);
 
     const changeNeed = db.prepare(
       "UPDATE OfficeFact SET body=json_set(body, '$.until', ?, '$.person', ?) WHERE kind='need' AND item=? AND scope='c1'",
     );
-    changeNeed.run(null, member.id, next.id);
+    changeNeed.run(new Date(0).toISOString(), member.id, next.id);
     assert(!(await bd.get()).deals.some((x) => x.id === d.id));
     changeNeed.run(due, "unrelated-enrollment", next.id);
     assert(!(await bd.get()).deals.some((x) => x.id === d.id));
@@ -205,7 +211,12 @@ export async function strategyChecks(role, dir) {
     db.close();
   }
   assert(!(await bd.get()).deals.find((x) => x.id === d.id));
-  const renew = { id: next.id, status: "consent", text: "ส่งเพื่อนัดหมาย" };
+  const renew = {
+    id: next.id,
+    owner: bd.id,
+    status: "consent",
+    text: "ส่งเพื่อนัดหมาย",
+  };
   await rm.cmd("need.update", { ...renew, text: "ส่งมากกว่าเดิม" }, 403);
   await rm.cmd("need.update", renew);
   assert(!(await bd.get()).deals.find((x) => x.id === d.id));

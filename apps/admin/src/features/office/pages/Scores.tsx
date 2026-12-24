@@ -117,6 +117,13 @@ function ByEvent() {
     const old = first.score;
     const required = batch.some((r) => r.score?.published !== undefined);
     const fields: Field[] = [numberField];
+    if (!group && d.context.role !== "D")
+      fields.push({
+        key: "assessor",
+        label: "ผู้บริหารที่ให้คะแนน",
+        optional: d.context.role !== "P",
+        max: 120,
+      });
     if (!group)
       fields.push({
         key: "bonus",
@@ -189,6 +196,7 @@ function ByEvent() {
             event: id,
             rows: batch.map((x) => ({
               [group ? "group" : "person"]: x.id,
+              assessor: v.assessor,
               points: v.points,
               bonus: v.bonus ?? 0,
               reason: v.reason || "",

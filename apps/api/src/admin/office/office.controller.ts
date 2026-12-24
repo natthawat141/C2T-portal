@@ -1,3 +1,6 @@
+import { OtpService } from "../../access/otp.service.js";
+import { portalDb } from "../../database/postgres.js";
+import { portalAccount } from "./first-run.js";
 import { teamCommand } from "./team.js";
 import {
   draftCommand,
@@ -82,6 +85,8 @@ import { readCaseFile } from "./attachments.js";
 import { governance, clearExpiredAssignments } from "./governance.js";
 
 const cookie = (req: Request) => {
+  if (portalDb() && process.env.NODE_ENV !== "production")
+    return "c2t-development";
   if (!reviewEnabled()) return "__Secure-c2t-office";
   const suffix = req.get("x-office-review-tab");
   assert(!suffix || /^[a-f0-9]{20}$/.test(suffix), "เปิดหน้าสาธิตใหม่เพื่อตรวจบัญชี");
@@ -89,7 +94,8 @@ const cookie = (req: Request) => {
 };
 const options = {
   httpOnly: true,
-  secure: !reviewEnabled(),
+  secure:
+    !reviewEnabled() && (!portalDb() || process.env.NODE_ENV === "production"),
   path: "/api/v1/office",
   sameSite: "strict" as const,
 };
@@ -99,6 +105,16 @@ const token = (r: Request) =>
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
+  if (action === "score.release") {
+    const info = meta(c.f);
+    check(
+      info.scoreMode === "end" &&
+        !info.scoreReleased &&
+        info.features.includes("scores"),
+    );
+    c.f.set("cohort", "main", { ...info, scoreReleased: true });
+    return { id: c.cohort, message: "เปิดให้สมาชิกดูคะแนนของตนแล้ว" };
+  }
   if (meta(c.f).state === "alumni" && academicWrite(action))
     assert(false, "รุ่นนี้จบแล้ว เปิดรุ่นอีกครั้งก่อนแก้ข้อมูลหลักสูตร");
   if (action.startsWith("internal.")) return teamCommand(c, action, p);
@@ -203,8 +219,7 @@ async function auditDenied(db: Database, actor: OfficeContext | undefined) {
     })
     .catch(() => console.error("Office review audit unavailable"));
 }
-/** Only the isolated loopback review process imports this controller. Its
- * sign-in endpoints must never be registered by the production app module. */
+/** Both surfaces verify a server session. Review entry is disabled on PostgreSQL. */
 @Controller("office")
 export class OfficeController {
   constructor(
@@ -212,6 +227,7 @@ export class OfficeController {
     @Optional()
     @Inject(STAFF_VERIFIER)
     private readonly verifier?: StaffVerifier,
+    @Optional() private readonly otp?: OtpService,
   ) {}
   private async tourOwner(
     tx: Tx,
@@ -358,6 +374,27 @@ export class OfficeController {
       staffProviderConfigured: !reviewEnabled() && !!this.verifier,
     };
   }
+  @Post("auth/:scope/request")
+  begin(
+    @Param("scope") scope: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    check(portalDb() && this.otp && (scope === "admin" || scope === "member"));
+    return this.otp.request(scope, body, res);
+  }
+  @Post("auth/:scope/verify")
+  async finish(
+    @Param("scope") scope: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    check(portalDb() && this.otp && (scope === "admin" || scope === "member"));
+    const contact = await this.otp.verify(scope, body);
+    if (!contact) throw new UnauthorizedException();
+    return this.startSession(req, res, { contact, scope });
+  }
   @Post("auth/staff/session")
   async signIn(
     @Req() req: Request,
@@ -374,6 +411,7 @@ export class OfficeController {
     req: Request,
     res: Response,
     entry:
+      | { contact: string; scope: "admin" | "member" }
       | { review: { id: string; role: string } }
       | { verified: Awaited<ReturnType<typeof verifyStaff>> },
   ) {
@@ -389,13 +427,22 @@ export class OfficeController {
       expiresAt: new Date(Date.now() + maxAge),
     };
     const data = await this.db.$transaction(async (tx) => {
+      if (portalDb())
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
+      const portal =
+        "contact" in entry
+          ? await portalAccount(tx, entry.contact, entry.scope)
+          : undefined;
       await expire(tx, req);
       const sys = await Facts.load(tx, "system");
-      const member = "review" in entry && entry.review.role === "M";
+      const member =
+        portal?.member ?? ("review" in entry && entry.review.role === "M");
       const id =
         "review" in entry
           ? entry.review.id
-          : await staffAccount(tx, entry.verified);
+          : "verified" in entry
+            ? await staffAccount(tx, entry.verified)
+            : portal!.id;
       if (member) {
         const e = found(
           await tx.enrollment.findFirst({ where: { id, status: "approved" } }),
@@ -669,6 +716,8 @@ export class OfficeController {
     let actor: OfficeContext | undefined;
     try {
       return await this.db.$transaction(async (tx) => {
+        if (portalDb())
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
         const { c } = await context(tx, r, cohort, grant, request);
         actor = c.a;
         allow(c.a, action);

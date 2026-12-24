@@ -10,7 +10,7 @@ export const capabilities = Object.freeze({
   ticketThread: !mock,
   memberChat: mock,
   richChat: mock || officeMode,
-  feed: mock || officeMode,
+  feed: mock || (officeMode && import.meta.env.MODE !== "portal"),
   notifications: mock || officeMode,
   cohortSwitch: !mock,
 });

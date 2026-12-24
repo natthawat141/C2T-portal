@@ -13,7 +13,7 @@ export default function OfficeLogin() {
   const { language } = useI18n();
   const t = translateGuide(language);
   useEffect(() => {
-    if (session.verified) return;
+    if (session.verified || import.meta.env.MODE === "portal") return;
     api
       .accounts()
       .then((accounts) =>
@@ -24,6 +24,7 @@ export default function OfficeLogin() {
       .catch(() => setChoices([]));
   }, [session.verified]);
   if (session.verified) return <Navigate to="/home" replace />;
+  if (import.meta.env.MODE === "portal") return <MemberSignIn />;
   if (!choices) return <PortalLoading />;
   return (
     <main className="mx-auto max-w-sm px-5 pt-14 text-cuw-navy">
@@ -51,6 +52,107 @@ export default function OfficeLogin() {
           </p>
         )}
       </div>
+    </main>
+  );
+}
+
+function MemberSignIn() {
+  const { language } = useI18n(),
+    t = translateGuide(language);
+  const [contact, setContact] = useState(""),
+    [code, setCode] = useState(""),
+    [issued, setIssued] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  return (
+    <main className="mx-auto max-w-sm px-5 pt-14 text-cuw-navy">
+      <h1 className="text-2xl font-semibold">
+        {t("เข้าสู่ระบบสมาชิก", "Member sign in", "会员登录")}
+      </h1>
+      <form
+        className="mt-6 grid gap-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setError("");
+          try {
+            if (!issued) {
+              const challenge = await api.requestCode("member", contact.trim());
+              setCode(challenge.localCode ?? "");
+              setIssued(true);
+            } else {
+              await api.verifyCode("member", contact.trim(), code);
+              location.replace("/home");
+            }
+          } catch {
+            setError(
+              t(
+                "โปรดตรวจอีเมลและรหัส หรือรอ 30 วินาทีก่อนขอใหม่",
+                "Check your email and code, or wait 30 seconds to retry.",
+                "请核对邮箱和验证码，或等待30秒重试。",
+              ),
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          {t("อีเมลที่ลงทะเบียน", "Registered email", "注册邮箱")}
+          <input
+            className="mt-2 w-full rounded-lg border border-cuw-line p-3"
+            required
+            readOnly={issued}
+            type="email"
+            autoComplete="email"
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+          />
+        </label>
+        {issued && (
+          <label>
+            {t("รหัสยืนยัน 6 หลัก", "6-digit code", "六位验证码")}
+            <input
+              className="mt-2 w-full rounded-lg border border-cuw-line p-3"
+              type="password"
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="[0-9]{6}"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button
+          className="rounded-lg bg-cuw-navy p-3 text-white"
+          type="submit"
+          disabled={busy}
+        >
+          {issued
+            ? t("เข้าสู่ระบบ", "Sign in", "登录")
+            : t("ขอรหัสยืนยัน", "Request code", "获取验证码")}
+        </button>
+        {issued && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setIssued(false);
+              setCode("");
+            }}
+          >
+            {t(
+              "เปลี่ยนอีเมลหรือขอรหัสใหม่",
+              "Change email or request another code",
+              "更换邮箱或重新获取验证码",
+            )}
+          </button>
+        )}
+      </form>
     </main>
   );
 }

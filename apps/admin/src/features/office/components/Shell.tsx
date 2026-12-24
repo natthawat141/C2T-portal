@@ -1,5 +1,8 @@
+import { api as loginApi } from "../services/http";
 import { useState, useEffect, lazy, Suspense } from "react";
 import {
+  TextInput,
+  Stack,
   Drawer,
   Menu,
   Modal,
@@ -52,6 +55,20 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     queue: "tasks",
     history: "members",
     needs: "cases",
+    ...(import.meta.env.MODE === "portal"
+      ? {
+          needs: "needs" as const,
+          cases: "chats" as const,
+          team: "tasks" as const,
+          groups: "schedule" as const,
+          cohorts: "schedule" as const,
+          notices: "schedule" as const,
+          cards: "members" as const,
+          reviews: "scores" as const,
+          permissions: "staff" as const,
+          audit: "staff" as const,
+        }
+      : {}),
     alumni: "members",
     invitations: "schedule",
   };
@@ -251,7 +268,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         )}
         <UnstyledButton
           className="nav-row"
-          title="เลือกบัญชีสาธิต"
+          title={session.review ? "เลือกบัญชีสาธิต" : "บัญชีและบทบาท"}
           onClick={() => setSelecting(true)}
         >
           <Avatar name={d.context.name} size={23} />
@@ -266,7 +283,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           >
             <PanelLeftClose size={16} />
             <span>ย่อเมนู</span>
-            <small>สาธิต</small>
+            {session.review && <small>สาธิต</small>}
           </UnstyledButton>
         )}
       </div>
@@ -427,6 +444,8 @@ export function SignIn({
   useEffect(() => {
     document.title = "เลือกบัญชี · C2T Workspace";
   }, []);
+  if (!review && import.meta.env.MODE === "portal")
+    return <PortalSignIn retry={retry} />;
   if (!review)
     return (
       <main className="login">
@@ -492,6 +511,86 @@ export function SignIn({
           <ShieldCheck size={14} /> บัญชีสำหรับพรีวิวในเครื่องเท่านั้น
         </small>
       </div>
+    </main>
+  );
+}
+
+function PortalSignIn({ retry }: { retry: () => void }) {
+  const [contact, setContact] = useState(""),
+    [code, setCode] = useState(""),
+    [issued, setIssued] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  return (
+    <main className="login">
+      <form
+        className="signin"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setError("");
+          try {
+            if (!issued) {
+              const challenge = await loginApi.requestCode(
+                "admin",
+                contact.trim(),
+              );
+              setIssued(true);
+              setCode(challenge.localCode ?? "");
+            } else {
+              await loginApi.verifyCode("admin", contact.trim(), code);
+              retry();
+            }
+          } catch {
+            setError("ตรวจอีเมลและรหัสอีกครั้ง หากเพิ่งขอรหัส โปรดรอ 30 วินาที");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Stack>
+          <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
+          <TextInput
+            required
+            label="อีเมลเจ้าหน้าที่"
+            autoComplete="email"
+            type="email"
+            readOnly={issued}
+            value={contact}
+            onChange={(e) => setContact(e.currentTarget.value)}
+          />
+          {issued && (
+            <TextInput
+              required
+              label="รหัสยืนยัน 6 หลัก"
+              type="password"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              maxLength={6}
+              pattern="[0-9]{6}"
+              value={code}
+              onChange={(e) => setCode(e.currentTarget.value)}
+            />
+          )}
+          {error && <p role="alert">{error}</p>}
+          <MantineButton type="submit" loading={busy}>
+            {issued ? "เข้าสู่ระบบ" : "ขอรหัสยืนยัน"}
+          </MantineButton>
+          {issued && (
+            <MantineButton
+              variant="subtle"
+              disabled={busy}
+              onClick={() => {
+                setIssued(false);
+                setCode("");
+              }}
+            >
+              เปลี่ยนอีเมลหรือขอรหัสใหม่
+            </MantineButton>
+          )}
+        </Stack>
+      </form>
     </main>
   );
 }

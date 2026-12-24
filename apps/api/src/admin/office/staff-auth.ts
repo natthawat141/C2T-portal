@@ -21,6 +21,7 @@ const exchange = z
   .strict();
 export function reviewEnabled() {
   return (
+    !process.env.C2T_POSTGRES_URL &&
     process.env.C2T_OFFICE_REVIEW === "local-only" &&
     process.env.NODE_ENV === "development"
   );

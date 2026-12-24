@@ -76,7 +76,9 @@ function workItems(d: OfficeData) {
   });
   const eligible = d.people.filter((p) => p.status === "approved");
   const unowned = eligible.filter((p) => !p.owner).length;
-  if (can("member.assign"))
+  const solo =
+    !!d.cohort.operationsOwner && !d.staff.some((s) => s.role === "R");
+  if (can("member.assign") && !solo)
     add(
       0,
       "สมาชิกยังไม่มีผู้ดูแลหลัก",
@@ -118,14 +120,73 @@ function workItems(d: OfficeData) {
       { view: "cases", filter: "received" },
     );
   }
-  if (can("need.reassign"))
+  const pending = d.needs
+    .filter((n) => n.callback && n.status === "pending")
+    .sort((a, b) => (a.due || a.at).localeCompare(b.due || b.at));
+  const first = pending[0];
+  if (first)
+    add(
+      first.due && Date.parse(first.due) < now ? 0 : 1,
+      "สมาชิกขอให้ติดต่อกลับ",
+      first.subject + (first.due ? " · " + dateTime(first.due) : ""),
+      pending.length,
+      "เรื่อง",
+      "เปิดคำขอ",
+      {
+        view: "needs",
+        filter: "callback",
+        id: pending.length === 1 ? first.id : undefined,
+      },
+    );
+  add(
+    1,
+    "พร้อมส่งให้ BD",
+    "สมาชิกอนุญาตแล้ว",
+    d.needs.filter((n) => n.status === "ready" && n.consent).length,
+    "เรื่อง",
+    "ส่งต่อ",
+    { view: "needs", filter: "ready" },
+  );
+  if (can("deal.transfer")) {
+    const back = d.deals.filter(
+      (t) => !t.owner && !["won", "lost", "withdrawn"].includes(t.stage),
+    );
+    if (back.length)
+      add(
+        0,
+        "เลือก BD รับช่วง",
+        "ยืนยันผู้รับใหม่กับสมาชิก",
+        back.length,
+        "เรื่อง",
+        "ตรวจดีล",
+        { view: "deals", id: back[0].id },
+      );
+  }
+  if (can("deal.income")) {
+    const waiting = d.deals.filter(
+      (t) => t.stage === "won" && t.income === undefined,
+    );
+    if (waiting.length)
+      add(
+        1,
+        "รอยืนยันรายรับจริง",
+        "ตรวจยอดกับหลักฐานรับเงิน",
+        waiting.length,
+        "ดีล",
+        "ตรวจยอด",
+        { view: "deals", id: waiting[0].id },
+      );
+  }
+  if (can("need.reassign") && !solo)
     add(
       0,
       "คำขอติดต่อที่ยังไม่มีผู้รับ",
       "มอบหมายให้ทีมดูแลคุยกับสมาชิก",
       d.needs.filter(
         (n) =>
-          !n.owner && !["referred", "closed", "withdrawn"].includes(n.status),
+          !n.owner &&
+          !n.callback &&
+          !["referred", "closed", "withdrawn"].includes(n.status),
       ).length,
       "เรื่อง",
       "มอบหมาย",

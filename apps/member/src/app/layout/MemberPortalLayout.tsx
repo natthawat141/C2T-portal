@@ -113,7 +113,7 @@ function MemberShell({ scope }: { scope: string }) {
       active: /^\/(programme|events)(\/|$)/.test(pathname),
     },
     {
-      href: capabilities.connected ? "/members" : "/feed",
+      href: capabilities.feed ? "/feed" : "/members",
       label: capabilities.connected ? community.members : community.community,
       icon: UsersRound,
       active: network,

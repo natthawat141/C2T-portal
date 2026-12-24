@@ -1,3 +1,4 @@
+import { portalDb } from "../../database/postgres.js";
 import {
   BadRequestException,
   ConflictException,
@@ -38,6 +39,18 @@ export class Facts {
   private constructor(public scope: string) {}
   static async load(tx: Tx, scope: string) {
     const store = new Facts(scope);
+    if (portalDb()) {
+      const rows = await tx.$queryRaw<
+        { kind: string; item: string; body: unknown }[]
+      >`
+      SELECT kind,item,body FROM "OfficeFact" WHERE scope=${scope}
+      UNION ALL SELECT 'need',item,body FROM "MemberNeed" WHERE scope=${scope}
+      UNION ALL SELECT 'deal',item,body FROM "DealOutcome" WHERE scope=${scope}
+      UNION ALL SELECT 'income',item,jsonb_build_object('amount',amount,'by',confirmed_by,'at',confirmed_at,'evidence',evidence)
+       FROM "DealReceipt" WHERE scope=${scope}`;
+      for (const r of rows) store.bucket(r.kind).set(r.item, r.body);
+      return store;
+    }
     const raw = await tx.$queryRaw<
       { kind: string; item: string; body: string }[]
     >`SELECT kind,item,body FROM OfficeFact WHERE scope=${scope}`;
@@ -76,6 +89,40 @@ export class Facts {
   }
   async save(tx: Tx, bump = true) {
     if (bump) this.set("counter", "rev", this.version + 1);
+    if (portalDb()) {
+      const batch = [];
+      for (const { kind, item, value } of this.dirty.values()) {
+        const scope = this.scope;
+        if (kind === "income") {
+          const v = value as {
+            amount: number;
+            by: string;
+            at: string;
+            evidence: string;
+          };
+          await tx.$executeRaw`INSERT INTO "DealReceipt"(scope,item,amount,confirmed_by,confirmed_at,evidence)
+           VALUES(${scope},${item},${BigInt(v.amount)},${v.by},${new Date(v.at)},${v.evidence})
+           ON CONFLICT(item) DO UPDATE SET amount=EXCLUDED.amount,confirmed_by=EXCLUDED.confirmed_by,confirmed_at=EXCLUDED.confirmed_at,evidence=EXCLUDED.evidence`;
+        } else if (kind === "deal") {
+          await tx.$executeRaw`INSERT INTO "DealOutcome"(scope,item,body) VALUES(${scope},${item},${JSON.stringify(value)}::jsonb) ON CONFLICT(item) DO UPDATE SET body=EXCLUDED.body`;
+        } else if (kind === "need") {
+          if (value === undefined)
+            await tx.$executeRaw`DELETE FROM "MemberNeed" WHERE scope=${scope} AND item=${item}`;
+          else {
+            const due = (value as Need).due;
+            await tx.$executeRaw`INSERT INTO "MemberNeed"(scope,item,body,follow_up_at) VALUES(${scope},${item},${JSON.stringify(value)}::jsonb,${due ? new Date(due) : null}) ON CONFLICT(scope,item) DO UPDATE SET body=EXCLUDED.body,follow_up_at=EXCLUDED.follow_up_at`;
+          }
+        } else if (value === undefined) {
+          await tx.$executeRaw`DELETE FROM "OfficeFact" WHERE scope=${scope} AND kind=${kind} AND item=${item}`;
+        } else batch.push({ kind, item, body: value });
+      }
+      if (batch.length)
+        await tx.$executeRaw`INSERT INTO "OfficeFact"(scope,kind,item,body)
+      SELECT ${this.scope},kind,item,body FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb) AS records(kind text,item text,body jsonb)
+      ON CONFLICT(scope,kind,item) DO UPDATE SET body=EXCLUDED.body`;
+      this.dirty.clear();
+      return;
+    }
     let batch: { kind: string; item: string; body: string }[] = [];
     const flush = async () => {
       if (!batch.length) return;

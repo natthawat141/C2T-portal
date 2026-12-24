@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const qa = process.env.C2T_OFFICE_TEST === "disposable";
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   cacheDir: "node_modules/.vite-office" + (qa ? "-qa" : ""),
   define: {
     "import.meta.env.VITE_ENABLE_MOCK_API": JSON.stringify("false"),
@@ -19,7 +19,13 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         member: fileURLToPath(new URL("./index.html", import.meta.url)),
-        chat: fileURLToPath(new URL("./office-member.html", import.meta.url)),
+        ...(mode === "portal"
+          ? {}
+          : {
+              chat: fileURLToPath(
+                new URL("./office-member.html", import.meta.url),
+              ),
+            }),
       },
     },
   },
@@ -34,4 +40,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

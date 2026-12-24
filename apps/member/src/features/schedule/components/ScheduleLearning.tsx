@@ -1,3 +1,7 @@
+import { useProgrammeResource } from "@/hooks/useProgrammeResource";
+import { loadOfficeMember } from "@/api/officeSession";
+const resourcesForMember = async () =>
+  officeMode ? (await loadOfficeMember()).cohort.features : [];
 import { officeMode } from "@/api/officeSession";
 import {
   ArrowRight,
@@ -38,9 +42,16 @@ export function Resources({
 }) {
   const { language } = useI18n();
   const copy = memberCopy[language];
+  const { result } = useProgrammeResource(resourcesForMember, true);
+  const enabled = result && "value" in result ? result.value : [];
   const resources = [
     ...(officeMode
       ? [
+          {
+            label: copy.learningMaterials,
+            href: "/programme/documents",
+            Icon: FolderOpen,
+          },
           {
             label: { th: "แบบสำรวจ", en: "Surveys", zh: "问卷" }[language],
             href: "/office/surveys",
@@ -86,23 +97,27 @@ export function Resources({
       <h2 className="px-4 py-3 text-lg font-semibold sm:px-6">
         {scheduleCopy[language].resources}
       </h2>
-      {resources.map(({ label, href, Icon }) => (
-        <ScheduleLink
-          key={href}
-          to={href}
-          className="flex min-h-16 items-center gap-3 px-4 py-2 text-base font-medium text-cuw-navy member-row sm:px-6"
-        >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cuw-blue-soft text-cuw-blue">
-            <Icon size={21} aria-hidden />
-          </span>
-          {label}
-          <ChevronRight
-            aria-hidden
-            size={18}
-            className="ms-auto shrink-0 text-cuw-secondary"
-          />
-        </ScheduleLink>
-      ))}
+      {resources
+        .filter(
+          (x) => x.href !== "/office/scores" || enabled.includes("scores"),
+        )
+        .map(({ label, href, Icon }) => (
+          <ScheduleLink
+            key={href}
+            to={href}
+            className="flex min-h-16 items-center gap-3 px-4 py-2 text-base font-medium text-cuw-navy member-row sm:px-6"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cuw-blue-soft text-cuw-blue">
+              <Icon size={21} aria-hidden />
+            </span>
+            {label}
+            <ChevronRight
+              aria-hidden
+              size={18}
+              className="ms-auto shrink-0 text-cuw-secondary"
+            />
+          </ScheduleLink>
+        ))}
     </section>
   );
 }

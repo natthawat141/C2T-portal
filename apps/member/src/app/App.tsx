@@ -376,7 +376,16 @@ function createMemberRoutes() {
           }
         />
         <Route path="/members/:memberId" element={<MemberProfilePage />} />
-        <Route path="/feed" element={<FeedPage />} />
+        <Route
+          path="/feed"
+          element={
+            import.meta.env.MODE === "portal" ? (
+              <Navigate to="/members" replace />
+            ) : (
+              <FeedPage />
+            )
+          }
+        />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/settings" element={<SettingsPage />} />
         <Route

@@ -42,7 +42,7 @@ import {
 import "./gradebook.css";
 
 export function GradeTabs() {
-  const { q, go } = useOffice();
+  const { q, go, can } = useOffice();
   return (
     <Tabs
       active={q.tab || (q.event ? "individual" : "matrix")}
@@ -59,7 +59,9 @@ export function GradeTabs() {
         { id: "league", label: "อันดับกลุ่ม", icon: Trophy },
         { id: "team", label: "ประเมินงานกลุ่ม", icon: UsersRound },
         { id: "policy", label: "เกณฑ์และน้ำหนัก", icon: Settings2 },
-      ]}
+      ].filter(
+        (t) => can("score.policy") || ["matrix", "individual"].includes(t.id),
+      )}
     />
   );
 }
@@ -86,10 +88,29 @@ function cell(x: LessonGrade) {
 }
 
 export function GradeHome({ sheet }: { sheet: Gradebook }) {
-  const { q } = useOffice();
+  const { q, d, can } = useOffice();
+  const { simple } = useActions();
   return (
     <>
-      <Header />
+      <Header>
+        {can("score.release") &&
+          d.cohort.scoreMode === "end" &&
+          !d.cohort.scoreReleased && (
+            <Button
+              kind="primary"
+              onClick={() =>
+                simple("score.release", {
+                  title: "เปิดผลคะแนนเมื่อจบรุ่น",
+                  note: "สมาชิกแต่ละคนจะเห็นเฉพาะผลที่ประกาศของตัวเอง",
+                  fields: [],
+                  submit: "เปิดผลให้สมาชิก",
+                })
+              }
+            >
+              เปิดผลเมื่อจบรุ่น
+            </Button>
+          )}
+      </Header>
       <GradeTabs />
       {q.tab === "policy" ? (
         <Settings sheet={sheet} />
@@ -103,7 +124,7 @@ export function GradeHome({ sheet }: { sheet: Gradebook }) {
 }
 
 function Matrix({ sheet }: { sheet: Gradebook }) {
-  const { d, q, go, patch } = useOffice();
+  const { d, q, go, patch, can } = useOffice();
   const { simple } = useActions();
   const [search, find] = useState("");
   const [filter, set] = useState("all");
@@ -258,17 +279,17 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
             return { value: x.event, label: day(m?.starts) + " · " + m?.title };
           })}
         />
-        {create.length > 0 && (
+        {can("score.prepare") && create.length > 0 && (
           <Button kind="primary" onClick={() => prepare(create)}>
             เตรียมร่าง {create.length} คน
           </Button>
         )}
-        {publish.length > 0 && (
+        {can("score.publish") && publish.length > 0 && (
           <Button kind="primary" icon={Send} onClick={() => release(publish)}>
             ประกาศ {publish.length} คน
           </Button>
         )}
-        {approve.length > 0 && (
+        {can("grade.certify") && approve.length > 0 && (
           <Button onClick={() => certify(approve)}>
             รับรอง {approve.length} คน
           </Button>
@@ -425,12 +446,12 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
                 <h3>{meeting?.title}</h3>
                 <Proof item={get(track)} />
                 <div className="op-actions">
-                  {create.includes(track) && (
+                  {can("score.prepare") && create.includes(track) && (
                     <Button onClick={() => prepare([track])}>
                       เตรียมร่างรายคน
                     </Button>
                   )}
-                  {publish.includes(track) && (
+                  {can("score.publish") && publish.includes(track) && (
                     <Button kind="primary" onClick={() => release([track])}>
                       ประกาศผลรายคน
                     </Button>
@@ -502,9 +523,14 @@ function Proof({ item }: { item?: LessonGrade }) {
           <DetailLine
             name="ผู้แก้"
             value={
-              decision.by === d.context.id
-                ? d.context.name
-                : byId(d.staff, decision.by)?.name || decision.by || "บันทึกเดิม"
+              decision.assessor
+                ? decision.assessor +
+                  " · บันทึกโดย " +
+                  (d.staff.find((s) => s.account === decision.by)?.name ||
+                    (decision.by === d.context.id ? "ฉัน" : "ผู้ดูแลรุ่น"))
+                : decision.by === d.context.id
+                  ? d.context.name
+                  : byId(d.staff, decision.by)?.name || decision.by || "บันทึกเดิม"
             }
           />
           <p>{decision.reason}</p>

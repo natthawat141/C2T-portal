@@ -343,7 +343,18 @@ export default function OfficeLearning() {
       <ResourceBody resource={resource}>
         {(d) => {
           if (profile) return <Preferences d={d} />;
-          if (scores) return <Scores d={d} />;
+          if (scores)
+            return d.cohort.features.includes("scores") ? (
+              <Scores d={d} />
+            ) : (
+              <p>
+                {t(
+                  "รุ่นนี้ยังไม่ได้เปิดผลคะแนน",
+                  "Results have not been released yet.",
+                  "本期暂未公布成绩。",
+                )}
+              </p>
+            );
           if (surveys) return <OfficeSurveys d={d} refresh={resource.retry} />;
           const entries = d.meetings.filter(
             (e) =>

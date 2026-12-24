@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   GradingRule,
   LessonRule,
@@ -67,7 +68,10 @@ const policyOf = (f: Facts): GradingRule =>
     visitorGoal: 50,
   };
 const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
+  isDeepStrictEqual(
+    JSON.parse(JSON.stringify(a)),
+    JSON.parse(JSON.stringify(b)),
+  );
 const rowsEqual = (
   f: Facts,
   a: TeamBoard,
@@ -347,7 +351,15 @@ export async function gradebook(c: Ctx, polls?: Poll[]): Promise<Gradebook> {
       }
       if (member && !release) continue;
       const safe =
-        release && member ? { ...release, by: "", reason: "" } : release;
+        release && member
+          ? {
+              ...release,
+              by: "",
+              reason: "",
+              assessor: undefined,
+              releasedBy: undefined,
+            }
+          : release;
       lessons.push(
         member
           ? { event: lesson.id, release: safe }
@@ -477,7 +489,9 @@ export async function applyGrades(
   p: Input,
 ): Promise<CommandResponse> {
   const { a, f, tx, cohort } = c;
-  check(["D", "X"].includes(a.role));
+  check(
+    ["D", "X"].includes(a.role) || (a.role === "P" && key === "score.save"),
+  );
   if (key === "score.policy") return setPolicy(c, p);
   const sheet = await gradebook(c);
   if (key === "score.lesson") {
@@ -635,7 +649,7 @@ export async function applyGrades(
         proposal && same(proposal.evidence, evidence),
         "หลักฐานเปลี่ยนแล้ว เตรียมร่างใหม่",
       );
-      const release = { ...proposal, releasedAt: now() };
+      const release = { ...proposal, releasedAt: now(), releasedBy: a.id };
       const points = Math.min(
         100,
         proposal.base + proposal.conduct + evidence.extra,
@@ -680,7 +694,10 @@ export async function applyGrades(
             500,
             !(old || conduct || base !== evidence.recommended),
           );
+      const assessor = input.text("assessor", 120, true);
+      if (a.role === "P") assert(assessor, "ระบุผู้บริหารที่ให้คะแนน");
       const proposal: Decision = {
+        assessor: assessor || a.name,
         evidence,
         base,
         conduct,

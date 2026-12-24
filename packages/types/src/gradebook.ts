@@ -34,6 +34,8 @@ export type Evidence = {
   extra: number;
 };
 export type Decision = {
+  assessor?: string;
+  releasedBy?: string;
   evidence?: Evidence;
   base: number;
   conduct: number;

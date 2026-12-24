@@ -90,10 +90,10 @@ function config(p: Input) {
   };
 }
 function cleanContact(raw: string) {
-  const clean = raw
-    .trim()
-    .toLowerCase()
-    .replace(/[\s()-]/g, "");
+  const normalized = raw.trim().toLowerCase();
+  const clean = normalized.includes("@")
+    ? normalized
+    : normalized.replace(/[\s()-]/g, "");
   assert(
     /^(\+?\d{8,15}|[^@]+@[^@]+\.[^@]+)$/.test(clean),
     "ตรวจอีเมลหรือหมายเลขโทรศัพท์",
@@ -205,7 +205,11 @@ export async function programme(
     dest.set("cohort", "main", {
       ...courseDefaults,
       ...config(p),
-      features: p.bool("copy") ? info.features : [],
+      features: p.bool("copy")
+        ? info.features
+        : ["community", "cards", "groups", "scores", "surveys"],
+      operationsOwner: a.role === "X" ? a.id : info.operationsOwner,
+      scoreMode: info.scoreMode ?? "during",
     });
     if (a.role === "P")
       await tx.staffGrant.create({
@@ -307,7 +311,28 @@ export async function programme(
       !enabled.includes("circles") || enabled.includes("community"),
       "เปิดชุมชนก่อนเปิดห้องย่อย",
     );
-    f.set("cohort", "main", { ...info, features: enabled });
+    const scoreMode = p.has("scoreMode")
+      ? p.one("scoreMode", ["hidden", "during", "end"])
+      : info.scoreMode;
+    if (scoreMode !== info.scoreMode && info.scoreMode)
+      check(
+        a.role === "X" &&
+          (scoreMode !== "during" || a.actions.includes("score.release")),
+      );
+    if (p.has("topicSummary")) {
+      check(a.role === "X");
+      if (!info.topicSummary && p.bool("topicSummary"))
+        f.set("topics", "since", now());
+    }
+    f.set("cohort", "main", {
+      ...info,
+      features: enabled,
+      scoreMode,
+      scoreReleased: scoreMode === info.scoreMode && info.scoreReleased,
+      topicSummary: p.has("topicSummary")
+        ? p.bool("topicSummary")
+        : info.topicSummary,
+    });
     return { id: cohort, message: "ปรับเมนูของสมาชิกรุ่นนี้แล้ว" };
   }
   if (key === "member.add") {

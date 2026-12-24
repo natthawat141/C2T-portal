@@ -44,7 +44,7 @@ export function Cohorts() {
     ["groups", "กลุ่มและแชตกลุ่ม"],
     ["surveys", "แบบสำรวจ"],
     ["scores", "ผลคะแนน"],
-    ["community", "ชุมชนและห้องหลัก"],
+    ["community", "แชตรุ่นและห้องกลุ่ม"],
     ["circles", "กลุ่มย่อยที่สมาชิกสร้าง"],
     ["cards", "บัตรผู้เรียน"],
   ];
@@ -149,8 +149,32 @@ export function Cohorts() {
     simple("course.features", {
       title: "ฟีเจอร์สำหรับสมาชิก · รุ่น " + cfg.number,
       note: "การปิดเมนูจะเก็บข้อมูลเดิมไว้ กลุ่มจะเห็นได้เมื่อเผยแพร่การจัดกลุ่มแล้ว",
-      initial: { features: cfg.features },
+      initial: {
+        features: cfg.features,
+        scoreMode: cfg.scoreMode ?? "during",
+        topicSummary: !!cfg.topicSummary,
+      },
       fields: [
+        ...(d.context.role === "X"
+          ? [
+              {
+                key: "scoreMode",
+                type: "select" as const,
+                label: "การเห็นคะแนนของตัวเอง",
+                options: [
+                  { value: "hidden", label: "ซ่อนคะแนน" },
+                  { value: "during", label: "เห็นเมื่อประกาศแต่ละครั้ง" },
+                  { value: "end", label: "รอเปิดผลรวมตอนจบ" },
+                ],
+              },
+              {
+                key: "topicSummary",
+                type: "check" as const,
+                optional: true,
+                label: "แจ้งสมาชิกแล้วและเปิดสรุปหัวข้อรวมของห้องทางการ",
+              },
+            ]
+          : []),
         {
           key: "features",
           label: "เปิดให้เห็น",

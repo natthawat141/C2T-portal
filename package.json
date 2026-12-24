@@ -11,9 +11,14 @@
     "node": "^22.18.0 || >=24.0.0"
   },
   "scripts": {
+    "build:portal:web": "cd apps/member && vite build --config vite.office.config.js --mode portal --outDir ../../.local/portal/member --emptyOutDir && cd ../admin && vite build --config vite.office.config.js --mode portal --outDir ../../.local/portal/admin --emptyOutDir",
+    "build:portal": "npm run build:api && npm run build:portal:web",
+    "db:portal":"node scripts/migrate-portal.mjs",
+    "start:portal": "node scripts/start-portal.mjs",
     "dev": "npm run dev:clean",
     "dev:mock": "node scripts/dev.mjs",
     "dev:office": "node scripts/office-review.mjs",
+    "test:portal":"node tests/portal.mjs",
     "test:connected": "node tests/office/member-connected.mjs && node tests/office/member-schedule.mjs && node tests/office/ai-utility.mjs",
     "test:assistant": "node tests/office/assistant.mjs",
     "test:tours": "node tests/office/tours.mjs",

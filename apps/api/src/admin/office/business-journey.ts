@@ -167,7 +167,9 @@ export function journeys(
     "ready",
     "อนุญาตแล้ว รอส่งให้ BD",
     series.filter(
-      (r) => r.n.status === "ready" && Date.parse(r.n.until || "") > time,
+      (r) =>
+        r.n.status === "ready" &&
+        (r.n.until ? Date.parse(r.n.until) > time : !!r.n.recipient),
     ),
     (r) => r.previous.entered,
   );
@@ -178,7 +180,7 @@ export function journeys(
       (r) =>
         ["ready", "referred"].includes(r.n.status) &&
         !["won", "lost", "withdrawn"].includes(r.deal?.stage || "") &&
-        !(Date.parse(r.n.until || "") > time),
+        !(r.n.until ? Date.parse(r.n.until) > time : !!r.n.recipient),
     ),
     (r) => r.n.until,
   );
@@ -189,7 +191,7 @@ export function journeys(
       (r) =>
         r.deal?.stage === "new" &&
         !r.deal.ownerId &&
-        Date.parse(r.n.until || "") > time,
+        (r.n.until ? Date.parse(r.n.until) > time : !!r.n.recipient),
     ),
     (r) => r.referred,
   );

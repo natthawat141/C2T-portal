@@ -327,6 +327,22 @@ export function useActions() {
           ...(!person && !member ? [personSelect(d)] : []),
           { key: "subject", label: "หัวข้อ", max: 150 },
           { key: "description", label: "รายละเอียด", type: "textarea" },
+          ...(!member
+            ? [
+                {
+                  key: "callback",
+                  label: "สมาชิกขอให้ติดต่อกลับ",
+                  type: "check" as const,
+                  optional: true,
+                },
+                {
+                  key: "due",
+                  label: "นัดติดต่อกลับ (ถ้ามี)",
+                  type: "time" as const,
+                  optional: true,
+                },
+              ]
+            : []),
         ],
         submit: member ? "ขอให้ติดต่อกลับ" : "บันทึกเรื่อง",
       },

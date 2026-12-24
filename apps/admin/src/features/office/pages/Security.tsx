@@ -129,10 +129,35 @@ export function Staff() {
             onClick={() =>
               simple("staff.create", {
                 title: "สร้างบัญชีเจ้าหน้าที่",
-                note: "บัญชีใหม่ยังเข้าถึงข้อมูลไม่ได้จนกว่าจะผ่านกระบวนการขอสิทธิ์",
+                note:
+                  d.context.role === "X"
+                    ? "เลือกหน้าที่เพื่อให้เข้าใช้รุ่นนี้ได้ทันที เว้นว่างเพื่อสร้างเฉพาะบัญชี"
+                    : "บัญชีใหม่ยังเข้าถึงข้อมูลไม่ได้จนกว่าจะผ่านกระบวนการขอสิทธิ์",
                 fields: [
                   { key: "name", label: "ชื่อเจ้าหน้าที่" },
                   { key: "contact", label: "อีเมล", type: "email" },
+                  ...(d.context.role === "X"
+                    ? [
+                        {
+                          key: "role",
+                          label: "หน้าที่ในรุ่นนี้",
+                          type: "select" as const,
+                          optional: true,
+                          options: [
+                            { value: "R", label: "RM · ดูแลสมาชิก" },
+                            { value: "B", label: "BD · งานที่ได้รับ" },
+                            { value: "D", label: "ผู้บริหารหลักสูตร" },
+                            { value: "P", label: "เจ้าหน้าที่หลักสูตร" },
+                          ],
+                        },
+                        {
+                          key: "backup",
+                          label: "มอบหมาย Root สำรองตามอีเมลที่ตั้งไว้ (เว้นหน้าที่ว่าง)",
+                          type: "check" as const,
+                          optional: true,
+                        },
+                      ]
+                    : []),
                 ],
                 submit: "สร้างบัญชี",
               })

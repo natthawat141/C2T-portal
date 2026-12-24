@@ -135,6 +135,12 @@ export function Needs() {
               cell: (n) => (n.consent ? "อนุญาตแล้ว" : "ยังไม่อนุญาต"),
             },
             {
+              id: "due",
+              name: "นัดติดต่อกลับ",
+              value: (n) => n.due ?? "",
+              cell: (n) => (n.due ? dateTime(n.due) : "—"),
+            },
+            {
               id: "at",
               name: "สร้างเมื่อ",
               value: (n) => n.at,
@@ -143,6 +149,11 @@ export function Needs() {
           ]}
           filters={[
             ...focus,
+            {
+              id: "callback",
+              name: "ขอติดต่อกลับ",
+              match: (n) => n.callback && n.status === "pending",
+            },
             {
               id: "unassigned",
               name: "รอมอบหมาย",
@@ -207,6 +218,30 @@ export function Needs() {
       (s.id === m?.owner ||
         (s.id === m?.coverage && Date.parse(m.coverageTo ?? "") > Date.now())),
   );
+  const recipient: Field = {
+    key: "owner",
+    label: "BD ที่สมาชิกอนุญาตให้ติดต่อ",
+    type: "select",
+    options: d.staff
+      .filter((s) => s.role === "B")
+      .map((s) => ({ value: s.account, label: s.name })),
+  };
+  const recordApproval = () =>
+    simple(
+      "need.refer",
+      {
+        title: "บันทึกคำอนุญาตและส่งให้ BD",
+        note: "ส่งเฉพาะชื่อ ช่องทางติดต่อ หัวข้อ และสรุปที่ตกลง สมาชิกถอนการอนุญาตได้ใน Portal",
+        fields: [
+          recipient,
+          ...permissionFields,
+          { ...contactText, label: "สรุปที่สมาชิกอนุญาต", max: 1200 },
+        ],
+        submit: "ยืนยันและส่งให้ BD",
+      },
+      { id: n.id },
+      (id) => go({ view: "deals", id }),
+    );
   const update = (status: string) =>
     simple(
       "need.update",
@@ -222,6 +257,7 @@ export function Needs() {
             ? "สมาชิกจะตรวจชื่อ ช่องทางติดต่อ หัวข้อ และสรุปด้านล่างก่อนเลือกอนุญาต ข้อมูลอื่นใน CRM จะไม่ถูกส่งต่อ"
             : n.subject,
         fields: [
+          ...(status === "consent" ? [recipient] : []),
           {
             ...contactText,
             label: status === "consent" ? "สรุปที่ต้องการส่งให้ BD" : "บันทึกภายใน",
@@ -244,11 +280,12 @@ export function Needs() {
             <DetailLine name="ช่องทาง" value={m?.contact} />
             <DetailLine name="หัวข้อ" value={n.subject} />
             <DetailLine name="ขอบเขตที่ตกลง" value={n.shared} />
-            <DetailLine name="อนุญาตถึง" value={dateTime(n.until)} />
+            <DetailLine name="ผู้รับ" value={n.recipientName} />
           </>
         ),
-        fields: [{ key: "due", type: "time", label: "ให้รับเรื่องภายใน (ไทย)" }],
-        initial: { due: future(24) },
+        fields: [
+          { key: "due", type: "time", optional: true, label: "นัดติดตาม (ถ้ามี)" },
+        ],
         submit: "ส่งต่อให้ BD",
       },
       { id: n.id },
@@ -303,10 +340,21 @@ export function Needs() {
                   expired
                     ? "หมดอายุเมื่อ " + dateTime(n.until)
                     : n.consent
-                      ? "อนุญาตถึง " + dateTime(n.until)
+                      ? n.until
+                        ? "อนุญาตถึง " + dateTime(n.until)
+                        : [
+                            n.recipientName,
+                            n.via === "call"
+                              ? "โทรศัพท์"
+                              : n.via === "chat"
+                                ? "แชต"
+                                : "Portal",
+                            dateTime(n.confirmedAt),
+                          ].join(" · ")
                       : "ยังไม่ได้รับอนุญาต"
                 }
               />
+              {n.due && <DetailLine name="นัดติดต่อกลับ" value={dateTime(n.due)} />}
               <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
               {linked && <DetailLine name="ผลจาก BD" value={linked.next} />}
             </div>
@@ -337,6 +385,12 @@ export function Needs() {
                     ลงผลการติดต่อ
                   </Button>
                 )}
+                {can("need.refer") &&
+                  ["pending", "contacted", "consent"].includes(n.status) && (
+                    <Button onClick={recordApproval}>
+                      อนุญาตทางโทรศัพท์หรือแชตแล้ว
+                    </Button>
+                  )}
                 <Button onClick={() => update("closed")}>ปิดคำขอ</Button>
               </div>
             )}
@@ -358,7 +412,10 @@ export function Needs() {
             <DetailLine name="RM" value={m?.assigned} />
             <DetailLine
               name="เจ้าของคำขอ"
-              value={byId(d.staff, n.owner)?.name || "รอมอบหมาย"}
+              value={
+                byId(d.staff, n.owner)?.name ||
+                (d.cohort.operationsOwner ? "Root ผู้ดูแลรุ่น" : "รอมอบหมาย")
+              }
             />
             {can("need.reassign") && !n.deal && n.status !== "closed" && (
               <Button
@@ -601,8 +658,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     (!closed &&
       !!req &&
       (!req.consent ||
-        !req.until ||
-        Date.parse(req.until) <= Date.parse(d.now)));
+        (!!req.until && Date.parse(req.until) <= Date.parse(d.now))));
   const accept = !t.owner && can("deal.work");
   const due: Field = {
     key: "due",
@@ -660,16 +716,6 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         max: 999999999999,
         hint: "เว้นว่างเมื่อยังไม่ทราบ",
       });
-    if (next === "won")
-      fields.push({
-        key: "income",
-        label: "รายรับที่ C2T ยืนยันแล้ว (บาท)",
-        type: "number",
-        optional: true,
-        min: 0,
-        max: 999999999999,
-        hint: "แยกจากมูลค่าดีล ใช้เฉพาะยอดที่ตรวจสอบแล้ว",
-      });
     if (next === "lost")
       fields.push({
         key: "loss",
@@ -726,6 +772,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             type: "select",
             options: staff.filter((x) => x.value !== t.owner),
           },
+          ...permissionFields,
           { ...contactText, label: "สิ่งที่ต้องรับช่วง" },
         ],
         submit: "ส่งต่อ",
@@ -788,15 +835,57 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             {req?.status === "consent" ? "รอสมาชิกยืนยัน" : "เปิดคำขอที่หมดอายุ"}
           </Button>
         )}
-        {!blocked && can("deal.work") && !closed && t.stage !== "returned" && (
+        {t.stage === "won" && can("deal.income") && (
           <Button
             kind="primary"
-            icon={accept ? UserRoundCheck : Plus}
-            onClick={() => action(accept ? t.stage : "progress")}
+            onClick={() =>
+              simple(
+                "deal.income",
+                {
+                  title: "ยืนยันรายรับจริงของ C2T",
+                  note: "ระบุยอดรวมที่ได้รับจริงของดีลนี้ การแก้ยอดจะเก็บประวัติและใช้ยอดล่าสุดในรายงาน",
+                  fields: [
+                    {
+                      key: "income",
+                      label: "ยอดรับจริง (บาท)",
+                      type: "number",
+                      min: 0,
+                      max: 999999999999,
+                    },
+                    {
+                      key: "evidence",
+                      label: "ที่มาของยอดหรือเลขที่เอกสาร",
+                      max: 300,
+                    },
+                  ],
+                  initial: { income: t.income ?? "" },
+                  submit: "ยืนยันยอด",
+                },
+                fixed,
+              )
+            }
           >
-            {accept ? "รับดีล" : "อัปเดตดีล"}
+            {t.income === undefined
+              ? "ยืนยันรายรับ"
+              : "แก้ยอดรับ " + t.income.toLocaleString() + " บาท"}
           </Button>
         )}
+        {!closed && accept && can("deal.transfer") && !blocked && (
+          <Button onClick={transfer}>มอบหมาย BD ใหม่</Button>
+        )}
+        {!blocked &&
+          !accept &&
+          can("deal.work") &&
+          !closed &&
+          t.stage !== "returned" && (
+            <Button
+              kind="primary"
+              icon={accept ? UserRoundCheck : Plus}
+              onClick={() => action(accept ? t.stage : "progress")}
+            >
+              {accept ? "รับดีล" : "อัปเดตดีล"}
+            </Button>
+          )}
         {!blocked && can("deal.more") && t.stage === "returned" && (
           <Button kind="primary" onClick={() => action("more")}>
             ตอบคำถาม BD
@@ -819,7 +908,11 @@ function DealDetail({ deal: t }: { deal: Deal }) {
                   icon: CornerUpLeft,
                   run: () => action("returned"),
                 },
-                { label: "เปลี่ยนผู้รับผิดชอบ", icon: ArrowLeftRight, run: transfer },
+                can("deal.transfer") && {
+                  label: "เปลี่ยนผู้รับผิดชอบ",
+                  icon: ArrowLeftRight,
+                  run: transfer,
+                },
                 can("deal.partner") &&
                   d.staff.some((s) => s.role === "Y") && {
                     label: "ส่งงานให้คู่ค้า",
@@ -832,6 +925,13 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             />
           )}
       </Header>
+      {t.receipts?.map((r, i) => (
+        <DetailLine
+          key={i}
+          name={dateTime(r.at) + " · " + r.by}
+          value={r.amount.toLocaleString() + " บาท · " + r.evidence}
+        />
+      ))}
       <div className="detail">
         <div className="detail-main">
           <div className="scroll-page">
@@ -903,3 +1003,20 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     </>
   );
 }
+
+const permissionFields: Field[] = [
+  {
+    key: "via",
+    type: "select",
+    label: "สมาชิกอนุญาตทาง",
+    options: [
+      { value: "call", label: "โทรศัพท์" },
+      { value: "chat", label: "แชต" },
+    ],
+  },
+  {
+    key: "confirmed",
+    type: "check",
+    label: "สมาชิกอนุญาตให้ส่งเรื่องและช่องทางติดต่อแก่ผู้รับคนนี้แล้ว",
+  },
+];
