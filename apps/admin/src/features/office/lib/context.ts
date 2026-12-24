@@ -51,6 +51,7 @@ export type Field = {
   render?: (v: Data, set: (key: string, value: unknown) => void) => ReactNode;
 };
 export type Edit = {
+  sameRecord?: (d: OfficeData) => boolean;
   title: string;
   note?: ReactNode;
   initial?: Data;

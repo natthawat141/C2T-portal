@@ -651,7 +651,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
   const { d } = useOffice();
   const [expand, setExpand] = useState(false);
   const [seen, setSeen] = useState(d.version);
-  const changed = seen !== d.version;
+  const changed = seen !== d.version && !edit.sameRecord?.(d);
   const fields = edit.fields?.filter((f) => !f.when || f.when(v)) ?? [];
   const submit = async (e: FormEvent) => {
     e.preventDefault();

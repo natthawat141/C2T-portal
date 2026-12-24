@@ -15,7 +15,7 @@ import {
   Send,
   UserRoundCheck,
 } from "lucide-react";
-import type { Deal, Need } from "@c2t/types/office";
+import type { Deal, Need, OfficeData } from "@c2t/types/office";
 import {
   useOffice,
   byId,
@@ -747,6 +747,16 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     .filter((x) => x.role === "B")
     .map((x) => ({ value: x.account, label: x.name }));
   const fixed = { id: t.id, version: t.version };
+  // These two commands recheck this deal's version and access on the server.
+  const sameDeal = (data: OfficeData) =>
+    data.deals.some(
+      (row) =>
+        row.id === t.id &&
+        row.owner === t.owner &&
+        row.version === t.version &&
+        row.stage === t.stage &&
+        !row.paused,
+    );
   const req = byId(d.needs, t.need);
   const blocked =
     t.paused ||
@@ -842,6 +852,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     simple(
       more ? "deal.more" : "deal.work",
       {
+        sameRecord: more ? undefined : sameDeal,
         title,
         note: t.topic,
         initial: {
@@ -937,6 +948,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
               simple(
                 "deal.income",
                 {
+                  sameRecord: sameDeal,
                   title: "ยืนยันรายรับจริงของ C2T",
                   note: "ระบุยอดรวมที่ได้รับจริงของดีลนี้ การแก้ยอดจะเก็บประวัติและใช้ยอดล่าสุดในรายงาน",
                   fields: [
