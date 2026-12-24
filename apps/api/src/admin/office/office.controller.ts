@@ -1,3 +1,4 @@
+import { confirmedInput, consume, storePlan } from "./work-plans.js";
 import { OtpService } from "../../access/otp.service.js";
 import { portalDb } from "../../database/postgres.js";
 import { portalAccount } from "./first-run.js";
@@ -718,7 +719,7 @@ export class OfficeController {
       return await this.db.$transaction(async (tx) => {
         if (portalDb())
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
-        const { c } = await context(tx, r, cohort, grant, request);
+        const { c, contexts } = await context(tx, r, cohort, grant, request);
         actor = c.a;
         allow(c.a, action);
         if (action.startsWith("draft.")) allowDraft(c.a, action, data);
@@ -776,7 +777,29 @@ export class OfficeController {
           ].includes(action)
         )
           fresh(c.f.version === version);
-        const result = await write(c, action, data);
+        const saving = action === "plan.save" || action === "plan.discard";
+        const confirming = !saving && data.has("draftId");
+        if (confirming)
+          fresh(c.f.version === version, "ข้อมูลเปลี่ยนแล้ว กรุณาเปิดร่างเพื่อตรวจอีกครั้ง");
+        const execute = confirming
+          ? confirmedInput(c, await project(c, contexts), action, data)
+          : data;
+        const result = saving
+          ? storePlan(c, await project(c, contexts), action, data)
+          : await write(c, action, execute);
+        if (confirming) {
+          if (action === "poll.save") {
+            allow(c.a, "poll.state");
+            const id = found(result.id);
+            const published = await polls(
+              c,
+              "poll.state",
+              new Input({ id, revision: 1, status: "open" }),
+            );
+            result.message = published.message;
+          }
+          consume(c, data);
+        }
         if (action === "poll.respond" || action === "member.survey")
           stopFollowUps(
             c.f,
@@ -787,7 +810,7 @@ export class OfficeController {
         if (action === "member.status" && data.raw.status === "suspended")
           stopFollowUps(c.f, data.id(), "พักทะเบียน");
 
-        await reconcileRequests(c);
+        if (!saving) await reconcileRequests(c);
         if (c.a.role !== "M")
           await tx.staffAction.create({
             data: {
@@ -798,27 +821,28 @@ export class OfficeController {
               permission: c.a.role,
               reason:
                 !action.startsWith("internal.") &&
-                typeof data.raw.reason === "string"
-                  ? data.raw.reason.substring(0, 500)
+                typeof execute.raw.reason === "string"
+                  ? execute.raw.reason.substring(0, 500)
                   : null,
             },
           });
         c.f.set("receipt", digestKey, { hash: bodyKey, result });
         await c.f.save(
           tx,
-          ![
-            "call.begin",
-            "call.end",
-            "chat.send",
-            "internal.send",
-            "internal.read",
-            "internal.create",
-            "internal.move",
-            "chat.read",
-            "room.send",
-            "room.read",
-            "room.mute",
-          ].includes(action),
+          !saving &&
+            ![
+              "call.begin",
+              "call.end",
+              "chat.send",
+              "internal.send",
+              "internal.read",
+              "internal.create",
+              "internal.move",
+              "chat.read",
+              "room.send",
+              "room.read",
+              "room.mute",
+            ].includes(action),
         );
         await c.sys.save(tx, false);
         return { ...result, version: c.f.version };

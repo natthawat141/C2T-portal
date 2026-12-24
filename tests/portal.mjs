@@ -200,6 +200,13 @@ async function run() {
     director = client();
   const r = await root.login(rootEmail);
   assert.equal(r.role, "X");
+  if (process.env.C2T_PORTAL_ASSISTANT === "1") {
+    const { checkAssistant } = await import("./portal-assistant.mjs");
+    await checkAssistant({ url, rootEmail, root, db });
+    const { checkPlans } = await import("./portal-plans.mjs");
+    await checkPlans({ root, rm, one, two, member, director, r, client });
+    return;
+  }
   const first = await root.load();
   assert.equal(first.people.length, 0);
   assert.equal(first.courses.length, 1);

@@ -318,6 +318,7 @@ export function SidePanel({
           opened={opened}
           onClose={close}
           title="เมนู"
+          position="right"
           size={278}
           padding={0}
           className="navdrawer"

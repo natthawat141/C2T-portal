@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button, Group, Stack, Text, TextInput, Textarea } from "@mantine/core";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { AssistantDraft, AssistantResult } from "@c2t/types/office";
@@ -18,11 +18,19 @@ export function DraftList({
   close,
   open,
   focus,
-}: Props & { focus?: string }) {
+  work,
+  count,
+  selected,
+}: Props & {
+  focus?: string;
+  work: ReactNode;
+  count: number;
+  selected?: string[];
+}) {
   const { d, can, go } = useOffice();
-  const drafts = [...d.assistantDrafts].sort(
-    (a, b) => Number(b.id === focus) - Number(a.id === focus),
-  );
+  const drafts = d.assistantDrafts
+    .filter((r) => !selected || selected.includes(r.id))
+    .sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
   function review(r: AssistantDraft) {
     close();
     go(
@@ -42,10 +50,11 @@ export function DraftList({
           กลับไปถาม
         </Button>
         <Text size="sm" c="dimmed">
-          รุ่น {d.cohort.number} · {drafts.length} ร่าง
+          รุ่น {d.cohort.number} · {drafts.length + count} ร่าง
         </Text>
       </Group>
       <h3>ร่างที่รอตรวจ</h3>
+      {work}
       {focus && !drafts.some((r) => r.id === focus) && (
         <Text role="status" size="sm">
           ไม่พบร่างล่าสุดในรายการ กรุณาตรวจหน้าต้นทางก่อนทำซ้ำ
@@ -89,12 +98,14 @@ export function DraftList({
 }
 
 export function ProposalEditor({
+  publishing,
   proposal,
   back,
   done,
   source,
 }: {
   source: string;
+  publishing: boolean;
   proposal: Proposal;
   back: () => void;
   done: (id: string) => void;
@@ -334,6 +345,12 @@ export function ProposalEditor({
             </Text>
           )
         )}
+        {publishing && (
+          <Text role="status" size="sm">
+            ตรวจรายละเอียดแล้วกดบันทึกร่าง เลือกรายชื่อและยืนยันอีกครั้งก่อน
+            {event ? "เผยแพร่" : "เปิดรอบ"}
+          </Text>
+        )}
         <Group className="proposal-footer" justify="flex-end" gap="xs">
           <Button
             variant="default"
@@ -350,7 +367,11 @@ export function ProposalEditor({
             disabled={stale || (!event && !meeting)}
             loading={busy}
           >
-            บันทึกร่าง
+            {publishing
+              ? event
+                ? "บันทึกร่างเพื่อตรวจผู้รับ"
+                : "บันทึกร่างเพื่อตรวจรายชื่อ"
+              : "บันทึกร่าง"}
           </Button>
         </Group>
       </Stack>

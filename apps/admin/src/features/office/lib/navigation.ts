@@ -80,6 +80,8 @@ export const actionLabels: Record<string, string> = {
   "internal.read": "อ่านแชตภายในของตน",
   "internal.create": "มอบหมายงานในทีม",
   "internal.move": "อัปเดตสถานะงานในทีม",
+  "plan.save": "เก็บร่างส่วนตัวใน Ask AI",
+  "plan.discard": "ทิ้งร่างส่วนตัวใน Ask AI",
   "draft.save": "บันทึกร่างจาก Ask AI",
   "draft.approve": "อนุมัติเปิดรอบเช็กชื่อ",
   "chat.send": "ส่งข้อความในห้องดูแล",

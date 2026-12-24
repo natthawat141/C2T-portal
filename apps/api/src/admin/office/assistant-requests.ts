@@ -1,3 +1,4 @@
+import { workRequest } from "./assistant-work.js";
 import type { OfficeData, AssistantResult, PageKey } from "@c2t/types/office";
 
 type Proposal = NonNullable<AssistantResult["proposal"]>;
@@ -73,7 +74,9 @@ export function staffRequest(
   const activity =
     /กิจกรรม|ตารางเรียน|งานสัมมนา|คาบเรียน|นัดหมาย|event|workshop/i.test(s);
   const chat =
-    /แช[ทต]|บทสนทนา|ตอบแทน|ตอบสมาชิก|ส่งข้อความ|chat|reply|\bdm\b/i.test(s);
+    /แช[ทต]|บทสนทนา|ตอบแทน|ตอบสมาชิก|ส่งข้อความ|ร่าง(?:คำ)?ตอบ|ร่างข้อความ(?:ถึง|ให้|ตอบ)|เขียน(?:ข้อความ|ตอบ)|ช่วยตอบ|แช็[ทต]|พิมพ์?(?:ข้อความ|ตอบ)|คุยกับ|ตอบกลับ|ทัก(?:หา|สมาชิก)|ข้อความถึง|chat|reply|\bdm\b|send (?:a )?message|line กลุ่ม/i.test(
+      s,
+    );
   const remove = /ลบ|เอาออก|เอา.*ออก|ยกเลิก|\b(?:delete|remove|cancel)\b/i.test(
     s,
   );
@@ -86,6 +89,14 @@ export function staffRequest(
   const matches = (name: string) =>
     !!name.trim() && s.toLowerCase().includes(name.toLowerCase());
   const requested = [...s.matchAll(/(?:รุ่น(?:ที่)?|cohort)\s*(\d+)/gi)];
+  const existingConsent =
+    /อนุญาต(?:แล้ว)?(?:ทาง|ใน)แช[ตท]/.test(s) &&
+    /ส่งต่อ.*BD/i.test(s) &&
+    !/เขียน|ร่างข้อความ|พิมพ์?|ตอบ|ส่งข้อความ|ทัก|reply|chat/i.test(s);
+  if ((!chat || existingConsent) && !remove) {
+    const plan = workRequest(s, d);
+    if (plan) return plan;
+  }
   if (requested.some((r) => Number(r[1]) !== Number(d.cohort.number)))
     return result("ตรวจสอบรุ่น", "เปลี่ยนไปรุ่นที่ต้องการก่อนทำรายการ");
   if (remove) {
@@ -180,7 +191,10 @@ export function staffRequest(
     );
   }
   if (!attendance && !activity)
-    return result("เลือกประเภทงาน", "รองรับร่างกิจกรรมและรอบเช็กชื่อเท่านั้น");
+    return result(
+      "เลือกงานที่จะร่าง",
+      "ระบุประเภทงาน เช่น หลักสูตร กิจกรรม ทะเบียน หรือแบบสำรวจ",
+    );
   if (attendance) {
     const events = d.meetings.filter(
       (e) =>

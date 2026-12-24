@@ -1,5 +1,6 @@
 import { readBrief } from "../deal-record.js";
 import { projectTeam } from "./team.js";
+import { visiblePlans } from "./work-plans.js";
 import { assistantDrafts } from "./assistant-drafts.js";
 import { gradebook } from "./gradebook.js";
 import { directThreads } from "./direct.js";
@@ -319,6 +320,7 @@ export async function project(
     history: [],
     cases: [],
     assistantDrafts: [],
+    workDrafts: [],
     needs: [],
     deals: [],
     notices: [],
@@ -334,7 +336,10 @@ export async function project(
     catalogue: [],
   };
   await accessDetails(c, data);
-  if (is("S")) return data;
+  if (is("S")) {
+    data.workDrafts = visiblePlans(c, data);
+    return data;
+  }
   const enrolled = new Map<string, string[]>();
   if (is("P", "D", "X", "V", "L")) {
     const ids = courses.map((row) => row.id);
@@ -1295,6 +1300,7 @@ export async function project(
     if (data.insights && is("X", "D", "P", "L", "V"))
       data.insights.community = roomMetrics(c, dir);
   }
+  data.workDrafts = visiblePlans(c, data);
   return data;
 }
 type PageKeyMetric = NonNullable<Metric["page"]>;

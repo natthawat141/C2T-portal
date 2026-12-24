@@ -1,3 +1,4 @@
+import { canPlan, workKinds } from "@c2t/types/office-plans";
 import type {
   OfficeRole,
   PageKey,
@@ -306,6 +307,9 @@ export async function workSession(
       );
     }
   }
+  for (const ctx of contexts)
+    if (workKinds.some((kind) => canPlan(ctx, kind)))
+      ctx.actions = [...ctx.actions, "plan.save", "plan.discard"];
   if (!contexts.length)
     throw new ForbiddenException("บัญชีนี้ยังไม่มีขอบเขตงานที่เปิดใช้");
   return { review: reviewEnabled(), user, name, contexts };

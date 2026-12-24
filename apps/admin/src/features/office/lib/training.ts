@@ -64,7 +64,7 @@ function navigate(env: Env, view: PageKey, text: string) {
   return env.isMobile
     ? [
         stop(
-          '.bread button[aria-label="เปิดเมนู"]',
+          '.head button[aria-label="เปิดเมนู"]',
           "เปิดเมนู",
           "กดปุ่มนี้เพื่อดูงานที่คุณทำได้ในรุ่นนี้",
           true,

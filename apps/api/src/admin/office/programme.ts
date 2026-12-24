@@ -317,11 +317,14 @@ export async function programme(
       !(await tx.cohort.findFirst({ where: { number } })),
       "มีรุ่นหมายเลขนี้อยู่แล้ว",
     );
+    const open = p.bool("open");
+    if (open) check(a.actions.includes("course.update"));
     const row = await tx.cohort.create({ data: { number, label } });
     const dest = await Facts.load(tx, row.id);
     dest.set("cohort", "main", {
       ...courseDefaults,
       ...config(p),
+      state: open ? "open" : "planning",
       features: p.bool("copy")
         ? info.features
         : ["community", "cards", "groups", "scores", "surveys"],

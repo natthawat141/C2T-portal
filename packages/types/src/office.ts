@@ -476,6 +476,7 @@ export type * from "./gradebook.js";
 export type OfficeData = {
   team?: TeamData;
   assistantDrafts: AssistantDraft[];
+  workDrafts: import("./office-plans.js").SavedWork[];
   gradebook?: import("./gradebook.js").Gradebook;
   chat?: ChatData;
   tasks: TaskRow[];
@@ -552,6 +553,8 @@ export type AssistantResult = {
     tab?: string;
   }[];
   localOnly?: boolean;
+  plan?: import("./office-plans.js").WorkPlan;
+  reviewDrafts?: string[];
   proposal?: {
     kind: "event" | "attendance";
     title?: string;

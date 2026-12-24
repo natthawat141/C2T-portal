@@ -45,7 +45,14 @@ await sandbox(
       const footer = await button("บันทึกร่าง").boundingBox();
       assert(footer && footer.y + footer.height <= page.viewportSize().height);
       await shot("draft-event");
-      await click("บันทึกร่าง");
+      await ask("เผยแพร่");
+      await button("บันทึกร่างเพื่อตรวจผู้รับ").waitFor();
+      assert(
+        !(await root.get()).assistantDrafts.some(
+          (d) => d.title === "QA Dinner",
+        ),
+      );
+      await click("บันทึกร่างเพื่อตรวจผู้รับ");
       await button("ตรวจรายชื่อเพื่อเผยแพร่").first().waitFor();
       const event = (await root.get()).assistantDrafts.find(
         (e) => e.title === "QA Dinner",

@@ -36,6 +36,7 @@ import {
   Check,
   Inbox,
   PanelLeft,
+  PanelRight,
   Search,
   ChevronDown,
   CalendarDays,
@@ -287,12 +288,8 @@ export function Header({
     <>
       <header className="head">
         <div className="bread">
-          {(compact || isMobile) && (
-            <IconButton
-              icon={PanelLeft}
-              title="เปิดเมนู"
-              onClick={isMobile ? menu : toggle}
-            />
+          {compact && !isMobile && (
+            <IconButton icon={PanelLeft} title="เปิดเมนู" onClick={toggle} />
           )}
           {back ? (
             <>
@@ -343,6 +340,14 @@ export function Header({
           {aside}
           {children}
         </div>
+        {isMobile && (
+          <IconButton
+            icon={PanelRight}
+            title="เปิดเมนู"
+            onClick={menu}
+            aria-haspopup="dialog"
+          />
+        )}
         <Assistant />
       </header>
       {(q.view === "work" || q.view === d.context.pages[0]) && (
