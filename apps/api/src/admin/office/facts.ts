@@ -199,7 +199,7 @@ export type PersonMeta = Partial<
     | "accessUntil"
     | "accessAt"
   >
->;
+> & { importRow?: number };
 export type EventMeta = Omit<
   Meeting,
   "title" | "venue" | "description" | "starts" | "ends" | "id"

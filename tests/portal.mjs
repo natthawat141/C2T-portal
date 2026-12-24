@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import pg from "pg";
@@ -37,18 +38,90 @@ for (const k of [
 ])
   delete process.env[k];
 let app;
+function preflight(status, flags = [], overrides = {}) {
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/check-portal.mjs", ...flags],
+    {
+      encoding: "utf8",
+      timeout: 20000,
+      env: { ...process.env, ...overrides },
+    },
+  );
+  assert.equal(result.status, status, result.stderr);
+  const summary = result.stderr + result.stdout;
+  assert(!summary.includes(rootEmail));
+  assert(!summary.includes(uri.href));
+  return summary;
+}
 async function run() {
   await db.connect();
   await install(db, { newOnly: true });
   await install(db);
   await assert.rejects(install(db, { newOnly: true }), /EXISTS/);
+  if (process.env.C2T_PORTAL_BROWSER) {
+    assert.match(preflight(0), /ฐานว่าง/);
+    assert.match(preflight(1, ["--production"]), /NODE_ENV/);
+    assert.match(preflight(1, [], { C2T_FIRST_ROOT: "" }), /C2T_FIRST_ROOT/);
+    assert.match(
+      preflight(1, [], { C2T_WEB_ROOT: resolve(".local/missing-" + newName) }),
+      /build:portal:web/,
+    );
+    const original = (
+      await db.query(
+        "SELECT digest FROM c2t.schema_history WHERE name='0001_baseline'",
+      )
+    ).rows[0].digest;
+    await db.query(
+      "UPDATE c2t.schema_history SET digest='drift' WHERE name='0001_baseline'",
+    );
+    assert.match(preflight(1), /migration/);
+    const { rows } = await db.query(
+      "SELECT digest FROM c2t.schema_history WHERE name='0001_baseline'",
+    );
+    assert.equal(rows[0].digest, "drift");
+    await db.query(
+      "UPDATE c2t.schema_history SET digest=$1 WHERE name='0001_baseline'",
+      [original],
+    );
+    console.log(
+      "Read-only portal check detects local production settings, missing root, web files and migration drift",
+    );
+  }
   const { createApp } = await import("../apps/api/dist/src/application.js");
   app = await createApp();
   await app.listen(0, "127.0.0.1");
   const url = await app.getUrl();
   if (process.env.C2T_PORTAL_COURSE_DAY === "1") {
     const { rehearse } = await import("./portal-day.mjs");
-    return rehearse({ url, rootEmail });
+    await rehearse({ url, rootEmail });
+    if (process.env.C2T_PORTAL_ROSTER === "1") {
+      const {
+        rows: [counts],
+      } = await db.query(
+        `SELECT COUNT(*)::int AS approved, count(distinct "memberId")::int AS members, count(distinct "studentNumber")::int AS students, count("rmGrantId")::int AS assigned FROM c2t."Enrollment" WHERE status='approved'`,
+      );
+      assert.deepEqual(counts, {
+        approved: 100,
+        members: 100,
+        students: 100,
+        assigned: 100,
+      });
+      const numbered = await db.query(
+        `SELECT m.contact FROM c2t."Enrollment" e JOIN c2t."Member" m ON e."memberId"=m.id ORDER BY e."studentNumber"`,
+      );
+      assert.deepEqual(
+        numbered.rows.map((r) => r.contact),
+        Array.from(
+          { length: 100 },
+          (_, i) => "learner" + String(i + 1).padStart(3, "0") + "@c2t.test",
+        ),
+      );
+      console.log(
+        "100 members, spreadsheet order, distinct student numbers, manual outreach and RM assignment intact across pages",
+      );
+    }
+    return;
   }
   const service = url + "/api/v1/office/";
   function client() {
@@ -166,6 +239,25 @@ async function run() {
     ],
   });
   await root.post("member.review", { id: person, status: "approved" });
+  if (process.env.C2T_PORTAL_BROWSER) {
+    assert.match(preflight(0, [], { C2T_FIRST_ROOT: "" }), /มีข้อมูลแล้ว/);
+    await db.query(
+      `UPDATE c2t."Member" SET contact='0812345678' WHERE contact='member@c2t.test'`,
+    );
+    const result = preflight(1, ["--production"], {
+      NODE_ENV: "production",
+      C2T_PUBLIC_ORIGIN: "https://portal.c2t.test",
+      C2T_OTP_SECRET: randomUUID(),
+      C2T_OTP_DELIVERY: "resend",
+      C2T_RESEND_API_KEY: "simulated",
+      C2T_OTP_FROM: "demo@c2t.test",
+    });
+    assert.match(result, /สมาชิกที่อนุมัติแล้ว 1 คน/);
+    assert(!result.includes("0812345678"));
+    await db.query(
+      `UPDATE c2t."Member" SET contact='member@c2t.test' WHERE contact='0812345678'`,
+    );
+  }
   const registration = async () =>
     (await root.load()).people.find((p) => p.id === person);
   assert.equal((await registration()).accessState, "new");

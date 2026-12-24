@@ -48,6 +48,7 @@ import {
   Actions,
   PeopleList,
 } from "../components/Controls";
+import { parseRoster } from "../lib/roster";
 
 const fallbackOwner = (active?: string) =>
   active ? "Root ดูแลอยู่" : "รอมอบหมาย";
@@ -85,20 +86,9 @@ export function Members() {
     );
   }
   function importPeople() {
-    const parse = (text: unknown) =>
-      String(text ?? "")
-        .trim()
-        .split(/\r?\n/)
-        .filter((x) => x.trim())
-        .map((row) => {
-          const [name, contact, company = "", language = "zh"] = row
-            .split(/[\t,]/)
-            .map((x) => x.trim());
-          return { name, contact, company, language: language || "zh" };
-        });
     edit({
       title: "นำเข้ารายชื่อ · รุ่น " + d.cohort.number,
-      note: "วางข้อมูลจากตารางทีละคอลัมน์ตามลำดับ ชื่อ อีเมลหรือโทรศัพท์ บริษัท และภาษา (zh, th, en) คั่นด้วยแท็บหรือจุลภาค ไม่ต้องใส่หัวตาราง",
+      note: "คัดลอกแถวจากตารางตามลำดับ ชื่อ อีเมลหรือโทรศัพท์ บริษัท และภาษา (zh, th, en) ไม่ต้องใส่หัวตาราง หากไม่ระบุภาษาจะใช้ภาษาจีน",
       fields: [
         {
           type: "textarea",
@@ -108,34 +98,24 @@ export function Members() {
           placeholder: "Li Fang, li@example.com, Eastway, zh",
         },
       ],
-      validate: (v) => {
-        const rows = parse(v.text);
-        if (
-          rows.some(
-            (x) =>
-              !x.contact || !x.name || !["zh", "th", "en"].includes(x.language),
-          )
-        )
-          return "ตรวจชื่อ ช่องทางติดต่อ และภาษาในแต่ละบรรทัด";
-        if (
-          new Set(rows.map((x) => x.contact.toLowerCase())).size < rows.length
-        )
-          return "มีช่องทางติดต่อซ้ำในรายการ";
-        if (rows.length > 500) return "นำเข้าได้ครั้งละไม่เกิน 500 คน";
-      },
+      validate: (v) => parseRoster(v.text).error,
       review: (v) => (
         <>
-          <h3>ตรวจ {parse(v.text).length} คนก่อนนำเข้า</h3>
+          <h3>ตรวจ {parseRoster(v.text).rows.length} คนก่อนนำเข้า</h3>
           <PeopleList
-            names={parse(v.text).map(
-              (x) => x.name + " · " + x.contact + " · " + x.language,
+            names={parseRoster(v.text).rows.map((x) =>
+              [x.name, x.contact, x.company, x.language]
+                .filter(Boolean)
+                .join(" · "),
             )}
           />
         </>
       ),
       submit: "เพิ่มเข้าคิวตรวจ",
       save: async (v) => {
-        const result = await run("member.add", { people: parse(v.text) });
+        const result = await run("member.add", {
+          people: parseRoster(v.text).rows,
+        });
         if (result) go({ view: "members", filter: "pending" });
         return result;
       },

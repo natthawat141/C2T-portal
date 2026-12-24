@@ -144,6 +144,99 @@ export async function rehearse({ url, rootEmail }) {
     await root.goto(url + "/admin/");
     await txt(root, "เพิ่มสมาชิกรุ่นนี้");
     await btn(root, "นำเข้ารายชื่อ");
+    if (process.env.C2T_PORTAL_ROSTER === "1") {
+      step = "100-person registration and page selection";
+      const list = dlg(root).locator("textarea");
+      const roster = Array.from({ length: 100 }, (_, i) => {
+        const n = String(i + 1).padStart(3, "0");
+        return [
+          "สมาชิกทดสอบ " + n,
+          "learner" + n + "@c2t.test",
+          i === 0 ? "Thai Tea, Trading Co." : "บริษัท " + n,
+          ["th", "en", "zh"][i % 3],
+        ].join("\t");
+      });
+      await list.fill([...roster.slice(0, 2), roster[1]].join("\n"));
+      await ok(root, "ตรวจรายการ");
+      await dlg(root)
+        .getByText(/แถว 3 .*ซ้ำกับแถว 2/)
+        .last()
+        .waitFor();
+      await shot(root, "roster-warning");
+      await list.fill(roster.join("\n"));
+      await ok(root, "ตรวจรายการ");
+      await waitText(root, "ตรวจ 100 คนก่อนนำเข้า");
+      await dlg(root)
+        .getByText(/Thai Tea, Trading Co/)
+        .first()
+        .waitFor({ state: "attached" });
+      const start = performance.now();
+      await ok(root, "เพิ่มเข้าคิวตรวจ");
+      await dlg(root).waitFor({ state: "hidden" });
+      const tally = async (text) =>
+        root.getByText(text, { exact: false }).first().waitFor();
+      await tally("จาก 100 รายการ");
+      await root.reload();
+      await tally("จาก 100 รายการ");
+      await root.setViewportSize({ width: 973, height: 820 });
+      const all = root.getByLabel("เลือกทั้งหน้านี้", { exact: true }).first();
+      await all.click();
+      await btn(root, "หน้าถัดไป");
+      await all.click();
+      await waitText(root, "อนุมัติที่เลือก 40 คน");
+      await shot(root, "roster-pages");
+      await btn(root, "เลือกทั้งหมด 100 ตามตัวกรอง");
+      await btn(root, "อนุมัติที่เลือก 100 คน");
+      await waitText(root, "ยืนยันอนุมัติ 100 คน");
+      await shot(root, "roster-review");
+      await ok(root, "ยืนยันอนุมัติ 100 คน");
+      await dlg(root).waitFor({ state: "hidden" });
+      console.log(
+        "100 registrations approved via UI in",
+        Math.round(performance.now() - start),
+        "ms with navigation",
+      );
+      await root.goto(url + "/admin/?view=members&filter=approved");
+      await tally("จาก 100 รายการ");
+      await shot(root, "roster-done");
+      await root.setViewportSize({ width: 390, height: 850 });
+      await root.goto(url + "/admin/?view=members&tab=access&filter=new");
+      await tally("จาก 100 รายการ");
+      await shot(root, "outreach-mobile");
+      await root.getByLabel("เลือกทุกรายการในหน้านี้", { exact: true }).click();
+      await btn(root, "เลือกทั้งหมด 100 ตามตัวกรอง");
+      await shot(root, "outreach-bulk-mobile");
+      await btn(root, /บันทึกว่าแจ้งแล้ว .*100/);
+      await input(root, 0).click();
+      await root.getByRole("option", { name: "อีเมล", exact: true }).waitFor();
+      await shot(root, "outreach-menu-mobile");
+      await opt(root, "อีเมล");
+      await ok(root, "ยืนยันว่าแจ้งแล้ว 100 คน");
+      await dlg(root).waitFor({ state: "hidden" });
+      await root.goto(url + "/admin/?view=members&tab=access&filter=notified");
+      await tally("จาก 100 รายการ");
+      step = "bulk RM assignment";
+      await root.setViewportSize({ width: 1366, height: 850 });
+      await root.locator('[data-tour-nav="staff"]').first().waitFor();
+      await nav(root, "staff");
+      await staff("ออม RM", "rm@c2t.test", /RM · ดูแลสมาชิก/);
+      await root.goto(url + "/admin/?view=members&filter=approved");
+      await tally("จาก 100 รายการ");
+      await all.click();
+      await btn(root, "เลือกทั้งหมด 100 ตามตัวกรอง");
+      await btn(root, "มอบหมายผู้ดูแล");
+      await ok(root, "ตรวจรายการ");
+      await ok(root, "ยืนยันและแจ้งสมาชิก");
+      await dlg(root).waitFor({ state: "hidden" });
+      rm = await login("rm@c2t.test", false, 390);
+      await rm.locator('[aria-label="เปิดเมนู"]').first().waitFor();
+      await nav(rm, "members");
+      await rm.getByText("จาก 100 รายการ", { exact: false }).first().waitFor();
+      await shot(rm, "rm-roster");
+      assert.deepEqual(errors, []);
+      assert(!writes.some((w) => w[2] >= 400));
+      return;
+    }
     await dlg(root)
       .locator("textarea")
       .fill("มิน ทดสอบ,min@c2t.test,ชาไทย,th\nนิด ทดสอบ,nid@c2t.test,ชาเขียว,th");

@@ -8,6 +8,22 @@ const base = new URL(
 const migrationNames = readdirSync(base)
   .filter((x) => /^\d+_/.test(x))
   .sort();
+function migration(name) {
+  const source = readFileSync(new URL(name + "/migration.sql", base), "utf8");
+  return { source, digest: createHash("sha256").update(source).digest("hex") };
+}
+
+export function currentHistory(history) {
+  return (
+    history.length === migrationNames.length &&
+    migrationNames.every(
+      (name, i) =>
+        history[i].name === name &&
+        history[i].digest === migration(name).digest,
+    )
+  );
+}
+
 export async function install(client, { newOnly = false, beforeCommit } = {}) {
   await client.query("BEGIN");
   try {
@@ -32,11 +48,7 @@ export async function install(client, { newOnly = false, beforeCommit } = {}) {
     if (history.some((h, i) => migrationNames[i] !== h.name))
       throw Error("C2T_UNKNOWN_VERSION");
     for (const [i, name] of migrationNames.entries()) {
-      const source = readFileSync(
-        new URL(name + "/migration.sql", base),
-        "utf8",
-      );
-      const digest = createHash("sha256").update(source).digest("hex");
+      const { source, digest } = migration(name);
       if (history[i]) {
         if (history[i].digest !== digest) throw Error("C2T_MIGRATION_DRIFT");
         continue;

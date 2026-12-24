@@ -370,8 +370,18 @@ export async function project(
   const members = await tx.enrollment.findMany({
     where: { cohortId: cohort },
     include: { member: true, placement: true },
-    orderBy: [{ studentNumber: "asc" }, { createdAt: "desc" }],
   });
+  // A batch shares one timestamp. Keep the spreadsheet order stable across
+  // reloads so the default approval preview matches the numbers assigned.
+  members.sort(
+    (left, right) =>
+      (left.studentNumber ?? Number.MAX_SAFE_INTEGER) -
+        (right.studentNumber ?? Number.MAX_SAFE_INTEGER) ||
+      (right.createdAt?.getTime() ?? 0) - (left.createdAt?.getTime() ?? 0) ||
+      (extra(f, left.id).importRow ?? 0) -
+        (extra(f, right.id).importRow ?? 0) ||
+      left.id.localeCompare(right.id),
+  );
   const people = new Map(members.map((m) => [m.id, m]));
   const allowed = new Set(
     members.filter((m) => assignedTo(a, f, m)).map((e) => e.id),

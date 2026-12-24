@@ -1,3 +1,4 @@
+import { contactSchema } from "../../validation.js";
 import { sessionImpacts } from "../session-impact.js";
 import { readPolls } from "./polls.js";
 import { stopFollowUps } from "./follow-ups.js";
@@ -16,6 +17,7 @@ import {
   check,
   fresh,
   getPerson,
+  assignedTo,
   createInvite,
   keyFor,
   reassign,
@@ -90,15 +92,9 @@ function config(p: Input) {
   };
 }
 function cleanContact(raw: string) {
-  const normalized = raw.trim().toLowerCase();
-  const clean = normalized.includes("@")
-    ? normalized
-    : normalized.replace(/[\s()-]/g, "");
-  assert(
-    /^(\+?\d{8,15}|[^@]+@[^@]+\.[^@]+)$/.test(clean),
-    "ตรวจอีเมลหรือหมายเลขโทรศัพท์",
-  );
-  return clean;
+  const contact = contactSchema.safeParse(raw);
+  assert(contact.success, "ตรวจอีเมลหรือหมายเลขโทรศัพท์");
+  return contact.data;
 }
 export function requestReview(
   c: Ctx,
@@ -133,58 +129,179 @@ async function addPeople(c: Ctx, p: Input) {
     where: { cohortId: cohort, status: { not: "suspended" } },
   });
   assert(rows.length + existing <= meta(f).capacity, "จำนวนรายชื่อเกินความจุของรุ่น");
-  let last = "";
-  for (const row of rows) {
-    const name = row.text("name", 120),
-      contact = cleanContact(row.text("contact", 150));
-    let member = await tx.member.findUnique({ where: { contact } });
-    if (member) {
-      assert(
-        member.displayName.toLowerCase() === name.toLowerCase(),
-        "ชื่อและช่องทางติดต่อไม่ตรงกับข้อมูลสมาชิกเดิม โปรดตรวจยืนยัน",
-      );
-      assert(
-        !(await tx.enrollment.findUnique({
-          where: {
-            memberId_cohortId: { memberId: member.id, cohortId: cohort },
-          },
-        })),
-        "มีสมาชิก " + name + " ในรุ่นนี้แล้ว กรุณาตรวจรายการซ้ำ",
-      );
-    } else
-      member = await tx.member.create({ data: { contact, displayName: name } });
-    const old = await tx.enrollment.findFirst({
-      where: { memberId: member.id, rmGrantId: { not: null } },
-      include: { rmGrant: true },
-      orderBy: { createdAt: "desc" },
-    });
-    const owner = c.staff.find(
-      (s) => s.role === "R" && s.account === old?.rmGrant?.administratorId,
-    );
-    const e = await tx.enrollment.create({
-      data: {
-        memberId: member.id,
-        cohortId: cohort,
-        createdAt: new Date(),
-        rmGrantId: owner?.id,
-        team: owner?.team ?? "main",
-      },
-    });
-    f.set("person", e.id, {
-      code: member.id.startsWith("member-")
-        ? member.id.replace("member-", "M-")
-        : "M-" + member.id.slice(0, 8).toUpperCase(),
+  const contacts = new Set<string>();
+  const entries = rows.map((row, index) => {
+    const contact = cleanContact(row.text("contact", 150));
+    assert(!contacts.has(contact), "ช่องทางติดต่อซ้ำที่แถว " + (index + 1));
+    contacts.add(contact);
+    return {
+      name: row.text("name", 120),
+      contact,
       language: row.one("language", ["th", "zh", "en"]),
       company: row.text("company", 140, true),
-      hours: "09:00–17:00",
-    });
-    last = e.id;
-  }
+    };
+  });
+  const previous = await tx.member.findMany({
+    where: { contact: { in: [...contacts] } },
+    select: {
+      id: true,
+      contact: true,
+      displayName: true,
+      enrollments: {
+        where: { OR: [{ cohortId: cohort }, { rmGrantId: { not: null } }] },
+        orderBy: { createdAt: "desc" },
+        select: {
+          cohortId: true,
+          rmGrant: { select: { administratorId: true } },
+        },
+      },
+    },
+  });
+  const known = new Map(previous.map((m) => [m.contact, m]));
+  const additions: { id: string; displayName: string; contact: string }[] = [];
+  const importedAt = new Date();
+  const enrollments = entries.map(
+    ({ name, contact, language, company }, index) => {
+      const existingMember = known.get(contact);
+      const memberId = existingMember?.id ?? uid();
+      if (existingMember) {
+        const label = "แถว " + (index + 1) + " · ";
+        assert(
+          existingMember.displayName.toLowerCase() === name.toLowerCase(),
+          label + "ชื่อและช่องทางติดต่อไม่ตรงกับข้อมูลสมาชิกเดิม โปรดตรวจยืนยัน",
+        );
+        assert(
+          !existingMember.enrollments.some((e) => e.cohortId === cohort),
+          label + "มีสมาชิก " + name + " ในรุ่นนี้แล้ว กรุณาตรวจรายการซ้ำ",
+        );
+      } else additions.push({ id: memberId, contact, displayName: name });
+      const priorOwner =
+        existingMember?.enrollments[0]?.rmGrant?.administratorId;
+      const owner = c.staff.find(
+        (s) => s.role === "R" && s.account === priorOwner,
+      );
+      const id = uid();
+      f.set("person", id, {
+        code: memberId.startsWith("member-")
+          ? memberId.replace("member-", "M-")
+          : "M-" + memberId.slice(0, 8).toUpperCase(),
+        language,
+        company,
+        importRow: index + 1,
+        hours: "09:00–17:00",
+      });
+      return {
+        id,
+        memberId,
+        cohortId: cohort,
+        createdAt: importedAt,
+        rmGrantId: owner?.id,
+        team: owner?.team ?? "main",
+      };
+    },
+  );
+  if (additions.length) await tx.member.createMany({ data: additions });
+  await tx.enrollment.createMany({ data: enrollments });
+  const last = enrollments.at(-1)!.id;
   return {
     id: last,
     count: rows.length,
     message: "เพิ่ม " + rows.length + " คนเข้าคิวตรวจทะเบียนแล้ว",
   };
+}
+function recordRegistration(
+  c: Ctx,
+  id: string,
+  target: string,
+  reason: string,
+) {
+  const { f } = c;
+  const old = extra(f, id);
+  f.set("person", id, {
+    ...old,
+    reason,
+    ...(target === "approved" && !old.activated
+      ? process.env.C2T_POSTGRES_URL
+        ? { accessState: "new", accessAt: "", accessUntil: "" }
+        : {
+            accessAt: now(),
+            accessState: "sent",
+            accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
+          }
+      : {}),
+  });
+  addHistory(c, id, "registration", reason || "อนุมัติทะเบียนแล้ว");
+  if (target === "approved")
+    pushNotice(
+      f,
+      id,
+      "member",
+      "ยินดีต้อนรับสู่หลักสูตร",
+      "ตรวจตารางและติดต่อทีมดูแลได้แล้ว",
+    );
+}
+
+// Preserve the caller's order when assigning student numbers. The same checks
+// apply to a single row and to selections that span several pages.
+async function roster(c: Ctx, ids: string[], pending = false) {
+  const rows = await c.tx.enrollment.findMany({
+    where: { cohortId: c.cohort, id: { in: ids } },
+    select: {
+      id: true,
+      team: true,
+      rmGrantId: true,
+      status: true,
+      studentNumber: true,
+      member: { select: { contact: true } },
+    },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.map((id) => {
+    const row = found(byId.get(id));
+    check(assignedTo(c.a, c.f, row));
+    assert(
+      row.status === (pending ? "pending" : "approved"),
+      pending ? "รายการนี้พิจารณาแล้ว" : "ทะเบียนนี้ยังไม่พร้อมใช้งาน",
+    );
+    return row;
+  });
+}
+
+async function approveRoster(c: Ctx, ids: string[]) {
+  const { tx, cohort, f } = c;
+  const rows = await roster(c, ids, true);
+  const count = await tx.enrollment.count({
+    where: { cohortId: cohort, status: "approved" },
+  });
+  assert(count + rows.length <= meta(f).capacity, "รับผู้เรียนครบจำนวนแล้ว");
+  const amount = rows.filter((r) => !r.studentNumber).length;
+  let next = 0;
+  if (amount) {
+    const updated = await tx.cohort.update({
+      where: { id: cohort },
+      data: { lastStudentNumber: { increment: amount } },
+    });
+    next = updated.lastStudentNumber - amount;
+  }
+  const assigned = rows.map((r) => ({
+    id: r.id,
+    num: r.studentNumber ?? ++next,
+  }));
+  if (process.env.C2T_POSTGRES_URL) {
+    const changed = await tx.$executeRaw`UPDATE "Enrollment" AS e
+      SET status='approved', "studentNumber"=a.num
+      FROM jsonb_to_recordset(${JSON.stringify(assigned)}::jsonb) AS a(id text, num int)
+      WHERE e.id=a.id AND e."cohortId"=${cohort} AND e.status='pending'`;
+    fresh(changed === rows.length);
+  } else {
+    for (const r of assigned)
+      await tx.enrollment.update({
+        where: { id: r.id },
+        data: { status: "approved", studentNumber: r.num },
+      });
+  }
+  for (const id of ids) recordRegistration(c, id, "approved", "");
+  return { count: ids.length, message: "อนุมัติทะเบียนแล้ว " + ids.length + " คน" };
 }
 export async function programme(
   c: Ctx,
@@ -351,14 +468,7 @@ export async function programme(
   }
   if (key === "member.review" && p.has("ids")) {
     assert(!p.has("id") && p.raw.status === "approved", "กรุณาตรวจรายชื่อที่รออนุมัติ");
-    const ids = p.ids("ids", false, 100);
-    // Reuse the same cohort, capacity and pending-state checks in one transaction.
-    for (const id of ids)
-      await programme(c, key, new Input({ id, status: "approved" }));
-    return {
-      count: ids.length,
-      message: "อนุมัติทะเบียนแล้ว " + ids.length + " คน",
-    };
+    return approveRoster(c, p.ids());
   }
   if (
     ["member.review", "member.status", "member.edit", "member.move"].includes(
@@ -483,28 +593,7 @@ export async function programme(
             version: inv.version + 1,
           });
     }
-    f.set("person", row.id, {
-      ...old,
-      reason,
-      ...(target === "approved" && !old.activated
-        ? process.env.C2T_POSTGRES_URL
-          ? { accessState: "new", accessAt: "", accessUntil: "" }
-          : {
-              accessAt: now(),
-              accessState: "sent",
-              accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
-            }
-        : {}),
-    });
-    addHistory(c, row.id, "registration", reason || "อนุมัติทะเบียนแล้ว");
-    if (target === "approved")
-      pushNotice(
-        f,
-        row.id,
-        "member",
-        "ยินดีต้อนรับสู่หลักสูตร",
-        "ตรวจตารางและติดต่อทีมดูแลได้แล้ว",
-      );
+    recordRegistration(c, row.id, target, reason);
     return {
       id: row.id,
       message:
@@ -524,8 +613,12 @@ export async function programme(
       mode === "notified"
         ? p.one("via", ["โทรศัพท์", "แชต", "อีเมล", "แจ้งต่อหน้า"])
         : p.text("reason", 400);
-    for (const id of ids) {
-      const e = await getPerson(c, id);
+    const selected = new Set(ids);
+    for (const n of f.list<Notice>("notice"))
+      if (selected.has(n.person) && n.type === "access" && n.status !== "read")
+        f.set("notice", n.id, { ...n, status: "cancelled" });
+    for (const e of await roster(c, ids)) {
+      const id = e.id;
       const data = extra(f, id);
       fresh(!data.activated, "สมาชิกเปิดใช้งานแล้ว กรุณาตรวจรายชื่อใหม่");
       const sending = mode === "resend";
@@ -540,9 +633,6 @@ export async function programme(
         accessAt: now(),
         accessUntil,
       });
-      for (const n of f.list<Notice>("notice"))
-        if (n.person === id && n.type === "access" && n.status !== "read")
-          f.set("notice", n.id, { ...n, status: "cancelled" });
       if (sending)
         pushNotice(
           f,
@@ -581,20 +671,62 @@ export async function programme(
     const ids = p.ids();
     const reason = p.text("reason", 400);
     let count = 0;
-    for (const id of ids) {
-      const e = await getPerson(c, id);
-      const prev = extra(f, e.id);
-      if (key === "service.update") {
-        const until = p.date("extraTo", true, true);
-        f.set("person", id, { ...prev, extraTo: until });
+    const selected = await roster(c, ids);
+    if (key === "service.update") {
+      const extraTo = p.date("extraTo", true, true);
+      for (const { id } of selected) {
+        f.set("person", id, { ...extra(f, id), extraTo });
         addHistory(c, id, "service", reason);
-        continue;
       }
-      const owner = found(
-        c.staff.find((s) => s.id === p.id("owner") && s.role === "R"),
-        "ไม่พบผู้ดูแลที่เปิดใช้งาน",
-      );
-      check(a.role !== "H" || owner.team === a.team);
+      return { count: selected.length, message: "บันทึกขอบเขตบริการแล้ว" };
+    }
+    const ownerId = p.id("owner");
+    const owner = found(
+      c.staff.find((s) => s.id === ownerId && s.role === "R"),
+      "ไม่พบผู้ดูแลที่เปิดใช้งาน",
+    );
+    check(a.role !== "H" || owner.team === a.team);
+    const changes =
+      key === "member.assign"
+        ? selected.filter((e) => e.rmGrantId !== owner.id)
+        : [];
+    const activeCases = changes.length
+      ? await tx.supportRequest.findMany({
+          where: {
+            enrollmentId: { in: changes.map((r) => r.id) },
+            status: { not: "resolved" },
+          },
+        })
+      : [];
+    if (changes.length) {
+      const result = await tx.enrollment.updateMany({
+        where: {
+          cohortId: cohort,
+          id: { in: changes.map((r) => r.id) },
+          status: "approved",
+        },
+        data: {
+          rmGrantId: owner.id,
+          team: owner.team,
+          careCoverGrantId: null,
+          careCoverUntil: null,
+        },
+      });
+      fresh(result.count === changes.length);
+      await tx.careMessage.createMany({
+        data: changes.map((e) => ({
+          author: "system" as const,
+          authorName: owner.name,
+          enrollmentId: e.id,
+          authorGrantId: owner.id,
+          notice: "assigned",
+          text: owner.name + " เป็นผู้ดูแลของคุณแล้ว",
+        })),
+      });
+    }
+    for (const e of selected) {
+      const id = e.id;
+      const prev = extra(f, e.id);
       if (key === "member.cover") {
         assert(e.rmGrantId !== owner.id, "กรุณาเลือกผู้รับเวรคนอื่น");
         f.set("person", id, {
@@ -611,15 +743,6 @@ export async function programme(
       } else {
         if (owner.id === e.rmGrantId) continue;
         const old = e.rmGrantId;
-        await tx.enrollment.update({
-          where: { id },
-          data: {
-            rmGrantId: owner.id,
-            team: owner.team,
-            careCoverGrantId: null,
-            careCoverUntil: null,
-          },
-        });
         reassign(c, id, old ?? "", owner.id);
         f.remove("chatCover", id);
         f.set("person", id, {
@@ -627,24 +750,12 @@ export async function programme(
           coverage: undefined,
           coverageTo: undefined,
         });
-        await tx.careMessage.create({
-          data: {
-            author: "system",
-            authorName: owner.name,
-            enrollmentId: id,
-            authorGrantId: owner.id,
-            notice: "assigned",
-            text: owner.name + " เป็นผู้ดูแลของคุณแล้ว",
-          },
-        });
         if (e.team !== owner.team) {
           const { rehome } = await import("./follow-ups.js");
           rehome(f, id, owner.team);
         }
-        const cases = await tx.supportRequest.findMany({
-          where: { enrollmentId: id, status: { not: "resolved" } },
-        });
-        for (const t of cases) {
+        for (const t of activeCases) {
+          if (t.enrollmentId !== id) continue;
           const details = f.get<CaseMeta>("case", t.id);
           if (!details || details.takeover) continue;
           const moveRM = t.ownerGrantId === old && details.type === "private";
@@ -709,10 +820,7 @@ export async function programme(
     }
     return {
       count,
-      message:
-        key === "service.update"
-          ? "บันทึกขอบเขตบริการแล้ว"
-          : "เปลี่ยนผู้รับผิดชอบ " + count + " คนแล้ว",
+      message: "เปลี่ยนผู้รับผิดชอบ " + count + " คนแล้ว",
     };
   }
   if (key === "event.save") {
