@@ -1231,7 +1231,7 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
       ]);
   if (tab === "retention")
     for (const t of a.alumni)
-      rows.push(["กลับมาเดือนที่ " + t.month, t.returned, t.people, "คน", ""]);
+      rows.push(["กลับมาใช้งานเดือนที่ " + t.month, t.returned, t.people, "คน", ""]);
   if (tab === "business" && a.journey) rows.push(...journeyCsv(a.journey));
   if (tab === "business")
     for (const t of [...a.stages, ...a.losses])
@@ -1580,7 +1580,7 @@ export function Report() {
                 <Numbers
                   rows={a.alumni.map((t) => ({
                     id: "month" + t.month,
-                    name: "กลับมาในเดือนที่ " + t.month,
+                    name: "กลับมาใช้งานในเดือนที่ " + t.month,
                     value: t.returned,
                     total: t.people,
                     unit: "คน",
@@ -1592,7 +1592,8 @@ export function Report() {
                 </p>
               )}
               <p className="op-note">
-                นับคนที่กลับมาร่วมงาน ขอความช่วยเหลือ หรือร่วมสนทนาในชุมชนภายในเดือนนั้น
+                นับสมาชิกที่กลับมาร่วมงาน ขอความช่วยเหลือ
+                หรือร่วมสนทนาในห้องทางการของเดือนนั้น ตรวจยอดดีลและรายรับแยกในรายงานธุรกิจ
               </p>
             </>
           )}

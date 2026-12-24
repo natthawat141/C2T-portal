@@ -786,7 +786,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       );
       if (consent)
         check(
-          n.status === "consent" && !!n.shared,
+          n.status === "consent" && !!n.shared && !!n.recipient,
           "โปรดตรวจขอบเขตที่ทีมแจ้งก่อนอนุญาต",
         );
       f.set("handoffLog", uid(), {
@@ -814,10 +814,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         via: "portal",
         recordedBy: a.id,
         confirmedAt: now(),
-        until:
-          consent && !n.recipient
-            ? new Date(Date.now() + 30 * 86400000).toISOString()
-            : "",
+        until: "",
       });
       if (n.deal) {
         const old = found(f.get<DealMeta>("deal", n.deal));
@@ -857,7 +854,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       fresh(n.status !== "closed" && n.status !== "withdrawn", "คำขอนี้ปิดแล้ว");
       const next = p.one("status", ["contacted", "consent", "closed"]);
       const target =
-        next === "consent" && (process.env.C2T_POSTGRES_URL || p.has("owner"))
+        next === "consent"
           ? found(
               c.staff.find(
                 (s) => s.role === "B" && s.account === p.id("owner"),
@@ -883,6 +880,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         );
         check(
           current.need === n.id &&
+            row.ownerId === target?.account &&
             current.description === n.shared &&
             p.text("text", 1200) === n.shared,
           "ต้องใช้ขอบเขตเดิมของดีลนี้",
@@ -916,6 +914,9 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       f.set("need", n.id, {
         ...n,
         status: next,
+        via: undefined,
+        recordedBy: undefined,
+        confirmedAt: undefined,
         recipient: target?.account,
         recipientName: target?.name,
         shared: next === "consent" ? text : n.shared,
@@ -1006,12 +1007,11 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       );
     }
     fresh(!n.deal && n.status === "ready", "เรื่องนี้ส่งไปแล้วหรือยังไม่ได้รับอนุญาต");
-    if (n.recipient || process.env.C2T_POSTGRES_URL)
-      check(
-        !!n.recipient &&
-          c.staff.some((s) => s.role === "B" && s.account === n.recipient),
-        "โปรดขออนุญาตสำหรับผู้รับอีกครั้ง",
-      );
+    check(
+      !!n.recipient &&
+        c.staff.some((s) => s.role === "B" && s.account === n.recipient),
+      "โปรดขออนุญาตสำหรับผู้รับอีกครั้ง",
+    );
     check(
       n.consent &&
         n.consentBy === e.id &&
@@ -1023,8 +1023,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       data: {
         enrollmentId: e.id,
         topic: n.subject,
-        ownerId: n.recipient || null,
-        nextStep: n.recipient ? "ติดต่อสมาชิก" : "รอ BD รับเรื่อง",
+        ownerId: n.recipient,
+        nextStep: "ติดต่อสมาชิก",
         nextAt: p.raw.due ? new Date(p.date("due", false, true)) : null,
       },
     });
@@ -1035,7 +1035,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       contactAllowed: true,
     });
     markRequest(f, n.id, "referred");
-    if (n.recipient) markRequest(f, n.id, "accepted");
+    markRequest(f, n.id, "accepted");
     f.set("need", n.id, { ...n, status: "referred", deal: deal.id });
     addHistory(c, e.id, "deal", "ส่งให้ทีม BD · " + n.subject, {
       deal: deal.id,
@@ -1197,17 +1197,9 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       "returned",
     ]);
     fresh(stage !== "returned", "รอ RM ให้ข้อมูลเพิ่มเติมก่อน");
-    fresh(!!row.ownerId || next === stage, "ต้องรับดีลก่อนเปลี่ยนขั้นตอน");
+    fresh(!!row.ownerId, "ให้ Root มอบหมายผู้รับงานก่อน");
     fresh(next !== "new" || stage === "new", "ไม่สามารถย้อนเป็นยังไม่ได้ติดต่อ");
-    check(row.ownerId === a.id || a.role === "X" || !row.ownerId);
-    if (!row.ownerId) {
-      if (a.role === "X")
-        update.ownerId = found(
-          c.staff.find((s) => s.role === "B" && s.account === p.id("owner")),
-        ).account;
-      else update.ownerId = a.id;
-    }
-    if (!row.ownerId) markRequest(f, need.id, "accepted");
+    check(row.ownerId === a.id || a.role === "X");
     if (p.has("brief")) await writeBrief(tx, id, p.raw.brief);
     const closed = ["lost", "won"].includes(next);
     if (!closed)
@@ -1235,7 +1227,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     update.nextAt =
       closed || !p.raw.due ? null : new Date(p.date("due", false, true));
     update.nextStep = note;
-    addHistory(c, person.id, "deal", !row.ownerId ? "รับดีล · " + note : note, {
+    addHistory(c, person.id, "deal", note, {
       deal: id,
       status: next,
       visible: true,

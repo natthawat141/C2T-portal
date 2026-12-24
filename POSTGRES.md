@@ -1,6 +1,6 @@
 # PostgreSQL สำหรับ C2T
 
-ชุดนี้ใช้ซ้อมสร้างฐานข้อมูลว่าง ตรวจความต่างของโครงสร้างและทดสอบเว็บกับ Nest ผ่านฐานชั่วคราว แอปที่รันอยู่ใช้ SQLite ตามเดิม ยังไม่มีการย้ายข้อมูลจริงหรือสลับฐานข้อมูลของผู้ใช้
+[คู่มือชุดเปิดรุ่นและการกู้คืน](PORTAL-LAUNCH.md) เป็นจุดเริ่มสำหรับ Portal ปัจจุบัน NestJS ใช้ PostgreSQL เมื่อกำหนด `C2T_POSTGRES_URL` บททดสอบด้านล่างใช้ตรวจ baseline เดิมและเปรียบเทียบฐานชั่วคราว คำสั่งเหล่านี้ไม่ติดตั้งส่วนเพิ่มของระบบเปิดรุ่น
 
 ## ตรวจซ้ำจากโฟลเดอร์ portal-workspace
 
@@ -54,14 +54,6 @@ node scripts/postgres-prisma-check.mjs --web
 
 ## เมื่อแก้โครงสร้าง
 
-ต้นฉบับอยู่ที่ `apps/api/prisma/schema.prisma` และข้อจำกัด SQL เพิ่มเติมอยู่ใน `apps/api/prisma/postgres/invariants.sql` ส่วน `scripts/postgres-prepare.mjs` เติมความสัมพันธ์ที่มีใน SQL เดิม รวมถึง OfficeFact และ OfficeFile ซึ่งระบบสาธิตสร้างตอนเริ่มทำงาน
+ตรึง `0001_baseline` และไฟล์ migration ที่ติดตั้งแล้ว ห้ามสร้าง baseline ทับประวัติที่ใช้กับฐานโครงการ แยก SQL ใหม่ใน `apps/api/prisma/postgres/migrations` ไล่ลำดับ ตรวจทั้งการสร้างฐานว่างและการอัปเกรดจากสำเนาเดิม เปรียบเทียบสิทธิ์ของบัญชีแอปหลังเปลี่ยนตาราง
 
-ก่อนนำ baseline ไปใช้ครั้งแรก สามารถสร้างไฟล์ใน `apps/api/prisma/postgres/` ใหม่ด้วย `node scripts/postgres-prepare.mjs --write --verify` แล้วตรวจ diff ของ `schema.prisma` และ `migrations/0001_baseline/migration.sql` เมื่อมีฐานที่ใช้งาน baseline แล้วให้ตรึงไฟล์นั้นและจัดทำ migration ลำดับต่อไปแยกต่างหาก
-
-## สิ่งที่ต้องทำก่อนสลับจริง
-
-1. แยก Prisma config, client และ PostgreSQL adapter ออกจาก `apps/api/src/database` ที่ยังอ่านเฉพาะ `file:` และใช้ better-sqlite3 เก็บการเชื่อมต่อ production กับสิทธิ์ทำ migration แยกจากสิทธิ์ใช้งานทั่วไป ทดสอบเวลา UTC ทุก connection
-2. ย้ายคำสั่ง SQLite ใน `admin/office/facts.ts` และ `attachments.ts` ไปใช้ Prisma หรือ PostgreSQL ที่รองรับ JSONB, boolean และ bytea รวมถึง upsert แบบ transaction คงขอบเขตรุ่นและสิทธิ์เดิม
-3. ซ้อมนำเข้าสำเนาที่ปิดข้อมูลระบุตัวบุคคล ตรวจจำนวนและความสัมพันธ์ทุกตาราง แปลงเวลาเป็น UTC ตรวจเลขลำดับข้อความและปรับ sequence ตรวจสิทธิ์การส่งต่อดีลและประวัติการมอบหมายโดยเฉพาะ ขณะนำเข้าต้องรักษา SessionRoster เดิมก่อนเปิดใช้งานทริกเกอร์กับข้อมูลใหม่
-4. ทดสอบ API และหน้าจอบน PostgreSQL รุ่นเดียวกับปลายทาง รวมถึงการแก้ไขพร้อมกัน การรับงานซ้ำ การถอนความยินยอม และการกู้จาก backup การย้อน DDL ในฐานว่างยังไม่ได้พิสูจน์การกู้ข้อมูลหลังมีการเขียนจริง
-5. ก่อนเปิดใช้ ให้กำหนดช่วงหยุดเขียน ตรวจยอดหลังย้ายและทดสอบคืนระบบใน staging ให้ผ่าน เก็บฐานเดิมและจุดกู้ข้อมูลจนตรวจความถูกต้องหลังสลับเสร็จ หากมีรายการใหม่หลังสลับ ต้องกระทบยอดรายการนั้นก่อนย้อนกลับ
+ชุดสร้าง Prisma client ใน [generate-postgres.mjs](scripts/generate-postgres.mjs) อิง `apps/api/prisma/postgres/schema.prisma` ส่วนตารางที่เพิ่มด้วย SQL ให้ตรวจ [migration](apps/api/prisma/postgres/migrations) คู่กับคำสั่งอ่านเขียนใน Office ทดสอบธุรกรรม สิทธิ์ข้ามรุ่น การถอนการอนุญาต และการกู้จากสำเนาด้วย [ชุดทดสอบ PostgreSQL](tests/portal.mjs) ก่อนนำขึ้นใช้

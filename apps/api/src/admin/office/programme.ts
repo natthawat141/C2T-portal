@@ -314,6 +314,16 @@ export async function programme(
     const scoreMode = p.has("scoreMode")
       ? p.one("scoreMode", ["hidden", "during", "end"])
       : info.scoreMode;
+    if (
+      process.env.C2T_POSTGRES_URL &&
+      enabled.includes("scores") &&
+      !info.features.includes("scores") &&
+      (scoreMode === "during" || info.scoreReleased)
+    )
+      check(
+        a.actions.includes("score.release"),
+        "ผู้ที่ได้รับมอบหมายเท่านั้นที่เปิดคะแนนได้",
+      );
     if (scoreMode !== info.scoreMode && info.scoreMode)
       check(
         a.role === "X" &&

@@ -129,6 +129,33 @@ try {
   assert.equal(first.context.pages.includes("community"), false);
   assert.equal((await fetch(url + "/api/v1/admin/session")).status, 404);
   assert(!(await fetch(service + "accounts")).ok);
+  if (process.env.C2T_PORTAL_BROWSER)
+    await (
+      await import("./portal-browser.mjs")
+    ).verify({ url, root, empty: true });
+  // Induce an audit insert failure inside this scratch database. Neither row may survive.
+  await db.query(
+    `ALTER TABLE c2t."StaffAction" ADD CONSTRAINT simulated_failure CHECK(action <> 'member.add') NOT VALID`,
+  );
+  app.useLogger(false);
+  await root.post(
+    "member.add",
+    {
+      people: [
+        { name: "Rollback", language: "th", contact: "rollback@c2t.test" },
+      ],
+    },
+    500,
+  );
+  await db.query(
+    'ALTER TABLE c2t."StaffAction" DROP CONSTRAINT simulated_failure',
+  );
+  assert.equal(
+    (await db.query('SELECT count(*)::int AS total FROM c2t."Member"')).rows[0]
+      .total,
+    0,
+  );
+  assert.equal((await root.load()).version, first.version);
   const { id: person } = await root.post("member.add", {
     people: [
       { name: "สมาชิก ทดสอบ", language: "th", contact: "member@c2t.test" },
@@ -642,6 +669,33 @@ try {
   assert.equal(result2.meetings.length, 0);
   assert.equal(result2.needs.length, 0);
   await switched.send("session", undefined, 401);
+  const beforeRestart = await root.load();
+  if (process.env.C2T_ROLLBACK_TEST) {
+    await app.close();
+    app = undefined;
+    const prior = await import("../.local/launch/rollback/src/application.js");
+    process.env.C2T_WEB_ROOT = resolve(".local/launch/rollback/web");
+    app = await prior.createApp();
+    await app.listen(0, "127.0.0.1");
+    const target = await app.getUrl();
+    const read = await fetch(target + "/api/v1/office/cohorts/" + r.cohort, {
+      headers: { cookie: root.getCookie(), "x-office-grant": r.grant },
+    });
+    const afterRestart = await read.json();
+    assert(read.ok);
+    assert.equal(afterRestart.version, beforeRestart.version);
+    assert.deepEqual(afterRestart.needs, beforeRestart.needs);
+    assert.deepEqual(afterRestart.deals, beforeRestart.deals);
+    assert.deepEqual(afterRestart.marks, beforeRestart.marks);
+    assert.equal((await fetch(target + "/admin/")).status, 200);
+    console.log(
+      "Previous compatible app reads the latest queue, deals, income and marks",
+    );
+    await app.close();
+    process.env.C2T_WEB_ROOT = resolve(".local/portal");
+    app = await createApp();
+    await app.listen(Number(new URL(url).port), "127.0.0.1");
+  }
   await member.send("logout", {});
   await member.send("session", undefined, 401);
   console.log(

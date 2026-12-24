@@ -218,7 +218,7 @@ export async function assist(
         [...waiting, ...ready].map((n) => ({
           label: n.subject,
           detail: n.status === "ready" ? "อนุญาตแล้ว" : "รอติดต่อกลับ",
-          page: "needs" as const,
+          view: "needs" as const,
           id: n.id,
         })),
       ),

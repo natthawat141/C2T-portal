@@ -209,7 +209,12 @@ export function Needs() {
         fields: [],
         submit: "ส่งให้สมาชิกตรวจ",
       },
-      { id: n.id, status: "consent", text: n.shared },
+      {
+        id: n.id,
+        status: "consent",
+        text: n.shared,
+        owner: n.recipient || linked?.owner,
+      },
     );
   const nextOwners = d.staff.filter(
     (s) =>
@@ -356,6 +361,13 @@ export function Needs() {
               />
               {n.due && <DetailLine name="นัดติดต่อกลับ" value={dateTime(n.due)} />}
               <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
+              {can("need.update") &&
+                !n.deal &&
+                ["ready", "consent"].includes(n.status) && (
+                  <Button onClick={() => update("consent")}>
+                    ขออนุญาตใหม่เมื่อเปลี่ยนผู้รับ
+                  </Button>
+                )}
               {linked && <DetailLine name="ผลจาก BD" value={linked.next} />}
             </div>
             {!n.deal && n.status !== "closed" && (

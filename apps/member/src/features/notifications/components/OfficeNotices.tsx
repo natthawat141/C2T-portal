@@ -104,17 +104,11 @@ export function OfficeNotices({ compact }: { compact: boolean }) {
                     {pendingConsent ? (
                       <>
                         <p>
-                          {n.recipientName
-                            ? t(
-                                "ส่งชื่อ ช่องทางติดต่อ หัวข้อและสรุปนี้ให้ผู้รับข้างต้น ถอนการอนุญาตได้ที่นี่ระหว่างดำเนินเรื่อง",
-                                "Share your name, contact, topic and summary with this recipient. Withdraw here while active.",
-                                "向该接收人提供姓名、联系方式、主题和摘要，办理期间可在此撤回。",
-                              )
-                            : t(
-                                "ให้ทีมธุรกิจติดต่อเรื่องนี้ได้ 30 วัน ถอนการอนุญาตได้ที่นี่",
-                                "Allow contact about this request for 30 days. You can withdraw here.",
-                                "授权业务团队就此事联系您 30 天，您可在此撤回授权。",
-                              )}
+                          {t(
+                            "ส่งชื่อ ช่องทางติดต่อ หัวข้อและสรุปนี้ให้ผู้รับข้างต้น ถอนการอนุญาตได้ที่นี่ระหว่างดำเนินเรื่อง",
+                            "Share your name, contact, topic and summary with this recipient. Withdraw here while active.",
+                            "向该接收人提供姓名、联系方式、主题和摘要，办理期间可在此撤回。",
+                          )}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <Button

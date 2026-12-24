@@ -15,7 +15,6 @@ import type { NextFunction, Request, Response } from "express";
 import { STATUS_CODES } from "node:http";
 import { Database } from "./database/database.module.js";
 import { EnrollmentChanged } from "./access/session.guard.js";
-import { AppModule } from "./app.module.js";
 
 const errors: Record<number, string> = {
   400: "BAD_REQUEST",
@@ -106,11 +105,13 @@ export async function createApp() {
     portalDb() &&
     (process.env.C2T_OFFICE_REVIEW ||
       (process.env.NODE_ENV === "production" &&
-        process.env.C2T_OTP_DELIVERY !== "resend"))
+        (process.env.C2T_OTP_DELIVERY !== "resend" ||
+          !process.env.C2T_RESEND_API_KEY ||
+          !process.env.C2T_OTP_FROM)))
   )
     throw Error("Configure a real portal identity provider before launch");
   const app = await NestFactory.create<NestExpressApplication>(
-    portalDb() ? PortalModule : AppModule,
+    portalDb() ? PortalModule : (await import("./app.module.js")).AppModule,
     {
       logger: ["warn", "error"],
     },

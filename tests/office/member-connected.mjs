@@ -176,6 +176,7 @@ await sandbox(async (role) => {
     await handler.cmd("need.update", {
       id: need,
       status: "consent",
+      owner: "bd",
       text: "แนะนำคู่ค้าจัดแสดงสินค้า",
     });
     await member.goto(new URL("/updates", memberAddress).href);

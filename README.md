@@ -1,5 +1,11 @@
 # C2T Portal
 
+**[เริ่มซ้อมเปิดรุ่นบน PostgreSQL](PORTAL-LAUNCH.md)** ครอบคลุม Portal สมาชิกและ Workspace ของ Root, RM และ BD ใช้ `npm run build:portal` และ `npm run start:portal` ตามคู่มือ การเปิดรับข้อมูลจริงยังรอระบบยืนยันตัวตนและการซ้อมกับทีม
+
+## เอกสารและระบบสาธิตเดิม
+
+เนื้อหาด้านล่างรวมตัวอย่างหน้าจอและคำสั่งพัฒนาเดิม เช่น `npm run dev` กับ SQLite แยกจากชุดเปิดรุ่น ชุด PostgreSQL พัก Feed และเริ่มจากฐานว่าง
+
 [ผลตรวจ 0.5.0 และข้อจำกัด](INTEGRATION-AUDIT.md) · [เตรียม PostgreSQL](POSTGRES.md)
 
 The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.

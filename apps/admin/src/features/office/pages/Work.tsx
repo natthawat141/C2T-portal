@@ -43,6 +43,22 @@ function workItems(d: OfficeData) {
     if (count && d.context.pages.includes(to.view))
       tasks.push({ priority, label, detail, count, unit, action, to });
   };
+  if (import.meta.env.MODE === "portal" && d.context.role === "X") {
+    if (!d.cohort.starts)
+      add(
+        1,
+        "ตั้งค่ารุ่นแรก",
+        "กำหนดชื่อหลักสูตร วันเรียน และจำนวนที่รับ",
+        1,
+        "รุ่น",
+        "ตั้งค่ารุ่น",
+        { view: "cohorts", tab: "manage" },
+      );
+    if (!d.people.length)
+      add(1, "เพิ่มสมาชิกรุ่นนี้", "นำรายชื่อที่ยืนยันแล้วเข้าทะเบียน", 1, "รุ่น", "เปิดทะเบียน", {
+        view: "members",
+      });
+  }
   const now = Date.parse(d.now);
   const tests = taskTests(d.now);
   const my = !can("task.move");

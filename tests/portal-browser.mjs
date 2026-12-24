@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-export async function verify({ url, root, member, one, rm }) {
+export async function verify({ url, root, member, one, rm, empty = false }) {
   const browser = await chromium.launch({
     channel: process.env.C2T_CHROME || "chrome",
   });
@@ -47,6 +47,50 @@ export async function verify({ url, root, member, one, rm }) {
   try {
     const desk = await open(root, "/admin/");
     await desk.locator(".work-home").waitFor();
+    if (empty) {
+      await desk.getByText("เพิ่มสมาชิกรุ่นนี้", { exact: true }).waitFor();
+      await capture(desk, "root-first-run");
+      await desk.getByText("ตั้งค่ารุ่นแรก", { exact: true }).click();
+      await desk
+        .getByRole("button", { name: "แก้รุ่น", exact: true })
+        .first()
+        .click();
+      await desk
+        .getByRole("dialog")
+        .getByText("ชื่อรุ่น", { exact: false })
+        .first()
+        .waitFor();
+      await desk.goto(url + "/admin/");
+      await desk.getByText("เพิ่มสมาชิกรุ่นนี้", { exact: true }).click();
+      await desk
+        .getByRole("button", { name: "เพิ่มสมาชิก", exact: true })
+        .first()
+        .click();
+      await desk
+        .getByRole("dialog")
+        .getByText("ชื่อที่ใช้ลงทะเบียน", { exact: false })
+        .first()
+        .waitFor();
+      await desk
+        .getByRole("button", { name: "ยกเลิก", exact: true })
+        .last()
+        .click();
+      await desk
+        .getByRole("button", { name: "นำเข้ารายชื่อ", exact: true })
+        .first()
+        .click();
+      await desk
+        .getByRole("dialog")
+        .locator("textarea")
+        .first()
+        .fill("สมชาย ทดสอบ,member1@c2t.test,ตัวอย่าง,th");
+      await capture(desk, "root-import");
+      assert.deepEqual(errors, []);
+      console.log(
+        "First Root can open cohort settings and the member import from Today",
+      );
+      return;
+    }
     await desk.locator(".workspace-switch").click();
     await desk.getByRole("menu").waitFor();
     await capture(desk, "root-menu");
