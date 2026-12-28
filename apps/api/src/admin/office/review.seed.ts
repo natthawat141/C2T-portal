@@ -87,7 +87,8 @@ const companies = [
 const dt = (minutes: number) =>
   new Date(Date.now() + minutes * 60000).toISOString();
 const at = (days: number, hour: number) => {
-  const d = new Date();
+  // Resolve the calendar day in Bangkok before converting the requested hour to UTC.
+  const d = new Date(Date.now() + 7 * 3_600_000);
   d.setUTCDate(d.getUTCDate() + days);
   d.setUTCHours(hour - 7, 0, 0, 0);
   return d.toISOString();
