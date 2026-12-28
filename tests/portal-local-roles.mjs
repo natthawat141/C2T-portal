@@ -210,6 +210,10 @@ async function verifyRoles(origin, normal) {
     await search.fill("Harbour Pantry");
     await rows.filter({ hasText: "หลิน เหว่ย" }).click();
     await page
+      .locator(".network-profile")
+      .getByRole("tab", { name: "โน้ต" })
+      .click();
+    await page
       .getByText(/นัดคุยเรื่องมะม่วงอบแห้ง/)
       .first()
       .waitFor();

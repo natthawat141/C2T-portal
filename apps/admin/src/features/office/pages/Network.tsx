@@ -58,6 +58,7 @@ function ProfilePanel({
 }) {
   const { q, d, editing } = useOffice();
   const [wide, setWide] = useState(false);
+  const [section, showSection] = useState({ id: q.id, tab: "info" });
   const [trail, setTrail] = useState<string[]>([]);
   const nodes = d.network?.nodes ?? [];
   const current = byId(nodes, q.id);
@@ -111,6 +112,8 @@ function ProfilePanel({
           key={current.id}
           select={visit}
           back={close}
+          tab={section.id === current.id ? section.tab : "info"}
+          showTab={(tab) => showSection({ id: current.id, tab })}
         />
       ) : (
         <Empty
@@ -128,7 +131,7 @@ export function Network() {
   const waiting =
     data?.requests.filter((r) => r.incoming && r.status === "pending").length ??
     0;
-  const adding = can("network.save") || can("network.log");
+  const adding = can("network.save") || can("network.central");
   const tab =
     q.tab === "new" && adding
       ? "new"
@@ -157,7 +160,7 @@ export function Network() {
       <Header>
         {adding && tab !== "new" && (
           <Button kind="primary" icon={Plus} onClick={() => change("new")}>
-            {can("network.save") ? "เพิ่มข้อมูล" : "บันทึกการคุย"}
+            เพิ่มข้อมูล
           </Button>
         )}
       </Header>

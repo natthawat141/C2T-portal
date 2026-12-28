@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   Anchor,
   FileButton,
@@ -10,25 +9,24 @@ import {
   ArrowRight,
   Building2,
   FileSpreadsheet,
-  Link2,
   NotebookPen,
   UserPlus,
 } from "lucide-react";
-import { parseNetworkCapture } from "@c2t/types/network-capture";
 import type { NetworkNode, NetworkCentralInput } from "@c2t/types/office";
-import { AdminSelect } from "@/components/ui/AdminSelect";
 import { Button } from "../components/Controls";
-import { dateInput, saveFile, textValue, useOffice } from "../lib/context";
+import { saveFile, textValue, useOffice } from "../lib/context";
 import { cells } from "../lib/roster";
 import { useNetworkEditor } from "./NetworkEditor";
-import {
-  combine,
-  nodeLabel,
-  nodeTitle,
-  type NetworkViewProps,
-} from "../lib/network-labels";
+import type { NetworkViewProps } from "../lib/network-labels";
 
-const headings = ["ชื่อ", "บริษัท", "ตำแหน่ง", "ช่วยเรื่อง", "พื้นที่", "ชื่อเรียกอื่น"];
+const headings = [
+  "ชื่อ",
+  "บริษัท",
+  "ตำแหน่ง",
+  "งานและความเชี่ยวชาญ",
+  "พื้นที่",
+  "ชื่อเรียกอื่น",
+];
 const normalize = (s?: string) =>
   s?.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ") ?? "";
 function imported(values: Record<string, unknown>, nodes: NetworkNode[]) {
@@ -238,42 +236,10 @@ function useNetworkImport({ data, select }: NetworkViewProps) {
 }
 
 export function NetworkCreate({ data, select }: NetworkViewProps) {
-  const { can, d } = useOffice();
-  const { central, profile, link, log } = useNetworkEditor(select);
+  const { can } = useOffice();
+  const { central, profile } = useNetworkEditor(select);
   const openImport = useNetworkImport({ data, select });
-  const [text, write] = useState("");
-  const [existing, setExisting] = useState("");
-  const [preview, show] = useState(false);
-  const clearDraft = () => {
-    write("");
-    show(false);
-    setExisting("");
-  };
-  const draft = parseNetworkCapture(text);
-  const targets = data.nodes.filter((n) => n.central);
-  const chosen = targets.find((n) => n.id === existing);
   const adding = can("network.central");
-  const choices = targets.map((n) => ({
-    value: n.id,
-    label: combine(nodeTitle(n), n.company, nodeLabel(n)),
-  }));
-  const suggested = data.nodes.filter(
-    (n) =>
-      (n.central || n.kind === "member") &&
-      draft.person &&
-      n.name?.includes(draft.person),
-  );
-  const initial = {
-    name: draft.person,
-    company: draft.company,
-    position: draft.role,
-    topic: draft.service,
-    need: draft.need,
-    place: draft.place,
-    lastContact: dateInput(d.now).slice(0, 10),
-    note: text.trim(),
-    source: "บันทึกการพูดคุย",
-  };
   const options = [
     ...(adding
       ? [
@@ -295,152 +261,21 @@ export function NetworkCreate({ data, select }: NetworkViewProps) {
   return (
     <section className="scroll-page n-create">
       <div className="n-create-body">
-        {options.length > 0 && (
-          <>
-            <h2>เพิ่มข้อมูล</h2>
-            <div className="n-create-options">
-              {options.map(({ name, icon: Icon, onClick }) => (
-                <UnstyledButton key={name} onClick={onClick}>
-                  <Icon size={17} />
-                  {name}
-                  <ArrowRight size={15} />
-                </UnstyledButton>
-              ))}
-            </div>
-          </>
-        )}
-        {can("network.log") && (
-          <div className="n-quick">
-            <h2>บันทึกการพูดคุย</h2>
-            {choices.length > 0 && (
-              <div className="n-pick">
-                <AdminSelect
-                  searchable
-                  label="บุคคลหรือองค์กรในฐานกลาง"
-                  value={chosen?.id ?? ""}
-                  data={[
-                    { value: "", label: adding ? "รายใหม่" : "เลือกจากรายชื่อ" },
-                    ...choices,
-                  ]}
-                  onChange={(v) => {
-                    setExisting(v);
-                    show(false);
-                  }}
-                />
-                {can("network.link") && chosen && (
-                  <Button icon={Link2} onClick={() => link(chosen)}>
-                    เชื่อมความสัมพันธ์
-                  </Button>
-                )}
-              </div>
-            )}
-            {!adding && !choices.length ? (
-              <p className="muted">
-                ยังไม่มีข้อมูลกลางในรุ่นนี้ ให้ Root เพิ่มบุคคลหรือองค์กรก่อนบันทึกการพูดคุย
-              </p>
-            ) : (
-              <>
-                <Textarea
-                  label="คุยอะไรไว้บ้าง"
-                  placeholder="พิมพ์ชื่อ บริษัท เรื่องที่ช่วยได้ หรือสิ่งที่กำลังมองหา"
-                  autosize
-                  minRows={4}
-                  maxRows={10}
-                  value={text}
-                  maxLength={2000}
-                  onChange={(e) => {
-                    write(e.currentTarget.value);
-                    show(false);
-                  }}
-                />
-                <div className="n-capture-footer">
-                  <small>เตรียมร่างในเครื่อง · ตรวจข้อมูลก่อนบันทึกเข้าฐานกลาง</small>
-                  <Button
-                    kind="primary"
-                    disabled={!text.trim() || (!adding && !chosen)}
-                    onClick={() =>
-                      chosen ? log(chosen, text.trim(), clearDraft) : show(true)
-                    }
-                  >
-                    {chosen ? "ตรวจบันทึก" : "แยกข้อมูลเป็นร่าง"}
-                  </Button>
-                </div>
-                {preview && !chosen && (
-                  <div className="n-capture-review">
-                    <h3>ตรวจข้อมูลที่พบ</h3>
-                    <dl>
-                      {[
-                        ["บุคคล", draft.person],
-                        ["องค์กร", draft.company],
-                        ["ตำแหน่ง", draft.role],
-                        ["ช่วยเรื่อง", draft.service],
-                        ["กำลังมองหา", draft.need],
-                        ["พื้นที่", draft.place],
-                        ["ความเกี่ยวข้องที่ควรตรวจ", draft.relation],
-                      ]
-                        .filter(([, v]) => v)
-                        .map(([key, v]) => (
-                          <div key={key}>
-                            <dt>{key}</dt>
-                            <dd>{v}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                    {draft.relation && (
-                      <p>เชื่อมกับรายชื่อที่ถูกต้องได้หลังตรวจและบันทึกแล้ว</p>
-                    )}
-                    {suggested.length > 0 && (
-                      <div className="n-suggestions">
-                        อาจมีรายชื่อนี้แล้ว{" "}
-                        {suggested.slice(0, 4).map((n) => (
-                          <Anchor
-                            component="button"
-                            key={n.id}
-                            onClick={() =>
-                              n.central ? setExisting(n.id) : select(n.id)
-                            }
-                          >
-                            {combine(n.name, n.company)}
-                          </Anchor>
-                        ))}
-                      </div>
-                    )}
-                    <div className="inline-actions">
-                      <Button
-                        kind="primary"
-                        onClick={() =>
-                          central("person", initial, undefined, clearDraft)
-                        }
-                      >
-                        แก้ร่างบุคคล
-                      </Button>
-                      <Button
-                        onClick={() =>
-                          central(
-                            "organization",
-                            {
-                              ...initial,
-                              name: draft.company,
-                              company: "",
-                              position: "",
-                            },
-                            undefined,
-                            clearDraft,
-                          )
-                        }
-                      >
-                        แก้ร่างองค์กร
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        {can("network.save") && !adding && (
+        <h2>เพิ่มข้อมูล</h2>
+        <div className="n-create-options">
+          {options.map(({ name, icon: Icon, onClick }) => (
+            <UnstyledButton key={name} onClick={onClick}>
+              <Icon size={17} aria-hidden />
+              {name}
+              <ArrowRight size={15} aria-hidden />
+            </UnstyledButton>
+          ))}
+        </div>
+        {can("network.save") && (
           <p className="muted">
-            บันทึกรายชื่อไว้ส่วนตัวก่อน แล้วเลือกรายการที่ต้องการให้ทีมขอแนะนำผ่านคุณ
+            {adding
+              ? "เพิ่มบุคคลหรือองค์กรในฐานกลางให้ทีมที่มีสิทธิ์ค้นหาได้ หรือเก็บไว้ในรายชื่อส่วนตัวเพื่อดูคนเดียว"
+              : "รายชื่อส่วนตัวมีคุณเห็นคนเดียว เลือกแชร์เฉพาะหัวข้อให้ทีมขอคำแนะนำผ่านคุณได้"}
           </p>
         )}
       </div>

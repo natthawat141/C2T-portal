@@ -96,6 +96,23 @@ function useConnections(select: Props["select"]) {
       ];
     const edges: Edge[] = [...(relations.get(node.id) ?? [])];
     const related = new Set(edges.map((e) => e.peer?.id));
+    // "Known through" is recorded text. A matching name alone isn't proof
+    // of identity and must never open or merge another record.
+    if (
+      node.via &&
+      !edges.some(
+        (e) =>
+          !e.ended &&
+          companyKey(e.name) === companyKey(node.via) &&
+          /แนะนำ|รู้จักผ่าน/.test(e.label),
+      )
+    )
+      edges.push({
+        key: "via",
+        label: node.kind === "route" ? "ประสานผ่าน" : "รู้จักผ่าน",
+        name: node.via,
+        detail: node.former ? "อดีต BD" : undefined,
+      });
     if (
       node.company &&
       !edges.some(
@@ -109,7 +126,7 @@ function useConnections(select: Props["select"]) {
     if (node.topic && node.kind !== "referral" && node.topic !== title(node))
       edges.push({
         key: "topic",
-        label: "ช่วยเรื่อง",
+        label: "เชี่ยวชาญ",
         name: node.topic,
         detail: node.place,
       });

@@ -1,4 +1,4 @@
-import { Anchor, Select, TextInput } from "@mantine/core";
+import { Anchor, Autocomplete, Select, TextInput } from "@mantine/core";
 import type {
   NetworkCentralInput,
   NetworkLink,
@@ -79,6 +79,7 @@ function nameField(
         <>
           <TextInput
             label={label}
+            data-autofocus
             maxLength={120}
             required
             value={name}
@@ -120,7 +121,6 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
     type: "person" | "organization",
     initial: Partial<NetworkNode> = {},
     existing?: NetworkNode,
-    onSaved?: () => void,
   ) {
     const member = existing?.kind === "member";
     const route = existing?.kind === "route";
@@ -161,21 +161,81 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
         },
       );
     }
-    fields.push(
-      {
-        key: "topic",
-        label: "ช่วยเรื่องอะไรได้",
-        optional: !route,
-        max: 160,
-        placeholder: "บริการ ความเชี่ยวชาญ หรือเรื่องที่ช่วยแนะนำได้",
-      },
-      {
-        key: "place",
-        label: "พื้นที่ให้บริการ",
+    if (!route) {
+      // Suggestions come from central records only. Picking a name does not
+      // create a relationship or grant access to the other record.
+      const names = Array.from(
+        new Set(
+          centralNodes.flatMap((node) =>
+            node.central && node.id !== existing?.id && node.name
+              ? [node.name]
+              : [],
+          ),
+        ),
+      );
+      fields.push({
+        key: "via",
+        label: "รู้จักผ่านใคร",
         optional: true,
         half: true,
-        max: 80,
-      },
+        render: (v, set) => (
+          <Autocomplete
+            label="รู้จักผ่านใคร"
+            placeholder="พิมพ์ชื่อหรือเลือกจากรายชื่อ"
+            autoComplete="off"
+            maxLength={120}
+            limit={5}
+            data={value(v, "via") ? names : []}
+            value={textValue(v.via)}
+            onChange={(name) => set("via", name)}
+            comboboxProps={{ withinPortal: false }}
+          />
+        ),
+      });
+    }
+    fields.push({
+      key: "source",
+      label: "ที่มา",
+      optional: true,
+      half: !route,
+      max: 160,
+      placeholder: "เช่น งานพบปะ C2M รุ่น 4",
+    });
+    const details: Field[] = [];
+    const topic: Field = {
+      key: "topic",
+      label: route ? "หัวข้อที่ฝากแนะนำ" : "งานและความเชี่ยวชาญ",
+      optional: !route,
+      max: 160,
+      placeholder: route ? undefined : "เช่น รับสร้างบ้าน ออกแบบภายใน",
+    };
+    if (route) fields.unshift(topic);
+    else details.push(topic);
+    details.push({
+      key: "place",
+      label: "พื้นที่",
+      optional: true,
+      half: !route,
+      max: 80,
+    });
+    if (!route)
+      details.push({
+        key: "aliases",
+        label: "ชื่ออื่นที่ใช้ค้นหา",
+        optional: true,
+        half: true,
+        max: 300,
+        placeholder: "คั่นชื่อด้วยเครื่องหมายจุลภาค",
+      });
+    if (!route)
+      details.push({
+        key: "channel",
+        label: "ช่องทางประสานงาน",
+        optional: true,
+        max: 160,
+        hint: "เฉพาะ Root เห็นช่องทางนี้",
+      });
+    details.push(
       {
         key: "availability",
         label: "ความพร้อมรับการแนะนำ",
@@ -183,27 +243,10 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
         half: true,
         options: availability,
       },
+      dateField("lastContact", "คุยล่าสุด", today),
     );
-    if (!route)
-      fields.push(
-        {
-          key: "via",
-          label: "รู้จักผ่านใคร",
-          optional: true,
-          half: true,
-          max: 120,
-        },
-        {
-          key: "channel",
-          label: "ช่องทางประสานงาน",
-          optional: true,
-          half: true,
-          max: 160,
-          hint: "แสดงให้ Root เท่านั้น",
-        },
-      );
     if (!member && coordinators.length > 1)
-      fields.push(
+      details.push(
         {
           key: "primary",
           label: "ผู้ดูแลภายใน",
@@ -221,35 +264,7 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
           placeholder: "ยังไม่ได้เลือก",
         },
       );
-    fields.push(
-      {
-        key: "source",
-        label: "ที่มาของข้อมูล",
-        optional: true,
-        half: true,
-        max: 160,
-      },
-      dateField("lastContact", "คุยล่าสุด", today),
-    );
-    if (!route)
-      fields.push({
-        key: "aliases",
-        label: "ชื่ออื่นที่ใช้ค้นหา",
-        optional: true,
-        max: 300,
-        placeholder: "คั่นชื่อด้วยเครื่องหมายจุลภาค",
-      });
-    fields.push(
-      { key: "need", label: "กำลังมองหาอะไร", optional: true, max: 500 },
-      {
-        key: "note",
-        label: "บันทึกสำหรับทีม",
-        type: "textarea",
-        optional: true,
-        max: 5000,
-        placeholder: "สรุปเรื่องที่ทีมรับช่วงต่อได้ เว้นข้อมูลส่วนตัว",
-      },
-    );
+    fields.push(...details);
     const initialValues: Data = {};
     for (const field of fields) {
       initialValues[field.key] = source[field.key as keyof NetworkNode] ?? "";
@@ -257,6 +272,12 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
     initialValues.availability = source.availability ?? "check";
     initialValues.primary = primary;
     initialValues.backup = backup && primary !== backup ? backup : "";
+    const changes = (v: Data) =>
+      fields.filter(({ key }) =>
+        existing?.central
+          ? value(v, key) !== value(initialValues, key)
+          : !!value(v, key),
+      );
     edit({
       title: !existing
         ? kind === "organization"
@@ -266,24 +287,23 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
           ? "แก้ไขข้อมูลกลาง"
           : "เพิ่มข้อมูลกลางของสมาชิก",
       note: [
-        "ฐานกลาง C2T",
+        existing
+          ? "ฐานกลาง C2T"
+          : "ใส่ชื่อเพื่อบันทึกในฐานกลาง C2T แล้วเติมข้อมูลอื่นภายหลังได้",
         existing && nodeTitle(existing),
         route && "ประสานผ่าน " + existing.via + " เท่านั้น",
         member && "ข้อมูลนี้แยกจากบันทึกส่วนตัวของคุณ",
         !member && otherCohort && "เปิดรุ่นต้นทางเพื่อเลือกผู้ดูแลคนใหม่",
-        coordinators.length === 1 && "ผู้ดูแลภายในคือ Root Admin",
       ]
         .filter(Boolean)
         .join(" · "),
       sameRecord: existing ? current(existing) : undefined,
       initial: initialValues,
       fields,
-      more: initial.note
-        ? undefined
-        : {
-            summary: "ข้อมูลเพิ่มเติมและบันทึก",
-            keys: ["source", "lastContact", "aliases", "need", "note"],
-          },
+      more: {
+        summary: "รายละเอียดเพิ่มเติม",
+        keys: details.map((field) => field.key),
+      },
       validate: (v) => {
         if (!member && !route && !value(v, "name"))
           return "กรุณาระบุ" + nameLabel;
@@ -291,14 +311,12 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
       },
       review: existing?.central
         ? (v) => {
-            const changes = fields.filter(
-              (field) => initialValues[field.key] !== v[field.key],
-            );
+            const modified = changes(v);
             return (
               <div className="network-review">
                 <h3>ข้อมูลกลางที่จะเปลี่ยน</h3>
-                {!changes.length && <p>ยังไม่มีข้อมูลที่เปลี่ยนแปลง</p>}
-                {changes.map((field) => {
+                {!modified.length && <p>ยังไม่มีข้อมูลที่เปลี่ยนแปลง</p>}
+                {modified.map((field) => {
                   const label = (x: unknown) =>
                     field.options?.find((o) => o.value === x)?.label ??
                     (textValue(x) || "ไม่ได้ระบุ");
@@ -323,41 +341,12 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
         const body: NetworkCentralInput = {
           kind,
           ...(existing && versionOf(existing)),
-          ...Object.fromEntries(fields.map((f) => [f.key, value(v, f.key)])),
+          ...Object.fromEntries(
+            changes(v).map((f) => [f.key, value(v, f.key)]),
+          ),
         };
         const saved = await run("network.central", body);
-        if (saved) onSaved?.();
         if (saved?.id) select(saved.id);
-        return saved;
-      },
-    });
-  }
-
-  function log(node: NetworkNode, text = "", onSaved?: () => void) {
-    edit({
-      title: "บันทึกการพูดคุย",
-      note: "ฐานกลาง C2T · " + nodeTitle(node),
-      fields: [
-        {
-          key: "text",
-          label: "คุยอะไรและได้ข้อสรุปอย่างไร",
-          type: "textarea",
-          max: 2000,
-          placeholder: "สรุปเรื่องที่คุย สิ่งที่รับปาก และสิ่งที่ต้องทำต่อ",
-        },
-        dateField("date", "วันที่พูดคุย", today, false),
-      ],
-      initial: { text, date: today },
-      sameRecord: current(node),
-      validate: (v) => (!v.date ? "กรุณาระบุวันที่พูดคุย" : undefined),
-      submit: "บันทึก",
-      save: async (v) => {
-        const saved = await run("network.log", {
-          ...versionOf(node),
-          text: value(v, "text"),
-          date: value(v, "date"),
-        } satisfies NetworkCommands["network.log"]);
-        if (saved) onSaved?.();
         return saved;
       },
     });
@@ -541,5 +530,5 @@ export function useNetworkRecordEditor(select: (id: string) => void) {
         } satisfies NetworkCommands["network.link"]),
     });
   }
-  return { central, log, contribute, link };
+  return { central, contribute, link };
 }

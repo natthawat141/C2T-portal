@@ -99,7 +99,7 @@ export async function checkNetwork({
   const add = async (person, help) => {
     await btn(b, "เพิ่มรายชื่อส่วนตัว");
     await field("ชื่อบุคคลหรือบริษัท").fill(person);
-    await field("ช่วยเรื่องอะไรได้").fill(help);
+    await field("งานและความเชี่ยวชาญ").fill(help);
     assert.equal(await sharing().isChecked(), false);
   };
 
@@ -302,16 +302,24 @@ export async function checkNetwork({
     await list(root).filter({ hasText: min.name }).click();
     await graph(root).getByText("ผู้เรียน", { exact: true }).waitFor();
     const expertise = "การผลิตชาไทย";
-    await btn(root, "แก้ไข");
+    await root
+      .locator(".network-profile")
+      .getByRole("tab", { name: "โน้ต" })
+      .click();
+    await btn(root, "เพิ่มบันทึกส่วนตัว");
     assert.equal(
       await dlg(root)
         .getByRole("checkbox", { name: /ให้ทีมค้นเจอ/ })
         .count(),
       0,
     );
-    await dlg(root).getByLabel("ช่วยเรื่องอะไรได้").fill(expertise);
+    await dlg(root).getByLabel("งานและความเชี่ยวชาญ").fill(expertise);
     await dlg(root).getByLabel("บันทึกส่วนตัว").fill("เตรียมตัวอย่างชา");
     await save(root);
+    await root
+      .locator(".network-profile")
+      .getByRole("tab", { name: "ข้อมูล", exact: true })
+      .click();
     await graph(root).getByText(expertise, { exact: true }).waitFor();
     await shot(root, "network-student");
     await closeProfile(root);
@@ -395,6 +403,10 @@ export async function checkNetwork({
         u.searchParams.get("cohort") === initial.cohort.id &&
         u.searchParams.get("id") === min.id,
     );
+    await root
+      .locator(".network-profile")
+      .getByRole("tab", { name: "ข้อมูล", exact: true })
+      .click();
     await graph(root).getByText(expertise, { exact: true }).waitFor();
     console.log(
       "Root located a former student from cohort 2 and returned to cohort 1 without copying records.",
@@ -403,7 +415,8 @@ export async function checkNetwork({
     // Re-enroll the same person. One vertex should point to two different
     // registrations, with private notes remaining in their original context.
     await root.goto(secondUrl);
-    await root.locator("main.office-main").waitFor();
+    await root.locator(".network-profile").waitFor();
+    await closeProfile(root);
     await nav(root, "members");
     await btn(root, "นำเข้ารายชื่อ");
     await dlg(root).locator("textarea").fill("มิน ทดสอบ,min@c2t.test,ชาไทย,th");
@@ -439,6 +452,10 @@ export async function checkNetwork({
         u.searchParams.get("cohort") === initial.cohort.id &&
         u.searchParams.get("id") === min.id,
     );
+    await root
+      .locator(".network-profile")
+      .getByRole("tab", { name: "โน้ต" })
+      .click();
     await root.getByText("เตรียมตัวอย่างชา", { exact: true }).waitFor();
     console.log(
       "Returning learner kept one identity, both course edges and the original cohort's expertise and note.",

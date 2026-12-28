@@ -219,7 +219,7 @@ export const actionLabels: Record<string, string> = {
   "network.import": "นำเข้าเครือข่ายกลาง",
   "network.contribute": "ยืนยันเส้นทางแนะนำ",
   "network.gap": "บันทึกเรื่องที่ยังหาไม่ได้",
-  "network.log": "บันทึกการพูดคุย",
+  "network.log": "เพิ่มโน้ตเครือข่าย",
   "network.outcome": "บันทึกผลการแนะนำ",
   "network.save": "บันทึกเครือข่ายธุรกิจ",
   "network.restore": "คืนรายชื่อส่วนตัวจากคลัง",

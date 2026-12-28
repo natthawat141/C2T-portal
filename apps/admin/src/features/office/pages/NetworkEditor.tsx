@@ -134,10 +134,10 @@ export function useNetworkEditor(select: (id: string) => void) {
     fields.push(
       {
         key: "topic",
-        label: "ช่วยเรื่องอะไรได้",
+        label: "งานและความเชี่ยวชาญ",
         placeholder: "เช่น นำเข้าอาหารแห้ง",
         max: 100,
-        optional: member,
+        optional: true,
       },
       {
         key: "place",
@@ -167,7 +167,7 @@ export function useNetworkEditor(select: (id: string) => void) {
         type: "textarea",
         optional: true,
         max: 5000,
-        placeholder: "รู้จักกันอย่างไร คุยอะไรไว้ และจะติดตามเรื่องไหน",
+        placeholder: "เช่น รู้จักผ่านใคร หรือเคยร่วมงานกันที่ไหน",
       },
     );
     if (!member)
@@ -277,6 +277,8 @@ export function useNetworkEditor(select: (id: string) => void) {
         personal(byId(data.network?.nodes ?? [], node.id))?.version ===
           current?.version,
       validate: (v) => {
+        if (v.shared && !textValue(v.topic).trim())
+          return "ใส่หัวข้อในงานและความเชี่ยวชาญก่อนแชร์ให้ทีมค้นหา";
         if (asLinks(v.links).some((r) => !!r.target !== !!r.label.trim()))
           return "กรุณาเลือกชื่อและระบุความสัมพันธ์ให้ครบ หรือเอาแถวนั้นออก";
       },

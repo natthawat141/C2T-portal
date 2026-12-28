@@ -47,27 +47,77 @@ export async function checkPartner({
   await btn(root, "เพิ่มข้อมูล");
   await btn(root, "เพิ่มองค์กร");
   await dlg(root).getByLabel("ชื่อองค์กร").fill(company);
-  await dlg(root).getByLabel("ช่วยเรื่องอะไรได้").fill("จัดหารถยนต์ในนามบริษัท");
-  await dlg(root).getByLabel("พื้นที่ให้บริการ").fill("กรุงเทพฯ");
-  await dlg(root).getByLabel("รู้จักผ่านใคร").fill("คุณป้อม");
+  await btn(dlg(root), "รายละเอียดเพิ่มเติม");
+  await dlg(root).getByLabel("งานและความเชี่ยวชาญ").fill("จัดหารถยนต์ในนามบริษัท");
+  await dlg(root).getByLabel("พื้นที่", { exact: true }).fill("กรุงเทพฯ");
+  await dlg(root).getByRole("combobox", { name: "รู้จักผ่านใคร" }).fill("คุณป้อม");
   await dlg(root).getByLabel("ช่องทางประสานงาน").fill(secret);
   await pick(root, /ความพร้อมรับ/, "ยินดีรับการแนะนำ");
   await save(root, "บันทึกเข้าฐานกลาง");
   await profile(root).getByText(company, { exact: true }).first().waitFor();
   await close(root);
-  const quick = root.getByLabel("คุยอะไรไว้บ้าง");
-  await quick.fill("คุยกับคุณบี รับสร้างบ้านที่เชียงใหม่ ต้องการหาลูกค้าใหม่");
-  await btn(root, "แยกข้อมูลเป็นร่าง");
-  await root.getByText("รับสร้างบ้าน", { exact: true }).waitFor();
-  assert.equal((await office(root).load()).network.nodes.length, 1);
-  await capture(root, "partner-quick");
-  await btn(root, "แก้ร่างบุคคล");
+  const tab = (p, name) =>
+    profile(p).getByRole("tab", { name, exact: true }).click();
+  const findBuilder = async (p) =>
+    (await office(p).load()).network.nodes.find((n) => n.name === "คุณบี");
+  assert.equal(await root.getByText("บันทึกการพูดคุย", { exact: true }).count(), 0);
+  await btn(root, "เพิ่มบุคคล");
+  await dlg(root).getByLabel("ชื่อบุคคล").fill("คุณบี");
+  await capture(root, "partner-name");
   await save(root, "บันทึกเข้าฐานกลาง");
   await profile(root).waitFor();
+  const created = await findBuilder(root);
+  assert(created && !created.lastContact && !created.note && !created.topic);
+  assert.equal(await profile(root).getByText("บันทึกการพูดคุย").count(), 0);
+  await tab(root, "โน้ต");
+  const note = "คนรู้จักเก่าจาก C2M รุ่นแรก\nพี่ป้อมเคยแนะนำให้ทีมออกแบบ";
+  await btn(profile(root), "เขียนโน้ต");
+  await dlg(root).getByLabel("โน้ต").fill(note);
+  await save(root, "บันทึกโน้ต");
+  await profile(root)
+    .getByText(/คนรู้จักเก่าจาก C2M/)
+    .waitFor();
+  await btn(profile(root), "แก้ไขโน้ต");
+  await dlg(root)
+    .getByLabel("โน้ต")
+    .fill(note + "ที่เชียงใหม่");
+  await save(root, "บันทึกโน้ต");
+  await profile(root)
+    .getByText(/ทีมออกแบบที่เชียงใหม่/)
+    .waitFor();
+  await btn(profile(root), "เลือกจาก Ask AI");
+  await profile(root)
+    .getByText(/ยังไม่มีประวัติ Ask AI/)
+    .waitFor();
+  await btn(profile(root), "ปิดตัวเลือก");
+  await tab(root, "ข้อมูล");
+  await btn(profile(root), "แก้ไขข้อมูลกลาง");
+  const via = dlg(root).getByRole("combobox", { name: "รู้จักผ่านใคร" });
+  await via.fill("Mercedes");
+  await root.getByRole("option", { name: company }).waitFor();
+  await via.press("Escape");
+  await via.fill("พี่ป้อม");
+  await dlg(root).getByLabel("ที่มา", { exact: true }).fill("C2M รุ่นแรก");
+  await btn(dlg(root), "รายละเอียดเพิ่มเติม");
+  await dlg(root).getByLabel("งานและความเชี่ยวชาญ").fill("รับสร้างบ้าน");
+  await dlg(root).getByLabel("พื้นที่", { exact: true }).fill("เชียงใหม่");
+  await btn(dlg(root), "ตรวจรายการ");
+  await save(root, "บันทึกเข้าฐานกลาง");
+  await profile(root).getByText("พี่ป้อม", { exact: true }).first().waitFor();
+  const builder = await findBuilder(root);
+  assert.equal(builder.note, note + "ที่เชียงใหม่");
+  assert(!builder.lastContact);
+  assert(!JSON.stringify(builder.audit).includes("ออกแบบที่เชียงใหม่"));
+  await capture(root, "partner-builder");
+  await tab(root, "ประวัติการแก้ไข");
+  await profile(root)
+    .getByText(/งานและความเชี่ยวชาญ/)
+    .waitFor();
+  await profile(root).getByText("เพิ่มข้อมูลในทะเบียนกลางแล้ว").waitFor();
+  await capture(root, "partner-history");
   await close(root);
-  assert.equal(await quick.inputValue(), "");
   console.log(
-    "Partner · organization and local extraction saved only after review",
+    "Partner · name-only record, editable notebook, relationship, no invented call date, field history",
   );
   await btn(root, "นำเข้าข้อมูล");
   await dlg(root).getByLabel("แหล่งข้อมูล").fill("C2M ชุดจำลอง");
@@ -119,9 +169,7 @@ export async function checkPartner({
   await profile(root)
     .getByRole("heading", { name: "ภัทรา ทดสอบ", exact: true })
     .waitFor();
-  await profile(root)
-    .getByRole("button", { name: "ตรวจและแก้ไขข้อมูล" })
-    .waitFor();
+  await profile(root).getByRole("button", { name: "แก้ไขข้อมูลกลาง" }).waitFor();
   await close(root);
   await capture(root, "partner-directory");
   await root.getByRole("tab", { name: "ค้นหา", exact: true }).click();
@@ -138,6 +186,21 @@ export async function checkPartner({
   await showNetwork(rm);
   const ctx = await office(rm).load();
   assert(!JSON.stringify(ctx.network).includes(secret));
+  assert.equal(await rm.getByRole("button", { name: "บันทึกการคุย" }).count(), 0);
+  await search(rm, "คุณบี");
+  await list(rm).filter({ hasText: "คุณบี" }).first().click();
+  assert.equal(
+    await profile(rm).getByRole("button", { name: "แก้ไขข้อมูลกลาง" }).count(),
+    0,
+  );
+  await tab(rm, "โน้ต");
+  await btn(profile(rm), "เพิ่มโน้ต");
+  await dlg(rm).getByLabel("โน้ต").fill("เคยทำโครงการร่วมกับทีมสถาปนิก");
+  await save(rm, "บันทึกโน้ต");
+  await profile(rm).getByText("เคยทำโครงการร่วมกับทีมสถาปนิก").waitFor();
+  assert(!(await findBuilder(root)).lastContact);
+  await capture(rm, "partner-notes-mobile");
+  await close(rm);
   await search(rm, car);
   await rm.getByRole("button", { name: "ขอให้ช่วยแนะนำ" }).waitFor();
   await capture(rm, "partner-mobile");
@@ -178,7 +241,7 @@ export async function checkPartner({
   const route = "จัดหารถยนต์นำเข้าสำหรับผู้บริหาร";
   const channel = "kant@agency.test";
   await dlg(a).getByLabel("ชื่อบุคคลหรือบริษัท").fill(privateName);
-  await dlg(a).getByLabel("ช่วยเรื่องอะไรได้").fill(route);
+  await dlg(a).getByLabel("งานและความเชี่ยวชาญ").fill(route);
   await dlg(a).getByLabel("บันทึกส่วนตัว").fill("ข้อมูลเฉพาะคนดูแล");
   await save(a, "บันทึก");
   await btn(profile(a), "ส่งหัวข้อเข้าฐานกลาง");

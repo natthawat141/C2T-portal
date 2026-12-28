@@ -57,7 +57,8 @@ function Path({ node: n }: { node: NetworkNode }) {
       )}
       {n.via && (
         <span>
-          ผ่าน {n.via}
+          {n.kind === "route" ? "ประสานผ่าน " : "รู้จักผ่าน "}
+          {n.via}
           {n.former ? " (อดีต BD)" : ""}
         </span>
       )}
@@ -234,7 +235,7 @@ export function NetworkSearch({ data, select }: NetworkViewProps) {
   return (
     <div ref={area} className="scroll-page n-search" data-start={!term}>
       <section className="n-inner">
-        {!term && <h2>ต้องการให้ใครช่วยเรื่องอะไร</h2>}
+        {!term && <h2>ค้นหาคนและองค์กรในเครือข่าย</h2>}
         <form
           role="search"
           className="n-searchbar"

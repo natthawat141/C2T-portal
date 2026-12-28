@@ -241,16 +241,22 @@ export function NetworkOverview({ data, select }: NetworkViewProps) {
     },
     {
       id: "role",
-      name: "ช่วยเรื่อง",
+      name: "งานและความเชี่ยวชาญ",
       grow: 2,
       value: (n) => n.topic,
       cell: (n) => n.topic || "—",
     },
     {
+      id: "via",
+      name: "รู้จักผ่าน",
+      value: (n) => n.via || "",
+      cell: (n) => n.via || "—",
+    },
+    {
       id: "owner",
       name: "ผู้ประสาน",
       value: (n) => n.owner,
-      cell: (n) => combine(n.owner, n.via) || "—",
+      cell: (n) => n.owner || "—",
     },
     {
       id: "status",
