@@ -122,6 +122,11 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.team-job[data-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  scroll-margin-block: 12px;
+}
 .team-item .team-job {
   width: min(330px, 100%);
   min-width: min(230px, 100%);

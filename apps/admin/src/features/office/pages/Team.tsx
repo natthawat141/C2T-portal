@@ -101,6 +101,7 @@ function useAssign(t: TeamData) {
               from: undefined,
               owner: q.tab === "board" ? undefined : String(v.to),
               filter: undefined,
+              id: undefined,
             },
             true,
           );
@@ -128,13 +129,21 @@ function Job({
   job,
   t,
   inline = false,
+  selected = false,
 }: {
   job: BoardJob;
   t: TeamData;
   inline?: boolean;
+  selected?: boolean;
 }) {
   const { go, edit, busy, run, can } = useOffice();
   const peer = byId(t.peers, other(t, job));
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!selected || !card.current) return;
+    card.current.focus({ preventScroll: true });
+    card.current.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [selected]);
   if (!peer) return null;
   const mine = job.to === t.me;
   const active = !job.closed;
@@ -159,7 +168,18 @@ function Job({
     });
   };
   return (
-    <Paper withBorder p="sm" radius="md" className="team-job">
+    <Paper
+      withBorder
+      p="sm"
+      radius="md"
+      className="team-job"
+      ref={card}
+      tabIndex={selected ? -1 : undefined}
+      data-selected={selected || undefined}
+      role="group"
+      aria-label={job.text}
+      aria-current={selected || undefined}
+    >
       <Stack gap={6}>
         <Group gap={6} justify="space-between">
           <Text size="xs" c="dimmed">
@@ -271,7 +291,7 @@ function Board({ t }: { t: TeamData }) {
         <SegmentedControl
           size="xs"
           value={filter}
-          onChange={(s) => patch({ filter: s }, true)}
+          onChange={(s) => patch({ filter: s, id: undefined }, true)}
           data={[
             { value: "all", label: "ทั้งหมด" },
             { value: "mine", label: "ฉันรับ" },
@@ -297,6 +317,11 @@ function Board({ t }: { t: TeamData }) {
           ไม่มีผู้รับงานที่เปิดเคสนี้ได้
         </Text>
       )}
+      {q.id && !jobs.some((job) => job.id === q.id) && (
+        <Text role="status" size="sm" c="dimmed" px="md" pb="sm">
+          ไม่พบงานนี้ในรายการที่คุณเปิดได้
+        </Text>
+      )}
       <div className="team-columns">
         {columns.map(({ label, list }) => (
           <section key={label} aria-label={label}>
@@ -314,7 +339,7 @@ function Board({ t }: { t: TeamData }) {
                     : (a.due || "Z").localeCompare(b.due || "Z"),
                 )
                 .map((j) => (
-                  <Job key={j.id} job={j} t={t} />
+                  <Job key={j.id} job={j} t={t} selected={j.id === q.id} />
                 ))}
               {!list.length && (
                 <Text size="sm" c="dimmed">
@@ -634,7 +659,7 @@ export function Team() {
       {t && (
         <Tabs
           active={board ? "board" : "chat"}
-          onChange={(tab) => patch({ tab, filter: undefined })}
+          onChange={(tab) => patch({ tab, filter: undefined, id: undefined })}
           tabs={[
             {
               id: "chat",

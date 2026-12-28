@@ -37,6 +37,7 @@ const thaiDay = (t: string) =>
   new Date(Date.parse(t) + 25200000).toISOString().slice(0, 10);
 export const closed = (r: TaskRow) =>
   r.state === "done" || r.state === "cancelled";
+export const taskDue = (t: TaskRow) => (t.offeredToMe && t.offeredDue) || t.due;
 export const requested = (r: TaskRow) =>
   !closed(r) && r.history.at(-1)?.action === "ขอความคืบหน้า";
 export function taskTests(
@@ -49,7 +50,7 @@ export function taskTests(
     pending: (r) => r.state === "pending" || (!!r.offered && !r.mine),
     member: (r) => r.state === "waiting" && r.waitingFor === "member",
     team: (r) => r.state === "waiting" && r.waitingFor === "team",
-    today: (r) => !closed(r) && thaiDay(r.due) === thaiDay(now),
+    today: (r) => !closed(r) && thaiDay(taskDue(r)) === thaiDay(now),
     upcoming: (r) =>
       !closed(r) &&
       r.due > now &&
@@ -57,7 +58,7 @@ export function taskTests(
       r.state !== "pending" &&
       !r.offered &&
       !!r.owner,
-    overdue: (r) => !closed(r) && r.due < now,
+    overdue: (r) => !closed(r) && Date.parse(taskDue(r)) < Date.parse(now),
     waiting: (r) => r.state === "waiting",
     returned: (r) => r.state === "returned" || (!r.owner && !closed(r)),
     done: (r) => r.state === "done",
@@ -129,10 +130,12 @@ const nextAppointment = (d: OfficeData, now: number) =>
   d.deals
     .filter((t) => activeDeal(t) && t.due && Date.parse(t.due) >= now)
     .sort((a, b) => a.due.localeCompare(b.due))[0];
-const teamQueue = (d: OfficeData) =>
+export const assignedBoardJobs = (d: OfficeData) =>
   d.team?.jobs.filter(
     (j) =>
-      j.to === d.team?.me && (j.state === "pending" || j.state === "doing"),
+      !j.closed &&
+      j.to === d.team?.me &&
+      (j.state === "pending" || j.state === "doing"),
   ) ?? [];
 export function workItems(d: OfficeData, portal: boolean) {
   const tasks: WorkItem[] = [];
@@ -171,7 +174,7 @@ export function workItems(d: OfficeData, portal: boolean) {
   function addTasks(tab: string, label: string, priority: number) {
     const jobs = d.tasks
       .filter(tests[tab]!)
-      .sort((a, b) => a.due.localeCompare(b.due));
+      .sort((a, b) => Date.parse(taskDue(a)) - Date.parse(taskDue(b)));
     if (!jobs.length) return;
     const first = jobs[0]!;
     const by = my && assignment(first);
@@ -181,7 +184,7 @@ export function workItems(d: OfficeData, portal: boolean) {
       [
         first.name,
         first.subject,
-        dateTime((first.offeredToMe && first.offeredDue) || first.due),
+        dateTime(taskDue(first)),
         by && "มอบโดย " + by,
       ]
         .filter(Boolean)
@@ -199,7 +202,7 @@ export function workItems(d: OfficeData, portal: boolean) {
   addTasks("today", "ครบกำหนดวันนี้", 1);
   addTasks("upcoming", "งานติดตามวันถัดไป", 2);
   if (d.team) {
-    const jobs = teamQueue(d).sort((a, b) =>
+    const jobs = assignedBoardJobs(d).sort((a, b) =>
       (a.due || "z").localeCompare(b.due || "z"),
     );
     const next = jobs[0];
@@ -783,7 +786,7 @@ export function workAlerts(d: OfficeData): WorkAlert[] {
   if (pages.includes("tasks")) {
     for (const t of d.tasks) {
       if (closed(t) || !(t.mine || t.offeredToMe)) continue;
-      const due = (t.offeredToMe && t.offeredDue) || t.due;
+      const due = taskDue(t);
       const assigned = assignment(t);
       const update = requested(t) && !t.offeredToMe;
       const actor = update ? t.history.at(-1)?.by : assigned;
@@ -813,7 +816,7 @@ export function workAlerts(d: OfficeData): WorkAlert[] {
     }
   }
   if (d.team && pages.includes("team")) {
-    for (const job of teamQueue(d)) {
+    for (const job of assignedBoardJobs(d)) {
       const by = d.team.peers.find((p) => p.id === job.from)?.name;
       const late = !!job.due && Date.parse(job.due) < now;
       alerts.push({
@@ -827,7 +830,7 @@ export function workAlerts(d: OfficeData): WorkAlert[] {
           .filter(Boolean)
           .join(" · "),
         at: job.accepted || job.at,
-        to: { view: "team", tab: "board", filter: "mine" },
+        to: { view: "team", tab: "board", filter: "mine", id: job.id },
       });
     }
   }

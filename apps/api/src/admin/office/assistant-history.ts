@@ -215,6 +215,11 @@ function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
         return d.chat?.threads.some((x) => x.id === id);
       case "tasks":
         return d.tasks.some((x) => x.id === id);
+      case "team":
+        return (
+          d.team?.jobs.some((job) => job.id === id && job.to === d.team?.me) ??
+          false
+        );
       case "cases":
         return d.cases.some((x) => x.id === id && x.canOpen);
       case "needs":

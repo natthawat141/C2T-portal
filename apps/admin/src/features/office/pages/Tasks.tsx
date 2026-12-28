@@ -25,6 +25,7 @@ import {
   outsideHours,
 } from "../lib/tasks";
 import type { TaskRow } from "@c2t/types/office";
+import { taskDue } from "@c2t/types/office-work";
 import {
   useOffice,
   byId,
@@ -162,7 +163,7 @@ export function Tasks() {
               Number(closed(a)) - Number(closed(b)) ||
               (closed(a)
                 ? b.updated.localeCompare(a.updated)
-                : a.due.localeCompare(b.due)),
+                : Date.parse(taskDue(a)) - Date.parse(taskDue(b))),
           )}
         columns={(
           [
@@ -207,15 +208,16 @@ export function Tasks() {
               id: "due",
               name: "ครบกำหนด",
               width: mid ? 111 : 130,
-              value: (r) => r.due,
-              cell: (r) => (
-                <span className={!closed(r) && r.due < d.now ? "op-alert" : ""}>
-                  {dateTime(r.due)}
-                  {!closed(r) && r.due < d.now && (
-                    <small className="task-over">เกินกำหนด</small>
-                  )}
-                </span>
-              ),
+              value: (r) => Date.parse(taskDue(r)),
+              cell: (r) => {
+                const overdue = tests.overdue(r);
+                return (
+                  <span className={overdue ? "op-alert" : ""}>
+                    {dateTime(taskDue(r))}
+                    {overdue && <small className="task-over">เกินกำหนด</small>}
+                  </span>
+                );
+              },
             },
             {
               id: "owner",
@@ -233,7 +235,11 @@ export function Tasks() {
                 <div className="task-cell">
                   <Badge
                     value={
-                      closed(r) ? "done" : r.due < d.now ? "failed" : "pending"
+                      closed(r)
+                        ? "done"
+                        : tests.overdue(r)
+                          ? "failed"
+                          : "pending"
                     }
                   >
                     {status(r)}
@@ -345,6 +351,8 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
   const base = { id: r.id, revision: r.version };
   const entries = activity(r);
   const latest = entries.at(-1);
+  const due = taskDue(r);
+  const overdue = taskTests(d.now).overdue(r);
   const request =
     r.source === "callback" && d.context.pages.includes("needs")
       ? byId(d.needs, r.ref)
@@ -519,7 +527,7 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
         </div>
         {r.waitingFor === "call" &&
           !closed(r) &&
-          outsideHours(r.hours, r.due) && (
+          outsideHours(r.hours, due) && (
             <p className="inline-warning">
               นัดโทรอยู่นอกเวลาที่สมาชิกสะดวก {r.hours} น. (ไทย)
             </p>
@@ -550,14 +558,17 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
         />
         <DetailLine name="มอบให้" value={r.assignee || "รอหัวหน้าจัดคน"} />
         <DetailLine
-          name="กำหนดล่าสุด"
+          name={r.offeredToMe && r.offeredDue ? "กำหนดเมื่อรับช่วง" : "กำหนดล่าสุด"}
           value={
-            <span className={!closed(r) && r.due < d.now ? "op-alert" : ""}>
-              {dateTime(r.due)}
-              {!closed(r) && r.due < d.now ? " · เกินกำหนด" : ""}
+            <span className={overdue ? "op-alert" : ""}>
+              {dateTime(due)}
+              {overdue ? " · เกินกำหนด" : ""}
             </span>
           }
         />
+        {due !== r.due && (
+          <DetailLine name="กำหนดก่อนรับช่วง" value={dateTime(r.due)} />
+        )}
         {r.accepted && (
           <DetailLine name="รับงานเมื่อ" value={dateTime(r.accepted)} />
         )}

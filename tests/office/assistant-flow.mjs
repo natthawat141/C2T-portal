@@ -122,6 +122,43 @@ await sandbox(async (role) => {
     .slice(0, 10);
   assert.equal(appointment.plan.values.due, tomorrow + "T03:00:00.000Z");
   assert.equal(appointment.plan.values.subject, "โทรยืนยันกับ Chen Wei");
+  const lead = await role("lead");
+  const job = await lead.cmd("internal.create", {
+    to: agent.ctx.grant,
+    text: "ตรวจผังงานพรุ่งนี้กับเจ้าหน้าที่",
+    due: tomorrow + "T03:00:00.000Z",
+  });
+  const assigned = await ask(agent, "พรุ่งนี้ต้องทำอะไรบ้าง");
+  assert(
+    assigned.localOnly && assigned.summary.includes("ตรวจผังงานพรุ่งนี้กับเจ้าหน้าที่"),
+  );
+  assert(
+    assigned.items.some(
+      (i) =>
+        i.view === "team" &&
+        i.tab === "board" &&
+        i.filter === "mine" &&
+        i.id === job.id,
+    ),
+  );
+  for (const [actor, prompt] of [
+    [agent, "วันนี้มีงานอะไรบ้าง"],
+    [lead, "พรุ่งนี้ต้องทำอะไรบ้าง"],
+    [await role("rm2"), "พรุ่งนี้ต้องทำอะไรบ้าง"],
+  ])
+    assert(!(await ask(actor, prompt)).items.some((i) => i.id === job.id));
+  await lead.cmd("internal.move", {
+    id: job.id,
+    state: "pending",
+    next: "cancelled",
+    result: "ผู้จัดตรวจเรียบร้อยแล้ว",
+  });
+  assert(
+    !(await ask(agent, "พรุ่งนี้ต้องทำอะไรบ้าง")).items.some((i) => i.id === job.id),
+  );
+  console.log(
+    "PASS · private board deadline in recipient's local AI agenda only, date and cancellation checked",
+  );
   const team = await ask(manager, "ใครในทีมมีงานเกินนัดบ้าง");
   assert(
     team.items.length && team.items.every((t) => t.view === "tasks" && t.id),

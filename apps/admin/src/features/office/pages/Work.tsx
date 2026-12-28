@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useOffice, day, time, fullDate, type Query } from "../lib/context";
 import { links } from "../lib/navigation";
+import { WorkCalendar } from "../components/WorkCalendar";
 import { WorkAlerts } from "../components/WorkAlerts";
 import {
   Button,
@@ -20,6 +21,10 @@ import {
 } from "../components/Controls";
 import "./work.css";
 
+const weekday = new Intl.DateTimeFormat("th-TH", {
+  weekday: "long",
+  timeZone: "Asia/Bangkok",
+});
 const portal = import.meta.env.MODE === "portal";
 const priorities = ["เร่งด่วน", "ต้องทำต่อ", "เตรียมงาน"];
 
@@ -233,14 +238,15 @@ export function Work() {
       </Header>
       <div className="work-home scroll-page">
         <div className="work-grid">
-          <div className="work-scroll">
+          <div className="work-heading">
             <div className="work-intro">
               <div>
                 <h2>คิวงานของคุณ{d.context.name?.trim().split(/\s+/)[0]}</h2>
                 <small>
                   {d.context.title}
                   <time dateTime={d.now}>
-                    {fullDate(d.now)} · {time(d.now)} น. เวลาไทย
+                    {weekday.format(new Date(d.now))} {fullDate(d.now)} ·{" "}
+                    {time(d.now)} น. เวลาไทย
                   </time>
                 </small>
               </div>
@@ -250,6 +256,8 @@ export function Work() {
                 visible={relevant.flatMap((s) => s.items)}
               />
             </div>
+          </div>
+          <div className="work-scroll">
             {(!!all.length || tab !== "all") && (
               <Tabs
                 active={tab}
@@ -297,7 +305,10 @@ export function Work() {
               </section>
             ))}
           </div>
-          <CohortSummary />
+          <div className="work-rail">
+            <WorkCalendar />
+            <CohortSummary />
+          </div>
         </div>
       </div>
     </>

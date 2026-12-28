@@ -1,5 +1,5 @@
 import { bangkokDay, queuePeriod } from "./assistant-period.js";
-import { activeDeal } from "@c2t/types/office-work";
+import { activeDeal, assignedBoardJobs } from "@c2t/types/office-work";
 import { officeBriefing } from "./assistant-briefing.js";
 import { advice, providerReads } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
@@ -40,6 +40,34 @@ const date = (s: string) =>
     minute: "2-digit",
   });
 const compact = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 220);
+// Board assignments are private to the participants. Only the recipient's
+// open deadlines belong in a personal briefing, which stays local.
+function boardDeadlines(
+  d: OfficeData,
+  period: string,
+  earlier = false,
+): AssistantResult | undefined {
+  if (!d.team || !d.context.pages.includes("team")) return;
+  const { when, matches } = queuePeriod(period, d.now, earlier);
+  const jobs = assignedBoardJobs(d)
+    .filter((job) => job.due && matches(job.due))
+    .sort((a, b) => Date.parse(a.due!) - Date.parse(b.due!));
+  if (!jobs.length) return;
+  return {
+    title: "งานที่ทีมมอบให้",
+    summary: when + "งานที่ทีมมอบให้ " + jobs.length + " งาน",
+    localOnly: true,
+    items: jobs.slice(0, 3).map((job) => ({
+      label: compact(job.text),
+      detail: "กำหนดส่ง " + date(job.due!) + " น.",
+      view: "team",
+      tab: "board",
+      filter: "mine",
+      id: job.id,
+    })),
+  };
+}
+
 // Match the subject before modifiers like today or overdue. A fuzzy match on
 // common Thai syllables can silently fetch a completely unrelated dataset.
 function match(text: string): Action | undefined {
@@ -175,6 +203,12 @@ export async function assist(
         if (earlier.items.length) carried.push(earlier);
       }
     }
+    const board = boardDeadlines(d, period);
+    if (board) results.push(board);
+    if (period === "วันนี้") {
+      const previousJobs = boardDeadlines(d, period, true);
+      if (previousJobs) carried.push(previousJobs);
+    }
     const lines = (r: AssistantResult) =>
       [
         r.summary,
@@ -183,14 +217,15 @@ export async function assist(
     return {
       title: "ภาพรวม" + period,
       sources: scope,
-      summary: !scope.length
-        ? "สิทธิ์นี้ยังไม่มีตารางหรืองานส่วนตัวให้ตรวจครับ"
-        : [
-            ...(results.length
-              ? results.map(lines)
-              : [period + "ยังไม่มีรายการถึงกำหนดในงานที่คุณดูได้ครับ"]),
-            ...carried.map(lines),
-          ].join("\n\n"),
+      summary:
+        !scope.length && !results.length && !carried.length
+          ? "สิทธิ์นี้ยังไม่มีตารางหรืองานส่วนตัวให้ตรวจครับ"
+          : [
+              ...(results.length
+                ? results.map(lines)
+                : [period + "ยังไม่มีรายการถึงกำหนดในงานที่คุณดูได้ครับ"]),
+              ...carried.map(lines),
+            ].join("\n\n"),
       items: [...results, ...carried].flatMap((r) => r.items.slice(0, 3)),
       conversation: true,
       localOnly: true,
