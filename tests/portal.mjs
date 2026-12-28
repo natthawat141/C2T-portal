@@ -67,27 +67,37 @@ async function run() {
       preflight(1, [], { C2T_WEB_ROOT: resolve(".local/missing-" + newName) }),
       /build:portal:web/,
     );
-    const original = (
-      await db.query(
-        "SELECT digest FROM c2t.schema_history WHERE name='0001_baseline'",
-      )
-    ).rows[0].digest;
+  }
+  // Both the read-only preflight and the API startup hook must reject the
+  // same drift, including when no browser scenario runs.
+  const { PostgresDatabase } =
+    await import("../apps/api/dist/src/database/postgres.js");
+  const startup = new PostgresDatabase();
+  const original = (
     await db.query(
-      "UPDATE c2t.schema_history SET digest='drift' WHERE name='0001_baseline'",
-    );
-    assert.match(preflight(1), /migration/);
+      "SELECT digest FROM c2t.schema_history WHERE name='0001_baseline'",
+    )
+  ).rows[0].digest;
+  await db.query(
+    "UPDATE c2t.schema_history SET digest='drift' WHERE name='0001_baseline'",
+  );
+  try {
+    if (process.env.C2T_PORTAL_BROWSER) assert.match(preflight(1), /migration/);
+    await assert.rejects(startup.onModuleInit(), /migration history mismatch/);
     const { rows } = await db.query(
       "SELECT digest FROM c2t.schema_history WHERE name='0001_baseline'",
     );
     assert.equal(rows[0].digest, "drift");
+  } finally {
+    await startup.$disconnect();
     await db.query(
       "UPDATE c2t.schema_history SET digest=$1 WHERE name='0001_baseline'",
       [original],
     );
-    console.log(
-      "Read-only portal check detects local production settings, missing root, web files and migration drift",
-    );
   }
+  console.log(
+    "Portal startup detects migration drift without changing the database",
+  );
   const { createApp } = await import("../apps/api/dist/src/application.js");
   app = await createApp();
   await app.listen(0, "127.0.0.1");

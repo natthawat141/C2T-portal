@@ -1,6 +1,10 @@
 // Dedicated loopback review environment. No production credentials or shared database.
+import {
+  officeEnvironment,
+  ensureOfficeClients,
+} from "./office-environment.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,12 +13,10 @@ const api = join(root, "apps/api");
 const admin = join(root, "apps/admin");
 const local = join(api, ".local");
 const bin = (name) => join(root, "node_modules/.bin", name);
-const env = {
-  ...process.env,
-  NODE_ENV: "development",
-  DATABASE_URL: "file:./.local/office-review.db",
-  C2T_OFFICE_REVIEW: "local-only",
-};
+const { tools: env, api: apiEnv } = officeEnvironment(
+  process.env,
+  "file:./.local/office-review.db",
+);
 const url = "http://127.0.0.1:8917/admin/office.html";
 async function available(port) {
   const s = createServer();
@@ -62,8 +64,7 @@ for (const filename of [
   )
     throw new Error("Unexpected file at " + filename);
 }
-if (!existsSync(join(api, "src/generated/prisma/client.ts")))
-  prepare("prisma", ["generate"]);
+ensureOfficeClients(api, env);
 prepare("prisma", ["migrate", "deploy"]);
 prepare("tsc", ["-p", "tsconfig.office.json", "--pretty", "false"]);
 const children = new Set();
@@ -75,8 +76,8 @@ function stop(exit) {
   for (const p of children)
     if (p.exitCode === null && !p.killed) p.kill("SIGTERM");
 }
-function start(exe, args, cwd, stdio = "inherit") {
-  const p = spawn(exe, args, { env, cwd, stdio });
+function start(exe, args, cwd, stdio = "inherit", childEnv = env) {
+  const p = spawn(exe, args, { env: childEnv, cwd, stdio });
   children.add(p);
   p.on("error", (err) => {
     console.error(err.message);
@@ -95,6 +96,7 @@ const server = start(
   [".local/office-build/src/office-main.js"],
   api,
   ["ignore", "pipe", "inherit"],
+  apiEnv,
 );
 let ready = false;
 server.stdout.on("data", (buf) => {

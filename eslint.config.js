@@ -6,13 +6,30 @@ import globals from "globals";
 import { boundaries } from "./scripts/import-boundaries.mjs";
 
 export default [
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node },
+    rules: {
+      "no-undef": "error",
+      "no-unused-vars": [
+        "error",
+        { caughtErrors: "none", argsIgnorePattern: "^_" },
+      ],
+    },
+  },
   { ignores: ["dist/**", "node_modules/**"] },
   {
-    files: ["apps/{member,admin}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
+    files: [
+      "apps/{member,admin}/src/**/*.{ts,tsx}",
+      "packages/*/src/**/*.{ts,tsx}",
+    ],
     ...boundaries,
   },
   {
-    files: ["apps/{member,admin}/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
+    files: [
+      "apps/{member,admin}/src/**/*.{ts,tsx}",
+      "packages/*/src/**/*.{ts,tsx}",
+    ],
     languageOptions: {
       parser: tseslint.parser,
       ecmaVersion: "latest",

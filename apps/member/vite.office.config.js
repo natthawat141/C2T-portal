@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: { transform: { define: { "process.env": "{}" } } },
   },
   build: {
+    manifest: true,
     outDir: ".local/office-member-dist",
     rolldownOptions: {
       input: {

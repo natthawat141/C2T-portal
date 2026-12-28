@@ -105,3 +105,21 @@ test("Admin uses the shared theme and Mantine controls, allowing hidden form val
     0,
   );
 });
+
+test("Static lazy imports, type queries and CommonJS respect the same module boundaries", async () => {
+  const file = "apps/admin/src/features/home/pages/Home.ts";
+  check(file, "import(`@/features/chat/pages/Inbox`)", "private");
+  check(file, 'type Data = import("@c2t/member").Data', "app");
+  check(file, 'import x = require("@c2t/api")', "app");
+  check(file, 'require("../../chat/pages/Inbox")', "private");
+  check(file, 'require("@c2t/api-client")');
+  const [result] = await new ESLint().lintText(
+    'import "@c2t/admin"; export function Ui() { return <section/>; }',
+    { filePath: "packages/guide/src/Example.tsx" },
+  );
+  assert(
+    result.messages.some(
+      (m) => m.ruleId === "portal/boundaries" && m.messageId === "app",
+    ),
+  );
+});

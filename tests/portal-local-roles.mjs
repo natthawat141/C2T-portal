@@ -140,8 +140,14 @@ async function verifyRoles(origin, normal) {
       await page.screenshot({ path: directory + "/role-" + name + ".png" });
     };
     async function open() {
-      if (page.viewportSize().width < 880 && !(await picker.isVisible()))
-        await button("เปิดเมนู").click();
+      // The desktop picker can still be visible for a frame after resizing.
+      // Wait for the mobile drawer trigger before locating the new picker.
+      if (page.viewportSize().width <= 880) {
+        await button("เปิดเมนู")
+          .and(page.locator('[aria-haspopup="dialog"]'))
+          .click();
+        await page.getByRole("dialog", { name: "เมนู" }).waitFor();
+      }
       await picker.click();
       await menu.waitFor();
     }

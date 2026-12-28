@@ -9,8 +9,12 @@ function inspect(context) {
   const src = resolve(root, group, app, "src");
 
   function check({ source }) {
-    if (typeof source?.value !== "string") return;
-    const name = source.value.split(/[?#]/, 1)[0];
+    const specifier =
+      source?.type === "TemplateLiteral" && source.expressions.length === 0
+        ? source.quasis[0].value.cooked
+        : source?.value;
+    if (typeof specifier !== "string") return;
+    const name = specifier.split(/[?#]/, 1)[0];
     const fail = (messageId) => context.report({ node: source, messageId });
     const portable = app === "member" && layer === "shared";
 
@@ -53,6 +57,16 @@ function inspect(context) {
     ExportNamedDeclaration: check,
     ExportAllDeclaration: check,
     ImportExpression: check,
+    TSImportType(node) {
+      check({ source: node.source ?? node.argument });
+    },
+    TSExternalModuleReference(node) {
+      check({ source: node.expression });
+    },
+    CallExpression(node) {
+      if (node.callee.type === "Identifier" && node.callee.name === "require")
+        check({ source: node.arguments[0] });
+    },
   };
 }
 

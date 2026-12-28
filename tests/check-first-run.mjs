@@ -24,7 +24,10 @@ test("blank C2T workspace to first two-way RM chat", async (t) => {
   const { Database } =
     await import("../apps/api/dist/src/database/database.module.js");
   const { installLocalSetup } = await import("../scripts/local-setup.mjs");
+  process.env.C2T_POSTGRES_URL = "must-not-be-used";
+  assert.throws(() => installLocalSetup({}, {}), /dedicated local workspace/);
   migrateTestDatabase();
+  assert.equal(process.env.C2T_POSTGRES_URL, "");
   let origin, db;
   async function start(withSetup = true) {
     app = await createApp();

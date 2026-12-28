@@ -117,6 +117,7 @@ async function setup(tx, req) {
 
 export function installLocalSetup(app, db) {
   if (
+    process.env.C2T_POSTGRES_URL ||
     process.env.NODE_ENV !== "development" ||
     process.env.C2T_OTP_DELIVERY !== "local" ||
     !process.env.DATABASE_URL?.startsWith("file:") ||

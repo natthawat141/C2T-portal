@@ -1,28 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { migrationCatalog } from "../apps/api/src/database/portal-history.ts";
 
-const base = new URL(
-  "../apps/api/prisma/postgres/migrations/",
-  import.meta.url,
+const { migrationNames, migration, currentHistory } = migrationCatalog(
+  new URL("../apps/api/prisma/postgres/migrations/", import.meta.url),
 );
-const migrationNames = readdirSync(base)
-  .filter((x) => /^\d+_/.test(x))
-  .sort();
-function migration(name) {
-  const source = readFileSync(new URL(name + "/migration.sql", base), "utf8");
-  return { source, digest: createHash("sha256").update(source).digest("hex") };
-}
-
-export function currentHistory(history) {
-  return (
-    history.length === migrationNames.length &&
-    migrationNames.every(
-      (name, i) =>
-        history[i].name === name &&
-        history[i].digest === migration(name).digest,
-    )
-  );
-}
+export { currentHistory };
 
 export async function install(client, { newOnly = false, beforeCommit } = {}) {
   await client.query("BEGIN");

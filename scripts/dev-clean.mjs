@@ -23,6 +23,9 @@ for (const suffix of ["", "-wal", "-shm", "-journal"]) {
 Object.assign(process.env, {
   NODE_ENV: "development",
   DATABASE_URL: "file:" + database,
+  C2T_POSTGRES_URL: "",
+  C2T_PUBLIC_ORIGIN: "",
+  C2T_OFFICE_REVIEW: "",
   C2T_OTP_DELIVERY: "local",
   VITE_ENABLE_DEMO_ACCOUNTS: "false",
   VITE_C2T_LOCAL_SETUP: "true",

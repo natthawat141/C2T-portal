@@ -1,6 +1,5 @@
-import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
-import { currentHistory } from "./portal-schema.mjs";
+import { statSync } from "node:fs";
+import { verifyPortalAssets } from "./portal-assets.mjs";
 
 const env = process.env;
 const production =
@@ -13,42 +12,15 @@ function check(ok, message) {
   }
 }
 
-function entryBuilt(file, prefix) {
-  try {
-    const root = resolve(
-      env.C2T_WEB_ROOT || ".local/portal",
-      prefix === "/" ? "member" : "admin",
-    );
-    const html = readFileSync(resolve(root, file), "utf8");
-    const paths = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map(
-      (m) => m[1].split(/[?#]/)[0],
-    );
-    return (
-      paths.some((p) => p.endsWith(".js")) &&
-      paths.every((p) => {
-        if (!p.startsWith(prefix)) return false;
-        const asset = resolve(root, p.slice(prefix.length));
-        return (
-          asset.startsWith(root + "/") &&
-          statSync(asset).isFile() &&
-          statSync(asset).size > 0
-        );
-      })
-    );
-  } catch {
-    return false;
-  }
-}
-
 console.log(production ? "ตรวจค่าก่อนเปิดจริง" : "ตรวจชุดซ้อม");
-check(
-  entryBuilt("index.html", "/"),
-  "ตรวจไฟล์ Member และไฟล์ที่หน้าแรกอ้างถึงด้วย npm run build:portal:web",
-);
-check(
-  entryBuilt("office.html", "/admin/"),
-  "ตรวจไฟล์ Workspace และไฟล์ที่หน้าแรกอ้างถึงด้วย npm run build:portal:web",
-);
+try {
+  verifyPortalAssets(env.C2T_WEB_ROOT || ".local/portal");
+} catch {
+  check(
+    false,
+    "ตรวจไฟล์ Member และ Workspace พร้อม .vite/manifest.json และไฟล์ทุกหน้าด้วย npm run build:portal:web ห้ามใช้ชุดสลับสิทธิ์ในเครื่อง",
+  );
+}
 check(!env.C2T_OFFICE_REVIEW, "ปิด C2T_OFFICE_REVIEW");
 if (production) check(env.NODE_ENV === "production", "ตั้ง NODE_ENV=production");
 if (production || env.C2T_PUBLIC_ORIGIN) {
@@ -100,13 +72,6 @@ async function verifyDatabase() {
     await db.onModuleInit();
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-      const history =
-        await tx.$queryRaw`SELECT name,digest FROM c2t.schema_history ORDER BY name`;
-      if (!currentHistory(history))
-        return check(
-          false,
-          "ประวัติ schema ไม่ตรงกับไฟล์ migration ของแอป ตรวจเวอร์ชันก่อนเปิด",
-        );
       const [account] = await tx.$queryRaw`
         SELECT NOT EXISTS (SELECT FROM c2t."Administrator") AND NOT EXISTS (SELECT FROM c2t."Cohort") AS empty,
           EXISTS (
@@ -137,14 +102,14 @@ async function verifyDatabase() {
         );
       }
       console.log(
-        "อ่านประวัติฐานข้อมูลตรงกับแอป " +
-          history.length +
-          " ชุด · " +
-          (account.empty ? "ฐานว่าง" : "มีข้อมูลแล้ว"),
+        "อ่านประวัติฐานข้อมูลตรงกับแอป · " + (account.empty ? "ฐานว่าง" : "มีข้อมูลแล้ว"),
       );
     });
   } catch {
-    check(false, "ตรวจการเชื่อมต่อ สิทธิ์ของบัญชีแอป และ schema c2t ในฐานเป้าหมาย");
+    check(
+      false,
+      "ตรวจการเชื่อมต่อ ประวัติ migration และสิทธิ์บัญชีแอปใน schema c2t รวมถึงตารางและลำดับเลข AssistantTurn",
+    );
   } finally {
     await db?.$disconnect();
   }

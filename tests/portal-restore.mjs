@@ -44,6 +44,7 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
       "OfficeFile",
       "OfficeFact",
       "ClassMark",
+      "AssistantTurn",
       "schema_history",
     ]) {
       const sql =
@@ -54,6 +55,17 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
         table,
       );
     }
+    // A dump without triggers would retain the rows but lose the append-only guarantee.
+    await assert.rejects(
+      restored.query('DELETE FROM c2t."AssistantTurn" WHERE false'),
+      /Assistant history is append-only/,
+    );
+    const sequence =
+      'SELECT last_value, is_called FROM c2t."AssistantTurn_seq_seq"';
+    assert.deepEqual(
+      (await restored.query(sequence)).rows,
+      (await db.query(sequence)).rows,
+    );
     assert(
       fileBody.equals(
         (await restored.query('SELECT body FROM c2t."OfficeFile"')).rows[0]
@@ -61,7 +73,7 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
       ),
     );
     console.log(
-      "Restored schema, member, workflow, file and score records match",
+      "Restored schema, member, workflow, file, scores and append-only assistant history match",
     );
   } finally {
     await restored.end();

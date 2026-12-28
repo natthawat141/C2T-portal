@@ -1,4 +1,8 @@
-import { mkdtempSync, realpathSync, rmSync, existsSync } from "node:fs";
+import {
+  officeEnvironment,
+  ensureOfficeClients,
+} from "../../scripts/office-environment.mjs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { spawn, execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,21 +34,17 @@ export async function sandbox(fn, ui = false, { mockRouter = false } = {}) {
     await checkPort(8920);
   }
   const dir = mkdtempSync(join(realpathSync(tmpdir()), "c2t-workspace-"));
-  const env = {
-    ...process.env,
-    NODE_ENV: "development",
-    C2T_OFFICE_TEST: "disposable",
-    OPENROUTER_API_KEY: "",
-    open_router_api_key: "",
-    C2T_OFFICE_REVIEW: "local-only",
-    DATABASE_URL: "file:" + join(dir, ".local/office-review.db"),
-  };
+  const { tools: env, api: apiEnv } = officeEnvironment(
+    process.env,
+    "file:" + join(dir, ".local/office-review.db"),
+    { disposable: true },
+  );
   const run = (exe, args) =>
     execFileSync(bin(exe), args, { cwd: api, env, stdio: "inherit" });
   const active = [],
     clients = [];
-  async function start(exe, args, cwd, url) {
-    const p = spawn(exe, args, { cwd, env, stdio: "inherit" });
+  async function start(exe, args, cwd, url, childEnv = env) {
+    const p = spawn(exe, args, { cwd, env: childEnv, stdio: "inherit" });
     active.push(p);
     for (let i = 0; i < 200; i++) {
       if (p.exitCode !== null) throw Error(exe + " exited " + p.exitCode);
@@ -59,8 +59,7 @@ export async function sandbox(fn, ui = false, { mockRouter = false } = {}) {
     throw Error("Review server did not become ready at " + url);
   }
   try {
-    if (!existsSync(join(api, "src/generated/prisma/client.ts")))
-      run("prisma", ["generate"]);
+    ensureOfficeClients(api, env);
     run("prisma", ["migrate", "deploy"]);
     run("tsc", ["-p", "tsconfig.office.json", "--pretty", "false"]);
     await start(
@@ -73,6 +72,7 @@ export async function sandbox(fn, ui = false, { mockRouter = false } = {}) {
       ],
       dir,
       host + "/api/v1/office/accounts",
+      apiEnv,
     );
     if (ui)
       await start(

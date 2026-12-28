@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { migrationCatalog } from "./portal-history.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/postgres/client.js";
 
@@ -8,7 +9,8 @@ export function portalDb() {
 
 export class PostgresDatabase extends PrismaClient {
   constructor() {
-    const uri = new URL(process.env.C2T_POSTGRES_URL!);
+    const uri = URL.parse(process.env.C2T_POSTGRES_URL ?? "");
+    if (!uri) throw Error("Invalid C2T PostgreSQL configuration");
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname);
     if (!local && process.env.C2T_OTP_DELIVERY === "local")
       throw Error("Development OTP requires a loopback database");
@@ -43,10 +45,24 @@ export class PostgresDatabase extends PrismaClient {
   }
   async onModuleInit() {
     await this.$connect();
-    const [meta] = await this.$queryRaw<
-      { ready: boolean }[]
-    >`SELECT current_schema()='c2t' AND to_regclass('c2t."DealOutcome"') IS NOT NULL AS ready`;
-    if (!meta?.ready) throw Error("C2T schema not initialized");
+    const { currentHistory } = migrationCatalog(
+      new URL("../../../prisma/postgres/migrations/", import.meta.url),
+    );
+    await this.$transaction(async (tx) => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      const history = await tx.$queryRaw<{ name: string; digest: string }[]>`
+        SELECT name,digest FROM c2t.schema_history ORDER BY name`;
+      if (!currentHistory(history))
+        throw Error("C2T migration history mismatch");
+      const [meta] = await tx.$queryRaw<{ ready: boolean }[]>`
+        SELECT current_schema()='c2t'
+          AND to_regclass('c2t."DealOutcome"') IS NOT NULL
+          AND has_table_privilege('c2t."AssistantTurn"','SELECT')
+          AND has_table_privilege('c2t."AssistantTurn"','INSERT')
+          AND has_sequence_privilege(pg_get_serial_sequence('c2t."AssistantTurn"', 'seq'), 'USAGE') AS ready`;
+      if (!meta?.ready)
+        throw Error("C2T schema or assistant history permissions not ready");
+    });
   }
   async onModuleDestroy() {
     await this.$disconnect();

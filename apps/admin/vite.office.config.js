@@ -29,6 +29,7 @@ export default defineConfig({
     },
   ],
   build: {
+    manifest: true,
     outDir: ".local/office-dist",
     rolldownOptions: {
       input: path("./office.html"),
