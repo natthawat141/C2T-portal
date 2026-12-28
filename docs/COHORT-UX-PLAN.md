@@ -6,7 +6,7 @@
 
 ## ตรวจหน้าบ้านรอบนี้
 
-หน้าเว็บสมาชิกเวอร์ชัน 0.3.0 ใช้ [ลำดับหน้าจอใน DESIGN.md](DESIGN.md) ภาพใน Figma ด้านล่างเป็นจุดอ้างอิงของขั้นตอนเดิม ส่วนการตั้งค่าในหลังบ้านยังเป็นข้อเสนอ ดูผลปัจจุบันและสิ่งที่พักไว้ใน [บันทึกตรวจรอบ 1–2](FRONTEND-AUDIT.md)
+หน้าเว็บสมาชิกเวอร์ชัน 0.3.0 ใช้ [ลำดับหน้าจอใน DESIGN.md](DESIGN.md) ภาพใน Figma ด้านล่างเป็นจุดอ้างอิงของขั้นตอนเดิม ส่วนการตั้งค่าในหลังบ้านยังเป็นข้อเสนอ ดูวิธีทดสอบปัจจุบันใน [คู่มือโครงการ](../README.md)
 
 [แบบมือถือใน Figma รวม 15 เฟรม](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/C2T?node-id=382-6486) · [ลองกดจากสัปดาห์แรก](https://www.figma.com/proto/gOROgtgk2LcnC7ZmTJiSrI/C2T?page-id=382%3A6486&node-id=384-1980) · [ลองกดหลังเปิดทีม](https://www.figma.com/proto/gOROgtgk2LcnC7ZmTJiSrI/C2T?page-id=382%3A6486&node-id=384-2109)
 
@@ -20,7 +20,7 @@
 | [ประกาศทีม ยังไม่มีอันดับ](http://127.0.0.1:8775/home?preview=team) | ครั้งแรกบนมือถือชวนไปดูเพื่อน เมื่อเคยเข้ากลุ่มแล้วกลับ Home จะเห็นทางลัดแทนระหว่างใช้งาน เปิดแชตกลุ่มได้ |
 | [กลับสู่ข้อมูลเดโมปกติ](http://127.0.0.1:8775/home?preview=active) | แสดงอันดับเมื่อมีข้อมูลเผยแพร่ และแสดงเฉพาะแบบประเมินที่ยังค้างของบัญชีนั้น |
 
-ทดสอบเส้นทางหลักจาก [check-member-stages.cjs](tests/check-member-stages.cjs) รวมใน `npm run test:browser` การจำลองทำได้เพียงซ่อนข้อมูลที่มีอยู่ในตัวอย่าง การเปิดใช้รายรุ่น สิทธิ์ฝั่งเซิร์ฟเวอร์และรอบประเมินข้ามหลายคาบยังเป็นงานในอนาคต ร่างแชตและตัวกรองสมาชิกอยู่ในหน่วยความจำเมื่อเปลี่ยนหน้าภายในบัญชีเดียวกัน การรีเฟรชหรือออกจากระบบจะล้างค่าเหล่านี้
+ทดสอบเส้นทางหลักจาก [check-member-stages.cjs](../tests/check-member-stages.cjs) รวมใน `npm run test:browser` การจำลองทำได้เพียงซ่อนข้อมูลที่มีอยู่ในตัวอย่าง การเปิดใช้รายรุ่น สิทธิ์ฝั่งเซิร์ฟเวอร์และรอบประเมินข้ามหลายคาบยังเป็นงานในอนาคต ร่างแชตและตัวกรองสมาชิกอยู่ในหน่วยความจำเมื่อเปลี่ยนหน้าภายในบัญชีเดียวกัน การรีเฟรชหรือออกจากระบบจะล้างค่าเหล่านี้
 
 ## 1. ประสบการณ์สมาชิกที่ต้องออกแบบ
 
@@ -91,9 +91,9 @@
 |---|---|
 | [Home ไม่มีนัด](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=331-29588) ยังมีแบบประเมินและกลุ่ม ส่วน [ยังไม่ได้ทีม](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=331-30138) และ [ยังไม่มีคะแนน](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=331-30037) มีหน้ารองรับ | เพิ่มแบบ Home วันแรกที่ยังไม่เปิดบริการเหล่านี้ และแยก “ยังไม่ประกาศ” จาก “ประกาศแล้วแต่ยังไม่ได้ทีม” |
 | [จัดกลุ่ม](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=313-4839) มีจัดคน [Evaluation](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=313-5179) มีร่างและเผยแพร่ [Builder](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=313-5304) ระบุคำถามแรกบังคับ แต่ [RC6](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=193-32622) และ [หน้าเริ่มตอบ](https://www.figma.com/design/gOROgtgk2LcnC7ZmTJiSrI/?node-id=331-34770) ให้เลือกตอบได้ | เสนอให้รอบรายสัปดาห์ข้ามได้ รวมถึงยืนยันการตั้งค่าจากฝั่งแอดมินให้ตรงกับข้อความที่สมาชิกอ่าน |
-| [Home](apps/member/src/features/home/pages/HomePage.tsx) วาง Team เสมอ [SectionNav](apps/member/src/components/layout/SectionNav.tsx) มีทางเข้ากลุ่มตายตัว [Events](apps/member/src/features/schedule/pages/EventsPage.tsx) มีตัวกรองและทางสร้างกลุ่มกิจกรรม [GroupHub](apps/member/src/features/groups/pages/GroupHub.tsx) ใช้หน้ารอเมื่อได้ค่าว่าง | ตรวจเงื่อนไขก่อนแสดงทางเข้า ใช้สิทธิ์เดียวกันกับ [เส้นทางแอป](apps/member/src/app/App.tsx) และ [แชต](apps/member/server/chat-mock.mjs) |
-| [ข้อมูลเดโม](apps/member/server/community.mjs) และ [API เดโม](apps/member/server/mock-api.mjs) มีค่าเริ่มต้น Group A ส่วน [Standings](apps/member/src/shared/standings.ts) อาจอนุมานว่าเผยแพร่แล้วจากคะแนนที่ไม่เป็นศูนย์ | เอาค่าเริ่มต้นออกจากเส้นทางจริง ให้สถานะเผยแพร่เป็นเกณฑ์ ใช้ข้อมูลสมมติเฉพาะชุดทดสอบที่ระบุไว้ |
-| [สัญญา API](contracts/openapi.yaml) ระบุสถานะเฉพาะเมื่อได้รับมอบหมาย แต่เดโมกำหนดปิด 7 วันหลังจบทุกคาบ [หน้าตอบ](apps/member/src/features/schedule/pages/ProgrammeReflectionPage.tsx) เลือกจากทุกคาบที่จบและอาจเลือกคาบอื่นเมื่อหาไม่พบ | เปลี่ยนเป็นรอบที่เผยแพร่จริง แยกประวัติเดิมโดยคงความเป็นเจ้าของคำตอบ ตรวจ [รายละเอียดคาบ](apps/member/src/features/schedule/pages/ProgrammePages.tsx) [การเรียน](apps/member/src/features/schedule/components/ScheduleLearning.tsx) [กำหนดการ](apps/member/src/shared/agenda.ts) และ [กระดิ่ง](apps/member/src/features/notifications/components/NotificationList.tsx) พร้อมกัน |
+| [Home](../apps/member/src/features/home/pages/HomePage.tsx) วาง Team เสมอ [SectionNav](../apps/member/src/components/layout/SectionNav.tsx) มีทางเข้ากลุ่มตายตัว [Events](../apps/member/src/features/schedule/pages/EventsPage.tsx) มีตัวกรองและทางสร้างกลุ่มกิจกรรม [GroupHub](../apps/member/src/features/groups/pages/GroupHub.tsx) ใช้หน้ารอเมื่อได้ค่าว่าง | ตรวจเงื่อนไขก่อนแสดงทางเข้า ใช้สิทธิ์เดียวกันกับ [เส้นทางแอป](../apps/member/src/app/App.tsx) และ [แชต](../apps/member/server/chat-mock.mjs) |
+| [ข้อมูลเดโม](../apps/member/server/community.mjs) และ [API เดโม](../apps/member/server/mock-api.mjs) มีค่าเริ่มต้น Group A ส่วน [Standings](../apps/member/src/shared/standings.ts) อาจอนุมานว่าเผยแพร่แล้วจากคะแนนที่ไม่เป็นศูนย์ | เอาค่าเริ่มต้นออกจากเส้นทางจริง ให้สถานะเผยแพร่เป็นเกณฑ์ ใช้ข้อมูลสมมติเฉพาะชุดทดสอบที่ระบุไว้ |
+| [สัญญา API](../contracts/openapi.yaml) ระบุสถานะเฉพาะเมื่อได้รับมอบหมาย แต่เดโมกำหนดปิด 7 วันหลังจบทุกคาบ [หน้าตอบ](../apps/member/src/features/schedule/pages/ProgrammeReflectionPage.tsx) เลือกจากทุกคาบที่จบและอาจเลือกคาบอื่นเมื่อหาไม่พบ | เปลี่ยนเป็นรอบที่เผยแพร่จริง แยกประวัติเดิมโดยคงความเป็นเจ้าของคำตอบ ตรวจ [รายละเอียดคาบ](../apps/member/src/features/schedule/pages/ProgrammePages.tsx) [การเรียน](../apps/member/src/features/schedule/components/ScheduleLearning.tsx) [กำหนดการ](../apps/member/src/shared/agenda.ts) และ [กระดิ่ง](../apps/member/src/features/notifications/components/NotificationList.tsx) พร้อมกัน |
 
 **ผลจำลองในเครื่อง** ใช้ข้อมูลสังเคราะห์กับเซิร์ฟเวอร์เดโมแยกจากแอปที่เปิดอยู่ คงเวลาทดสอบ 19 ธ.ค. 2569 เวลา 14.00 น. ไทย มีหนึ่งคาบที่จบแล้ว
 
@@ -104,7 +104,7 @@
 | ระบุ A | A พร้อมอันดับ | 1 / 1 | 1 |
 | ระบุ B | ไม่มี | 0 / 0 | 1 |
 
-ทุกกรณียังมีห้องรุ่นและ RM การทดสอบเดิมใน [programme-feedback.test.mjs](apps/member/server/programme-feedback.test.mjs) ผ่าน 4 ข้อ แต่ยังไม่ได้ครอบคลุมการตั้งเวลาเปิดรายรุ่น ข้อมูลข้างต้นยืนยันพฤติกรรมของเดโมเท่านั้น
+ทุกกรณียังมีห้องรุ่นและ RM การทดสอบเดิมใน [programme-feedback.test.mjs](../apps/member/server/programme-feedback.test.mjs) ผ่าน 4 ข้อ แต่ยังไม่ได้ครอบคลุมการตั้งเวลาเปิดรายรุ่น ข้อมูลข้างต้นยืนยันพฤติกรรมของเดโมเท่านั้น
 
 ## 5. ลำดับส่งงานและเกณฑ์ตรวจรับ
 

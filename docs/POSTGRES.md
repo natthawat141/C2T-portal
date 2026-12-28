@@ -1,6 +1,6 @@
 # PostgreSQL สำหรับ C2T
 
-[คู่มือชุดเปิดรุ่นและการกู้คืน](PORTAL-LAUNCH.md) เป็นจุดเริ่มสำหรับ Portal ปัจจุบัน NestJS ใช้ PostgreSQL เมื่อกำหนด `C2T_POSTGRES_URL` บททดสอบด้านล่างใช้ตรวจ baseline เดิมและเปรียบเทียบฐานชั่วคราว คำสั่งเหล่านี้ไม่ติดตั้งส่วนเพิ่มของระบบเปิดรุ่น
+[คู่มือชุดเปิดรุ่นและการกู้คืน](../PORTAL-LAUNCH.md) เป็นจุดเริ่มสำหรับ Portal ปัจจุบัน NestJS ใช้ PostgreSQL เมื่อกำหนด `C2T_POSTGRES_URL` บททดสอบด้านล่างใช้ตรวจ baseline เดิมและเปรียบเทียบฐานชั่วคราว คำสั่งเหล่านี้ไม่ติดตั้งส่วนเพิ่มของระบบเปิดรุ่น
 
 ## ตรวจซ้ำจากโฟลเดอร์ portal-workspace
 
@@ -56,4 +56,4 @@ node scripts/postgres-prisma-check.mjs --web
 
 ตรึง `0001_baseline` และไฟล์ migration ที่ติดตั้งแล้ว ห้ามสร้าง baseline ทับประวัติที่ใช้กับฐานโครงการ แยก SQL ใหม่ใน `apps/api/prisma/postgres/migrations` ไล่ลำดับ ตรวจทั้งการสร้างฐานว่างและการอัปเกรดจากสำเนาเดิม เปรียบเทียบสิทธิ์ของบัญชีแอปหลังเปลี่ยนตาราง
 
-ชุดสร้าง Prisma client ใน [generate-postgres.mjs](scripts/generate-postgres.mjs) อิง `apps/api/prisma/postgres/schema.prisma` ส่วนตารางที่เพิ่มด้วย SQL ให้ตรวจ [migration](apps/api/prisma/postgres/migrations) คู่กับคำสั่งอ่านเขียนใน Office ทดสอบธุรกรรม สิทธิ์ข้ามรุ่น การถอนการอนุญาต และการกู้จากสำเนาด้วย [ชุดทดสอบ PostgreSQL](tests/portal.mjs) ก่อนนำขึ้นใช้
+ชุดสร้าง Prisma client ใน [generate-postgres.mjs](../scripts/generate-postgres.mjs) อิง `apps/api/prisma/postgres/schema.prisma` ส่วนตารางที่เพิ่มด้วย SQL ให้ตรวจ [migration](../apps/api/prisma/postgres/migrations) คู่กับคำสั่งอ่านเขียนใน Office ทดสอบธุรกรรม สิทธิ์ข้ามรุ่น การถอนการอนุญาต และการกู้จากสำเนาด้วย [ชุดทดสอบ PostgreSQL](../tests/portal.mjs) ก่อนนำขึ้นใช้

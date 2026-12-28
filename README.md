@@ -2,15 +2,19 @@
 
 **[เริ่มซ้อมเปิดรุ่นบน PostgreSQL](PORTAL-LAUNCH.md)** ครอบคลุม Portal สมาชิกและ Workspace ของ Root, RM และ BD ใช้ `npm run build:portal` และ `npm run start:portal` ตามคู่มือ การเปิดรับข้อมูลจริงยังรอระบบยืนยันตัวตนและการซ้อมกับทีม
 
-## เอกสารและระบบสาธิตเดิม
+## เลือกคู่มือตามงาน
 
-เนื้อหาด้านล่างรวมตัวอย่างหน้าจอและคำสั่งพัฒนาเดิม เช่น `npm run dev` กับ SQLite แยกจากชุดเปิดรุ่น ชุด PostgreSQL พัก Feed และเริ่มจากฐานว่าง
+| ต้องการทำอะไร | เริ่มอ่านที่นี่ |
+| --- | --- |
+| จัดทีม ทบทวนงานประจำวัน หรือลอง Ask AI | [กระบวนการทำงานและเกณฑ์ตรวจ](OFFICE-HANDOFF.md#team-work) · [คู่มือ Workspace](OFFICE-HANDOFF.md) |
+| เปิดรุ่นและดูแลระบบ | [เปิดรุ่นและกู้คืน](PORTAL-LAUNCH.md) · [ฐานทดสอบ PostgreSQL](docs/POSTGRES.md) · [API](apps/api/README.md) |
+| ตรวจขอบเขตที่เสนอและลำดับพัฒนา | [ข้อกำหนดผลิตภัณฑ์](docs/PRODUCT-REQUIREMENTS.md) · [แผน Workspace](docs/WORKSPACE-PRODUCT-PLAN.md) |
+| ทดลองหน้าสมาชิกและหลังบ้านเดิม | [การออกแบบ](docs/DESIGN.md) · [สถานการณ์รายรุ่น](docs/COHORT-UX-PLAN.md) · [คู่มือหลังบ้านเดิม](BACK-OFFICE.md) |
+| แก้โค้ดและตรวจงาน | [โครงสร้างแอป](ARCHITECTURE.md) · [กติกาและคำสั่งตรวจ](AGENTS.md) · [บทเรียนทีม](PRODUCT-LESSONS.md) |
 
-[ผลตรวจ 0.5.0 และข้อจำกัด](INTEGRATION-AUDIT.md) · [เตรียม PostgreSQL](POSTGRES.md)
+## ระบบสาธิตและชุดพัฒนาเดิม
 
-The member Portal covers sign-in, Welcome, onboarding, Home, Programme, attendance, weekly reflection, Events, groups, member directory, Feed, Profile, student card, Chat, and the member-care queue.
-
-[Architecture and feature guide](ARCHITECTURE.md) · [Design and screen priorities](DESIGN.md) · [Development and version history](AGENTS.md) · [Cohort preview scenarios](COHORT-UX-PLAN.md) · [Frontend audit rounds 1–2](FRONTEND-AUDIT.md)
+ส่วนถัดไปเป็นตัวอย่างหน้าจอและคำสั่งพัฒนาด้วยข้อมูลสมมติ เช่น `npm run dev` กับ SQLite ชุดเปิดรุ่น PostgreSQL เริ่มจากฐานว่างและพัก Feed
 
 ## Public member preview on Cloudflare
 
@@ -70,9 +74,9 @@ Vite reads public environment settings from each app directory. Keep API secrets
 
 Build the member app, staff workspace and API with `npm run build`, then run `npm run test:built-connected` with Chromium or set `CHROME_PATH`. The test serves both production bundles against the local Nest API with a new, disposable SQLite database. It signs in with the test-only local provider, exercises attendance, sends a member message to an assigned RM, completes a private follow-up, and checks Thai, English and Chinese service queues. Run `npm run test:apps` separately for bundle separation and login boundaries. The Office review client and simulated accounts remain isolated.
 
-Run `npm run test:service-regressions` on the same builds for cross-tab writes, interrupted ticket and follow-up submissions, RM reassignment and deal queues. It starts a fresh Nest server with disposable SQLite data and separate member and staff browsers. Set `SHOT_DIR` to a private local folder for screenshots. The test interrupts the response after verifying a committed write and separately drops a request before delivery. See [acceptance evidence and limits](INTEGRATION-AUDIT.md).
+Run `npm run test:service-regressions` on the same builds for cross-tab writes, interrupted ticket and follow-up submissions, RM reassignment and deal queues. It starts a fresh Nest server with disposable SQLite data and separate member and staff browsers. Set `SHOT_DIR` to a private local folder for screenshots. The test interrupts the response after verifying a committed write and separately drops a request before delivery. This checks the local SQLite flow only.
 
-For a production process, set `C2T_PUBLIC_ORIGIN` to the exact public HTTPS origin without a path or trailing slash. Serve both apps and the API behind that origin. Provision `C2T_OTP_SECRET` with at least 32 random bytes from a secrets manager, shared across API processes. Rotation invalidates outstanding codes. Set the delivery provider and sender in the API environment. Do not use local OTP, a demo role picker or review credentials in production. The isolated PostgreSQL rehearsal can run these same built browser scenarios via a Nest test provider. See [PostgreSQL rehearsal](POSTGRES.md). The running API still expects a SQLite file. See [release gates](INTEGRATION-AUDIT.md) before planning a deployment.
+For a production process, set `C2T_PUBLIC_ORIGIN` to the exact public HTTPS origin without a path or trailing slash. Serve both apps and the API behind that origin. Provision `C2T_OTP_SECRET` with at least 32 random bytes from a secrets manager, shared across API processes. Rotation invalidates outstanding codes. Set the delivery provider and sender in the API environment. Do not use local OTP, a demo role picker or review credentials in production. The isolated PostgreSQL rehearsal can run these same built browser scenarios via a Nest test provider. For current PostgreSQL startup, authentication and deployment checks, use the [launch guide](PORTAL-LAUNCH.md).
 
 ## Member care acceptance scenarios
 
