@@ -44,14 +44,33 @@ await sandbox(
       await page.locator(".ask-pending").waitFor({ state: "hidden" });
     };
     try {
+      // At the mobile breakpoint both drawers leave part of the page visible.
+      await page.setViewportSize({ width: 880, height: 820 });
       await page.goto(address + "?as=root&cohort=c1&view=work");
+      const menuButton = button("เปิดเมนู");
+      await menuButton.waitFor();
+      const trigger = await menuButton.boundingBox();
+      assert(trigger && trigger.x < 48);
+      await menuButton.click();
+      const menu = page.getByRole("dialog", { name: "เมนู", exact: true });
+      await button("ปิดเมนู").click({ trial: true });
+      const left = await menu.boundingBox();
+      assert(left && Math.abs(left.x) < 1 && left.width < 880);
+      await shot("workspace-menu-left");
+      await button("ปิดเมนู").click();
+      await menu.waitFor({ state: "hidden" });
       await button("C2T AI").click();
+      await button("ปิดผู้ช่วย").click({ trial: true });
+      const right = await page.locator(".helper-panel").boundingBox();
+      assert(right && right.x > 0 && Math.abs(right.x + right.width - 880) < 1);
+      await shot("quick-ai-right");
       await page.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).click();
       await page.getByRole("option", { name: /ค้นในระบบ/ }).click();
       const question = "ตอนนี้งานเราไปถึงไหนแล้ว";
       await send(question);
       await page.locator(".helper-panel .ask-answer").waitFor();
       await page.keyboard.press("Escape");
+      await page.setViewportSize({ width: 1366, height: 820 });
       await nav("ai").click();
       await ai.locator(".ask-intro").waitFor();
       assert.equal(await button("C2T AI").count(), 0);

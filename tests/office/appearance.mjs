@@ -85,10 +85,12 @@ export async function checkAppearance(page, shot) {
   await shot(page, "tablet");
   await setWidth(390);
   await button("เปิดเมนู").click();
-  await day.waitFor();
+  await day.click({ trial: true });
   assert.equal(await grip.count(), 0);
-  const drawer = await side.boundingBox();
-  assert(drawer.x > 0 && drawer.x + drawer.width <= 391);
+  const drawer = await page
+    .getByRole("dialog", { name: "เมนู", exact: true })
+    .boundingBox();
+  assert(drawer && Math.abs(drawer.x) < 1 && drawer.width < 390);
   await shot(page, "mobile-menu");
   await day.click();
   await night.click();

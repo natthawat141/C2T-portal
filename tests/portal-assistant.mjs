@@ -88,10 +88,15 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await open(845);
     await p.keyboard.press("Escape");
     await pane.waitFor({ state: "hidden" });
-    assert((await button("เปิดเมนู").boundingBox()).x > 640);
+    const trigger = await button("เปิดเมนู").boundingBox();
+    assert(trigger && trigger.x >= 0 && trigger.x < 48);
     await shot("header");
     await button("เปิดเมนู").click();
-    await button("ปิดเมนู").waitFor();
+    await button("ปิดเมนู").click({ trial: true });
+    const drawer = await p
+      .getByRole("dialog", { name: "เมนู", exact: true })
+      .boundingBox();
+    assert(drawer && Math.abs(drawer.x) < 1 && drawer.width < 845);
     await shot("menu");
     await button("เปลี่ยนเป็นโหมดกลางคืน").click();
     await button("ปิดเมนู").click();
@@ -327,7 +332,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
       "Assistant history persisted, continued, read-only on replay, DB update, delete and truncate blocked; pointer/keyboard sizing saved",
     );
     assert.deepEqual(errors, []);
-    console.log("Compact right menu, feature list and chat exclusion verified");
+    console.log("Compact left menu, feature list and chat exclusion verified");
   } catch (e) {
     console.error(
       errors,
