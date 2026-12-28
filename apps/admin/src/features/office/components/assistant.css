@@ -71,9 +71,7 @@
   color: var(--muted);
   border-radius: 10px;
 }
-.helper-history:hover,
-.helper-resize:hover,
-.helper-heading .helper-close:hover {
+.helper-heading button[aria-expanded="true"] {
   background: var(--wash);
   color: var(--ink);
 }
@@ -204,10 +202,6 @@
 .helper-row svg {
   flex: none;
   color: var(--quiet);
-}
-button.helper-row:hover,
-.ask-course-data button:hover {
-  background: var(--side);
 }
 .ask-question {
   width: fit-content;
@@ -395,14 +389,22 @@ button.helper-row:hover,
 .ask-input:has(.helper-model-slot) .helper-prompt textarea {
   font: 400 16px/1.6 var(--face);
 }
-.helper-ask > .ask-input:focus-within {
+.helper-ask > .ask-input:has(textarea:focus) {
   border-color: var(--quiet);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 8%);
 }
 .helper-ask .ask-input textarea::placeholder {
   color: var(--quiet);
 }
 .helper-ask .ask-input .mantine-ActionIcon-root {
   border-radius: 50%;
+}
+.helper-model-slot .mantine-ActionIcon-root {
+  color: var(--muted);
+}
+.helper-model-slot .mantine-ActionIcon-root[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--wash);
 }
 .helper-prompt {
   flex: 1;
@@ -428,25 +430,72 @@ button.helper-row:hover,
 .ask-model .mantine-Select-input {
   height: 36px;
   padding-inline: 10px 28px;
-  font: 550 14px/1.5 var(--face);
+  font: 520 14px/1.5 var(--face);
   color: var(--text);
-  border-radius: 10px;
+  border-radius: 18px;
 }
 .ask-model .mantine-Select-section {
   color: var(--muted);
 }
-.ask-model .mantine-Select-input:is(:hover, [aria-expanded="true"]) {
-  background: var(--wash);
+@supports (field-sizing: content) {
+  .helper-model-slot .ask-model {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .ask-model .mantine-Select-input {
+    field-sizing: content;
+    width: auto;
+    max-width: 100%;
+    padding-inline: 12px 34px;
+  }
 }
-.ask-model .mantine-Select-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.ask-model .mantine-Select-input:focus-visible,
+.helper-ask .mantine-ActionIcon-root:focus-visible,
+.helper-layout .ask-tools button:focus-visible,
+.helper-heading button:focus-visible {
+  outline: 2px solid var(--quiet);
+  outline-offset: 2px;
 }
-.ask-model-menu .mantine-Select-option {
+.ask-model
+  .mantine-Select-input:is([aria-expanded="true"], [data-pointer-focus]) {
+  outline: none;
+}
+.ask-model .mantine-Select-input[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+.ask-model
+  .mantine-Select-input[aria-expanded="true"]
+  + .mantine-Select-section
+  svg {
+  transform: rotate(180deg);
+}
+.ask-model-menu.mantine-Select-dropdown {
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow:
+    0 8px 28px rgb(0 0 0 / 10%),
+    0 2px 6px rgb(0 0 0 / 5%);
+}
+.ask-model-menu .mantine-Select-option[data-combobox-option] {
+  position: relative;
   min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  background: transparent;
 }
 .ask-model-menu .mantine-Select-option:last-child {
-  box-shadow: inset 0 1px var(--line);
+  margin-top: 8px;
+}
+.ask-model-menu .mantine-Select-option:last-child::before {
+  content: "";
+  position: absolute;
+  inset: -4px 10px auto;
+  height: 1px;
+  background: var(--line);
 }
 .ask-model-choice {
   display: flex;
@@ -458,14 +507,64 @@ button.helper-row:hover,
 .ask-model-label {
   flex: 1;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 450;
+}
+.ask-model-menu [data-checked] .ask-model-label {
+  font-weight: 600;
 }
 .ask-model-menu .mantine-Select-option[data-combobox-selected] {
-  outline: 2px solid var(--accent);
+  background: var(--wash);
+  outline: 2px solid var(--quiet);
   outline-offset: -2px;
 }
 .ask-model-menu [data-checked] .ask-model-choice > svg:last-child {
   color: var(--success);
+}
+@media (hover: hover) {
+  .helper-heading button:enabled:hover,
+  .helper-model-slot .mantine-ActionIcon-root:enabled:hover,
+  .ask-model .mantine-Select-input:enabled:not([aria-expanded="true"]):hover,
+  button.helper-row:enabled:hover,
+  .ask-course-data button:enabled:hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+  .ask-tools .mantine-Button-root:enabled:hover {
+    background: var(--hover);
+    border-color: var(--control-line);
+  }
+  .helper-ask > .ask-input:has(textarea:enabled:hover):not(:focus-within) {
+    border-color: var(--control-line);
+  }
+  .helper-ask button[type="submit"]:enabled:hover {
+    box-shadow: 0 0 0 4px var(--tint);
+  }
+  /* A stationary pointer must not highlight a second row during keyboard navigation. */
+  .ask-model-menu:not(:has([data-combobox-selected]))
+    .mantine-Select-option:not([data-combobox-disabled]):hover {
+    background: var(--wash);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background-color 100ms ease-out;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .helper-heading button,
+  .helper-ask > .ask-input,
+  .helper-ask .mantine-ActionIcon-root,
+  .ask-model .mantine-Select-input,
+  .ask-tools .mantine-Button-root,
+  button.helper-row,
+  .ask-course-data button {
+    transition:
+      background-color 140ms,
+      color 140ms,
+      border-color 140ms,
+      box-shadow 140ms;
+  }
+  .ask-model .mantine-Select-section svg {
+    transition: transform 160ms ease-out;
+  }
 }
 @container ai (max-width: 340px) {
   .helper-model-slot .ask-model .mantine-Select-input {

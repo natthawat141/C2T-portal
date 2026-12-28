@@ -19,6 +19,8 @@ await sandbox(
     const button = (name) => page.getByRole("button", { name, exact: true });
     const nav = (view) => page.locator('[data-tour-nav="' + view + '"]');
     const ai = page.locator(".ai-page");
+    const model = ai.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" });
+    const models = page.getByRole("listbox", { name: "โมเดลสำหรับคำถาม" });
     const box = page.getByRole("textbox", { name: "ถามผู้ช่วย" });
     const id = () => new URL(page.url()).searchParams.get("id");
     const shot = async (name) => {
@@ -42,6 +44,49 @@ await sandbox(
         .filter({ hasText: text })
         .waitFor();
       await page.locator(".ask-pending").waitFor({ state: "hidden" });
+    };
+    const checkModelHover = async (name) => {
+      const choice = await model.inputValue();
+      const options = models.getByRole("option");
+      const checked = models.locator("[data-checked]");
+      const highlighted = models.locator("[data-combobox-selected]");
+      const fills = () =>
+        options.evaluateAll((rows) =>
+          rows.map((row) => getComputedStyle(row).backgroundColor),
+        );
+      await model.click();
+      await options.nth(2).hover();
+      const [first, second, hovered, last] = await fills();
+      assert.equal(first, second);
+      assert.equal(first, last);
+      assert.notEqual(first, hovered);
+      assert.equal(await checked.innerText(), choice);
+      await shot(name);
+      // Keep the pointer still. Only the keyboard target should light up.
+      await model.press("ArrowDown");
+      await highlighted.waitFor();
+      assert.equal(
+        await highlighted.getAttribute("id"),
+        await model.getAttribute("aria-activedescendant"),
+      );
+      assert.equal(
+        (await fills()).filter((color) => color !== first).length,
+        1,
+      );
+      await options.nth(1).hover();
+      assert.equal(await highlighted.count(), 0);
+      assert.deepEqual(await fills(), [first, hovered, first, first]);
+      assert.equal(await checked.innerText(), choice);
+      await model.press("Escape");
+      await models.waitFor({ state: "hidden" });
+      assert.equal(await model.inputValue(), choice);
+      assert(
+        await model.evaluate(
+          (el) =>
+            el === document.activeElement &&
+            getComputedStyle(el).outlineStyle !== "none",
+        ),
+      );
     };
     try {
       // At the mobile breakpoint both drawers leave part of the page visible.
@@ -102,6 +147,13 @@ await sandbox(
       await history.filter({ hasText: question }).waitFor();
       assert.equal(await history.count(), 2);
       await shot("continued");
+      await checkModelHover("hover-models");
+      const next = history.filter({ hasText: "วันนี้มีงานอะไรบ้าง" });
+      await next.hover();
+      assert.equal(await previous.getAttribute("aria-current"), "page");
+      assert.equal(await next.getAttribute("aria-current"), null);
+      assert.equal(id(), original);
+      await shot("hover-history");
       // A failed switch must not restore an out-of-date transcript or leave
       // the next prompt detached from the selected conversation.
       await page.route(
@@ -138,6 +190,7 @@ await sandbox(
       assert.equal(await box.inputValue(), "");
       await button("เปลี่ยนเป็นโหมดกลางคืน").click();
       await button("เปลี่ยนเป็นโหมดกลางวัน").waitFor();
+      await checkModelHover("hover-models-dark");
       const before = (await root.get()).meetings.length;
       await send(
         "สร้างกิจกรรม “QA Dinner” วันที่ 2031-01-15 18:00-20:00 ที่ River Room",
@@ -162,7 +215,6 @@ await sandbox(
       await ai.locator(".ask-intro").waitFor();
       await shot("phone-new");
       await page.setViewportSize({ width: 320, height: 730 });
-      const model = ai.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" });
       await model.click();
       const gemini = page.getByRole("option", { name: /Gemini Helium/ });
       await gemini.waitFor();
@@ -171,6 +223,10 @@ await sandbox(
       await shot("phone-models");
       await gemini.click();
       assert.equal(await model.inputValue(), "Gemini Helium");
+      assert.equal(
+        await model.evaluate((el) => getComputedStyle(el).outlineStyle),
+        "none",
+      );
       assert.equal(await box.inputValue(), "");
 
       const other = await browser.newPage();

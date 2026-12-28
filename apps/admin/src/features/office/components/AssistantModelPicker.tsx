@@ -1,5 +1,6 @@
 import { ActionIcon, Group, Popover, Select, Text } from "@mantine/core";
 import { Check, ChevronDown, Info, LockKeyhole } from "lucide-react";
+import { useState } from "react";
 import { pickerLabel } from "../lib/assistantModels";
 
 export function AssistantModelPicker({
@@ -15,6 +16,10 @@ export function AssistantModelPicker({
   disabled: boolean;
   change: (id: string) => void;
 }) {
+  // The readonly Select input matches :focus-visible even after a mouse click.
+  const [pointerFocus, setPointerFocus] = useState(false);
+  const markPointer = () => setPointerFocus(true);
+
   if (!allowed?.length)
     return (
       <Group
@@ -33,6 +38,11 @@ export function AssistantModelPicker({
       <Select
         variant="unstyled"
         classNames={{ root: "ask-model", dropdown: "ask-model-menu" }}
+        data-pointer-focus={pointerFocus || undefined}
+        onPointerDownCapture={markPointer}
+        attributes={{ dropdown: { onPointerDownCapture: markPointer } }}
+        onKeyDownCapture={() => setPointerFocus(false)}
+        onBlur={() => setPointerFocus(false)}
         aria-label="โมเดลสำหรับคำถาม"
         value={model}
         searchValue={pickerLabel(model)}
@@ -45,6 +55,7 @@ export function AssistantModelPicker({
           label: pickerLabel(id),
         }))}
         comboboxProps={{
+          resetSelectionOnOptionHover: true,
           position: "top-start",
           width: "min(228px, calc(100vw - 20px))",
           offset: 8,
