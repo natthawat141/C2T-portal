@@ -1,3 +1,4 @@
+import { commandRevision } from "./command-revision.js";
 import { confirmedInput, consume, storePlan } from "./work-plans.js";
 import { OtpService } from "../../access/otp.service.js";
 import { portalDb } from "../../database/postgres.js";
@@ -41,7 +42,11 @@ import type { Request, Response } from "express";
 import { parseCookie } from "cookie";
 import { Database } from "../../database/database.module.js";
 import type { Tx } from "../policy.js";
-import type { CommandResponse, OfficeContext } from "@c2t/types/office";
+import type {
+  CommandResponse,
+  OfficeContext,
+  OfficeData,
+} from "@c2t/types/office";
 import {
   STAFF_VERIFIER,
   requireReview,
@@ -762,10 +767,10 @@ export class OfficeController {
     @Body() body: unknown,
   ) {
     const envelope = new Input(body),
-      request = envelope.id("request"),
-      version = envelope.num("version", 0, 1e9);
+      requestId = envelope.id("request"),
+      expectedVersion = envelope.num("version", 0, 1e9);
     const data = new Input(envelope.raw.data);
-    assert(request.length >= 16, "ขาดรหัสการบันทึก");
+    assert(requestId.length >= 16, "ขาดรหัสการบันทึก");
     let actor: OfficeContext | undefined;
     try {
       return await this.db.$transaction(async (tx) => {
@@ -775,101 +780,47 @@ export class OfficeController {
           r,
           cohort,
           grant,
-          request,
+          requestId,
         );
         actor = c.a;
         allow(c.a, action);
         if (action.startsWith("draft.")) allowDraft(c.a, action, data);
-        const bodyKey = digest(JSON.stringify([action, data.raw]));
+        const commandHash = digest(JSON.stringify([action, data.raw]));
         const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
           "receipt",
           receiptKey,
         );
         if (receipt) {
-          fresh(receipt.hash === bodyKey, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
+          fresh(receipt.hash === commandHash, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
           return { ...receipt.result, duplicate: true };
         }
-        if (
-          ![
-            "internal.send",
-            "internal.read",
-            "internal.create",
-            "internal.move",
-            "chat.read",
-            "chat.send",
-            "room.read",
-            "room.send",
-            "room.mute",
-            "room.report",
-            "room.decide",
-            "room.appeal",
-            "room.reply",
-            "call.begin",
-            "call.end",
-            "call.log",
-            "call.defer",
-            "member.rsvp",
-            "member.read",
-            "member.respond",
-            "case.reply",
-            "member.note",
-            "member.message",
-            "task.progress",
-            "task.remind",
-            "task.assign",
-            "task.close",
-            "task.accept",
-            "task.return",
-            "task.defer",
-            "task.move",
-            "task.cancel",
-            "task.reopen",
-            // The shared staff reference has its own cross-cohort revision.
-            "knowledge.publish",
-            // Network writes check the visible node version or pending introduction under the same lock.
-            "network.save",
-            "network.archive",
-            "network.restore",
-            "network.request",
-            "network.reply",
-            "network.central",
-            "network.contribute",
-            "network.link",
-            "network.log",
-            "network.outcome",
-            "network.import",
-            "network.gap",
-            // deal.work and deal.income both require the current deal version.
-            // Recheck ownership and permission inside this transaction.
-            "deal.work",
-            "deal.income",
-            "poll.respond",
-            "report.export",
-          ].includes(action)
-        )
-          fresh(c.f.version === version);
-        const saving = action === "plan.save" || action === "plan.discard";
-        const confirming = !saving && data.has("draftId");
-        if (confirming)
-          fresh(c.f.version === version, "ข้อมูลเปลี่ยนแล้ว กรุณาเปิดร่างเพื่อตรวจอีกครั้ง");
-        const execute = confirming
-          ? confirmedInput(c, await project(c, contexts), action, data)
-          : data;
-        const networkData = action.startsWith("network.")
-          ? await project(c, contexts)
-          : undefined;
-        const result: CommandResponse = saving
-          ? storePlan(c, await project(c, contexts), action, data)
-          : networkData
-            ? networkCommand(
-                c,
-                networkData,
-                action,
-                execute,
-                await approvedNetworkNote(c, networkData, action, execute),
-              )
-            : await write(c, action, execute);
-        if (confirming) {
+        const revision = commandRevision(action);
+        if (revision.requiresCurrent) fresh(c.f.version === expectedVersion);
+        const confirmingPlan = !revision.editsPlan && data.has("draftId");
+        if (confirmingPlan)
+          fresh(
+            c.f.version === expectedVersion,
+            "ข้อมูลเปลี่ยนแล้ว กรุณาเปิดร่างเพื่อตรวจอีกครั้ง",
+          );
+
+        const networkAction = action.startsWith("network.");
+        let workspace: OfficeData | undefined;
+        let input = data;
+        if (confirmingPlan) {
+          workspace = await project(c, contexts);
+          input = confirmedInput(c, workspace, action, data);
+        }
+        let result: CommandResponse;
+        if (revision.editsPlan) {
+          result = storePlan(c, await project(c, contexts), action, data);
+        } else if (networkAction) {
+          workspace ??= await project(c, contexts);
+          const note = await approvedNetworkNote(c, workspace, action, input);
+          result = networkCommand(c, workspace, action, input, note);
+        } else {
+          result = await write(c, action, input);
+        }
+        if (confirmingPlan) {
           if (action === "poll.save") {
             allow(c.a, "poll.state");
             const id = found(result.id);
@@ -906,7 +857,8 @@ export class OfficeController {
         if (action === "member.status" && data.raw.status === "suspended")
           stopFollowUps(c.f, data.id(), "พักทะเบียน");
 
-        const changedTasks = !saving && (await reconcileRequests(c));
+        const changedTasks =
+          !revision.editsPlan && (await reconcileRequests(c));
         if (c.a.role !== "M")
           await tx.staffAction.create({
             data: {
@@ -917,34 +869,17 @@ export class OfficeController {
               permission: c.a.role,
               reason:
                 !action.startsWith("internal.") &&
-                !action.startsWith("network.") &&
-                typeof execute.raw.reason === "string"
-                  ? execute.raw.reason.substring(0, 500)
+                !networkAction &&
+                typeof input.raw.reason === "string"
+                  ? input.raw.reason.substring(0, 500)
                   : null,
             },
           });
-        await c.f.save(
-          tx,
-          reconciled ||
-            changedTasks ||
-            (!saving &&
-              action !== "knowledge.publish" &&
-              !action.startsWith("network.") &&
-              ![
-                "call.begin",
-                "call.end",
-                "chat.send",
-                "internal.send",
-                "internal.read",
-                "internal.create",
-                "internal.move",
-                "chat.read",
-                "room.send",
-                "room.read",
-                "room.mute",
-              ].includes(action)),
-          { key: receiptKey, hash: bodyKey, result },
-        );
+        await c.f.save(tx, reconciled || changedTasks || revision.advances, {
+          key: receiptKey,
+          hash: commandHash,
+          result,
+        });
         await c.sys.save(tx, false);
         return { ...result, version: c.f.version };
       }, txOptions);
