@@ -39,6 +39,7 @@ function readRoute(c: OfficeContext): Query {
         "owner",
         "kind",
         "section",
+        "recordTab",
       ].flatMap((k) => (url.get(k) ? [[k, url.get(k)]] : [])),
     ),
   };

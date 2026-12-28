@@ -1,6 +1,35 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+export const networkProfile = (page) =>
+  page.locator("main.office-main .network-profile");
+
+const backToList = (page) =>
+  networkProfile(page).getByRole("button", {
+    name: "กลับไปยังรายการ",
+    exact: true,
+  });
+
+export async function expectNetworkPage(page) {
+  await backToList(page).waitFor();
+  assert.equal(
+    await page.locator(".mantine-Drawer-content:visible").count(),
+    0,
+  );
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(await page.locator("[data-network-id]:visible").count(), 0);
+}
+
+export async function returnToNetworkList(page) {
+  await expectNetworkPage(page);
+  await backToList(page).click();
+  await networkProfile(page).waitFor({ state: "hidden" });
+  await page.waitForURL(
+    (url) =>
+      url.searchParams.get("view") === "network" && !url.searchParams.has("id"),
+  );
+}
+
 // Reuse the authenticated browser's isolated test session to inspect server
 // projections. Invalid cross-role operations must fail even without the UI.
 export function office(page) {
@@ -83,13 +112,10 @@ export async function checkNetwork({
     await field.press("Enter");
     assert(!p.url().includes(encodeURIComponent(term)));
   };
-  const closeProfile = async (p) => {
-    await btn(p, "ปิดรายละเอียด");
-    await p.locator(".network-profile").waitFor({ state: "hidden" });
-  };
   const directory = async (p) => p.getByRole("tab", { name: "ดูข้อมูล" }).click();
 
-  const graph = (p) => p.getByRole("region", { name: "ความเชื่อมโยง" });
+  const graph = (p) =>
+    networkProfile(p).getByRole("region", { name: "ความเชื่อมโยง" });
   const field = (label) => dlg(b).getByLabel(label);
   const sharing = () => dlg(b).getByRole("checkbox", { name: /ให้ทีมค้นเจอ/ });
   const save = async (p, label = "บันทึก") => {
@@ -108,7 +134,7 @@ export async function checkNetwork({
   await add(source, "ขนส่งสินค้าแช่เย็น");
   await save(b);
   await graph(b).waitFor();
-  await closeProfile(b);
+  await returnToNetworkList(b);
   await add(name, topic);
   await dlg(b).getByLabel("บริษัท", { exact: true }).fill(company);
   await field("ตำแหน่ง").fill("ฝ่ายจัดซื้อ");
@@ -199,19 +225,29 @@ export async function checkNetwork({
   assert.equal(await list(a).count(), 0);
   await search(a, "อาหาร เซี่ยงไฮ้");
   await list(a).filter({ hasText: topic }).click();
-  await a.getByRole("region", { name: "เส้นทางแนะนำ" }).waitFor();
+  await expectNetworkPage(a);
+  await networkProfile(a)
+    .getByRole("region", { name: "เส้นทางแนะนำ" })
+    .waitFor();
   await shot(a, "network-shared-mobile");
-  await btn(dlg(a), "ขอให้ช่วยแนะนำ");
+  await btn(networkProfile(a), "ขอให้ช่วยแนะนำ");
   await dlg(a).getByLabel("เรื่องที่ต้องการให้ช่วย").fill(question);
   await save(a, "ส่งคำขอ");
-  await a.getByText("รอคำตอบ", { exact: false }).first().waitFor();
+  await networkProfile(a).getByText("รอคำตอบ", { exact: true }).waitFor();
   const request = (await safeProjection()).requests.find(
     (r) => r.node === shared.id,
   );
   assert.equal(request.status, "pending");
   await requester.denied("reply", { id: request.id, status: "accepted" });
-  await closeProfile(a);
-  await closeProfile(b);
+  await returnToNetworkList(a);
+  await list(a).filter({ hasText: topic }).waitFor();
+  assert.equal(
+    await a
+      .getByRole("combobox", { name: "ค้นคน บริษัท หรือเรื่องที่ช่วยได้" })
+      .inputValue(),
+    "อาหาร เซี่ยงไฮ้",
+  );
+  await returnToNetworkList(b);
   await btn(b, "กลับไปค้นหา");
   await a.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
   await b.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
@@ -289,7 +325,7 @@ export async function checkNetwork({
     assert.equal(restored.note, note);
     assert.deepEqual(restored.deals, []);
     assert.equal((await safeProjection()).requests.length, 0);
-    await closeProfile(b);
+    await returnToNetworkList(b);
     await btn(b, "เปลี่ยนเป็นโหมดกลางวัน");
     console.log(
       "BD restored the archived contact with its private note and relationship, without restoring sharing or revoked deals.",
@@ -302,10 +338,7 @@ export async function checkNetwork({
     await list(root).filter({ hasText: min.name }).click();
     await graph(root).getByText("ผู้เรียน", { exact: true }).waitFor();
     const expertise = "การผลิตชาไทย";
-    await root
-      .locator(".network-profile")
-      .getByRole("tab", { name: "โน้ต" })
-      .click();
+    await networkProfile(root).getByRole("tab", { name: "โน้ต" }).click();
     await btn(root, "เพิ่มบันทึกส่วนตัว");
     assert.equal(
       await dlg(root)
@@ -316,13 +349,12 @@ export async function checkNetwork({
     await dlg(root).getByLabel("งานและความเชี่ยวชาญ").fill(expertise);
     await dlg(root).getByLabel("บันทึกส่วนตัว").fill("เตรียมตัวอย่างชา");
     await save(root);
-    await root
-      .locator(".network-profile")
+    await networkProfile(root)
       .getByRole("tab", { name: "ข้อมูล", exact: true })
       .click();
     await graph(root).getByText(expertise, { exact: true }).waitFor();
     await shot(root, "network-student");
-    await closeProfile(root);
+    await returnToNetworkList(root);
     await nav(root, "schedule");
     await btn(root, "จัดการนัด");
     await txt(root, "จบกิจกรรม");
@@ -359,7 +391,7 @@ export async function checkNetwork({
     // Root can rediscover alumni while planning a new cohort. The new
     // course must not inherit enrollments, BD contacts or write access.
     const second = "รุ่นทดสอบเครือข่าย";
-    await closeProfile(root);
+    await returnToNetworkList(root);
     await nav(root, "schedule");
     await nav(root, "cohorts");
     await btn(root, "สร้างรุ่น");
@@ -403,8 +435,7 @@ export async function checkNetwork({
         u.searchParams.get("cohort") === initial.cohort.id &&
         u.searchParams.get("id") === min.id,
     );
-    await root
-      .locator(".network-profile")
+    await networkProfile(root)
       .getByRole("tab", { name: "ข้อมูล", exact: true })
       .click();
     await graph(root).getByText(expertise, { exact: true }).waitFor();
@@ -415,8 +446,7 @@ export async function checkNetwork({
     // Re-enroll the same person. One vertex should point to two different
     // registrations, with private notes remaining in their original context.
     await root.goto(secondUrl);
-    await root.locator(".network-profile").waitFor();
-    await closeProfile(root);
+    await returnToNetworkList(root);
     await nav(root, "members");
     await btn(root, "นำเข้ารายชื่อ");
     await dlg(root).locator("textarea").fill("มิน ทดสอบ,min@c2t.test,ชาไทย,th");
@@ -452,10 +482,7 @@ export async function checkNetwork({
         u.searchParams.get("cohort") === initial.cohort.id &&
         u.searchParams.get("id") === min.id,
     );
-    await root
-      .locator(".network-profile")
-      .getByRole("tab", { name: "โน้ต" })
-      .click();
+    await networkProfile(root).getByRole("tab", { name: "โน้ต" }).click();
     await root.getByText("เตรียมตัวอย่างชา", { exact: true }).waitFor();
     console.log(
       "Returning learner kept one identity, both course edges and the original cohort's expertise and note.",

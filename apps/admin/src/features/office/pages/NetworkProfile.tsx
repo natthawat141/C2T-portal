@@ -1,17 +1,13 @@
-import { Anchor } from "@mantine/core";
-import { useLayoutEffect, useRef } from "react";
+import { NetworkDetails } from "./NetworkDetails";
+import { Anchor, UnstyledButton } from "@mantine/core";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NetworkNoteReview, type NoteDraft } from "./NetworkNoteSource";
 import { NetworkHistory, NetworkNotes } from "./NetworkNotes";
 import type { NetworkNode, NetworkRequest } from "@c2t/types/office";
-import {
-  Avatar,
-  Badge,
-  Button,
-  DetailLine,
-  Tabs,
-} from "../components/Controls";
-import { Plus, ArrowRight, Pencil } from "lucide-react";
+import { Avatar, Badge, Button, Header, Tabs } from "../components/Controls";
+import { Plus, ArrowLeft, ArrowRight, Pencil } from "lucide-react";
 import { NetworkGraph } from "../components/NetworkGraph";
-import { byId, dateTime, fullDate, useOffice } from "../lib/context";
+import { byId, dateTime, useOffice } from "../lib/context";
 import { useNetworkEditor } from "./NetworkEditor";
 import {
   availabilityLabel,
@@ -20,6 +16,8 @@ import {
   nodeLabel,
   nodeTitle,
 } from "../lib/network-labels";
+
+import "./network-profile.css";
 
 const states = {
   pending: "รอคำตอบ",
@@ -154,29 +152,24 @@ export function NetworkProfile({
   node,
   select,
   back,
+  previous,
   tab,
   showTab,
 }: {
   node: NetworkNode;
   select: (id: string) => void;
   back: () => void;
+  previous?: string;
   tab: string;
   showTab: (next: string) => void;
 }) {
-  const { d, session, can, go, edit, run, switchContext } = useOffice();
+  const { d, can, edit, run, busy, editing } = useOffice();
   const { profile, central, link, request, contribute } =
     useNetworkEditor(select);
   const own = node.kind === "contact";
-  const shared = node.kind === "shared";
   const member = node.kind === "member";
   const team = !!node.central || member;
 
-  const otherScope =
-    member && !node.enrollment
-      ? session.contexts.find(
-          (c) => c.role === "X" && c.cohort === node.profileCohort,
-        )
-      : undefined;
   const requests = (d.network?.requests ?? []).filter(
     (r) => r.node === node.id,
   );
@@ -202,12 +195,54 @@ export function NetworkProfile({
   );
   const active = hasBook ? tab : "info";
   const title = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const [draft, setDraft] = useState<NoteDraft>();
+  const [saved, setSaved] = useState(0);
+  const reviewing =
+    !!draft && !!node.central && can("network.log") && active === "notes";
+  const review = (value: NoteDraft) => {
+    trigger.current = document.activeElement as HTMLElement;
+    // Never serialize the transcript, message or thread into navigation state.
+    history.pushState(history.state, "");
+    setDraft(value);
+  };
+  useEffect(() => {
+    if (!draft) return;
+    const dismiss = () => setDraft(undefined);
+    window.addEventListener("popstate", dismiss);
+    return () => window.removeEventListener("popstate", dismiss);
+  }, [draft]);
   useLayoutEffect(() => {
-    const heading = title.current;
-    if (!heading) return;
-    heading.closest(".mantine-Drawer-content")?.scrollTo({ top: 0 });
-    heading.focus({ preventScroll: true });
-  }, [node.id]);
+    if (reviewing) return;
+    const source = trigger.current;
+    trigger.current = null;
+    if (source?.isConnected) source.focus({ preventScroll: true });
+    else {
+      body.current?.scrollTo(0, 0);
+      title.current?.focus({ preventScroll: true });
+    }
+  }, [node.id, reviewing]);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (
+        e.key !== "Escape" ||
+        editing ||
+        busy ||
+        e.defaultPrevented ||
+        document.querySelector(
+          '[role="dialog"], [role="menu"], [aria-expanded="true"][role="combobox"]',
+        ) ||
+        (e.target instanceof HTMLElement &&
+          e.target.matches("input,textarea,[contenteditable]"))
+      )
+        return;
+      if (reviewing || previous) history.back();
+      else back();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [editing, busy, reviewing, previous, back]);
   const archive = () =>
     edit({
       title: "เก็บรายชื่อนี้เข้าคลัง",
@@ -237,11 +272,6 @@ export function NetworkProfile({
     );
   const editCentral = () =>
     central(node.kind === "organization" ? "organization" : "person", {}, node);
-  const facts = !!(
-    node.aliases ||
-    node.need ||
-    (member && (node.enrollment || otherScope))
-  );
   const info = combine(
     node.position,
     node.company,
@@ -251,222 +281,201 @@ export function NetworkProfile({
   );
   return (
     <article className="network-profile" aria-label={nodeTitle(node)}>
-      <header>
-        <div className="n-profile-identity">
-          {!!node.name && <Avatar name={node.name} size={48} />}
-          <div>
-            <div className="inline-actions">
-              <h2 ref={title} data-autofocus tabIndex={-1}>
-                {nodeTitle(node)}
-              </h2>
-              {node.availability && (
-                <Badge
-                  value={
-                    node.availability === "ready"
-                      ? "yes"
-                      : node.availability === "closed"
-                        ? "no"
-                        : "pending"
-                  }
-                >
-                  {availabilityLabel(node)}
-                </Badge>
-              )}
-            </div>
-            {info && <p className="muted">{info}</p>}
-          </div>
-        </div>
-        <div className="inline-actions">
-          {active === "info" && canEdit && (
-            <Button
-              kind={ask || waiting.length ? "" : "primary"}
-              icon={Pencil}
-              onClick={editCentral}
-            >
-              {node.central ? "แก้ไขข้อมูลกลาง" : "เพิ่มข้อมูลกลาง"}
-            </Button>
-          )}
-          {active === "info" && own && mayEditPersonal && (
-            <Button
-              icon={Pencil}
-              kind={waiting.length ? "" : "primary"}
-              onClick={() => profile(node)}
-            >
-              แก้ไข
-            </Button>
-          )}
-          {active === "info" && ask && (
-            <Button kind="primary" onClick={() => request(node)}>
-              ขอให้ช่วยแนะนำ
-            </Button>
-          )}
-        </div>
-      </header>
-      {hasBook && (
-        <Tabs
-          active={active}
-          onChange={showTab}
-          tabs={[
-            { id: "info", label: "ข้อมูล" },
-            { id: "notes", label: "โน้ต" },
-            { id: "history", label: "ประวัติการแก้ไข" },
-          ]}
+      <Header
+        title={
+          <UnstyledButton
+            className="crumb n-return"
+            aria-label={reviewing ? "กลับไปเลือกข้อความ" : "กลับไปยังรายการ"}
+            disabled={busy}
+            onClick={reviewing ? () => history.back() : back}
+          >
+            <ArrowLeft size={17} aria-hidden />
+            {reviewing ? "เลือกข้อความ" : "เครือข่ายธุรกิจ"}
+          </UnstyledButton>
+        }
+      />
+      {reviewing && (
+        <NetworkNoteReview
+          node={node}
+          draft={draft}
+          approved={() => {
+            trigger.current = null;
+            setSaved((n) => n + 1);
+            history.back();
+          }}
         />
       )}
-      {active === "notes" ? (
-        <NetworkNotes
-          node={node}
-          editPrivate={mayEditPersonal ? () => profile(node) : undefined}
-        />
-      ) : active === "history" ? (
-        <NetworkHistory node={node} />
-      ) : (
-        <>
-          <div className="n-profile-summary">
-            <div>
-              {node.via && (
-                <DetailLine
-                  name="รู้จักผ่าน"
-                  value={
-                    <strong>
-                      {combine(node.via, node.former ? "อดีต BD" : undefined)}
-                    </strong>
-                  }
-                />
-              )}
-              {node.source && <DetailLine name="ที่มา" value={node.source} />}
-              {node.topic && node.name && (
-                <DetailLine
-                  name={
-                    node.kind === "referral"
-                      ? "ต้องการความช่วยเหลือ"
-                      : "งานและความเชี่ยวชาญ"
-                  }
-                  value={node.topic}
-                />
-              )}
-              {node.place && <DetailLine name="พื้นที่" value={node.place} />}
-            </div>
-            <div>
-              {(node.central || shared) && (
-                <DetailLine
-                  name={shared ? "ขอผ่าน" : "ผู้ดูแลภายใน"}
-                  value={<strong>{node.owner}</strong>}
-                />
-              )}
-              {node.central && node.backupName && (
-                <DetailLine name="ผู้รับช่วงสำรอง" value={node.backupName} />
-              )}
-              {node.lastContact && (
-                <DetailLine name="คุยล่าสุด" value={fullDate(node.lastContact)} />
-              )}
-              {(node.central || own) && node.channel && (
-                <DetailLine
-                  name={node.kind === "route" ? "ติดต่อผู้แนะนำ" : "ช่องทางติดต่อ"}
-                  value={node.channel}
-                />
-              )}
-            </div>
-          </div>
-          {node.availability === "check" && (
-            <p className="n-profile-guidance">
-              {canEdit
-                ? "หากพร้อมรับคำขอแนะนำ ให้เปลี่ยนความพร้อมในข้อมูลกลาง"
-                : "สอบถามผู้ดูแลก่อน เส้นทางนี้ยังไม่เปิดรับคำขอ"}
-            </p>
+      <div
+        className="scroll-page n-record-scroll"
+        ref={body}
+        hidden={reviewing}
+      >
+        <div className="n-record">
+          {previous && (
+            <Button
+              kind="quiet"
+              icon={ArrowLeft}
+              className="n-previous"
+              aria-label={"กลับไปที่ " + previous}
+              onClick={() => history.back()}
+            >
+              <span>{previous}</span>
+            </Button>
           )}
-          {summary && waiting.length > 0 && (
-            <section>
-              <Introduction record={summary} select={select} inline />
-            </section>
-          )}
-          <NetworkGraph
-            node={node}
-            select={select}
-            action={
-              canLink ? (
-                <Button
-                  icon={Plus}
-                  aria-label="เชื่อมความสัมพันธ์"
-                  onClick={() => link(node)}
-                >
-                  <span className="n-link-action">เชื่อมความสัมพันธ์</span>
-                  <span className="n-link-compact">เชื่อม</span>
-                </Button>
-              ) : undefined
-            }
-          />
-          {facts && (
-            <section>
-              <div className="section-head">
-                <h3>{member ? "ข้อมูลสมาชิก" : "ข้อมูลเพิ่มเติม"}</h3>
+          <header>
+            <div className="n-profile-identity">
+              {!!node.name && <Avatar name={node.name} size={54} />}
+              <div>
                 <div className="inline-actions">
-                  {node.enrollment && (
-                    <Button
-                      kind="quiet"
-                      onClick={() =>
-                        go({ view: "members", id: node.enrollment })
+                  <h2 ref={title} tabIndex={-1}>
+                    {nodeTitle(node)}
+                  </h2>
+                  {node.availability && (
+                    <Badge
+                      value={
+                        node.availability === "ready"
+                          ? "yes"
+                          : node.availability === "closed"
+                            ? "no"
+                            : "pending"
                       }
                     >
-                      เปิดทะเบียน
-                    </Button>
-                  )}
-                  {otherScope && (
-                    <Button
-                      kind="quiet"
-                      onClick={() =>
-                        switchContext(otherScope, {
-                          view: "network",
-                          id: node.id,
-                        })
-                      }
-                    >
-                      เปิดรุ่น{" "}
-                      {
-                        d.courses.find((c) => c.id === otherScope.cohort)
-                          ?.number
-                      }
-                    </Button>
+                      {availabilityLabel(node)}
+                    </Badge>
                   )}
                 </div>
+                {info && <p className="muted">{info}</p>}
               </div>
-              {node.aliases && <DetailLine name="ชื่ออื่น" value={node.aliases} />}
-              {node.need && (
-                <DetailLine name="ความสนใจที่บันทึกไว้" value={node.need} />
+            </div>
+            <div className="inline-actions">
+              {active === "info" && canEdit && (
+                <Button
+                  kind={ask || waiting.length ? "" : "primary"}
+                  icon={Pencil}
+                  onClick={editCentral}
+                >
+                  {node.central ? "แก้ไขข้อมูลกลาง" : "เพิ่มข้อมูลกลาง"}
+                </Button>
               )}
-            </section>
+              {active === "info" && own && mayEditPersonal && (
+                <Button
+                  icon={Pencil}
+                  kind={waiting.length ? "" : "primary"}
+                  onClick={() => profile(node)}
+                >
+                  แก้ไข
+                </Button>
+              )}
+              {active === "info" && ask && (
+                <Button kind="primary" onClick={() => request(node)}>
+                  ขอให้ช่วยแนะนำ
+                </Button>
+              )}
+            </div>
+          </header>
+          {hasBook && (
+            <Tabs
+              active={active}
+              onChange={(next) => {
+                showTab(next);
+                body.current?.scrollTo(0, 0);
+              }}
+              tabs={[
+                { id: "info", label: "ข้อมูล" },
+                { id: "notes", label: "โน้ต" },
+                { id: "history", label: "ประวัติการแก้ไข" },
+              ]}
+            />
           )}
-          {summary && !waiting.length && (
-            <section>
-              <Introduction record={summary} select={select} inline />
-            </section>
-          )}
-          {own && can("network.contribute") && (
-            <section>
-              {node.contributed ? (
-                <p>ส่งหัวข้อเข้าฐานกลางแล้ว ทีมติดต่อผ่านคุณ</p>
+          <div className="n-record-layout" data-section={active}>
+            <div className="n-record-work">
+              {active === "notes" ? (
+                <NetworkNotes
+                  key={saved}
+                  review={review}
+                  node={node}
+                  editPrivate={
+                    mayEditPersonal ? () => profile(node) : undefined
+                  }
+                />
+              ) : active === "history" ? (
+                <NetworkHistory node={node} />
               ) : (
                 <>
-                  <h3>ให้ทีมขอคำแนะนำผ่านคุณ</h3>
-                  <p className="muted">
-                    คุณเลือกเรื่องและช่องทางที่ C2T ใช้ประสานต่อได้แม้พ้นหน้าที่
-                    คู่ค้าและบันทึกยังอยู่ในสมุดส่วนตัว
-                  </p>
-                  <Button onClick={() => contribute(node)}>
-                    ส่งหัวข้อเข้าฐานกลาง
-                  </Button>
+                  {summary && waiting.length > 0 && (
+                    <section>
+                      <Introduction record={summary} select={select} inline />
+                    </section>
+                  )}
+                  <NetworkGraph
+                    node={node}
+                    select={select}
+                    action={
+                      canLink ? (
+                        <Button
+                          icon={Plus}
+                          aria-label="เชื่อมความสัมพันธ์"
+                          onClick={() => link(node)}
+                        >
+                          <span className="n-link-action">เชื่อมความสัมพันธ์</span>
+                          <span className="n-link-compact">เชื่อม</span>
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                  {node.central && node.note && (
+                    <section className="n-note-preview">
+                      <div className="section-head">
+                        <h3>โน้ตของทีม</h3>
+                        <Button
+                          kind="quiet"
+                          onClick={() => {
+                            showTab("notes");
+                            body.current?.scrollTo(0, 0);
+                          }}
+                        >
+                          เปิดโน้ต <ArrowRight size={15} />
+                        </Button>
+                      </div>
+                      <p className="network-prose">{node.note}</p>
+                    </section>
+                  )}
+                  {summary && !waiting.length && (
+                    <section>
+                      <Introduction record={summary} select={select} inline />
+                    </section>
+                  )}
+                  {own && can("network.contribute") && (
+                    <section>
+                      {node.contributed ? (
+                        <p>ส่งหัวข้อเข้าฐานกลางแล้ว ทีมติดต่อผ่านคุณ</p>
+                      ) : (
+                        <>
+                          <h3>ให้ทีมขอคำแนะนำผ่านคุณ</h3>
+                          <p className="muted">
+                            คุณเลือกเรื่องและช่องทางที่ C2T ใช้ประสานต่อได้แม้พ้นหน้าที่
+                            คู่ค้าและบันทึกยังอยู่ในสมุดส่วนตัว
+                          </p>
+                          <Button onClick={() => contribute(node)}>
+                            ส่งหัวข้อเข้าฐานกลาง
+                          </Button>
+                        </>
+                      )}
+                    </section>
+                  )}
+
+                  {own && can("network.archive") && (
+                    <Button kind="flat" onClick={archive}>
+                      เก็บเข้าคลัง
+                    </Button>
+                  )}
                 </>
               )}
-            </section>
-          )}
-
-          {own && can("network.archive") && (
-            <Button kind="flat" onClick={archive}>
-              เก็บเข้าคลัง
-            </Button>
-          )}
-        </>
-      )}
+            </div>
+            <NetworkDetails node={node} canEdit={canEdit} />
+          </div>
+        </div>
+      </div>
     </article>
   );
 }

@@ -22,6 +22,7 @@ export type Query = {
   owner?: string;
   kind?: string;
   section?: string;
+  recordTab?: string;
 };
 export type Data = Record<string, unknown>;
 export type Option = { value: string; label: string; disabled?: boolean };

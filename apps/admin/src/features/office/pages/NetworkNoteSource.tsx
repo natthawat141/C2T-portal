@@ -1,19 +1,133 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   AssistantThread,
   AssistantTurn,
   NetworkNode,
 } from "@c2t/types/office";
 import { AdminSelect } from "@/components/ui/AdminSelect";
-import { Button } from "../components/Controls";
-import { byId, dateTime, useOffice } from "../lib/context";
+import { Avatar, Button } from "../components/Controls";
+import { dateTime, fullDate, time, useOffice } from "../lib/context";
 import { nodeTitle } from "../lib/network-labels";
 import { api } from "../services/http";
 
+export type NoteDraft = {
+  turn: AssistantTurn;
+  version: number;
+  id: string;
+  grant: string;
+  cohort: string;
+};
+
+export function NetworkNoteReview({
+  node,
+  draft,
+  approved,
+}: {
+  node: NetworkNode;
+  draft: NoteDraft;
+  approved: () => void;
+}) {
+  const { d, run, busy, can } = useOffice();
+  const title = useRef<HTMLHeadingElement>(null);
+  const mounted = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const { turn } = draft;
+  const valid =
+    draft.id === node.id &&
+    draft.version === node.version &&
+    d.context.grant === draft.grant &&
+    d.context.cohort === draft.cohort &&
+    node.central &&
+    can("network.log");
+  useLayoutEffect(() => {
+    mounted.current = true;
+    title.current?.focus({ preventScroll: true });
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const approve = async () => {
+    if (!valid || busy) return;
+    setFailed(false);
+    const result = await run("network.log", {
+      id: draft.id,
+      version: draft.version,
+      knowledge: true,
+      text: turn.answer.summary,
+      sourceThread: turn.thread,
+      sourceTurn: turn.seq,
+      approveNote: true,
+    });
+    if (!mounted.current) return;
+    if (result) approved();
+    else setFailed(true);
+  };
+  return (
+    <section className="n-review" aria-label="ตรวจโน้ตก่อนแชร์กับทีม">
+      <div className="scroll-page">
+        <div className="n-review-page">
+          <h2 ref={title} tabIndex={-1}>
+            ตรวจโน้ตก่อนแชร์กับทีม
+          </h2>
+          <div className="n-review-lead">
+            <Avatar name={nodeTitle(node)} size={44} />
+            <div>
+              <strong>{nodeTitle(node)}</strong>
+              <p>
+                โน้ตของทีม · รุ่น {d.cohort.number} {d.cohort.label}
+              </p>
+            </div>
+          </div>
+          <div className="n-review-layout">
+            <div className="n-review-content">
+              <h3>ข้อความที่ทีมจะเห็น</h3>
+              <p className="network-prose">{turn.answer.summary}</p>
+            </div>
+            <aside>
+              <h3>การแชร์โน้ต</h3>
+              <p>ทีมที่เข้าถึงรายชื่อนี้จะเห็นโน้ตและชื่อผู้อนุมัติ ข้อความอื่นในแชตยังเป็นส่วนตัว</p>
+              <dl>
+                <dt>อนุมัติในชื่อ</dt>
+                <dd>{d.context.name}</dd>
+                <dt>ร่างโดย Ask AI</dt>
+                <dd>{turn.answer.model}</dd>
+                <dd>
+                  {fullDate(turn.at)} · {time(turn.at)} น.
+                </dd>
+              </dl>
+            </aside>
+          </div>
+        </div>
+      </div>
+      <footer className="n-review-rail">
+        <div>
+          {!valid ? (
+            <p role="alert">ข้อมูลรายชื่อเปลี่ยนแล้ว โปรดกลับไปตรวจอีกครั้ง</p>
+          ) : (
+            failed && <p role="alert">ยังบันทึกไม่ได้ โปรดตรวจสิทธิ์และลองอีกครั้ง</p>
+          )}
+          <Button kind="quiet" disabled={busy} onClick={() => history.back()}>
+            ยกเลิก
+          </Button>
+          <Button kind="primary" disabled={!valid || busy} onClick={approve}>
+            {busy ? "กำลังบันทึก…" : "อนุมัติและเพิ่มโน้ต"}
+          </Button>
+        </div>
+      </footer>
+    </section>
+  );
+}
+
 // Open only on demand. The preview stays in the current user's scope until
 // they review one specific answer and explicitly share that text.
-export function NetworkNoteSource({ node }: { node: NetworkNode }) {
-  const { d, edit, run } = useOffice();
+export function NetworkNoteSource({
+  node,
+  review,
+}: {
+  node: NetworkNode;
+  review: (draft: NoteDraft) => void;
+}) {
+  const { d } = useOffice();
   const scope = useRef(d.context);
   const [thread, choose] = useState("");
   const [threads, setThreads] = useState<AssistantThread[]>([]);
@@ -52,32 +166,6 @@ export function NetworkNoteSource({ node }: { node: NetworkNode }) {
       live = false;
     };
   }, [thread, attempt]);
-  const review = (turn: AssistantTurn) =>
-    edit({
-      title: "ตรวจโน้ตก่อนแชร์กับทีม",
-      note: (
-        <div className="n-note-review">
-          <p>
-            {nodeTitle(node)} · ร่างโดย Ask AI · {turn.answer.model}
-          </p>
-          <p className="network-prose">{turn.answer.summary}</p>
-          <p>ทีมจะเห็นเฉพาะข้อความนี้กับชื่อผู้อนุมัติ แชตที่เหลือยังเป็นส่วนตัว</p>
-        </div>
-      ),
-      sameRecord: (data) =>
-        byId(data.network?.nodes ?? [], node.id)?.version === node.version,
-      submit: "อนุมัติและเพิ่มโน้ต",
-      save: () =>
-        run("network.log", {
-          id: node.id,
-          version: node.version,
-          knowledge: true,
-          text: turn.answer.summary,
-          sourceThread: turn.thread,
-          sourceTurn: turn.seq,
-          approveNote: true,
-        }),
-    });
   return (
     <div className="n-note-source">
       {!!threads.length && (
@@ -120,7 +208,19 @@ export function NetworkNoteSource({ node }: { node: NetworkNode }) {
               </small>
               <p>{turn.answer.summary}</p>
             </div>
-            <Button onClick={() => review(turn)}>ตรวจโน้ต</Button>
+            <Button
+              onClick={() =>
+                review({
+                  turn,
+                  id: node.id,
+                  version: node.version,
+                  grant: scope.current.grant,
+                  cohort: scope.current.cohort,
+                })
+              }
+            >
+              ตรวจโน้ต
+            </Button>
           </div>
         ))
       )}

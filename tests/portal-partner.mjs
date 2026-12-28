@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { office } from "./portal-network.mjs";
+import {
+  expectNetworkPage,
+  networkProfile as profile,
+  office,
+  returnToNetworkList,
+} from "./portal-network.mjs";
 
 export async function checkPartner({
   root,
@@ -29,11 +34,6 @@ export async function checkPartner({
     await btn(dlg(p), label);
     await p.locator(".edit-body").waitFor({ state: "hidden" });
   };
-  const profile = (p) => p.locator(".network-profile");
-  const close = async (p) => {
-    await btn(dlg(p), "ปิดรายละเอียด");
-    await profile(p).waitFor({ state: "hidden" });
-  };
   const company = "Mercedes-Benz ทองหล่อ";
   const secret = "contact@dealer.test";
   const car = "อยากซื้อรถบริษัท";
@@ -55,7 +55,7 @@ export async function checkPartner({
   await pick(root, /ความพร้อมรับ/, "ยินดีรับการแนะนำ");
   await save(root, "บันทึกเข้าฐานกลาง");
   await profile(root).getByText(company, { exact: true }).first().waitFor();
-  await close(root);
+  await returnToNetworkList(root);
   const tab = (p, name) =>
     profile(p).getByRole("tab", { name, exact: true }).click();
   const findBuilder = async (p) =>
@@ -89,6 +89,7 @@ export async function checkPartner({
   await profile(root)
     .getByText(/ยังไม่มีประวัติ Ask AI/)
     .waitFor();
+  await expectNetworkPage(root);
   await btn(profile(root), "ปิดตัวเลือก");
   await tab(root, "ข้อมูล");
   await btn(profile(root), "แก้ไขข้อมูลกลาง");
@@ -111,11 +112,12 @@ export async function checkPartner({
   await capture(root, "partner-builder");
   await tab(root, "ประวัติการแก้ไข");
   await profile(root)
+    .locator(".n-history")
     .getByText(/งานและความเชี่ยวชาญ/)
     .waitFor();
   await profile(root).getByText("เพิ่มข้อมูลในทะเบียนกลางแล้ว").waitFor();
   await capture(root, "partner-history");
-  await close(root);
+  await returnToNetworkList(root);
   console.log(
     "Partner · name-only record, editable notebook, relationship, no invented call date, field history",
   );
@@ -139,6 +141,7 @@ export async function checkPartner({
   await save(root, "ยืนยันนำเข้า");
   const person = list(root).filter({ hasText: "ภัทรา ทดสอบ" });
   await person.click();
+  await expectNetworkPage(root);
   await btn(profile(root), "เชื่อมความสัมพันธ์");
   await pick(root, /เชื่อมกับ/, /^Mercedes-Benz/);
   await dlg(root)
@@ -152,25 +155,31 @@ export async function checkPartner({
     .first()
     .waitFor();
   await capture(root, "partner-graph");
-  await btn(dlg(root), "ขยายเต็มจอ");
   await btn(profile(root), "ขยายเส้นทางที่ 1");
   await profile(root).getByRole("button", { name: "ย่อเส้นทางที่ 1" }).waitFor();
   await capture(root, "partner-expanded");
-  await btn(dlg(root), "ย่อหน้าต่าง");
+  const personUrl = root.url();
   await btn(profile(root), company);
   await profile(root)
     .getByRole("heading", { name: company, exact: true })
     .waitFor();
+  await expectNetworkPage(root);
+  assert.notEqual(
+    new URL(root.url()).searchParams.get("id"),
+    new URL(personUrl).searchParams.get("id"),
+  );
   assert.equal(
     await profile(root).getByRole("button", { name: "ขอให้ช่วยแนะนำ" }).count(),
     0,
   );
-  await btn(dlg(root), "กลับไปที่ ภัทรา ทดสอบ");
+  await root.goBack();
+  await root.waitForURL(personUrl);
   await profile(root)
     .getByRole("heading", { name: "ภัทรา ทดสอบ", exact: true })
     .waitFor();
   await profile(root).getByRole("button", { name: "แก้ไขข้อมูลกลาง" }).waitFor();
-  await close(root);
+  await returnToNetworkList(root);
+  await person.waitFor();
   await capture(root, "partner-directory");
   await root.getByRole("tab", { name: "ค้นหา", exact: true }).click();
   await search(root, car);
@@ -189,6 +198,7 @@ export async function checkPartner({
   assert.equal(await rm.getByRole("button", { name: "บันทึกการคุย" }).count(), 0);
   await search(rm, "คุณบี");
   await list(rm).filter({ hasText: "คุณบี" }).first().click();
+  await expectNetworkPage(rm);
   assert.equal(
     await profile(rm).getByRole("button", { name: "แก้ไขข้อมูลกลาง" }).count(),
     0,
@@ -200,9 +210,42 @@ export async function checkPartner({
   await profile(rm).getByText("เคยทำโครงการร่วมกับทีมสถาปนิก").waitFor();
   assert(!(await findBuilder(root)).lastContact);
   await capture(rm, "partner-notes-mobile");
-  await close(rm);
+  await returnToNetworkList(rm);
+  const field = rm.getByRole("combobox", { name: "ค้นคน บริษัท หรือเรื่องที่ช่วยได้" });
+  assert.equal(await field.inputValue(), "คุณบี");
+  // A short viewport makes the last match a meaningful scroll-restoration test.
+  const initialSize = rm.viewportSize();
+  await rm.setViewportSize({ width: 390, height: 480 });
   await search(rm, car);
   await rm.getByRole("button", { name: "ขอให้ช่วยแนะนำ" }).waitFor();
+  const resultsUrl = rm.url();
+  const last = list(rm).last();
+  await last.scrollIntoViewIfNeeded();
+  await last.focus();
+  const resultId = await last.getAttribute("data-network-id");
+  assert(resultId);
+  const position = await rm.locator(".n-search").evaluate((el) => el.scrollTop);
+  assert(position > 0, "Expected a result below the first screen");
+  await last.press("Enter");
+  await expectNetworkPage(rm);
+  await rm.waitForURL((url) => url.searchParams.get("id") === resultId);
+  assert.equal(await rm.getByRole("search").count(), 0);
+  await rm.goBack();
+  await rm.waitForURL(resultsUrl);
+  await last.waitFor();
+  assert.equal(await field.inputValue(), car);
+  assert.equal(await last.getAttribute("data-network-id"), resultId);
+  await rm.waitForFunction(
+    (id) => document.activeElement?.getAttribute("data-network-id") === id,
+    resultId,
+  );
+  assert(
+    Math.abs(
+      (await rm.locator(".n-search").evaluate((el) => el.scrollTop)) - position,
+    ) <= 1,
+  );
+  await rm.setViewportSize(initialSize);
+  await field.scrollIntoViewIfNeeded();
   await capture(rm, "partner-mobile");
   await btn(rm, "ขอให้ช่วยแนะนำ");
   const message = "ต้องการรถบริษัท 2 คัน สะดวกนัดดูรถวันศุกร์";

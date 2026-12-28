@@ -4,7 +4,7 @@ import type { NetworkChange, NetworkNode } from "@c2t/types/office";
 import { Avatar, Button } from "../components/Controls";
 import { byId, fullDate, textValue, useOffice } from "../lib/context";
 import { combine, nodeTitle } from "../lib/network-labels";
-import { NetworkNoteSource } from "./NetworkNoteSource";
+import { NetworkNoteSource, type NoteDraft } from "./NetworkNoteSource";
 
 const clock = new Intl.DateTimeFormat("th-TH", {
   timeZone: "Asia/Bangkok",
@@ -13,7 +13,13 @@ const clock = new Intl.DateTimeFormat("th-TH", {
   second: "2-digit",
   hourCycle: "h23",
 });
-function Author({ entry }: { entry: Pick<NetworkChange, "at" | "by" | "ai"> }) {
+function Author({
+  entry,
+  timeOnly = false,
+}: {
+  entry: Pick<NetworkChange, "at" | "by" | "ai">;
+  timeOnly?: boolean;
+}) {
   return (
     <div className="activity-line">
       <strong>
@@ -21,7 +27,8 @@ function Author({ entry }: { entry: Pick<NetworkChange, "at" | "by" | "ai"> }) {
         {entry.by}
       </strong>
       <time dateTime={entry.at}>
-        {fullDate(entry.at)} · {clock.format(new Date(entry.at))}
+        {!timeOnly && fullDate(entry.at) + " · "}
+        {clock.format(new Date(entry.at))}
       </time>
     </div>
   );
@@ -62,18 +69,26 @@ export function NetworkHistory({ node }: { node: NetworkNode }) {
     ...(node.personal?.audit ?? []).map((row) => ({ row, privateNote: true })),
     ...existing.map((row) => ({ row, privateNote: false })),
   ].sort((a, b) => b.row.at.localeCompare(a.row.at));
+  const days = new Map<string, typeof timeline>();
+  for (const entry of all ? timeline : timeline.slice(0, 10)) {
+    const day = fullDate(entry.row.at);
+    const events = days.get(day) ?? [];
+    events.push(entry);
+    days.set(day, events);
+  }
   return (
-    <section aria-label="ประวัติการแก้ไข">
+    <section className="n-history" aria-label="ประวัติการแก้ไข">
       {!timeline.length ? (
         <p className="muted">ยังไม่มีประวัติการแก้ไขในเครือข่าย</p>
       ) : (
-        <div className="activity">
-          {(all ? timeline : timeline.slice(0, 10)).map(
-            ({ row, privateNote }) => (
+        Array.from(days).map(([day, entries]) => (
+          <div className="activity" key={day}>
+            <h3>{day}</h3>
+            {entries.map(({ row, privateNote }) => (
               <div className="activity-row" key={row.id}>
                 <Avatar name={row.by} size={30} />
                 <div>
-                  <Author entry={row} />
+                  <Author entry={row} timeOnly />
                   <p>
                     {privateNote && "ส่วนตัว · "}
                     {"date" in row && row.date
@@ -83,9 +98,9 @@ export function NetworkHistory({ node }: { node: NetworkNode }) {
                   {"fields" in row && <Changes entry={row} />}
                 </div>
               </div>
-            ),
-          )}
-        </div>
+            ))}
+          </div>
+        ))
       )}
       {timeline.length > 10 && (
         <Button kind="quiet" aria-expanded={all} onClick={() => setAll(!all)}>
@@ -101,9 +116,11 @@ export function NetworkHistory({ node }: { node: NetworkNode }) {
 export function NetworkNotes({
   node,
   editPrivate,
+  review,
 }: {
   node: NetworkNode;
   editPrivate?: () => void;
+  review: (draft: NoteDraft) => void;
 }) {
   const { can, edit, run } = useOffice();
   const [pick, show] = useState(false);
@@ -175,7 +192,7 @@ export function NetworkNotes({
       {node.central && (
         <section className="n-notebook">
           <div className="section-head">
-            <h3>โน้ตของทีม</h3>
+            <h3>{pick ? "เลือกคำตอบจาก Ask AI" : "โน้ตของทีม"}</h3>
             <div className="inline-actions">
               {mayWrite && (
                 <Button
@@ -186,7 +203,7 @@ export function NetworkNotes({
                   {pick ? "ปิดตัวเลือก" : "เลือกจาก Ask AI"}
                 </Button>
               )}
-              {mayEdit && (
+              {!pick && mayEdit && (
                 <Button
                   kind={node.note ? "flat" : "primary"}
                   onClick={() => write(true)}
@@ -194,15 +211,17 @@ export function NetworkNotes({
                   {node.note ? "แก้ไขโน้ต" : "เขียนโน้ต"}
                 </Button>
               )}
-              {mayWrite && !mayEdit && (
+              {mayWrite && !pick && !mayEdit && (
                 <Button kind="primary" onClick={() => write(false)}>
                   เพิ่มโน้ต
                 </Button>
               )}
             </div>
           </div>
-          {pick && mayWrite && <NetworkNoteSource node={node} />}
-          {node.note && (
+          {pick && mayWrite && (
+            <NetworkNoteSource node={node} review={review} />
+          )}
+          {!pick && node.note && (
             <div className="n-paper">
               <p className="network-prose">{node.note}</p>
               {updated && <Author entry={updated} />}
@@ -213,25 +232,27 @@ export function NetworkNotes({
               ยังไม่มีโน้ต เก็บที่มาหรือเรื่องที่ควรรู้ก่อนขอให้ช่วยแนะนำได้ที่นี่
             </p>
           )}
-          {entries.map((event) => {
-            const entry =
-              node.audit?.find((row) => row.id === event.id) ?? event;
-            return (
-              <div className="n-paper" key={event.id}>
-                {event.date && (
-                  <small>บันทึกเดิม · คุยเมื่อ {fullDate(event.date)}</small>
-                )}
-                <p className="network-prose">{event.text}</p>
-                {"ai" in entry && entry.ai && (
-                  <p>ร่างโดย Ask AI · {entry.ai.model}</p>
-                )}
-                <Author entry={entry} />
-              </div>
-            );
-          })}
+          {!pick &&
+            entries.map((event) => {
+              const entry =
+                node.audit?.find((row) => row.id === event.id) ?? event;
+              return (
+                <div className="n-paper" key={event.id}>
+                  {event.date && (
+                    <small>บันทึกเดิม · คุยเมื่อ {fullDate(event.date)}</small>
+                  )}
+                  <p className="network-prose">{event.text}</p>
+                  {"ai" in entry && entry.ai && (
+                    <p>ร่างโดย Ask AI · {entry.ai.model}</p>
+                  )}
+                  <Author entry={entry} />
+                </div>
+              );
+            })}
         </section>
       )}
-      {(kind === "member" || kind === "contact") &&
+      {!pick &&
+        (kind === "member" || kind === "contact") &&
         (editPrivate || privateBook?.note) && (
           <section className="n-notebook">
             <div className="section-head">

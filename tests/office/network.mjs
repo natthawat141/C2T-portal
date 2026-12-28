@@ -734,15 +734,40 @@ export async function reviewNetworkNote({
     .getByRole("option", { name: /QA-brief/ })
     .first()
     .click();
-  await profile.getByRole("button", { name: "ตรวจโน้ต" }).first().click();
-  const accept = page.getByRole("button", { name: "อนุมัติและเพิ่มโน้ต" });
+  const choice = profile.getByRole("button", { name: "ตรวจโน้ต" }).first();
+  const sourceURL = page.url();
+  await choice.click();
+  const review = profile.locator(".n-review");
+  const accept = review.getByRole("button", { name: "อนุมัติและเพิ่มโน้ต" });
   await accept.waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(page.url(), sourceURL);
   assert.deepEqual(await load(), before);
   await shot("network-note-review");
+  await page.setViewportSize({ width: 1366, height: 820 });
+  await shot("network-note-review-wide");
+  await review.getByRole("button", { name: "ยกเลิก" }).click();
+  await choice.waitFor();
+  assert(await choice.evaluate((el) => document.activeElement === el));
+  await choice.click();
+  await accept.waitFor();
+  await page.goBack();
+  await choice.waitFor();
+  assert.deepEqual(await load(), before);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await choice.click();
+  await accept.waitFor();
+  await shot("network-note-review-small");
+  assert(await review.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 390, height: 820 });
   await accept.click();
   await profile.getByText(/อนุมัติโดย/).waitFor();
   await profile.getByRole("tab", { name: "ประวัติการแก้ไข" }).click();
   await profile.getByText(/ร่างโดย Ask AI/).waitFor();
+  await page
+    .locator("[data-sonner-toast]")
+    .first()
+    .waitFor({ state: "hidden" });
   await shot("network-note-approved");
   const after = await load();
   assert.equal(after.version, before.version + 1);

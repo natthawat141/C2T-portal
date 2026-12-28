@@ -1,0 +1,398 @@
+.network-profile,
+.n-review {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.network-profile .bread .section-icon,
+.n-record .inline-actions:empty,
+.n-profile-summary:empty {
+  display: none;
+}
+.network-profile .n-return {
+  font-size: 15px;
+  font-weight: 520;
+  min-height: 36px;
+  color: var(--ink);
+  gap: 10px;
+}
+.n-record,
+.n-review-page,
+.n-review-rail > div {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 3.3cqw, 48px);
+}
+.n-record {
+  padding-block: clamp(22px, 3cqw, 40px) 60px;
+}
+.n-record .n-previous {
+  max-width: 100%;
+  margin: -10px 0 15px -8px;
+}
+.n-previous span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.n-record > header,
+.n-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.n-record > header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.n-profile-identity {
+  flex: 1 1 320px;
+}
+.n-profile-identity > div {
+  min-width: 0;
+}
+.n-profile-identity h2,
+.n-review-page h2 {
+  font-size: clamp(22px, 2.65cqw, 30px);
+  line-height: 1.4;
+  letter-spacing: -0.45px;
+  outline: none;
+}
+.n-profile-identity .muted {
+  margin-top: 4px;
+  font-size: 15px;
+}
+.n-profile-identity .inline-actions {
+  gap: 6px 16px;
+}
+.n-record .btn,
+.n-review .btn {
+  min-height: 36px;
+  font-size: 14px;
+}
+.n-record > .office-tabs {
+  margin-top: 22px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--paper);
+}
+.n-record > .office-tabs .tabs {
+  padding-inline: 0;
+  gap: clamp(18px, 3.3cqw, 36px);
+}
+.n-record > .office-tabs .tabs button {
+  min-height: 48px;
+  font-size: 15px;
+}
+.n-record-layout,
+.n-review-layout {
+  --record-gutter: clamp(22px, 3cqw, 42px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 338px);
+  gap: var(--record-gutter);
+  padding-block: 26px;
+  align-items: start;
+}
+.n-record-work,
+.n-record-details,
+.n-review-content {
+  min-width: 0;
+}
+.n-record-layout:not(:has(.n-record-details)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.n-record-work h3,
+.n-review-page h3 {
+  font-size: 17px;
+}
+.n-record-work > section + section,
+.n-profile-summary > div + div,
+.n-profile-summary:not(:empty) ~ section {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 24px;
+}
+.n-record-details,
+.n-review-layout > aside {
+  border-left: 1px solid var(--line);
+  padding-left: var(--record-gutter);
+}
+.n-record-details h3,
+.n-review-layout > aside h3 {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.n-record-details .detail-line {
+  font-size: 14px;
+  padding-block: 6px;
+  gap: 10px;
+}
+.n-record-details .detail-line > span {
+  flex-basis: 40%;
+}
+.n-record-details .detail-line > div {
+  color: var(--ink);
+}
+.n-profile-guidance {
+  font-size: 13px;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.n-record-work p + .btn,
+.n-record-work section > h3 + p,
+.n-record-work > section + .btn,
+.n-record-work .n-introduction p {
+  margin-top: 10px;
+}
+.n-paper {
+  max-width: 76ch;
+}
+.n-paper + .n-paper,
+.n-note-choice {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 20px;
+}
+.n-notebook .network-prose,
+.n-note-preview .network-prose,
+.n-review-content .network-prose {
+  font-size: 16px;
+  line-height: 1.85;
+  max-width: 76ch;
+}
+.n-note-preview .network-prose,
+.n-note-choice p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.n-record .activity-line {
+  row-gap: 4px;
+}
+.n-notebook .activity-line {
+  margin-top: 14px;
+  color: var(--muted);
+  gap: 6px 12px;
+}
+.n-notebook .activity-line time {
+  margin-left: 0;
+}
+.n-record .activity-line strong,
+.n-record .activity-line time {
+  font-size: 13px;
+}
+.n-paper > .network-prose + p {
+  margin-top: 12px;
+  color: var(--muted);
+}
+.n-history .activity-row:not(:last-child)::before {
+  left: 15px;
+}
+.n-history .activity > h3 {
+  margin-bottom: 20px;
+  font-size: 16px;
+}
+.n-history .activity + .activity {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+.n-history .activity-row:last-child {
+  padding-bottom: 16px;
+}
+.n-history .activity-line strong,
+.n-history .activity-row p {
+  font-size: 15px;
+}
+.n-history .activity-row p.muted,
+.n-history .activity-row p + p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.n-note-source > p {
+  margin-top: 12px;
+}
+.n-note-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.n-note-choice > div {
+  flex: 1 1 245px;
+  min-width: 0;
+}
+.n-note-choice p {
+  margin-top: 5px;
+  line-height: 1.75;
+  font-size: 15px;
+}
+.n-review-page,
+.n-review-rail > div {
+  max-width: 1100px;
+}
+.n-review-page {
+  padding-block: clamp(24px, 4cqw, 52px) 48px;
+}
+.n-review-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.n-review-lead strong {
+  display: block;
+  font-size: 17px;
+}
+.n-review-lead p {
+  font-size: 14px;
+}
+.n-review-layout {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.n-review-content .network-prose {
+  margin-top: 14px;
+}
+.n-review-layout > aside p,
+.n-review-layout dt {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.n-review-layout dt {
+  font-size: 13px;
+  margin-top: 16px;
+}
+.n-review-layout dd {
+  margin: 3px 0 0;
+}
+.n-review-rail {
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  padding-block: 14px max(14px, env(safe-area-inset-bottom));
+}
+.n-review-rail > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.n-review-rail [role="alert"] {
+  margin-right: auto;
+  color: var(--danger);
+}
+.n-review-rail .btn {
+  min-height: 42px;
+  padding-inline: 18px;
+}
+@container (max-width: 905px) {
+  .n-record-layout,
+  .n-review-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 20px;
+    gap: 20px;
+  }
+  .n-record-details,
+  .n-review-layout > aside {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .n-record-details {
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+  .n-record-layout:not([data-section="info"]) .n-record-details {
+    display: none;
+  }
+  .n-profile-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 14px 28px;
+  }
+  .n-profile-summary > div + div {
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .n-review-layout > aside {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+  .n-review-layout {
+    padding-bottom: 0;
+  }
+}
+@container (max-width: 670px) {
+  .network-profile > .head:has(> .office-helper) .head-tools {
+    order: initial;
+    flex: 0 1 auto;
+  }
+  .network-profile .n-return {
+    gap: 5px;
+    max-width: none;
+  }
+  .network-profile .head-tools .cohort-picker {
+    padding-inline: 4px;
+  }
+  .network-profile .head-tools .cohort-picker span:nth-child(2) {
+    display: none;
+  }
+  .n-record > header {
+    gap: 13px;
+  }
+  .n-record .btn {
+    min-height: 39px;
+  }
+  .n-profile-identity {
+    gap: 12px;
+  }
+  .n-record > .office-tabs {
+    margin-top: 12px;
+  }
+  .n-profile-identity .muted {
+    font-size: 14px;
+  }
+  .n-review-layout {
+    margin-top: 20px;
+  }
+  .n-history .activity-line time {
+    margin-left: auto;
+  }
+  .n-record > .office-tabs .tabs button {
+    font-size: 14px;
+  }
+  .n-record-details .detail-line {
+    padding-block: 4px;
+  }
+  .n-record-details .detail-line > span {
+    flex-basis: 34%;
+  }
+}
+@container (max-width: 379px) {
+  .n-record,
+  .n-review-page,
+  .n-review-rail > div {
+    padding-inline: 14px;
+  }
+  .n-record .btn,
+  .n-review-rail .btn {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .network-profile .n-return {
+    font-size: 14px;
+  }
+  .n-history .activity-line {
+    gap: 3px 8px;
+  }
+}

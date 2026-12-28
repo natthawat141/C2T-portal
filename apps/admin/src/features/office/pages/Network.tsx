@@ -1,14 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Drawer } from "@mantine/core";
-import { ArrowLeft, Maximize2, Minimize2, Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import type { NetworkRequest } from "@c2t/types/office";
-import {
-  Button,
-  Empty,
-  Header,
-  IconButton,
-  Tabs,
-} from "../components/Controls";
+import { Button, Empty, Header, Tabs } from "../components/Controls";
 import { byId, useOffice } from "../lib/context";
 import { NetworkOverview } from "./NetworkOverview";
 import { nodeTitle } from "../lib/network-labels";
@@ -49,82 +42,6 @@ function RequestList({
   );
 }
 
-function ProfilePanel({
-  select,
-  close,
-}: {
-  select: SelectNode;
-  close: () => void;
-}) {
-  const { q, d, editing } = useOffice();
-  const [wide, setWide] = useState(false);
-  const [section, showSection] = useState({ id: q.id, tab: "info" });
-  const [trail, setTrail] = useState<string[]>([]);
-  const nodes = d.network?.nodes ?? [];
-  const current = byId(nodes, q.id);
-  // Re-resolve every step against the current projection. Never cache profiles.
-  const previous = byId(nodes, trail.at(-1));
-  const visit = (id: string) => {
-    if (current && current.id !== id) {
-      setTrail((path) =>
-        path.includes(id)
-          ? path.slice(0, path.indexOf(id))
-          : [...path, current.id],
-      );
-    }
-    select(id);
-  };
-  if (editing) return null;
-  return (
-    <Drawer
-      opened
-      title={
-        <span className="n-profile-toolbar">
-          {previous ? (
-            <Button
-              kind="quiet"
-              icon={ArrowLeft}
-              aria-label={"กลับไปที่ " + nodeTitle(previous)}
-              onClick={() => visit(previous.id)}
-            >
-              <span>{nodeTitle(previous)}</span>
-            </Button>
-          ) : (
-            "ข้อมูลเครือข่าย"
-          )}
-          <IconButton
-            icon={wide ? Minimize2 : Maximize2}
-            title={wide ? "ย่อหน้าต่าง" : "ขยายเต็มจอ"}
-            onClick={() => setWide(!wide)}
-          />
-        </span>
-      }
-      onClose={close}
-      size={wide ? "100vw" : "min(100vw, 880px)"}
-      position="right"
-      classNames={{ body: "n-profile-body", header: "n-profile-header" }}
-      closeButtonProps={{ "aria-label": "ปิดรายละเอียด" }}
-      overlayProps={{ opacity: 0.16 }}
-    >
-      {current ? (
-        <NetworkProfile
-          node={current}
-          key={current.id}
-          select={visit}
-          back={close}
-          tab={section.id === current.id ? section.tab : "info"}
-          showTab={(tab) => showSection({ id: current.id, tab })}
-        />
-      ) : (
-        <Empty
-          title="ไม่พบรายการหรือสิทธิ์เปลี่ยนไปแล้ว"
-          action={<Button onClick={close}>กลับไปรายชื่อ</Button>}
-        />
-      )}
-    </Drawer>
-  );
-}
-
 export function Network() {
   const { q, d, can, go, patch } = useOffice();
   const data = d.network;
@@ -138,66 +55,113 @@ export function Network() {
       : q.tab === "directory" || q.tab === "requests"
         ? q.tab
         : "search";
+  // Only navigate backwards along a path created in this mounted list. A
+  // direct link or a different grant must never jump out of the workspace.
+  const [visit] = useState(() => crypto.randomUUID());
+  const path = history.state?.network;
+  const local = path?.visit === visit;
   const opener = useRef<HTMLElement | null>(null);
+  const origin = useRef<HTMLDivElement>(null);
+  const selected = byId(data?.nodes ?? [], q.id);
+  const previous =
+    local && q.id ? byId(data?.nodes ?? [], path.previous) : undefined;
   const select = (id: string) => {
+    if (q.id === id) return;
     if (!q.id && document.activeElement instanceof HTMLElement) {
       opener.current = document.activeElement;
     }
-    patch({ id }, !!q.id);
+    patch({ id, recordTab: undefined });
+    const depth = !q.id ? 1 : local && path.depth ? path.depth + 1 : 0;
+    history.replaceState({ network: { visit, depth, previous: q.id } }, "");
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (q.id || !opener.current) return;
     const target = opener.current;
     opener.current = null;
-    if (target.isConnected && document.activeElement === document.body) {
+    if (target.isConnected && origin.current?.contains(target)) {
       target.focus({ preventScroll: true });
     }
   }, [q.id]);
-  const close = () => patch({ id: undefined }, true);
+  const close = () => {
+    if (local && path.depth) history.go(-path.depth);
+    else patch({ id: undefined, recordTab: undefined }, true);
+  };
   const change = (tab: string) => go({ view: "network", tab });
   return (
     <>
-      <Header>
-        {adding && tab !== "new" && (
-          <Button kind="primary" icon={Plus} onClick={() => change("new")}>
-            เพิ่มข้อมูล
-          </Button>
+      {!q.id && (
+        <Header>
+          {adding && tab !== "new" && (
+            <Button kind="primary" icon={Plus} onClick={() => change("new")}>
+              เพิ่มข้อมูล
+            </Button>
+          )}
+        </Header>
+      )}
+      <div className="n-origin-view" hidden={!!q.id} ref={origin}>
+        {tab === "new" ? (
+          <div className="n-back">
+            <Button kind="quiet" onClick={() => change("search")}>
+              กลับไปค้นหา
+            </Button>
+            <Button kind="flat" onClick={() => change("directory")}>
+              ดูข้อมูล
+            </Button>
+          </div>
+        ) : (
+          <Tabs
+            active={tab}
+            tabs={[
+              { id: "search", label: "ค้นหา" },
+              { id: "directory", label: "ดูข้อมูล" },
+              {
+                id: "requests",
+                label: "คำขอแนะนำ",
+                count: waiting || undefined,
+              },
+            ]}
+            onChange={change}
+          />
         )}
-      </Header>
-      {tab === "new" ? (
-        <div className="n-back">
-          <Button kind="quiet" onClick={() => change("search")}>
-            กลับไปค้นหา
-          </Button>
-          <Button kind="flat" onClick={() => change("directory")}>
-            ดูข้อมูล
-          </Button>
-        </div>
-      ) : (
-        <Tabs
-          active={tab}
-          tabs={[
-            { id: "search", label: "ค้นหา" },
-            { id: "directory", label: "ดูข้อมูล" },
-            { id: "requests", label: "คำขอแนะนำ", count: waiting || undefined },
-          ]}
-          onChange={change}
-        />
-      )}
-      {!data ? (
-        <Empty title="ยังเปิดเครือข่ายไม่ได้" hint="กรุณาตรวจรุ่นและสิทธิ์ที่เลือก" />
-      ) : tab === "requests" ? (
-        <RequestList requests={data.requests} select={select} />
-      ) : tab === "directory" ? (
-        <NetworkOverview data={data} select={select} />
-      ) : tab === "new" ? (
-        <NetworkCreate data={data} select={select} />
-      ) : (
-        <NetworkSearch data={data} select={select} />
-      )}
-      {q.id && (
-        <ProfilePanel key={d.context.grant} select={select} close={close} />
-      )}
+        {!data ? (
+          <Empty title="ยังเปิดเครือข่ายไม่ได้" hint="กรุณาตรวจรุ่นและสิทธิ์ที่เลือก" />
+        ) : tab === "requests" ? (
+          <RequestList requests={data.requests} select={select} />
+        ) : tab === "directory" ? (
+          <NetworkOverview data={data} select={select} />
+        ) : tab === "new" ? (
+          <NetworkCreate data={data} select={select} />
+        ) : (
+          <NetworkSearch data={data} select={select} />
+        )}
+      </div>
+      {q.id &&
+        (selected ? (
+          <NetworkProfile
+            node={selected}
+            key={selected.id}
+            select={select}
+            back={close}
+            previous={previous && nodeTitle(previous)}
+            tab={
+              q.recordTab === "notes" || q.recordTab === "history"
+                ? q.recordTab
+                : "info"
+            }
+            showTab={(next) => {
+              patch({ recordTab: next === "info" ? undefined : next }, true);
+              if (local) history.replaceState({ network: path }, "");
+            }}
+          />
+        ) : (
+          <>
+            <Header />
+            <Empty
+              title="ไม่พบรายการหรือสิทธิ์เปลี่ยนไปแล้ว"
+              action={<Button onClick={close}>กลับไปรายชื่อ</Button>}
+            />
+          </>
+        ))}
     </>
   );
 }

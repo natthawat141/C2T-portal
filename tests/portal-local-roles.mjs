@@ -3,6 +3,11 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 import { createLocalPortal } from "../scripts/start-portal-local.mjs";
+import {
+  expectNetworkPage,
+  networkProfile,
+  returnToNetworkList,
+} from "./portal-network.mjs";
 
 // Both servers share only the disposable database created by tests/portal.mjs.
 export async function checkLocalRoles(normal) {
@@ -201,24 +206,29 @@ async function verifyRoles(origin, normal) {
     await search.fill("Harbour Pantry");
     assert.equal(await rows.count(), 0);
     await search.fill("อาหาร เซี่ยงไฮ้");
-    await rows.filter({ hasText: "นำเข้าอาหารแห้ง" }).click();
+    const shared = rows.filter({ hasText: "นำเข้าอาหารแห้ง" });
+    await shared.click();
     await page.waitForURL((u) => u.searchParams.has("id"));
-    await button("ปิดรายละเอียด").click();
+    await expectNetworkPage(page);
+    await page.keyboard.press("Escape");
+    await networkProfile(page).waitFor({ state: "hidden" });
+    await shared.waitFor();
+    assert.equal(await search.inputValue(), "อาหาร เซี่ยงไฮ้");
+    assert(!new URL(page.url()).searchParams.has("id"));
     await open();
     await select("b@c2t.test", "network");
     await page.getByRole("tab", { name: "ดูข้อมูล" }).click();
+    assert.equal(await search.inputValue(), "");
     await search.fill("Harbour Pantry");
     await rows.filter({ hasText: "หลิน เหว่ย" }).click();
-    await page
-      .locator(".network-profile")
-      .getByRole("tab", { name: "โน้ต" })
-      .click();
-    await page
+    await networkProfile(page).getByRole("tab", { name: "โน้ต" }).click();
+    await networkProfile(page)
       .getByText(/นัดคุยเรื่องมะม่วงอบแห้ง/)
       .first()
       .waitFor();
 
-    await button("ปิดรายละเอียด").click();
+    await returnToNetworkList(page);
+    assert.equal(await search.inputValue(), "Harbour Pantry");
     await page.setViewportSize({ width: 390, height: 844 });
     await open();
     await item("root@c2t.test").waitFor();
