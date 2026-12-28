@@ -1,3 +1,4 @@
+import { storeAvatar } from "./avatar.js";
 import { progress } from "../tour-progress.js";
 import type { Response } from "express";
 import {
@@ -61,6 +62,17 @@ export class OnboardingController {
     @Body() body: unknown,
   ) {
     const draft = parse(draftSchema, body);
+    if (draft.avatarUrl) {
+      const row = await registration(this.db, id);
+      if (row.completedAt || row.status !== "approved")
+        throw new ConflictException();
+      draft.avatarUrl = await storeAvatar(
+        row.memberId,
+        draft.avatarUrl,
+        row.draft,
+        row.member.profile,
+      );
+    }
     const saved = await this.db.enrollment.updateMany({
       where: { id, completedAt: null, status: "approved" },
       data: { draft },
@@ -83,6 +95,17 @@ export class OnboardingController {
       birthDate: values.birthDate || null,
       avatarUrl: values.avatarUrl ?? "",
     });
+    if (profile.avatarUrl) {
+      const row = await registration(this.db, id);
+      if (row.completedAt) return { ok: true, completedAt: row.completedAt };
+      if (row.status !== "approved") throw new ConflictException();
+      profile.avatarUrl = await storeAvatar(
+        row.memberId,
+        profile.avatarUrl,
+        row.draft,
+        row.member.profile,
+      );
+    }
     return this.db.$transaction(async (tx) => {
       const row = await tx.enrollment.findUniqueOrThrow({
         where: { id },

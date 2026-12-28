@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { ProgrammeHeader } from "../components/ProgrammeHeader";
 import { ChoiceSelect } from "@/components/ui/select";
 import { ResourceBody } from "@/components/common/ResourceBody";
-import { SessionRow } from "../components/ProgrammeContent";
+import { DocumentList, SessionRow } from "../components/ProgrammeContent";
 import {
   byStartTime,
   isPendingInvitation,
@@ -549,93 +549,98 @@ export function EventDetailPage() {
                   />
                 </div>
               </section>
-              <section
-                className="border-t border-cuw-line pt-4"
-                aria-labelledby="event-about-title"
-              >
-                <h2
-                  id="event-about-title"
-                  className="text-base font-semibold text-cuw-navy"
+              {(event.description || !!event.agenda?.length) && (
+                <section
+                  className="border-t border-cuw-line pt-4"
+                  aria-labelledby="event-about-title"
                 >
-                  {copy.eventAbout}
-                </h2>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-cuw-secondary [overflow-wrap:anywhere]">
-                  {programmeText(event.description, language)}
-                </p>
-                {event.agenda && (
-                  <>
-                    <h2 className="mt-4 font-semibold">
-                      {programmeCopy[language].agenda}
-                    </h2>
-                    <ul className="mt-2 space-y-2 text-sm text-cuw-secondary">
-                      {event.agenda.map((item) => (
-                        <li key={item}>{programmeText(item, language)}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </section>
-              {event.invitation && (
-                <div className="flex flex-wrap gap-2">
-                  {event.invitation.checkin && (
-                    <Button asChild>
-                      <ScheduleLink
-                        to={
-                          "/office/checkin?event=" +
-                          encodeURIComponent(event.id)
-                        }
-                      >
-                        {{ th: "เช็กชื่อ", en: "Check in", zh: "签到" }[language]}
-                      </ScheduleLink>
-                    </Button>
+                  <h2
+                    id="event-about-title"
+                    className="text-base font-semibold text-cuw-navy"
+                  >
+                    {copy.eventAbout}
+                  </h2>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-cuw-secondary [overflow-wrap:anywhere]">
+                    {programmeText(event.description, language)}
+                  </p>
+                  {event.agenda && (
+                    <>
+                      <h2 className="mt-4 font-semibold">
+                        {programmeCopy[language].agenda}
+                      </h2>
+                      <ul className="mt-2 space-y-2 text-sm text-cuw-secondary">
+                        {event.agenda.map((item) => (
+                          <li key={item}>{programmeText(item, language)}</li>
+                        ))}
+                      </ul>
+                    </>
                   )}
-                  {event.invitation.survey && (
-                    <Button asChild variant="outline">
-                      <ScheduleLink
-                        to={
-                          "/office/surveys?event=" +
-                          encodeURIComponent(event.id)
-                        }
-                      >
-                        {
-                          {
-                            th: "แบบสำรวจของกิจกรรมนี้",
-                            en: "Event surveys",
-                            zh: "活动问卷",
-                          }[language]
-                        }
-                      </ScheduleLink>
-                    </Button>
-                  )}
-                  {event.invitation.map &&
-                    /^https:\/\//i.test(event.invitation.map) && (
-                      <Button asChild variant="outline">
-                        <a
-                          href={event.invitation.map}
-                          target="_blank"
-                          rel="noreferrer"
+                </section>
+              )}
+              {event.invitation &&
+                (event.invitation.checkin ||
+                  event.invitation.survey ||
+                  event.invitation.map) && (
+                  <div className="flex flex-wrap gap-2">
+                    {event.invitation.checkin && (
+                      <Button asChild>
+                        <ScheduleLink
+                          to={
+                            "/office/checkin?event=" +
+                            encodeURIComponent(event.id)
+                          }
                         >
                           {
-                            { th: "เปิดแผนที่", en: "Open map", zh: "查看地图" }[
+                            { th: "เช็กชื่อ", en: "Check in", zh: "签到" }[
                               language
                             ]
                           }
-                        </a>
+                        </ScheduleLink>
                       </Button>
                     )}
-                  {event.invitation.material &&
-                    /^https:\/\//i.test(event.invitation.material) && (
+                    {event.invitation.survey && (
                       <Button asChild variant="outline">
-                        <a
-                          href={event.invitation.material}
-                          target="_blank"
-                          rel="noreferrer"
+                        <ScheduleLink
+                          to={
+                            "/office/surveys?event=" +
+                            encodeURIComponent(event.id)
+                          }
                         >
-                          {memberCopy[language].learningMaterials}
-                        </a>
+                          {
+                            {
+                              th: "แบบสำรวจของกิจกรรมนี้",
+                              en: "Event surveys",
+                              zh: "活动问卷",
+                            }[language]
+                          }
+                        </ScheduleLink>
                       </Button>
                     )}
-                </div>
+                    {event.invitation.map &&
+                      /^https:\/\//i.test(event.invitation.map) && (
+                        <Button asChild variant="outline">
+                          <a
+                            href={event.invitation.map}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {
+                              { th: "เปิดแผนที่", en: "Open map", zh: "查看地图" }[
+                                language
+                              ]
+                            }
+                          </a>
+                        </Button>
+                      )}
+                  </div>
+                )}
+              {!!event.invitation?.documents?.length && (
+                <section aria-label={memberCopy[language].learningMaterials}>
+                  <h3 className="font-semibold text-cuw-navy">
+                    {memberCopy[language].learningMaterials}
+                  </h3>
+                  <DocumentList documents={event.invitation.documents} />
+                </section>
               )}
               {event.feedbackSubmitted &&
                 event.category === "networking" &&

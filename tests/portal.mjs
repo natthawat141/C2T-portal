@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import pg from "pg";
 import { install } from "../scripts/portal-schema.mjs";
@@ -19,7 +21,12 @@ await admin.query("CREATE DATABASE " + newName);
 uri.pathname = "/" + newName;
 const db = new pg.Client({ connectionString: uri.href });
 const rootEmail = "root@c2t.test";
+const objectDirectory = mkdtempSync(resolve(tmpdir(), "c2t-file-test-"));
+for (const key of Object.keys(process.env))
+  if (key.startsWith("C2T_R2_")) delete process.env[key];
 Object.assign(process.env, {
+  C2T_STORAGE: "local",
+  C2T_OBJECT_DIR: objectDirectory,
   C2T_POSTGRES_URL: uri.href,
   C2T_WEB_ROOT: resolve(".local/portal"),
   C2T_FIRST_ROOT: rootEmail,
@@ -312,6 +319,40 @@ async function run() {
   const fileId = (await member.load()).chat.threads
     .find((t) => t.kind === "direct")
     .posts.at(-1).file.id;
+  assert.deepEqual(
+    Buffer.from(await (await member.media(fileId)).arrayBuffer()),
+    fileBody,
+  );
+  const { objectKey } = await import("../apps/api/dist/src/storage/objects.js");
+  const stored = (
+    await db.query(
+      'SELECT body,"objectKey","byteSize" FROM c2t."OfficeFile" WHERE id=$1',
+      [fileId],
+    )
+  ).rows[0];
+  assert.deepEqual(stored, {
+    body: null,
+    objectKey: objectKey(fileBody),
+    byteSize: fileBody.length,
+  });
+  // Rehearse upgrading a previously stored binary on a disposable database.
+  await db.query(
+    'UPDATE c2t."OfficeFile" SET body=$1,"objectKey"=NULL,"byteSize"=NULL WHERE id=$2',
+    [fileBody, fileId],
+  );
+  assert.deepEqual(
+    Buffer.from(await (await member.media(fileId)).arrayBuffer()),
+    fileBody,
+  );
+  for (const expected of [1, 0]) {
+    const result = spawnSync(
+      process.execPath,
+      ["apps/api/dist/scripts/migrate-office-files.js", "--apply"],
+      { env: { ...process.env, DATABASE_URL: "" }, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).migrated, expected);
+  }
   assert.deepEqual(
     Buffer.from(await (await member.media(fileId)).arrayBuffer()),
     fileBody,
@@ -912,4 +953,5 @@ try {
   await db.end();
   await admin.query("DROP DATABASE " + newName);
   await admin.end();
+  rmSync(objectDirectory, { recursive: true, force: true });
 }

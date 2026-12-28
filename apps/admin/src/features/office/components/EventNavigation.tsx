@@ -2,7 +2,7 @@ import { byId, useOffice, type Query } from "../lib/context";
 import { Tabs } from "./Controls";
 
 export function EventNavigation({ event }: { event?: string }) {
-  const { d, q, go } = useOffice();
+  const { d, q, go, can } = useOffice();
   const e = byId(d.meetings, event);
   if (!event || !e || !["done", "published"].includes(e.state)) return null;
   const routes: { route: Query; title: string }[] = [
@@ -11,7 +11,9 @@ export function EventNavigation({ event }: { event?: string }) {
     { route: { view: "attendance", event }, title: "เช็กชื่อ" },
     { route: { view: "surveys", event }, title: "แบบสำรวจ" },
     { route: { view: "scores", event, tab: "individual" }, title: "คะแนน" },
-    ...(e.material
+    ...(e.material ||
+    e.materialFiles?.length ||
+    (!e.mirror && can("event.materials"))
       ? [
           {
             route: { view: "schedule" as const, id: event, kind: "material" },

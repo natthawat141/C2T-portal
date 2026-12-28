@@ -3,6 +3,7 @@ import { static as serve } from "express";
 import { portalDb } from "./database/postgres.js";
 import { PortalModule } from "./portal.module.js";
 import "reflect-metadata";
+import { validateStorage } from "./storage/objects.js";
 import {
   ArgumentsHost,
   Catch,
@@ -110,6 +111,7 @@ export async function createApp() {
           !process.env.C2T_OTP_FROM)))
   )
     throw Error("Configure a real portal identity provider before launch");
+  validateStorage();
   const app = await NestFactory.create<NestExpressApplication>(
     portalDb() ? PortalModule : (await import("./app.module.js")).AppModule,
     {

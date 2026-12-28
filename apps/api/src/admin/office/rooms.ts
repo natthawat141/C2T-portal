@@ -153,7 +153,16 @@ function roomList(c: Ctx, d: Directory) {
     rooms.push(...c.f.list<Room>("room").filter((r) => r.kind === "circle"));
   return rooms;
 }
-function policy(c: Ctx, d: Directory, r: Room) {
+function postsByRoom(f: Facts) {
+  const groups = new Map<string, RoomMessage[]>();
+  for (const post of f.list<RoomMessage>("chatPost")) {
+    const rows = groups.get(post.room);
+    if (rows) rows.push(post);
+    else groups.set(post.room, [post]);
+  }
+  return groups;
+}
+function policy(c: Ctx, d: Directory, r: Room, posts?: RoomMessage[]) {
   const type = r.kind === "circle",
     member = c.a.role === "M";
   const admin = !type && operating.includes(c.a.role);
@@ -192,8 +201,7 @@ function policy(c: Ctx, d: Directory, r: Room) {
     (!type && meta(c.f).state === "alumni" && !manager && !backup);
   const since = member ? me?.joined || now() : "";
   const messages = allowed
-    ? c.f
-        .list<RoomMessage>("chatPost")
+    ? (posts ?? c.f.list<RoomMessage>("chatPost"))
         .filter((p) => p.room === r.id && (p.at >= since || p.id === r.pinned))
         .sort((a, b) => a.at.localeCompare(b.at))
     : [];
@@ -224,13 +232,11 @@ function preview(
   c: Ctx,
   r: Room,
   post: RoomMessage,
-  rows: RoomMessage[],
+  visible: ReadonlyMap<string, RoomMessage>,
 ): ChatPost {
   const self = actor(c) === post.by;
   const hidden = !!post.hidden;
-  const quote = post.quote
-    ? rows.find((m) => m.id === post.quote && !m.hidden)
-    : undefined;
+  const quote = post.quote ? visible.get(post.quote) : undefined;
   return {
     id: post.id,
     at: post.at,
@@ -249,8 +255,13 @@ function preview(
         : undefined,
   };
 }
-function projectRoom(c: Ctx, d: Directory, r: Room): ChatThread | undefined {
-  const p = policy(c, d, r);
+function projectRoom(
+  c: Ctx,
+  d: Directory,
+  r: Room,
+  messages: RoomMessage[],
+): ChatThread | undefined {
+  const p = policy(c, d, r, messages);
   if (!p.allowed && !p.invited) return;
   const sub = r.kind === "circle";
   if (p.invited)
@@ -267,7 +278,11 @@ function projectRoom(c: Ctx, d: Directory, r: Room): ChatThread | undefined {
       revision: r.revision,
     };
   const marker = c.f.get<Marker>("roomRead", r.id + ":" + c.a.grant);
-  const posts = p.messages.map((t) => preview(c, r, t, p.messages));
+  // A quoted post must be visible to this reader, including the join date.
+  const visible = new Map(
+    p.messages.filter((m) => !m.hidden).map((m) => [m.id, m]),
+  );
+  const posts = p.messages.map((t) => preview(c, r, t, visible));
   const index = posts.findIndex((t) => t.id === marker?.last);
   const unread = posts
     .slice(index + 1)
@@ -375,8 +390,9 @@ export function roomSnapshot(
   direct: ChatThread[],
 ): ChatData {
   const circles = allowCircles(c.f) && c.a.role === "M";
+  const messages = postsByRoom(c.f);
   const groups = roomList(c, d)
-    .map((r) => projectRoom(c, d, r))
+    .map((r) => projectRoom(c, d, r, messages.get(r.id) ?? []))
     .filter((r): r is ChatThread => !!r);
   const contacts = circles
     ? [...d.people]
@@ -401,9 +417,10 @@ export async function officialTopics(c: Ctx) {
   const since = meta(c.f).topicSummary && c.f.get<string>("topics", "since");
   if (!since) return;
   const d = await directory(c);
+  const messages = postsByRoom(c.f);
   const rows = roomList(c, d)
     .filter((room) => room.kind === "main" || room.kind === "class")
-    .flatMap((room) => policy(c, d, room).messages)
+    .flatMap((room) => policy(c, d, room, messages.get(room.id) ?? []).messages)
     .filter(
       (x) => !x.staff && !x.hidden && x.at >= since && d.people.has(x.by),
     );

@@ -73,6 +73,8 @@ paths:
     $ref: "./community.openapi.yaml#/paths/~1community~1feed~1{postId}~1comments"
   /community/profile:
     $ref: "./community.openapi.yaml#/paths/~1community~1profile"
+  /community/avatar/{memberId}/{digest}:
+    $ref: "./community.openapi.yaml#/paths/~1community~1avatar~1{memberId}~1{digest}"
   /community/membership-card:
     $ref: "./community.openapi.yaml#/paths/~1community~1membership-card"
   /community/attendance:

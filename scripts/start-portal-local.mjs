@@ -1,3 +1,4 @@
+import { devStorage } from "./dev-storage.mjs";
 import { accessSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { existsSync } from "node:fs";
@@ -112,6 +113,7 @@ export async function createLocalPortal() {
 }
 
 if (import.meta.main) {
+  if (!process.env.C2T_STORAGE) Object.assign(process.env, devStorage());
   const port = Number(process.env.PORT ?? 3781);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error("Invalid PORT");

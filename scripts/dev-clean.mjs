@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { devStorage } from "./dev-storage.mjs";
 import { startWorkspace } from "./workspace.mjs";
 
 if (process.env.NODE_ENV && process.env.NODE_ENV !== "development")
@@ -20,7 +21,10 @@ for (const suffix of ["", "-wal", "-shm", "-journal"]) {
   if (entry && (!entry.isFile() || entry.nlink !== 1))
     throw new Error("Unexpected SQLite file in local workspace.");
 }
+for (const key of Object.keys(process.env))
+  if (key.startsWith("C2T_R2_")) delete process.env[key];
 Object.assign(process.env, {
+  ...devStorage(),
   NODE_ENV: "development",
   DATABASE_URL: "file:" + database,
   C2T_POSTGRES_URL: "",

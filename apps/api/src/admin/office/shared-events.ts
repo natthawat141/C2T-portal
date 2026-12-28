@@ -1,3 +1,4 @@
+import { mirrorMaterials, resolveMaterials } from "./materials.js";
 import { createHash } from "node:crypto";
 import type {
   AudienceRow,
@@ -218,6 +219,7 @@ export async function publishAcross(
     shared.events.push(ref);
     const { ctx } = await replica(c, ref);
     const f = ctx.f;
+    mirrorMaterials(c.f, f, config.materialFiles);
     f.set("event", id, {
       ...config,
       target: host ? config.target : "all",
@@ -281,6 +283,46 @@ export async function sharedChange(
   key: string,
   p: Input,
 ): Promise<CommandResponse> {
+  if (key === "event.materials") {
+    const id = (await readEvent(c, p.id("event"))).id;
+    const bundle = linked(c, id);
+    check(!bundle || bundle.host === id, "กรุณาแก้เอกสารที่รุ่นเจ้าของนัด");
+    const source = eventMeta(c.f, id);
+    fresh(source.version === p.num("version", 1, Number.MAX_SAFE_INTEGER));
+    const materialFiles = resolveMaterials(c, p, id);
+    const material = p.has("material") ? p.map("material") : source.material;
+    const copies = bundle
+      ? await allReplicas(c, bundle)
+      : [{ ctx: c, event: id, scope: c.cohort }];
+    for (const { ctx, event, scope } of copies) {
+      authorize(c, scope, key);
+      const current = eventMeta(ctx.f, event);
+      check(meta(ctx.f).state !== "alumni");
+      fresh(
+        ["published", "done"].includes(current.state),
+        "นัดนี้ยังไม่เผยแพร่หรือถูกยกเลิกแล้ว",
+      );
+      mirrorMaterials(c.f, ctx.f, materialFiles);
+      ctx.f.set("event", event, {
+        ...current,
+        material,
+        materialFiles,
+        version: current.version + 1,
+      });
+      if (scope !== c.cohort)
+        await c.tx.staffAction.create({
+          data: {
+            administratorId: c.a.id,
+            permission: c.a.role,
+            action: key,
+            cohortId: scope,
+            entityId: event,
+          },
+        });
+    }
+    await flush(c, copies);
+    return { id, message: "อัปเดตเอกสารสำหรับผู้ได้รับเชิญแล้ว" };
+  }
   if (key !== "event.change" || !p.has("range") || p.text("range") === "one")
     return changeOccurrence(c, key, p);
   const range = p.one("range", ["from", "series"]);

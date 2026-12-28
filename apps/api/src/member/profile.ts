@@ -4,6 +4,7 @@ import {
 } from "@c2t/types/contact-details";
 import { parseSocialLinks } from "@c2t/types/social-links";
 import { z } from "zod";
+import { avatarSchema } from "./avatar.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { Database } from "../database/database.module.js";
 
@@ -14,11 +15,7 @@ const date = z.iso
   .refine((value) => value <= new Date().toISOString().slice(0, 10));
 const audience = z.enum(["members_only", "friends", "hidden"]);
 const fields = {
-  avatarUrl: z
-    .string()
-    .max(96000)
-    .regex(/^(?:data:image\/jpeg;base64,[A-Za-z0-9+/]+=*)?$/)
-    .optional(),
+  avatarUrl: avatarSchema.optional(),
   displayName: text,
   gender: z.enum(["unspecified", "male", "female", "self"]),
   genderSelfText: text,

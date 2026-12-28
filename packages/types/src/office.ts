@@ -159,7 +159,24 @@ export type AudienceRow = {
   ownerName: string;
 };
 export type PublicationPreview = { rows: AudienceRow[]; fingerprint: string };
+export const materialLimit = 8;
+export const materialTypes = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+} as const;
+export const materialMaxBytes = (mime: string) =>
+  (mime.startsWith("video/") ? 50 : 20) * 1024 * 1024;
 export type Meeting = {
+  materialFiles?: OfficeAttachment[];
   publishedAt?: string;
   series?: string;
   contact?: string;

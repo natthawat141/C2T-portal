@@ -9,6 +9,7 @@ import type {
   AttendancePreview,
   PublicationPreview,
   AccessProfile,
+  OfficeAttachment,
   OfficeContext,
   OfficeData,
   WorkSession,
@@ -297,11 +298,65 @@ export async function officeFileBlob(
   if (!response.ok) throw new Error("File unavailable");
   return response.blob();
 }
+export async function uploadOfficeMaterial(c: OfficeContext, file: File) {
+  const response = await fetch(
+    "/api/v1/office/cohorts/" + encodeURIComponent(c.cohort) + "/materials",
+    {
+      method: "POST",
+      headers: {
+        ...reviewHeaders,
+        "x-office-grant": c.grant,
+        "content-type": "application/octet-stream",
+        "x-c2t-file-name": encodeURIComponent(file.name),
+      },
+      body: file,
+      signal: AbortSignal.timeout(300000),
+    },
+  );
+  if (!response.ok) {
+    throw new Problem(
+      response.status,
+      response.status === 400 || response.status === 413
+        ? "ตรวจชื่อ ชนิดและขนาดไฟล์ " + file.name
+        : response.status === 401 || response.status === 403
+          ? "ไม่มีสิทธิ์แนบไฟล์ในรุ่นนี้ กรุณาตรวจบัญชี"
+          : "อัปโหลดไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
+    );
+  }
+  return (await response.json()) as OfficeAttachment;
+}
+
+export async function officeMaterialBlob(
+  c: OfficeContext,
+  event: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  const response = await fetch(
+    "/api/v1/office/cohorts/" +
+      encodeURIComponent(c.cohort) +
+      "/events/" +
+      encodeURIComponent(event) +
+      "/materials/" +
+      encodeURIComponent(id),
+    {
+      headers: { ...reviewHeaders, "x-office-grant": c.grant },
+      cache: "no-store",
+      signal,
+    },
+  );
+  if (!response.ok) throw new Problem(response.status, "File unavailable");
+  return response.blob();
+}
+
 export async function saveOfficeFile(
   c: OfficeContext,
   file: { id: string; name: string },
+  materialEvent?: string,
 ) {
-  const data = await officeFileBlob(c.cohort, c.grant, file.id);
+  const data = materialEvent
+    ? await officeMaterialBlob(c, materialEvent, file.id)
+    : await officeFileBlob(c.cohort, c.grant, file.id);
   const url = URL.createObjectURL(data);
   const link = document.createElement("a");
   link.href = url;

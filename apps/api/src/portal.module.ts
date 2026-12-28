@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { OtpService } from "./access/otp.service.js";
 import { DatabaseModule, Database } from "./database/database.module.js";
+import { MaterialController } from "./admin/office/material.controller.js";
 import { OfficeController } from "./admin/office/office.controller.js";
 import { OfficeScheduler } from "./admin/office/scheduler.js";
 
@@ -27,7 +28,7 @@ class Health {
 // The SQLite controllers, sample account switcher and seed launcher stay isolated.
 @Module({
   imports: [DatabaseModule],
-  controllers: [OfficeController, Health],
+  controllers: [MaterialController, OfficeController, Health],
   providers: [OtpService, OfficeScheduler],
 })
 export class PortalModule {}

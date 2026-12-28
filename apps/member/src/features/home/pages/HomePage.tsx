@@ -487,7 +487,7 @@ async function portalActions() {
       (m) =>
         m.publishedAt &&
         m.state !== "cancelled" &&
-        m.material?.startsWith("https://") &&
+        (!!m.materialFiles?.length || /^https:\/\//i.test(m.material ?? "")) &&
         d.invites.some((i) => i.event === m.id && i.person === own),
     ),
     card:

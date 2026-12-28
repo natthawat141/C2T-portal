@@ -465,6 +465,27 @@ paths:
           "$ref": "#/components/responses/CommunityProblem"
         "422":
           "$ref": "#/components/responses/CommunityProblem"
+  "/community/avatar/{memberId}/{digest}":
+    get:
+      operationId: readMemberAvatar
+      summary: Read a current visible directory photo or the owner's active draft
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: digest
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          description: JPEG returned only while the profile is visible to this session
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/CommunityProblem"
   "/community/profile":
     get:
       operationId: getOwnMemberProfile
@@ -771,7 +792,10 @@ components:
         - preferredLanguage
         - visibility
       properties:
-        avatarUrl: { type: string, maxLength: 96000 }
+        avatarUrl:
+          type: string
+          maxLength: 96000
+          description: Resized JPEG data URL, own current avatar URL, or empty to remove the photo
         displayName:
           type: string
           minLength: 1

@@ -1,3 +1,9 @@
+import { materialUpload, selection } from "../lib/eventMaterials";
+import {
+  MaterialPicker,
+  MaterialFiles,
+  MaterialReview,
+} from "../components/EventMaterials";
 import { EventNavigation } from "../components/EventNavigation";
 import {
   Checkbox,
@@ -57,6 +63,29 @@ import {
   IconButton,
 } from "../components/Controls";
 
+const materialFields: Field[] = [
+  {
+    key: "material",
+    label: "ลิงก์เอกสารประกอบ",
+    type: "url",
+    max: 600,
+    optional: true,
+    placeholder: "https://…",
+  },
+  {
+    key: "materialFiles",
+    label: "ไฟล์ประกอบกิจกรรม",
+    optional: true,
+    render: (v, set, close) => (
+      <MaterialPicker
+        items={selection(v)}
+        change={(items) => set("materialFiles", items)}
+        disabled={!close}
+      />
+    ),
+  },
+];
+
 function occurrences(v: Data, existing: Meeting[]) {
   const start = Date.parse(String(v.starts)),
     end = Date.parse(String(v.ends));
@@ -87,6 +116,7 @@ function useEventActions() {
   const { simple } = useActions();
   function save(e?: Meeting, copy = false) {
     const draft = e && !copy;
+    const prepare = materialUpload(d.context);
     const activeGroups = d.teams.filter((g) => g.published > 0);
     const fields: Field[] = [
       { key: "title", label: "ชื่อนัด", max: 160 },
@@ -151,15 +181,7 @@ function useEventActions() {
         optional: true,
         half: true,
       },
-      {
-        key: "material",
-        label: "เอกสารประกอบ",
-        type: "url",
-        max: 600,
-        optional: true,
-        half: true,
-        placeholder: "https://…",
-      },
+      ...materialFields,
       {
         key: "repeat",
         label: "จำนวนครั้งในชุด",
@@ -268,6 +290,10 @@ function useEventActions() {
           ? "คัดลอกกิจกรรม"
           : "สร้างกิจกรรม · รุ่น " + d.cohort.number,
       size: 660,
+      note:
+        copy && e?.materialFiles?.length
+          ? "ไฟล์ส่วนตัวไม่ถูกคัดลอก กรุณาแนบไฟล์ที่ต้องการแจกในนัดใหม่"
+          : undefined,
       fields,
       more:
         !e && import.meta.env.MODE === "portal"
@@ -295,6 +321,7 @@ function useEventActions() {
         ends: future(51),
         ...e,
         id: draft ? e.id : "",
+        materialFiles: draft ? e.materialFiles : [],
         repeat: 1,
         weeks: 1,
         informOnly: e?.respond === false,
@@ -318,7 +345,10 @@ function useEventActions() {
           Array.isArray(v.skip) && Number(v.repeat) > 1
             ? v.skip.filter((i) => Number(i) < Number(v.repeat))
             : [];
-        const r = await run("event.save", { ...v, skip: keep });
+        const r = await run("event.save", {
+          ...(await prepare(v)),
+          skip: keep,
+        });
         if (r) go({ view: "schedule", id: r.id });
         return r;
       },
@@ -549,7 +579,42 @@ function useEventActions() {
         }),
     });
   }
+  function updateMaterials(e: Meeting) {
+    const prepare = materialUpload(d.context);
+    edit({
+      title: "จัดการเอกสารประกอบ",
+      note: (
+        <>
+          <h3>{e.title}</h3>
+          <p>
+            ผู้ได้รับเชิญ{e.shared ? "ทุกรุ่นที่ร่วมกิจกรรม" : "ในรุ่นนี้"}
+            จะเห็นรายการใหม่หลังยืนยัน ไฟล์ที่เอาออกจะดาวน์โหลดจากนัดนี้ไม่ได้อีก
+          </p>
+        </>
+      ),
+      initial: {
+        material: e.material || "",
+        materialFiles: e.materialFiles ?? [],
+      },
+      fields: materialFields,
+      review: (v) => <MaterialReview values={v} />,
+      submit: "ยืนยันการเผยแพร่",
+      save: async (v) =>
+        run("event.materials", {
+          ...(await prepare(v)),
+          event: e.id,
+          version: e.version,
+        }),
+    });
+  }
   const actions = (e: Meeting) => [
+    can("event.materials") &&
+      !e.mirror &&
+      ["done", "published"].includes(e.state) && {
+        label: "จัดการเอกสารประกอบ",
+        icon: ClipboardList,
+        run: () => updateMaterials(e),
+      },
     can("event.save") && {
       label: "คัดลอกเป็นนัดใหม่",
       icon: Copy,
@@ -600,7 +665,7 @@ function useEventActions() {
         run: () => change(e, true),
       },
   ];
-  return { save, publish, actions };
+  return { save, publish, actions, updateMaterials };
 }
 export function Schedule() {
   const { d, q, patch, can, go } = useOffice();
@@ -841,7 +906,7 @@ function Month() {
 }
 function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
   const { d, q, go, can } = useOffice();
-  const { actions, save, publish } = useEventActions();
+  const { actions, save, publish, updateMaterials } = useEventActions();
   const rows = d.invites.filter((i) => i.event === e.id);
   const eligible = d.people.filter(
     (p) =>
@@ -915,17 +980,28 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
         />
       </Header>
       <EventNavigation event={e.id} />
-      {q.kind === "material" && e.material ? (
+      {q.kind === "material" &&
+      (e.material || !!e.materialFiles?.length || can("event.materials")) ? (
         <div className="op-pad">
           <h2>{e.title}</h2>
-          <MantineAnchor
-            href={e.material}
-            target="_blank"
-            rel="noreferrer"
-            className="op-link"
-          >
-            เปิดเอกสารประกอบกิจกรรม ↗
-          </MantineAnchor>
+          {can("event.materials") &&
+            !e.mirror &&
+            ["published", "done"].includes(e.state) && (
+              <Button icon={ClipboardList} onClick={() => updateMaterials(e)}>
+                จัดการเอกสารประกอบ
+              </Button>
+            )}
+          <MaterialFiles meeting={e} />
+          {e.material && (
+            <MantineAnchor
+              href={e.material}
+              target="_blank"
+              rel="noreferrer"
+              className="op-link"
+            >
+              เปิดเอกสารประกอบกิจกรรม ↗
+            </MantineAnchor>
+          )}
         </div>
       ) : (
         <div className="detail">
@@ -1048,6 +1124,7 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
               <DetailLine name="สถานที่" value={e.venue} />
               {e.organizer && <DetailLine name="ผู้จัด" value={e.organizer} />}
               {e.contact && <DetailLine name="หน้างาน" value={e.contact} />}
+              <MaterialFiles meeting={e} />
               {e.material && (
                 <MantineAnchor
                   className="row"

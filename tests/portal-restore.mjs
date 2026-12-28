@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import pg from "pg";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getObject } from "../apps/api/dist/src/storage/objects.js";
 export async function verify({ uri, db, admin, fileBody, newName }) {
   const copy = newName + "_restore";
   assert(
@@ -66,12 +70,25 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
       (await restored.query(sequence)).rows,
       (await db.query(sequence)).rows,
     );
-    assert(
-      fileBody.equals(
-        (await restored.query('SELECT body FROM c2t."OfficeFile"')).rows[0]
-          .body,
-      ),
-    );
+    const file = (
+      await restored.query(
+        'SELECT body,"objectKey","byteSize" FROM c2t."OfficeFile"',
+      )
+    ).rows[0];
+    assert.equal(file.body, null);
+    assert.equal(file.byteSize, fileBody.length);
+    const source = process.env.C2T_OBJECT_DIR;
+    assert.equal(process.env.C2T_STORAGE, "local");
+    const destination = await mkdtemp(join(tmpdir(), "c2t-restore-"));
+    try {
+      process.env.C2T_OBJECT_DIR = destination;
+      await assert.rejects(getObject(file.objectKey));
+      await cp(source, destination, { recursive: true });
+      assert.deepEqual(await getObject(file.objectKey), fileBody);
+    } finally {
+      process.env.C2T_OBJECT_DIR = source;
+      await rm(destination, { recursive: true, force: true });
+    }
     console.log(
       "Restored schema, member, workflow, file, scores and append-only assistant history match",
     );

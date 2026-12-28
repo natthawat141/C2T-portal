@@ -34,7 +34,7 @@ export interface MemberEvent {
     checkin: boolean;
     survey: boolean;
     map: string;
-    material?: string;
+    documents?: ProgrammeDocument[];
   };
   category: "programme" | "group" | "networking";
   required: boolean;

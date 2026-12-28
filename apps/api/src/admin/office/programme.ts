@@ -1,3 +1,4 @@
+import { resolveMaterials } from "./materials.js";
 import { notifications } from "./notifications.js";
 import { contactSchema } from "../../validation.js";
 import { sessionImpacts } from "../session-impact.js";
@@ -886,6 +887,9 @@ export async function programme(
       !firstReminder || Date.parse(firstReminder) < start,
       "ตั้งการเตือนก่อนเริ่มกิจกรรม",
     );
+    const materialFiles = resolveMaterials(c, p, id);
+    const material =
+      !p.has("material") && id ? eventMeta(f, id).material : p.map("material");
     let first = "";
     for (let i = 0; i < repeat; i++) {
       if (skip.has(String(i))) continue;
@@ -911,7 +915,8 @@ export async function programme(
         type: p.one("type", ["class", "event", "network"]),
         map: p.map(),
         contact: p.text("contact", 100, true),
-        material: p.map("material"),
+        material,
+        materialFiles,
         organizer: p.text("organizer", 135, true) || a.name,
         hostGroup: p.id("hostGroup", true) || undefined,
         respond,

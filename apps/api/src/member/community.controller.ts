@@ -1,5 +1,12 @@
-import { changeConnection, relationship, transition } from "./connections.js";
+import {
+  changeConnection,
+  pair,
+  relationship,
+  transition,
+} from "./connections.js";
 import { z } from "zod";
+import { avatarOf, avatarUrl, storeAvatar } from "./avatar.js";
+import { getObject, isObjectKey } from "../storage/objects.js";
 import { publishedStandings } from "../admin/scores/standings.js";
 import type { Response } from "express";
 import {
@@ -47,11 +54,45 @@ export class MemberController {
       ...(row.member.profile as object),
       ...patch,
     });
+    if (profile.avatarUrl)
+      profile.avatarUrl = await storeAvatar(
+        row.memberId,
+        profile.avatarUrl,
+        row.member.profile,
+      );
     await this.db.member.update({
       where: { id: access.memberId },
       data: { profile, displayName: profile.displayName },
     });
     return this.get(access);
+  }
+  @Get("avatar/:memberId/:digest")
+  async avatar(
+    @CurrentAccess() access: Access,
+    @Param("memberId") memberId: string,
+    @Param("digest") digest: string,
+    @Res() res: Response,
+  ) {
+    const key = "object:v1:" + digest;
+    if (!isObjectKey(key)) throw new NotFoundException();
+    const url = avatarUrl(memberId, digest);
+    if (access.memberId === memberId) {
+      const row = await registration(this.db, access.enrollmentId);
+      if (
+        avatarOf(row.member.profile) !== url &&
+        (row.completedAt || avatarOf(row.draft) !== url)
+      )
+        throw new NotFoundException();
+    } else {
+      const [member] = await this.directory(access, memberId);
+      if (member?.avatarUrl !== url) throw new NotFoundException();
+    }
+    const bytes = await getObject(key);
+    res
+      .set("X-Content-Type-Options", "nosniff")
+      .set("Cross-Origin-Resource-Policy", "same-origin")
+      .type("image/jpeg")
+      .send(bytes);
   }
   @Get("membership-card")
   async card(@CurrentAccess() { enrollmentId }: Access) {
@@ -251,9 +292,13 @@ export class MemberController {
       include: { member: true, cohort: true },
       orderBy: { studentNumber: "asc" },
     });
+    const first = rows[0];
+    if (!first) return [];
     const me = access.enrollmentId;
     const links = await tx.memberConnection.findMany({
-      where: { OR: [{ firstId: me }, { secondId: me }] },
+      where: id
+        ? pair(me, first.id)
+        : { OR: [{ firstId: me }, { secondId: me }] },
     });
     const byId = new Map(
       links.map((link) => [

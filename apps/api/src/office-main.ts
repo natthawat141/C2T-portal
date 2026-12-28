@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { validateStorage } from "./storage/objects.js";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -8,6 +9,7 @@ import { lstatSync, realpathSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { Database, DatabaseModule } from "./database/database.module.js";
 import { databaseUrl } from "./database/config.js";
+import { MaterialController } from "./admin/office/material.controller.js";
 import { OfficeController } from "./admin/office/office.controller.js";
 import { OfficeScheduler } from "./admin/office/scheduler.js";
 import { installExtension } from "./admin/office/facts.js";
@@ -15,7 +17,7 @@ import { seedReview } from "./admin/office/review.seed.js";
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [OfficeController],
+  controllers: [MaterialController, OfficeController],
   providers: [OfficeScheduler],
 })
 class OfficeReviewModule {}
@@ -52,6 +54,7 @@ async function run() {
       if (key?.trim()) process.env.OPENROUTER_API_KEY = key.trim();
     }
   }
+  validateStorage();
   const app = await NestFactory.create<NestExpressApplication>(
     OfficeReviewModule,
     { logger: ["error", "warn"] },
@@ -67,7 +70,13 @@ async function run() {
       return res.status(403).end();
     if (
       !["GET", "HEAD"].includes(req.method) &&
-      (req.get("origin") !== "http://" + host || !req.is("application/json"))
+      (req.get("origin") !== "http://" + host ||
+        (!req.is("application/json") &&
+          !(
+            req.method === "POST" &&
+            /^\/api\/v1\/office\/cohorts\/[^/]+\/materials$/.test(req.path) &&
+            req.is("application/octet-stream")
+          )))
     )
       return res.status(403).end();
     next();

@@ -126,6 +126,19 @@ export async function postOfficeMember(
     return result;
   });
 }
+export async function downloadOfficeMaterial(
+  reference: string,
+  signal?: AbortSignal,
+) {
+  return scoped(async () => {
+    const c = await context();
+    const [event, id] = reference.split("/");
+    if (!event || !id || c.role !== "M") throw new PortalApiError(404);
+    const { officeMaterialBlob } = await import("@c2t/api-client/office");
+    return officeMaterialBlob(c, event, id, signal);
+  });
+}
+
 export async function memberGuide<T>(mark?: unknown) {
   const c = await context();
   const { api } = await import("@c2t/api-client/office");

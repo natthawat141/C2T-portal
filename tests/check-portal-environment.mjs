@@ -11,6 +11,10 @@ const ambient = {
   C2T_OTP_SECRET: "private",
   C2T_MIGRATION_URL: "private",
   C2T_RESEND_API_KEY: "private",
+  C2T_R2_ACCESS_KEY_ID: "private",
+  C2T_R2_SECRET_ACCESS_KEY: "private",
+  C2T_STORAGE: "r2",
+  C2T_R2_BUCKET: "private",
   VITE_UNRELATED: "private",
   OPENROUTER_API_KEY: "review",
   open_router_api_key: "other",
@@ -74,4 +78,41 @@ test("the migration CLI and startup check agree without a compiled app or live d
   assert(!currentHistory([...history, { name: "9999_unknown", digest: "" }]));
   history[0].digest = "drift";
   assert(!currentHistory(history));
+});
+
+test("development R2 uses a private, explicit account and never forwards keys from the file", async () => {
+  const { mkdtemp, writeFile, rm, chmod } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { devStorage } = await import("../scripts/dev-storage.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "c2t-config-"));
+  try {
+    const file = join(dir, "config");
+    assert.deepEqual(devStorage(file), { C2T_STORAGE: "local" });
+    const account = "e".repeat(32);
+    const config = [
+      "C2T_STORAGE=r2",
+      "C2T_R2_ACCOUNT_ID=" + account,
+      "C2T_R2_PREFIX=dev",
+      "C2T_R2_BUCKET=example",
+      "C2T_R2_AUTH=wrangler",
+      "C2T_R2_SECRET_ACCESS_KEY=secret",
+      "VITE_INJECT=secret",
+    ].join("\n");
+    await writeFile(file, config, { mode: 0o600 });
+    assert.deepEqual(devStorage(file), {
+      C2T_STORAGE: "r2",
+      C2T_R2_ACCOUNT_ID: account,
+      C2T_R2_PREFIX: "dev",
+      C2T_R2_BUCKET: "example",
+      C2T_R2_AUTH: "wrangler",
+    });
+    await chmod(file, 0o644);
+    assert.throws(() => devStorage(file));
+    await chmod(file, 0o600);
+    await writeFile(file, config.replace("PREFIX=dev", "PREFIX=prod"));
+    assert.throws(() => devStorage(file));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

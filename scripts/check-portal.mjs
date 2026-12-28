@@ -33,6 +33,26 @@ if (production || env.C2T_PUBLIC_ORIGIN) {
   );
 }
 
+if (production || env.C2T_STORAGE) {
+  try {
+    const { validateStorage } =
+      await import("../apps/api/dist/src/storage/objects.js");
+    validateStorage();
+    if (
+      production &&
+      (env.C2T_STORAGE !== "r2" ||
+        env.C2T_R2_PREFIX !== "prod" ||
+        env.C2T_R2_AUTH === "wrangler")
+    )
+      throw Error();
+  } catch {
+    check(
+      false,
+      "ตรวจค่า R2 สำหรับไฟล์ส่วนตัว รวมถึงบัคเก็ต สิทธิ์และ prefix แยกตามสภาพแวดล้อม",
+    );
+  }
+}
+
 const localOTP =
   !production &&
   env.NODE_ENV === "development" &&

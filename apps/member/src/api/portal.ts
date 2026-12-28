@@ -5,7 +5,11 @@ import {
   PortalApiError,
   request,
 } from "@c2t/api-client";
-import { officeMode, officeRequest } from "./officeSession";
+import {
+  officeMode,
+  officeRequest,
+  downloadOfficeMaterial,
+} from "./officeSession";
 export const apiRequest: typeof defaultRequest = officeMode
   ? officeRequest
   : defaultRequest;
@@ -183,6 +187,7 @@ export const programmeApi = {
   },
 
   async downloadDocument(id: string, signal?: AbortSignal): Promise<Blob> {
+    if (officeMode) return downloadOfficeMaterial(id, signal);
     if (!programmePublished) throw new PortalApiError(404);
     const response = await request(
       `/programme/documents/${encodeURIComponent(id)}/download`,

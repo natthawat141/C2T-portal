@@ -238,7 +238,7 @@ components:
           enum: [basic, work, interests, privacy, review]
         displayName: { type: string, maxLength: 2048 }
         contactDetails: { $ref: "#/components/schemas/ContactDetails" }
-        avatarUrl: { type: string, maxLength: 96000, description: "Resized JPEG data URL or empty to remove the photo" }
+        avatarUrl: { type: string, maxLength: 96000, description: "Resized JPEG data URL, own current profile or draft avatar URL, or empty to remove the photo" }
         birthDate: { type: string, format: date }
         gender: { enum: [unspecified, male, female, self] }
         genderSelfText: { type: string, maxLength: 2048 }

@@ -1,3 +1,4 @@
+import { MaterialFiles } from "../components/EventMaterials";
 import { Anchor as MantineAnchor } from "@mantine/core";
 
 import { MyGrades } from "./Gradebook";
@@ -249,6 +250,7 @@ export function Portal() {
                         <p className="muted">{e.description}</p>
                       )}
                       {e.contact && <p>ติดต่อหน้างาน · {e.contact}</p>}
+                      <MaterialFiles meeting={e} />
                       {e.material && (
                         <p>
                           <MantineAnchor

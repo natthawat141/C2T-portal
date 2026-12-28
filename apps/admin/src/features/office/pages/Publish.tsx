@@ -1,3 +1,4 @@
+import { MaterialReview } from "../components/EventMaterials";
 import { useEffect, useMemo, useState } from "react";
 import { Checkbox, UnstyledButton } from "@mantine/core";
 
@@ -116,6 +117,9 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
             {fullDate(e.starts)} · {time(e.starts)}–{time(e.ends)} น. ·{" "}
             {e.venue}
           </p>
+          {(!!e.materialFiles?.length || e.material) && (
+            <MaterialReview values={e} />
+          )}
           {cohorts
             .filter((c) => scopes.includes(c.id))
             .map((c) => (

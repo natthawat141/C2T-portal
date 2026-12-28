@@ -1,7 +1,32 @@
+import { getObject, objectKey, putObject } from "../../storage/objects.js";
+import { portalDb } from "../../database/postgres.js";
 import { type OfficeAttachment } from "@c2t/types/office";
 import { type Ctx, assert, check, found, uid } from "./facts.js";
 import { type CaseMeta, caseAccess } from "./case-access.js";
 import { Input } from "./input.js";
+
+// Signal at the existing permission and validation boundary. The first pass
+// rolls back before any network I/O, the second rechecks the session, record,
+// version and receipt before attaching the verified reference.
+class PendingFile extends Error {
+  constructor(
+    readonly bytes: Buffer,
+    readonly mime: string,
+  ) {
+    super("Pending attachment");
+  }
+}
+
+export async function withFileUpload<T>(
+  command: (key?: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await command();
+  } catch (error) {
+    if (!(error instanceof PendingFile)) throw error;
+    return command(await putObject(error.bytes, error.mime));
+  }
+}
 
 // Documents are served through the protected case endpoint. No public share links.
 export async function storeCaseFile(
@@ -36,16 +61,26 @@ export async function storeCaseFile(
       .replace(/[^\p{L}\p{M}\p{N} _-]/gu, "_") +
     "." +
     ext;
+  if (!c.attachmentKey) throw new PendingFile(bytes, mime);
+  assert(c.attachmentKey === objectKey(bytes), "กรุณาแนบไฟล์อีกครั้ง");
+  const empty = portalDb() ? null : Buffer.alloc(0);
   await c.tx
-    .$executeRaw`INSERT INTO "OfficeFile"(id,scope,"caseId","public","fileName",mime,body) VALUES (${id},${c.cohort},${caseId},${visible},${name},${mime},${bytes})`;
+    .$executeRaw`INSERT INTO "OfficeFile"(id,scope,"caseId","public","fileName",mime,body,"objectKey","byteSize")
+    VALUES (${id},${c.cohort},${caseId},${visible},${name},${mime},${empty},${c.attachmentKey},${bytes.length})`;
   return { id, name, size: bytes.length, mime } satisfies OfficeAttachment;
 }
 export async function readCaseFile(c: Ctx, id: string) {
   const row = found(
     (
       await c.tx.$queryRaw<
-        { caseId: string; public: number; fileName: string; mime: string }[]
-      >`SELECT "caseId","public","fileName",mime FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
+        {
+          caseId: string;
+          public: number | boolean;
+          fileName: string;
+          mime: string;
+          objectKey: string | null;
+        }[]
+      >`SELECT "caseId","public","fileName",mime,"objectKey" FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
   if (row.caseId.startsWith("post.")) {
@@ -67,6 +102,14 @@ export async function readCaseFile(c: Ctx, id: string) {
         (c.a.role !== "M" || !!row.public),
     );
   }
+  if (row.objectKey !== null) {
+    const key = row.objectKey;
+    return {
+      fileName: row.fileName,
+      mime: row.mime,
+      download: () => getObject(key),
+    };
+  }
   const body = found(
     (
       await c.tx.$queryRaw<
@@ -74,5 +117,9 @@ export async function readCaseFile(c: Ctx, id: string) {
       >`SELECT body FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
-  return { ...row, body: Buffer.from(body.body) };
+  return {
+    fileName: row.fileName,
+    mime: row.mime,
+    download: async () => Buffer.from(body.body),
+  };
 }

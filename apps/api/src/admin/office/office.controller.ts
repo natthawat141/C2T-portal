@@ -102,7 +102,7 @@ import {
   sharedChange,
   publishAcross,
 } from "./shared-events.js";
-import { readCaseFile } from "./attachments.js";
+import { readCaseFile, withFileUpload } from "./attachments.js";
 import { governance } from "./governance.js";
 
 const cookie = (req: Request) => {
@@ -151,6 +151,7 @@ async function write(c: Ctx, action: string, p: Input) {
     return publishAcross(c, p);
   }
   if (
+    action === "event.materials" ||
     action === "event.change" ||
     action === "event.finish" ||
     action === "event.roster"
@@ -176,7 +177,7 @@ async function write(c: Ctx, action: string, p: Input) {
     return care(c, action, p);
   return programme(c, action, p);
 }
-async function context(
+export async function context(
   tx: Tx,
   r: Request,
   cohort: string,
@@ -740,12 +741,13 @@ export class OfficeController {
       const { c } = await context(tx, r, cohort, grant);
       return readCaseFile(c, id);
     }, txOptions);
+    const bytes = await result.download();
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader(
       "Content-Disposition",
       "attachment; filename*=UTF-8''" + encodeURIComponent(result.fileName),
     );
-    response.type(result.mime).send(result.body);
+    response.type(result.mime).send(bytes);
   }
   @Get("cohorts/:cohort")
   async view(
@@ -773,116 +775,118 @@ export class OfficeController {
     assert(requestId.length >= 16, "ขาดรหัสการบันทึก");
     let actor: OfficeContext | undefined;
     try {
-      return await this.db.$transaction(async (tx) => {
-        await lockOfficeWrites(tx);
-        const { c, contexts, receiptKey, reconciled } = await context(
-          tx,
-          r,
-          cohort,
-          grant,
-          requestId,
-        );
-        actor = c.a;
-        allow(c.a, action);
-        if (action.startsWith("draft.")) allowDraft(c.a, action, data);
-        const commandHash = digest(JSON.stringify([action, data.raw]));
-        const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
-          "receipt",
-          receiptKey,
-        );
-        if (receipt) {
-          fresh(receipt.hash === commandHash, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
-          return { ...receipt.result, duplicate: true };
-        }
-        const revision = commandRevision(action);
-        if (revision.requiresCurrent) fresh(c.f.version === expectedVersion);
-        const confirmingPlan = !revision.editsPlan && data.has("draftId");
-        if (confirmingPlan)
-          fresh(
-            c.f.version === expectedVersion,
-            "ข้อมูลเปลี่ยนแล้ว กรุณาเปิดร่างเพื่อตรวจอีกครั้ง",
+      return await withFileUpload((attachmentKey) =>
+        this.db.$transaction(async (tx) => {
+          await lockOfficeWrites(tx);
+          const { c, contexts, receiptKey, reconciled } = await context(
+            tx,
+            r,
+            cohort,
+            grant,
+            requestId,
           );
-
-        const networkAction = action.startsWith("network.");
-        let workspace: OfficeData | undefined;
-        let input = data;
-        if (confirmingPlan) {
-          workspace = await project(c, contexts);
-          input = confirmedInput(c, workspace, action, data);
-        }
-        let result: CommandResponse;
-        if (revision.editsPlan) {
-          result = storePlan(c, await project(c, contexts), action, data);
-        } else if (networkAction) {
-          workspace ??= await project(c, contexts);
-          const note = await approvedNetworkNote(c, workspace, action, input);
-          result = networkCommand(c, workspace, action, input, note);
-        } else {
-          result = await write(c, action, input);
-        }
-        if (confirmingPlan) {
-          if (action === "poll.save") {
-            allow(c.a, "poll.state");
-            const id = found(result.id);
-            const published = await polls(
-              c,
-              "poll.state",
-              new Input({ id, revision: 1, status: "open" }),
-            );
-            result.message = published.message;
+          actor = c.a;
+          allow(c.a, action);
+          if (action.startsWith("draft.")) allowDraft(c.a, action, data);
+          const commandHash = digest(JSON.stringify([action, data.raw]));
+          const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
+            "receipt",
+            receiptKey,
+          );
+          if (receipt) {
+            fresh(receipt.hash === commandHash, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
+            return { ...receipt.result, duplicate: true };
           }
-          if (data.has("assistantThread")) {
-            result.assistantTurn = await appendTurn(
-              c,
-              data.id("assistantThread"),
-              {
-                prompt: "กดยืนยันรายการ",
-                answer: {
-                  title: "ยืนยันรายการแล้ว",
-                  summary: result.message,
-                  items: [],
+          const revision = commandRevision(action);
+          if (revision.requiresCurrent) fresh(c.f.version === expectedVersion);
+          const confirmingPlan = !revision.editsPlan && data.has("draftId");
+          if (confirmingPlan)
+            fresh(
+              c.f.version === expectedVersion,
+              "ข้อมูลเปลี่ยนแล้ว กรุณาเปิดร่างเพื่อตรวจอีกครั้ง",
+            );
+
+          const networkAction = action.startsWith("network.");
+          let workspace: OfficeData | undefined;
+          let input = data;
+          if (confirmingPlan) {
+            workspace = await project(c, contexts);
+            input = confirmedInput(c, workspace, action, data);
+          }
+          let result: CommandResponse;
+          if (revision.editsPlan) {
+            result = storePlan(c, await project(c, contexts), action, data);
+          } else if (networkAction) {
+            workspace ??= await project(c, contexts);
+            const note = await approvedNetworkNote(c, workspace, action, input);
+            result = networkCommand(c, workspace, action, input, note);
+          } else {
+            result = await write({ ...c, attachmentKey }, action, input);
+          }
+          if (confirmingPlan) {
+            if (action === "poll.save") {
+              allow(c.a, "poll.state");
+              const id = found(result.id);
+              const published = await polls(
+                c,
+                "poll.state",
+                new Input({ id, revision: 1, status: "open" }),
+              );
+              result.message = published.message;
+            }
+            if (data.has("assistantThread")) {
+              result.assistantTurn = await appendTurn(
+                c,
+                data.id("assistantThread"),
+                {
+                  prompt: "กดยืนยันรายการ",
+                  answer: {
+                    title: "ยืนยันรายการแล้ว",
+                    summary: result.message,
+                    items: [],
+                  },
                 },
-              },
-            );
+              );
+            }
+            consume(c, data);
           }
-          consume(c, data);
-        }
-        if (action === "poll.respond" || action === "member.survey")
-          stopFollowUps(
-            c.f,
-            c.a.id,
-            "ตอบแบบสำรวจแล้ว",
-            (t) => t.source === "survey" && t.ref === result.id,
-          );
-        if (action === "member.status" && data.raw.status === "suspended")
-          stopFollowUps(c.f, data.id(), "พักทะเบียน");
+          if (action === "poll.respond" || action === "member.survey")
+            stopFollowUps(
+              c.f,
+              c.a.id,
+              "ตอบแบบสำรวจแล้ว",
+              (t) => t.source === "survey" && t.ref === result.id,
+            );
+          if (action === "member.status" && data.raw.status === "suspended")
+            stopFollowUps(c.f, data.id(), "พักทะเบียน");
 
-        const changedTasks =
-          !revision.editsPlan && (await reconcileRequests(c));
-        if (c.a.role !== "M")
-          await tx.staffAction.create({
-            data: {
-              administratorId: c.a.id,
-              cohortId: cohort,
-              action,
-              entityId: result.id ?? cohort,
-              permission: c.a.role,
-              reason:
-                !action.startsWith("internal.") &&
-                !networkAction &&
-                typeof input.raw.reason === "string"
-                  ? input.raw.reason.substring(0, 500)
-                  : null,
-            },
+          const changedTasks =
+            !revision.editsPlan && (await reconcileRequests(c));
+          if (c.a.role !== "M")
+            await tx.staffAction.create({
+              data: {
+                administratorId: c.a.id,
+                cohortId: cohort,
+                action,
+                entityId: result.id ?? cohort,
+                permission: c.a.role,
+                reason:
+                  !action.startsWith("internal.") &&
+                  !networkAction &&
+                  typeof input.raw.reason === "string"
+                    ? input.raw.reason.substring(0, 500)
+                    : null,
+              },
+            });
+          await c.f.save(tx, reconciled || changedTasks || revision.advances, {
+            key: receiptKey,
+            hash: commandHash,
+            result,
           });
-        await c.f.save(tx, reconciled || changedTasks || revision.advances, {
-          key: receiptKey,
-          hash: commandHash,
-          result,
-        });
-        await c.sys.save(tx, false);
-        return { ...result, version: c.f.version };
-      }, txOptions);
+          await c.sys.save(tx, false);
+          return { ...result, version: c.f.version };
+        }, txOptions),
+      );
     } catch (e) {
       if (e instanceof ForbiddenException) await auditDenied(this.db, actor);
       if (e instanceof HttpException) throw e;

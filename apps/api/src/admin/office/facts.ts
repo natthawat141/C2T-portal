@@ -29,7 +29,14 @@ export async function installExtension(db: Database) {
  PRIMARY KEY(scope,kind,item))`;
   await db.$executeRaw`CREATE TABLE IF NOT EXISTS OfficeFile (
  id TEXT PRIMARY KEY,scope TEXT NOT NULL,caseId TEXT NOT NULL,public INTEGER NOT NULL,
- fileName TEXT NOT NULL,mime TEXT NOT NULL,body BLOB NOT NULL)`;
+ fileName TEXT NOT NULL,mime TEXT NOT NULL,body BLOB NOT NULL,objectKey TEXT,byteSize INTEGER)`;
+  const columns = await db.$queryRaw<
+    { name: string }[]
+  >`PRAGMA table_info("OfficeFile")`;
+  if (!columns.some((col) => col.name === "objectKey"))
+    await db.$executeRaw`ALTER TABLE OfficeFile ADD COLUMN objectKey TEXT`;
+  if (!columns.some((col) => col.name === "byteSize"))
+    await db.$executeRaw`ALTER TABLE OfficeFile ADD COLUMN byteSize INTEGER`;
 }
 
 // A command can change multiple cohorts and system facts in one transaction.
@@ -337,6 +344,7 @@ export type CallClaim = {
   version: number;
 };
 export type Ctx = {
+  attachmentKey?: string;
   workstation?: string;
   contexts?: OfficeContext[];
   tx: Tx;

@@ -3,6 +3,7 @@ import {
   officeEnvironment,
   ensureOfficeClients,
 } from "./office-environment.mjs";
+import { devStorage } from "./dev-storage.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
@@ -96,7 +97,7 @@ const server = start(
   [".local/office-build/src/office-main.js"],
   api,
   ["ignore", "pipe", "inherit"],
-  apiEnv,
+  { ...apiEnv, ...devStorage() },
 );
 let ready = false;
 server.stdout.on("data", (buf) => {

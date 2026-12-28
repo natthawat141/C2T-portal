@@ -4,6 +4,7 @@ import { PortalApiError } from "@c2t/api-client";
 import type {
   CaseItem,
   OfficeData,
+  Meeting,
   Person,
   RoomPerson,
 } from "@c2t/types/office";
@@ -14,7 +15,7 @@ import type {
   MemberGroup,
   MembershipCard,
 } from "./community";
-import type { FeedPost, MemberEvent } from "@/shared/models";
+import type { FeedPost, MemberEvent, ProgrammeDocument } from "@/shared/models";
 import type { SessionResponse } from "./types";
 import type { SupportRequest } from "@/features/support/services/support";
 import { loadOfficeMember, postOfficeMember } from "./officeSession";
@@ -105,6 +106,35 @@ function invitations(data: OfficeData, me: Person) {
   });
 }
 
+function documentsFor(meeting: Meeting): ProgrammeDocument[] {
+  const { id, publishedAt } = meeting;
+  if (!publishedAt) return [];
+  const files = (meeting.materialFiles ?? []).map((file) => ({
+    id: id + "/" + file.id,
+    sessionId: id,
+    title: file.name,
+    description: meeting.title,
+    fileName: file.name,
+    mimeType: file.mime,
+    publishedAt,
+  }));
+  const href = meeting.material;
+  if (!href || !/^https:\/\//i.test(href)) return files;
+  return [
+    ...files,
+    {
+      id,
+      sessionId: id,
+      title: meeting.title,
+      description: new URL(href).hostname,
+      href,
+      fileName: "",
+      mimeType: "text/uri-list",
+      publishedAt,
+    },
+  ];
+}
+
 function events(data: OfficeData, me: Person): MemberEvent[] {
   const polls = new Set(data.surveys.map((x) => x.event));
   const scores = new Map(
@@ -154,7 +184,7 @@ function events(data: OfficeData, me: Person): MemberEvent[] {
         meeting.state === "published",
       survey: polls.has(meeting.id),
       map: meeting.map,
-      material: meeting.material,
+      documents: documentsFor(meeting),
     },
   }));
 }
@@ -359,20 +389,7 @@ function read(path: string, data: OfficeData, me: Person) {
       return [];
     case "/programme/documents":
       return invitations(data, me).flatMap(({ meeting }) =>
-        meeting.material?.startsWith("https://") && meeting.publishedAt
-          ? [
-              {
-                id: meeting.id,
-                sessionId: meeting.id,
-                title: meeting.title,
-                description: new URL(meeting.material).hostname,
-                href: meeting.material,
-                fileName: "",
-                mimeType: "text/uri-list",
-                publishedAt: meeting.publishedAt,
-              },
-            ]
-          : [],
+        documentsFor(meeting),
       );
     case "/community/events":
       return events(data, me);

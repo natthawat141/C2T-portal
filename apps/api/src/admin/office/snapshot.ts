@@ -1,3 +1,4 @@
+import { canReadMeeting } from "./materials.js";
 import { readKnowledge } from "./knowledge.js";
 import { readBrief } from "../deal-record.js";
 import { projectNetwork } from "./network.js";
@@ -330,7 +331,20 @@ export async function project(
   }
   const members = await tx.enrollment.findMany({
     where: { cohortId: cohort },
-    include: { member: true, placement: true },
+    select: {
+      id: true,
+      memberId: true,
+      status: true,
+      studentNumber: true,
+      createdAt: true,
+      team: true,
+      rmGrantId: true,
+      careCoverGrantId: true,
+      careCoverUntil: true,
+      careReadThrough: true,
+      member: { select: { displayName: true, contact: true } },
+      placement: { select: { groupId: true } },
+    },
   });
   // A batch shares one timestamp. Keep the spreadsheet order stable across
   // reloads so the default approval preview matches the numbers assigned.
@@ -479,16 +493,7 @@ export async function project(
     ...eventMeta(f, e.id),
     ...(is("X", "P", "D") && f.get("paper", e.id) ? { paperDue: true } : {}),
   }));
-  data.meetings = meetings.filter(
-    (e) =>
-      is("X", "P", "L", "D") ||
-      (is("E") && a.task === e.id) ||
-      (is("H", "C", "R") && e.state !== "draft") ||
-      (memberRole &&
-        e.state !== "draft" &&
-        e.state !== "cancelled" &&
-        f.get("invite", keyFor(e.id, a.id))),
-  );
+  data.meetings = meetings.filter((e) => canReadMeeting(c, e.id, e.state));
   if (a.actions.includes("draft.save"))
     data.assistantDrafts = assistantDrafts(c, data.meetings, selected.count);
   const attendance = await tx.classAttendance.findMany({
