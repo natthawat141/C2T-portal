@@ -9,6 +9,7 @@ import { privateText, type AgentContext } from "./assistant-context.js";
 import { toolsFor, type Tool } from "./assistant-guide.js";
 import { check, assert, now, uid, type Ctx } from "./facts.js";
 import { Input } from "./input.js";
+import { networkResponse } from "./network-search.js";
 import { visible as visiblePlan } from "./work-plans.js";
 
 type Entry = Pick<AssistantTurn, "prompt" | "answer"> & {
@@ -57,7 +58,30 @@ export async function appendTurn(
 
 // A read can happen long after a deal, room or assignment was transferred.
 // Hide even the prompt and thread title when their subject is no longer accessible.
-function permitted(d: OfficeData, { tool, room, answer }: Entry) {
+function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
+  // A retained person id is not sufficient: a handover or role change can
+  // remove individual fields. Hide the old prompt and answer together if we
+  // can no longer reproduce what was visible at the time.
+  if (answer.topic === "network_lookup") {
+    const { line, items } = networkResponse(
+      d.network?.nodes ?? [],
+      tool === "network_lookup" ? "" : prompt,
+      answer.items.flatMap((i) => (i.id ? [i.id] : [])),
+    );
+    if (
+      answer.summary !== line ||
+      items.length !== answer.items.length ||
+      items.some((item, i) => {
+        const previous = answer.items[i];
+        return (
+          item.id !== previous?.id ||
+          item.label !== previous?.label ||
+          item.detail !== previous?.detail
+        );
+      })
+    )
+      return false;
+  }
   if (
     tool &&
     tool !== "ask_workspace" &&
@@ -301,7 +325,14 @@ export async function conversationHint(c: Ctx, d: OfficeData, thread: string) {
   if (!row) return;
   const entry = JSON.parse(row.entry) as Entry;
   if (!permitted(d, entry)) return;
-  return { topic: entry.answer.topic, suggestDraft: entry.answer.suggestDraft };
+  return {
+    topic: entry.answer.topic,
+    suggestDraft: entry.answer.suggestDraft,
+    networkIds:
+      entry.answer.topic === "network_lookup"
+        ? entry.answer.items.flatMap((i) => (i.id ? [i.id] : []))
+        : undefined,
+  };
 }
 export async function assistantHistory(c: Ctx, d: OfficeData, query: Input) {
   const { id, grant, role } = c.a;

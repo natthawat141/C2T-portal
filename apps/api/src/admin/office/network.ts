@@ -17,6 +17,18 @@ import {
   type Facts,
 } from "./facts.js";
 import { Input } from "./input.js";
+import {
+  projectDirectory,
+  networkDate,
+  publicText,
+  stale,
+} from "./network-directory.js";
+import {
+  centralCommand,
+  contribute,
+  requestCentral,
+  respondCentral,
+} from "./network-central.js";
 
 // OfficeFact is cohort-scoped. An account cannot carry private contacts across
 // role switches, and a replacement BD grant does not inherit a former grant's work.
@@ -38,6 +50,8 @@ type Contact = Annotation & {
   deals: string[];
   listing?: string;
   archived?: boolean;
+  contributed?: boolean;
+  channel?: string;
 };
 type Intro = Omit<NetworkRequest, "node" | "incoming" | "other"> & {
   from: Actor;
@@ -88,12 +102,12 @@ async function staffNames(c: Ctx, contacts: Contact[], requests: Intro[]) {
 }
 
 // Join to the live register, never materialize a copy of a student's profile.
-// An alumnus of several courses has one vertex and one edge per approved enrollment.
+// A member of several courses has one vertex and one edge per approved enrollment.
 async function addMembers(
   c: Ctx,
   d: OfficeData,
   nodes: NetworkNode[],
-  alumni: Map<string, Facts>,
+  otherCohorts: Map<string, Facts>,
   enrolled: Map<string, string[]>,
 ) {
   const current = new Map(
@@ -109,9 +123,9 @@ async function addMembers(
       company: p.company,
       source: c.cohort,
     });
-  if (alumni.size) {
+  if (otherCohorts.size) {
     const rows = await c.tx.enrollment.findMany({
-      where: { cohortId: { in: [...alumni.keys()] }, status: "approved" },
+      where: { cohortId: { in: [...otherCohorts.keys()] }, status: "approved" },
       select: {
         id: true,
         memberId: true,
@@ -121,7 +135,7 @@ async function addMembers(
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     });
     for (const row of rows) {
-      const source = alumni.get(row.cohortId);
+      const source = otherCohorts.get(row.cohortId);
       if (!source || records.has(row.memberId)) continue;
       records.set(row.memberId, {
         name: row.member.displayName,
@@ -140,7 +154,7 @@ async function addMembers(
     const p = current.get(memberId),
       id = memberNode(memberId);
     const read = (key: string) =>
-      (key === c.cohort ? c.f : alumni.get(key))?.get<Annotation>(
+      (key === c.cohort ? c.f : otherCohorts.get(key))?.get<Annotation>(
         "networkMember",
         memberKey(c, id),
       );
@@ -151,7 +165,7 @@ async function addMembers(
       .flatMap((key) => {
         const course = courses.get(key);
         if (!course) return [];
-        const earlier = key !== source && course.alumni ? read(key) : undefined;
+        const earlier = key !== source ? read(key) : undefined;
         return [{ ...course, topic: earlier?.topic, place: earlier?.place }];
       })
       .sort((a, b) => a.number - b.number);
@@ -182,9 +196,11 @@ async function addMembers(
 export async function projectNetwork(
   c: Ctx,
   d: OfficeData,
-  alumni: Map<string, Facts>,
+  otherCohorts: Map<string, Facts>,
   enrolled: Map<string, string[]>,
 ): Promise<NetworkData> {
+  if (c.a.role === "R" || c.a.role === "L")
+    return projectDirectory(c, { nodes: [], requests: [] });
   check(c.a.role === "X" || c.a.role === "B");
   const nodes: NetworkNode[] = [],
     requests: NetworkRequest[] = [];
@@ -216,6 +232,8 @@ export async function projectNetwork(
         lastContact: row.lastContact,
         note: row.note,
         shared: !!row.listing,
+        contributed: row.contributed,
+        channel: row.channel,
         links: row.links,
         deals: row.deals.filter((id) => active.has(id)),
       });
@@ -255,7 +273,7 @@ export async function projectNetwork(
   requests.sort((a, b) =>
     (b.repliedAt ?? b.at).localeCompare(a.repliedAt ?? a.at),
   );
-  if (c.a.role === "X") await addMembers(c, d, nodes, alumni, enrolled);
+  if (c.a.role === "X") await addMembers(c, d, nodes, otherCohorts, enrolled);
   else
     for (const deal of d.deals) {
       if (!active.has(deal.id)) continue;
@@ -278,7 +296,8 @@ export async function projectNetwork(
   );
   for (const n of nodes)
     if (n.links) n.links = n.links.filter((e) => allowed.has(e.target));
-  return { nodes, requests, archived };
+  const network = { nodes, requests, archived };
+  return c.a.role === "X" ? projectDirectory(c, network) : network;
 }
 
 function readLinks(p: Input, network: NetworkData, id: string) {
@@ -301,14 +320,6 @@ function readLinks(p: Input, network: NetworkData, id: string) {
   });
 }
 
-function publicText(text: string) {
-  assert(
-    !/[@＠]|https?:\/\/|www\.|(?:\d[\s()+.-]*){8}/iu.test(text),
-    "กรุณานำข้อมูลติดต่อและลิงก์ออกจากข้อความที่ส่งให้ทีม",
-  );
-  return text;
-}
-const stale = "ข้อมูลเครือข่ายเปลี่ยนแล้ว กรุณาเปิดรายการล่าสุดอีกครั้ง";
 export function networkCommand(
   c: Ctx,
   d: OfficeData,
@@ -316,11 +327,24 @@ export function networkCommand(
   p: Input,
 ) {
   const network = d.network;
-  check(network && (c.a.role === "X" || c.a.role === "B"));
+  check(network);
+  if (
+    [
+      "network.central",
+      "network.log",
+      "network.link",
+      "network.import",
+      "network.gap",
+    ].includes(action)
+  )
+    return centralCommand(c, network, action, p);
+  if (action === "network.outcome")
+    return respondCentral(c, network, action, p);
   if (action === "network.reply") {
     const id = p.id();
     const visible = network.requests.find((r) => r.id === id);
     check(visible?.incoming);
+    if (visible.central) return respondCentral(c, network, action, p);
     const item = found(c.f.get<Intro>("networkIntro", id));
     fresh(item.status === "pending", "คำขอนี้ได้รับคำตอบแล้ว");
     const status = p.one("status", ["accepted", "declined"]);
@@ -360,7 +384,20 @@ export function networkCommand(
         stale,
       )
     : undefined;
+  if (action === "network.contribute") {
+    check(node?.kind === "contact");
+    const contact = found(c.f.get<Contact>("networkContact", node.id));
+    check(mine(c, contact.by));
+    const result = contribute(c, node, p);
+    c.f.set<Contact>("networkContact", contact.id, {
+      ...contact,
+      contributed: true,
+      version: contact.version + 1,
+    });
+    return result;
+  }
   if (action === "network.request") {
+    if (node?.central) return requestCentral(c, node, p);
     check(node?.kind === "shared");
     fresh(node.version === p.num("version", 0, 1e9), stale);
     fresh(
@@ -386,9 +423,10 @@ export function networkCommand(
       node.kind === "contact" ||
       (node.kind === "member" && node.enrollment && c.a.role === "X"),
   );
-  if (node) fresh(node.version === p.num("version", 0, 1e9), stale);
+  const editVersion = node?.personal?.version ?? node?.version ?? 0;
+  if (node) fresh(editVersion === p.num("version", 0, 1e9), stale);
   const id = key || uid(),
-    version = (node?.version ?? 0) + 1;
+    version = editVersion + 1;
   const prior =
     node?.kind === "contact"
       ? found(c.f.get<Contact>("networkContact", id))
@@ -404,18 +442,7 @@ export function networkCommand(
     return { id, message: "เก็บรายชื่อออกจากเครือข่ายแล้ว" };
   }
   check(action === "network.save");
-  const lastContact = p.text("lastContact", 10, true);
-  if (lastContact) {
-    const parsed = new Date(lastContact);
-    assert(
-      /^\d{4}-\d\d-\d\d$/.test(lastContact) &&
-        Number.isFinite(parsed.getTime()) &&
-        parsed.toISOString().slice(0, 10) === lastContact &&
-        lastContact <=
-          new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
-      "เลือกวันที่คุยล่าสุดเป็นวันนี้หรือวันที่ผ่านมา",
-    );
-  }
+  const lastContact = networkDate(p.text("lastContact", 10, true));
   const isMember = node?.kind === "member";
   const topic = p.text("topic", 100, isMember),
     place = p.text("place", 80, true);
@@ -467,6 +494,8 @@ export function networkCommand(
     ...base,
     id,
     by: actor(c),
+    contributed: prior?.contributed,
+    channel: p.has("channel") ? p.text("channel", 160, true) : prior?.channel,
     name,
     company,
     position,

@@ -271,14 +271,13 @@ export async function project(
   const can = (key: OfficeContext["pages"][number]) => a.pages.includes(key);
   const course = await describe(tx, f);
   const courses: Course[] = [];
-  const alumni = new Map<string, Facts>();
+  const otherCohorts = new Map<string, Facts>();
   for (const id of new Set(
     contexts.filter((x) => x.role === a.role).map((ctx) => ctx.cohort),
   )) {
     const facts = id === cohort ? f : await Facts.load(tx, id);
     const row = id === cohort ? course : await describe(tx, facts);
-    if (is("X") && row.state === "alumni" && id !== cohort)
-      alumni.set(id, facts);
+    if (is("X") && id !== cohort) otherCohorts.set(id, facts);
     if (
       is("M") &&
       (row.scoreMode === "hidden" ||
@@ -1305,7 +1304,7 @@ export async function project(
       data.insights.community = roomMetrics(c, dir);
   }
   if (can("network"))
-    data.network = await projectNetwork(c, data, alumni, enrolled);
+    data.network = await projectNetwork(c, data, otherCohorts, enrolled);
   data.workDrafts = visiblePlans(c, data);
   return data;
 }

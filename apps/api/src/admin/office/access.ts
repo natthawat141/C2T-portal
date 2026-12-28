@@ -45,6 +45,8 @@ const manage =
   "task.remind task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
 const network =
   "network.save network.archive network.restore network.request network.reply";
+const networkTeam =
+  "network.request network.reply network.outcome network.log network.gap";
 const scores =
   "score.policy score.lesson score.prepare team.propose team.confirm score.save score.publish score.revise grade.certify review.decide team.save team.release";
 const auth =
@@ -59,6 +61,8 @@ export const policies: Record<OfficeRole, Policy> = {
     [
       programme,
       network,
+      networkTeam,
+      "network.central network.link network.contribute network.import",
       room,
       roomAdmin,
       direct,
@@ -73,9 +77,10 @@ export const policies: Record<OfficeRole, Policy> = {
   L: definition(
     "RM Lead",
     "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส เห็นเฉพาะความคืบหน้าของดีล",
-    "work tasks queue members chats cases history needs deals invitations schedule attendance notices alumni report permissions",
+    "work tasks queue members chats cases history needs deals network invitations schedule attendance notices alumni report permissions",
     [
       care,
+      networkTeam,
       manage,
       room,
       roomAdmin,
@@ -98,12 +103,14 @@ export const policies: Record<OfficeRole, Policy> = {
   R: definition(
     "Relationship Manager",
     "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
-    "work queue tasks members chats cases history needs deals schedule alumni",
+    "work queue tasks members chats cases history needs deals network schedule alumni",
     room +
       " " +
       direct +
       " " +
       care +
+      " " +
+      networkTeam +
       " task.progress task.accept task.close task.defer task.return",
   ),
   C: definition(
@@ -129,7 +136,7 @@ export const policies: Record<OfficeRole, Policy> = {
     "Business Development",
     "เปิดเฉพาะข้อมูลที่สมาชิกให้ส่งต่อ รับดีล นัดครั้งต่อไป คืนเรื่อง หรือปิดผล",
     "deals network report",
-    "deal.work " + network,
+    "deal.work network.contribute " + network,
   ),
   E: definition(
     "Evaluator",

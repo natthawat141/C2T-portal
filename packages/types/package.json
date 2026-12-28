@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./network-search": "./src/network-search.ts",
+    "./network-capture": "./src/network-capture.ts",
     "./office-plans": "./src/office-plans.ts",
     "./office": "./src/office.ts",
     "./contact-details": "./src/contact-details.ts",

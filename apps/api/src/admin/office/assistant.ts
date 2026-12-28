@@ -1,6 +1,7 @@
 import { advice } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
-import { networkMatches } from "./network-search.js";
+import { networkResponse, networkFollowUp } from "./network-search.js";
+import { networkQuestion } from "@c2t/types/network-search";
 import { officialTopics } from "./rooms.js";
 import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
@@ -36,12 +37,7 @@ function match(text: string): Action | undefined {
     return "open_cases";
   if (/แบบสำรวจ|แบบสอบถาม|ประเมินกิจกรรม|survey|feedback/i.test(text))
     return "survey_responses";
-  if (
-    /เครือข่าย|ใครรู้จัก|ใครช่วยแนะนำ|ใครพอจะแนะนำ|คอนเน[กค]ชั่?น|ศิษย์เก่า|\b(?:bd network|network|connections?)\b/i.test(
-      text,
-    )
-  )
-    return "network_lookup";
+  if (networkQuestion(text) || networkFollowUp(text)) return "network_lookup";
   if (/ดีล|ธุรกิจ|ข้อตกลง|\bbd\b|deals?/i.test(text)) return "active_deals";
   if (/คะแนน|เกรด|ผลการเรียน|grades?|scores?/i.test(text)) return "grades";
   if (
@@ -87,7 +83,9 @@ export async function assist(
   input: {
     question?: string;
     room?: string;
-    previous?: Pick<AssistantResult, "topic" | "suggestDraft">;
+    previous?: Pick<AssistantResult, "topic" | "suggestDraft"> & {
+      networkIds?: string[];
+    };
   },
 ): Promise<AssistantResult> {
   const a = c.a;
@@ -145,6 +143,8 @@ export async function assist(
     return capabilities(d);
   if (
     tool === "ask_workspace" &&
+    !networkQuestion(question) &&
+    !networkFollowUp(question) &&
     advice(question) &&
     !/แช็?[ทต]|ตอบแทน|ส่งข้อความ|CRM|สรุปห้อง|chat|reply|ลบ|เผยแพร่|อนุมัติ|รุ่น\s*(?:ที่)?\s*\d+/i.test(
       question,
@@ -188,12 +188,20 @@ export async function assist(
         "open_cases",
       ].includes(last) &&
         /ทั้งหมด|อีกครั้ง/.test(question)));
-  const action =
+  const direct =
     tool === "ask_workspace"
       ? repeat
         ? (last as Action)
         : match(question)
       : tool;
+  // Allow a plain name, company alias or service when it matches visible
+  // facts. A different workspace intent always takes precedence.
+  const lookup =
+    !direct && question.trim().length >= 3 && d.network
+      ? networkResponse(d.network.nodes, question)
+      : undefined;
+  const action =
+    direct ?? (lookup?.items.length ? "network_lookup" : undefined);
   const roomAction = action === "chat_summary";
   if (
     !action ||
@@ -365,36 +373,10 @@ export async function assist(
     day === undefined || bangkokDay(iso) === bangkokDay(d.now, day);
   switch (action) {
     case "network_lookup": {
-      const matches = networkMatches(d.network?.nodes ?? [], question);
-      const line = matches.length
-        ? "พบ " +
-          matches.length +
-          " รายการที่คุณเปิดดูได้" +
-          (matches.length > 6 ? " แสดง 6 รายการแรก" : "") +
-          " เลือกดูเส้นทางแนะนำได้เลย"
-        : "ยังไม่พบในขอบเขตที่คุณดูได้ ลองค้นด้วยหัวข้อสั้น ๆ หรือชื่อเมือง";
-      return {
-        ...summary(
-          line,
-          matches.slice(0, 6).map((n) => ({
-            label: n.name || n.topic,
-            detail: [
-              n.name ? n.topic : "",
-              n.place,
-              n.kind === "shared"
-                ? "ผ่าน " + n.owner
-                : n.kind === "member"
-                  ? "ทะเบียนสมาชิก"
-                  : "รายชื่อส่วนตัว",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            view: "network" as const,
-            id: n.id,
-          })),
-        ),
-        localOnly: true,
-      };
+      const { line, items } =
+        lookup ??
+        networkResponse(d.network?.nodes ?? [], question, previous?.networkIds);
+      return { ...summary(line, items), localOnly: true };
     }
     case "my_tasks":
     case "team_workload": {

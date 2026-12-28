@@ -1,5 +1,8 @@
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
 
+import { networkQuestion } from "@c2t/types/network-search";
+import { networkFollowUp } from "./network-search.js";
+
 export type AgentContext = {
   today: string;
   state: string;
@@ -9,6 +12,7 @@ export type AgentContext = {
 // This is a last guard for staff-entered text, never a way to make raw rows
 // suitable for a provider. Room messages, member notes and tool rows stay local.
 export function privateText(d: OfficeData, text: string) {
+  if (networkQuestion(text) || networkFollowUp(text)) return true;
   if (
     /@|(?:\+?\d[ .()-]?){9,}|(?:api[_ -]?key|password|bearer|token|otp|รหัสผ่าน|เบอร์โทร|ไลน์ไอดี|เลขบัตร|เลขบัญชี|บันทึกภายใน|ข้อความส่วนตัว|แช็?[ทต]|\bchat\b|\bdm\b|https?:\/\/|sk-or-)/i.test(
       text,
@@ -30,7 +34,18 @@ export function privateText(d: OfficeData, text: string) {
     d.accounts.some((a) => includes(a.name)) ||
     d.deals.some((t) => includes(t.name) || includes(t.contact)) ||
     d.chat?.threads.some((t) => t.kind === "direct" && includes(t.name)) ||
-    d.network?.nodes.some((n) => includes(n.name))
+    d.network?.nodes.some((n) =>
+      [
+        n.name,
+        n.company,
+        n.channel,
+        n.via,
+        n.note,
+        n.personal?.note,
+        n.need,
+        n.aliases,
+      ].some(includes),
+    )
   );
 }
 

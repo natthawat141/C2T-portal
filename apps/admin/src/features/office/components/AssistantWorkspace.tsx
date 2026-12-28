@@ -100,7 +100,11 @@ export default function Workspace({
   const [tools, setTools] = useState<
     Awaited<ReturnType<typeof api.assistantTools>>
   >([]);
-  const models = tools.find((t) => t.name === "ask_workspace")?.models;
+  // Keep even an ambiguous prompt on the network page inside Workspace.
+  const networkPage = q.view === "network";
+  const models = networkPage
+    ? undefined
+    : tools.find((t) => t.name === "ask_workspace")?.models;
   const preference = "c2t.ask.model." + d.context.id + "." + d.context.grant;
   const [selected, select] = useState(() => sessionStorage.getItem(preference));
   const model =
@@ -524,7 +528,9 @@ export default function Workspace({
                   : list
                     ? "ระบุชื่อร่างที่ต้องการตรวจ…"
                     : newThread
-                      ? "ถามเรื่องงานหรือให้ช่วยร่าง…"
+                      ? networkPage
+                        ? "ค้นชื่อ บริษัท หรือเรื่องที่ช่วยได้…"
+                        : "ถามเรื่องงานหรือให้ช่วยร่าง…"
                       : "ถามต่อได้เลย…"
           }
           onKeyDown={(e) => {
@@ -575,9 +581,11 @@ export default function Workspace({
       </div>
       {newThread && shortcuts}
       <small>
-        {!proposal && !plan && model
-          ? "OpenRouter ใช้บทสนทนาต่อเนื่องและยอดรวม กรุณาเว้นข้อมูลส่วนบุคคล"
-          : "บันทึกประวัติอัตโนมัติและลบไม่ได้"}
+        {networkPage
+          ? "ค้นในระบบเท่านั้น · บันทึกประวัติและลบไม่ได้"
+          : !proposal && !plan && model
+            ? "OpenRouter ใช้บทสนทนาต่อเนื่องและยอดรวม กรุณาเว้นข้อมูลส่วนบุคคล"
+            : "บันทึกประวัติอัตโนมัติและลบไม่ได้"}
       </small>
     </form>
   );

@@ -345,6 +345,52 @@ const verifyAssistant = async (role) => {
     assert.equal(response.status(), expected);
     return response.json();
   };
+  const { id: partner } = await root.cmd("network.central", {
+    kind: "organization",
+    name: "QA-Network Motors",
+    topic: "จำหน่ายรถยนต์ Mercedes-Benz",
+    aliases: "ดาวสามแฉก",
+    place: "ทองหล่อ",
+    channel: "QA-Network-contact",
+    note: "QA-Network-note",
+    via: "QA-Network-agent",
+    availability: "ready",
+  });
+  const alias = (await discuss("ดาวสามแฉก")).structuredContent;
+  assert(alias.localOnly && !alias.model && !alias.notice);
+  assert.equal(alias.items[0].id, partner);
+  const vehicle = await discuss("อยากซื้อรถ Benz ในนามบริษัท");
+  const lookup = vehicle.structuredContent;
+  assert.equal(lookup.topic, "network_lookup");
+  assert(lookup.localOnly && !lookup.model && !lookup.notice);
+  assert.equal(lookup.items[0].id, partner);
+  assert.match(lookup.items[0].detail, /QA-Network-agent/);
+  assert.doesNotMatch(JSON.stringify(lookup), /QA-Network-(?:contact|note)/);
+  const evidence = (
+    await discuss("เคยช่วยเรื่องไหนสำเร็จบ้าง", vehicle._meta.thread)
+  ).structuredContent;
+  assert(evidence.localOnly && !evidence.model);
+  assert.equal(evidence.items[0].id, partner);
+  assert.match(evidence.items[0].detail, /ยังไม่มีผลแนะนำที่ยืนยัน/);
+  const networkChat = () => readChat(root, vehicle._meta.thread);
+  assert((await networkChat()).turns.every((t) => !t.hidden));
+  const restricted = await plan(await role("bd"), "อยากซื้อรถ Benz", models[0]);
+  assert(restricted.localOnly && !restricted.model);
+  assert.doesNotMatch(JSON.stringify(restricted), /QA-Network/);
+  await root.cmd("network.central", {
+    kind: "organization",
+    id: partner,
+    version: 1,
+    via: "",
+    availability: "check",
+  });
+  assert((await root.get()).network.nodes.some((n) => n.id === partner));
+  assert((await networkChat()).turns.every((t) => t.hidden));
+  const later = await discuss("สวัสดี", vehicle._meta.thread);
+  assert.equal(later.structuredContent.model, models[0]);
+  console.log(
+    "PASS · local network search, scoped history under same record id, evidence, no provider access",
+  );
   let rmHistory;
   const rootOther = await role("root", "c2");
   for (const actor of [root, rm]) {
@@ -641,7 +687,6 @@ const verifyAssistant = async (role) => {
             await page.setViewportSize({ width: 1440, height: 900 });
             await page.goto(address + "?as=root&cohort=c1&view=network");
             await click("Ask AI");
-            await pick("Claude Haiku 5.5");
             const prompt = page.getByLabel("ถามผู้ช่วย");
             const enter = async (text) => {
               await prompt.fill(text);
@@ -651,6 +696,30 @@ const verifyAssistant = async (role) => {
                   document.querySelector(".helper-ask textarea")?.value === "",
               );
             };
+            await panel.getByText(/ค้นในระบบเท่านั้น · บันทึกประวัติ/).waitFor();
+            assert.equal(await picker.count(), 0);
+            const sent = page.waitForRequest(
+              (request) =>
+                request.url().endsWith("/mcp") &&
+                request.postDataJSON()?.params?.arguments?.question ===
+                  "QA-Network Motors",
+            );
+            await enter("QA-Network Motors");
+            assert(!("model" in (await sent).postDataJSON().params.arguments));
+            await panel
+              .getByText("QA-Network Motors", { exact: true })
+              .last()
+              .waitFor();
+            await panel.getByText(/เส้นทางแนะนำได้เลย/).waitFor();
+            await shot("network");
+            await page.setViewportSize({ width: 375, height: 820 });
+            await enter("เคยช่วยเรื่องไหนสำเร็จบ้าง");
+            await panel.getByText(/ยังไม่มีผลแนะนำที่ยืนยัน/).waitFor();
+            await shot("network-evidence");
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await page.goto(address + "?as=root&cohort=c1&view=report");
+            await click("Ask AI");
+            await pick("Claude Haiku 5.5");
             await enter("QA-brief อยากปรึกษาแผน");
             await panel.getByText(/จับคู่เรื่องการส่งออก/).waitFor();
             await enter("QA-bundle เตรียมร่างกิจกรรม แบบสำรวจ และประกาศ");

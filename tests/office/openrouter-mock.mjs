@@ -21,7 +21,7 @@ globalThis.fetch = async (url, options) => {
   const response = (content, tool_calls) =>
     Response.json({ choices: [{ message: { content, tool_calls } }] });
   assert(
-    !/QA-ROOM|rm\.c1|qa-placeholder|Chen Wei|c1-e|@|grant|token/i.test(
+    !/QA-ROOM|QA-Network|ดาวสามแฉก|อยากซื้อรถ Benz|เคยช่วยเรื่องไหนสำเร็จ|rm\.c1|qa-placeholder|Chen Wei|c1-e|@|grant|token/i.test(
       JSON.stringify(messages),
     ),
   );

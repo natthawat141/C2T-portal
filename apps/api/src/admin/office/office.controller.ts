@@ -831,6 +831,13 @@ export class OfficeController {
             "network.restore",
             "network.request",
             "network.reply",
+            "network.central",
+            "network.contribute",
+            "network.link",
+            "network.log",
+            "network.outcome",
+            "network.import",
+            "network.gap",
             // deal.work and deal.income both require the current deal version.
             // Recheck ownership and permission inside this transaction.
             "deal.work",

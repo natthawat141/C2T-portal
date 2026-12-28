@@ -10,6 +10,8 @@ import {
   type WorkKind,
 } from "@c2t/types/office-plans";
 
+import { networkFollowUp } from "./network-search.js";
+
 export const catalog = {
   official_topics: "หัวข้อในห้องทางการ",
   crm_summary: "สรุปงานดูแลสมาชิก",
@@ -157,6 +159,7 @@ export function capabilities(d: OfficeData): AssistantResult {
 // Only repeat an authorized read, or open the one suggested blank form.
 // Never copy any record, recipient, historical prompt, or approval.
 export function followable(q: string) {
+  if (networkFollowUp(q)) return true;
   return /^(?:แล้ว|ขอ|ดู|เอา|เฉพาะ|แค่|ช่วย|ที่|\s)*(?:วันนี้|พรุ่งนี้|เกิน(?:นัด|กำหนด)|เลย(?:นัด|กำหนด)|รอบที่ปิดแล้ว|คาบบังคับ|เฉพาะบังคับ|ทั้งหมด|สรุปอีกครั้ง|ดูอีกครั้ง|ทำเลย|เริ่มเลย|ทำให้หน่อย|ร่างเลย|จัดให้หน่อย|tomorrow|today|overdue)(?:บ้าง|ล่ะ|ละ|นะ|หน่อย|ครับ|คะ|ค่ะ|[?？\s])*$/i.test(
     q,
   );

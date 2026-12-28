@@ -26,7 +26,7 @@ export async function networkChecks(role) {
     b = await role("bd2"),
     other = await role("root", "c2"),
     root = await role("root");
-  for (const account of ["lead", "partner", "exec", "c1-e1", "tech"]) {
+  for (const account of ["manager", "partner", "exec", "c1-e1", "tech"]) {
     const member = await role(account);
     assert.equal((await member.get()).network, undefined);
     assert(!member.ctx.pages.includes("network"));
@@ -160,10 +160,323 @@ export async function networkChecks(role) {
   assert(
     !(await get(await role("root2"))).nodes.some((n) => n.note === "คุยวันจบรุ่น"),
   );
+  await directoryChecks(role, root, a, b, other, participant);
   await a.cmd("network.save", { ...update, version: 6 });
   await root.cmd("grant.revoke", { id: a.ctx.grant, reason: "จบการทำงานในรุ่น" });
   assert(!(await listing()));
+  await afterDeparture(role, root, b);
   console.log(
     "OK · BD network, grants, private notes, stale writes, per-cohort introductions, local search, historical redaction, unlink and revoke",
+  );
+}
+
+async function directoryChecks(role, root, a, b, other, member) {
+  const rm = await role("rm2", "c1", "R"),
+    lead = await role("lead"),
+    elsewhere = await role("rm", "c2", "R");
+  const get = async (actor) => (await actor.get()).network;
+  const node = async (actor, id) =>
+    (await get(actor)).nodes.find((n) => n.id === id);
+  const fields = {
+    name: "Siam Motors",
+    kind: "organization",
+    topic: "รับจัดหารถองค์กร",
+    aliases: "เบนซ์ Mercedes",
+    availability: "ready",
+    channel: "official@example.org",
+    primary: rm.ctx.grant,
+    backup: lead.ctx.grant,
+  };
+  for (const actor of [rm, lead, a, b])
+    await actor.cmd("network.central", fields, 403);
+  await root.cmd("network.central", { ...fields, primary: a.ctx.grant }, 403);
+  const org = await root.cmd("network.central", fields);
+  await root.cmd("network.central", fields, 409);
+  assert.equal((await node(other, org.id)).owner, rm.ctx.name);
+  assert.equal((await node(rm, org.id)).channel, undefined);
+  for (const actor of [a, b, elsewhere]) assert(!(await node(actor, org.id)));
+  await importAndGapChecks(root, rm, b, other, elsewhere);
+  const m = await node(root, member.id);
+  const sameMember = await node(other, m.id);
+  assert.equal(sameMember.name, m.name);
+  assert(!(await node(await role("root2", "c2"), m.id)).note);
+  assert.equal((await get(other)).nodes.filter((n) => n.id === m.id).length, 1);
+  assert(sameMember.cohorts.some((c) => c.id === "c1"));
+  await root.cmd("network.central", {
+    id: m.id,
+    version: m.version,
+    kind: "member",
+    topic: "บริการรถองค์กร",
+    note: "บันทึกองค์กร",
+  });
+  const overlay = await node(root, m.id);
+  assert.equal(overlay.personal.note, "คุยวันจบรุ่น");
+  assert.equal(overlay.note, "บันทึกองค์กร");
+  const peer = await node(await role("root2"), m.id);
+  assert.equal(peer.note, overlay.note);
+  assert(!peer.personal.note);
+  const edge = {
+    id: org.id,
+    version: 1,
+    link: { target: m.id, label: "ติดต่อผ่าน" },
+  };
+  await root.cmd("network.link", edge);
+  await root.cmd("network.link", edge, 409);
+  assert.equal((await node(root, org.id)).links.length, 1);
+  assert.equal((await node(rm, org.id)).links.length, 0);
+  assert(!JSON.stringify(await get(rm)).includes(m.id));
+  await rm.cmd("network.log", {
+    id: org.id,
+    version: 2,
+    text: "ขอใบเสนอราคา",
+    date: "2025-01-01",
+  });
+  assert.equal((await node(root, org.id)).events[0].by, rm.ctx.name);
+  await rm.cmd(
+    "network.log",
+    { id: org.id, version: 2, text: "ข้อมูลเดิม", date: "2025-01-01" },
+    409,
+  );
+  const currentOrg = await node(root, org.id);
+  const ended = {
+    ...currentOrg.links[0],
+    level: "ร่วมงาน",
+    source: "พบที่งาน",
+    start: "2025-02-01",
+    end: "2025-01-31",
+  };
+  const endLink = { id: org.id, version: currentOrg.version, link: ended };
+  await root.cmd("network.link", endLink, 400);
+  ended.end = "2025-02-02";
+  await rm.cmd("network.link", endLink, 403);
+  await root.cmd("network.link", endLink);
+  const linked = await node(other, org.id);
+  assert.equal(linked.links[0].end, ended.end);
+  assert.equal(linked.links[0].source, ended.source);
+  await root.cmd(
+    "network.link",
+    {
+      id: org.id,
+      version: linked.version,
+      link: { target: org.id, label: "รู้จัก" },
+    },
+    400,
+  );
+  const privateFields = {
+    name: "PRIVATE-PARTNER",
+    company: "SECRET-ORG",
+    topic: "not for sharing",
+    note: "only for the BD",
+    channel: "person@example.org",
+  };
+  const { id } = await a.cmd("network.save", privateFields);
+  const input = {
+    id,
+    version: 1,
+    confirm: true,
+    channel: "bd@example.org",
+    topic: "จัดหารถในนามบริษัท",
+    place: "บางนา",
+  };
+  await a.cmd("network.contribute", { ...input, confirm: false }, 400);
+  await a.cmd(
+    "network.contribute",
+    { ...input, channel: privateFields.channel },
+    400,
+  );
+  await a.cmd(
+    "network.contribute",
+    { ...input, topic: privateFields.company },
+    400,
+  );
+  await a.cmd(
+    "network.contribute",
+    { ...input, topic: "โทร ๐๘๑-๒๓๔-๕๖๗๘" },
+    400,
+  );
+  await a.cmd(
+    "network.contribute",
+    { ...input, channel: privateFields.name },
+    400,
+  );
+  await a.cmd("network.contribute", input);
+  await a.cmd("network.contribute", input, 409);
+  const route = (await get(root)).nodes.find((n) => n.kind === "route");
+  assert.equal(route.former, false);
+  assert.equal(route.channel, input.channel);
+  assert.notEqual(route.id, id);
+  assert.equal((await node(root, route.links[0].target)).name, a.ctx.name);
+  assert.equal((await node(rm, route.id)).channel, undefined);
+  assert(!JSON.stringify(await get(b)).includes(route.id));
+  for (const value of [...Object.values(privateFields), id])
+    assert(!JSON.stringify(await get(root)).includes(value));
+  await root.cmd(
+    "network.link",
+    {
+      id: route.id,
+      version: route.version,
+      link: { ...route.links[0], target: org.id },
+    },
+    403,
+  );
+  const inquiry = {
+    id: route.id,
+    version: route.version,
+    message: "ขอให้แนะนำ",
+  };
+  await rm.cmd("network.request", inquiry);
+  await rm.cmd("network.request", inquiry, 409);
+  const transfer = await root.cmd("network.request", {
+    id: org.id,
+    version: linked.version,
+    message: "ขอให้ช่วยประสาน",
+  });
+  await lead.cmd("network.reply", { id: transfer.id, status: "accepted" }, 403);
+  await rm.cmd("network.reply", { id: transfer.id, status: "accepted" });
+  await root.cmd("grant.revoke", {
+    id: rm.ctx.grant,
+    reason: "เปลี่ยนทีมรับช่วงงาน",
+  });
+  assert.equal((await node(other, org.id)).owner, lead.ctx.name);
+  assert(
+    (await get(lead)).requests.some((r) => r.id === transfer.id && r.incoming),
+  );
+  await lead.cmd("network.outcome", { id: transfer.id, outcome: "introduced" });
+  assert.equal((await node(root, org.id)).events[0].outcome, "introduced");
+}
+
+async function afterDeparture(role, root, b) {
+  const get = async (actor) => (await actor.get()).network;
+  const d = await get(root);
+  const route = d.nodes.find((n) => n.kind === "route");
+  assert(route.former);
+  assert(d.nodes.find((n) => n.id === route.links[0].target).former);
+  const request = d.requests.find((r) => r.node === route.id);
+  assert(request.incoming);
+  await root.cmd("network.reply", { id: request.id, status: "accepted" });
+  await root.cmd("network.outcome", { id: request.id, outcome: "introduced" });
+  await root.cmd(
+    "network.outcome",
+    { id: request.id, outcome: "introduced" },
+    409,
+  );
+  await root.cmd("network.central", {
+    id: route.id,
+    kind: route.kind,
+    version: route.version + 1,
+    availability: "closed",
+  });
+  const closed = (await get(root)).nodes.find((n) => n.id === route.id);
+  assert(!closed.channel && !closed.canRequest);
+  await root.cmd(
+    "network.request",
+    { id: closed.id, version: closed.version, message: "ขอแนะนำอีกครั้ง" },
+    403,
+  );
+  assert(!(await get(b)).nodes.some((n) => n.central));
+  const reason = "เริ่มสัญญาใหม่";
+  const lead = await role("lead"),
+    tech = await role("tech");
+  const grant = await lead.cmd("grant.request", {
+    user: "bd",
+    role: "B",
+    reason,
+    until: new Date(Date.now() + 86400000).toISOString(),
+  });
+  await root.cmd("grant.review", { id: grant.id, reason, approve: true });
+  await tech.cmd("grant.apply", { id: grant.id, reason });
+  const rejoined = await role("bd", "c1", "B");
+  const newScope = await get(rejoined);
+  assert(!newScope.nodes.some((n) => n.kind === "contact" || n.central));
+  assert(!newScope.archived.length && !newScope.requests.length);
+  const privateContact = await rejoined.cmd("network.save", {
+    name: "ผู้ช่วยคนใหม่",
+    topic: "รับสร้างบ้าน",
+  });
+  await rejoined.cmd("network.contribute", {
+    id: privateContact.id,
+    version: 1,
+    topic: "รับสร้างบ้าน",
+    channel: "bd@example.org",
+    confirm: true,
+  });
+  const updated = (await get(root)).nodes.filter((n) => n.kind === "route");
+  assert.equal(updated.length, 2);
+  assert(updated.every((n) => n.links[0].target === route.links[0].target));
+  assert.equal(updated.find((n) => n.id === route.id).availability, "closed");
+  assert.equal(updated.find((n) => n.id !== route.id).former, false);
+  await root.cmd("grant.revoke", { id: lead.ctx.grant, reason: "สิ้นสุดการดูแล" });
+  assert.equal(
+    (await get(root)).nodes.find((n) => n.name === "Siam Motors").primary,
+    "root",
+  );
+}
+
+async function importAndGapChecks(root, rm, bd, other, elsewhere) {
+  const get = async (actor) => (await actor.get()).network;
+  const person = {
+    kind: "person",
+    source: "C2M 8",
+    name: "Kai",
+    company: "HomeLab",
+    availability: "ready",
+  };
+  const organization = {
+    kind: "organization",
+    source: "C2M 8",
+    name: "HomeLab",
+    topic: "สร้างบ้าน",
+  };
+  const payload = { confirm: true, rows: [person, organization] };
+  await rm.cmd("network.import", payload, 403);
+  await root.cmd("network.import", { ...payload, confirm: false }, 400);
+  await root.cmd(
+    "network.import",
+    { confirm: true, rows: [{ ...person, source: "" }] },
+    400,
+  );
+  await root.cmd(
+    "network.import",
+    { confirm: true, rows: Array(51).fill(person) },
+    400,
+  );
+  await root.cmd(
+    "network.import",
+    { confirm: true, rows: [person, { ...person, name: "K AI" }] },
+    409,
+  );
+  await root.cmd(
+    "network.import",
+    { confirm: true, rows: [person, { ...organization, name: "Siam Motors" }] },
+    409,
+  );
+  assert(!(await get(root)).nodes.some((n) => n.name === person.name));
+  const request = randomUUID();
+  const saved = await root.cmd("network.import", payload, 201, 0, request);
+  assert.equal(saved.count, 2);
+  assert.equal(
+    (await root.cmd("network.import", payload, 201, 0, request)).duplicate,
+    true,
+  );
+  await other.cmd("network.import", payload, 409);
+  const imported = (await get(root)).nodes.find((n) => n.id === saved.id);
+  assert.equal(imported.availability, "check");
+  await rm.cmd(
+    "network.request",
+    { id: imported.id, version: imported.version, message: "ขอแนะนำ" },
+    403,
+  );
+  const gap = { topic: "งานตกแต่งภายใน", place: "กรุงเทพ" };
+  await bd.cmd("network.gap", gap, 403);
+  await rm.cmd("network.gap", { ...gap, topic: "x@example.org" }, 400);
+  await rm.cmd("network.gap", gap);
+  await root.cmd("network.gap", { ...gap, topic: "งาน ตกแต่งภายใน" });
+  await other.cmd("network.gap", gap);
+  assert.equal((await get(root)).gaps[0].count, 3);
+  assert.equal((await get(rm)).gaps[0].count, 2);
+  assert.equal((await get(elsewhere)).gaps[0].count, 1);
+  assert(!(await get(bd)).gaps);
+  console.log(
+    "OK · C2M import atomicity, safe retry, scoped gap counts and unverified introductions",
   );
 }
