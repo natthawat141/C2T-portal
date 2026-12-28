@@ -15,6 +15,7 @@ import { useOffice, fullDate } from "../lib/context";
 import { useNetworkEditor } from "./NetworkEditor";
 import {
   availabilityLabel,
+  canAskForIntroduction,
   combine,
   nodeLabel,
   nodeTitle,
@@ -78,9 +79,9 @@ function Result({
   select: (id: string) => void;
   pending?: string;
 }) {
-  const { can, go } = useOffice();
+  const { d, can } = useOffice();
   const { request } = useNetworkEditor(select);
-  const ask = (n.canRequest || n.kind === "shared") && can("network.request");
+  const ask = canAskForIntroduction(n, d.context) && can("network.request");
   const evidence = n.events?.find((event) => event.outcome);
   return (
     <article className="n-hit">
@@ -109,14 +110,12 @@ function Result({
       </div>
       <div className="n-hit-actions">
         {pending ? (
-          <Button onClick={() => go({ view: "network", tab: "requests" })}>
-            {pending}
-          </Button>
+          <Button onClick={() => select(n.id)}>{pending}</Button>
         ) : ask ? (
           <Button onClick={() => request(n)}>ขอให้ช่วยแนะนำ</Button>
         ) : (
           <Button kind="flat" onClick={() => select(n.id)}>
-            ดูรายละเอียด
+            {n.central && n.via && n.canRequest ? "ดูวิธีประสาน" : "ดูรายละเอียด"}
             <ArrowRight size={15} />
           </Button>
         )}
@@ -206,8 +205,9 @@ export function NetworkSearch({ data, select }: NetworkViewProps) {
   const pending = new Map<string, string>();
   for (const r of data.requests) {
     if (
-      r.status === "pending" ||
-      (r.central && r.status === "accepted" && !r.outcome)
+      (r.status === "pending" ||
+        (r.central && r.status === "accepted" && !r.outcome)) &&
+      (!pending.has(r.node) || (r.incoming && r.status === "pending"))
     )
       pending.set(
         r.node,

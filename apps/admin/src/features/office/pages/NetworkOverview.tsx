@@ -90,7 +90,7 @@ function Connections({
           <NetworkGraph
             key={selected.id}
             node={selected}
-            select={change}
+            select={(id) => (names.has(id) ? change(id) : select(id))}
             mode="graph"
           />
         </section>
@@ -289,7 +289,14 @@ export function NetworkOverview({ data, select }: NetworkViewProps) {
           value={subset}
           onChange={(kind) => {
             pickOwner("");
-            patch({ kind, section: "all", sort: undefined });
+            patch({
+              kind,
+              section:
+                section === "links" && kind !== "archive" && kind !== "gaps"
+                  ? "links"
+                  : "all",
+              sort: undefined,
+            });
           }}
         />
         {names.length > 1 && subset !== "archive" && subset !== "gaps" && (

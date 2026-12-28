@@ -163,10 +163,165 @@
   flex-shrink: 0;
 }
 .n-profile-header {
+  padding-block: 10px;
   border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.n-profile-header .mantine-Drawer-title {
+  min-width: 0;
+  flex: 1;
+}
+.n-profile-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.n-profile-toolbar .btn {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.n-profile-toolbar .btn span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .n-profile-body {
-  padding: 20px clamp(15px, 3vw, 28px);
+  padding: 24px clamp(16px, 3vw, 32px);
+}
+.network-profile {
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 1200px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.network-profile > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.n-profile-identity {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex: 1 1 330px;
+  min-width: 0;
+}
+.n-profile-identity h2 {
+  font-size: 23px;
+  line-height: 1.45;
+  margin: 0;
+  outline: none;
+}
+.n-profile-identity .inline-actions {
+  gap: 5px 16px;
+}
+.n-profile-identity .muted {
+  margin-top: 4px;
+}
+.n-profile-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  margin: 18px 0 8px;
+}
+.n-profile-summary:has(> div:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.n-profile-summary > div:empty,
+.network-profile .inline-actions:empty {
+  display: none;
+}
+.network-profile .detail-line {
+  padding-block: 5px;
+  font-size: 14px;
+}
+.network-profile .detail-line > span {
+  flex-basis: 114px;
+}
+.n-profile-guidance {
+  grid-column: 1/-1;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--warning);
+}
+.network-profile > section {
+  border-top: 1px solid var(--line);
+  padding-block: 20px;
+}
+.network-profile > .network-graph {
+  border: 0;
+}
+.network-profile h3 {
+  font-size: 16px;
+}
+.network-profile .btn {
+  min-height: 35px;
+}
+.network-profile h3 + p,
+.network-profile h3 + .activity,
+.network-profile p + .btn,
+.network-profile p + h3,
+.network-profile .detail-line + h3 {
+  margin-top: 9px;
+}
+.network-profile .activity-row:last-child {
+  padding-bottom: 0;
+}
+.network-profile p + small,
+.network-profile .n-introduction p {
+  display: block;
+  margin-top: 6px;
+}
+.n-introduction .section-head {
+  margin-bottom: 5px;
+}
+.n-introduction .inline-actions {
+  margin-top: 10px;
+}
+.network-prose {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+@media (max-width: 880px) {
+  .n-profile-toolbar .iconbtn {
+    display: none;
+  }
+}
+@container (max-width:640px) {
+  .network-profile > header {
+    align-items: start;
+    gap: 12px;
+  }
+  .n-profile-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .network-profile .detail-line > span {
+    flex-basis: 96px;
+  }
+  .network-profile .detail-line {
+    padding-block: 4px;
+  }
+  .network-profile > section {
+    padding-block: 16px;
+  }
+  .network-profile > header .iconbtn {
+    width: 36px;
+    height: 36px;
+  }
+  .network-profile .btn {
+    min-height: 39px;
+  }
+  .n-profile-identity {
+    gap: 12px;
+  }
+  .n-profile-identity h2 {
+    font-size: 21px;
+  }
 }
 .n-controls,
 .n-focus,

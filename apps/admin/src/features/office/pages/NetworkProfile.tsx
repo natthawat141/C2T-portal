@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Anchor } from "@mantine/core";
-import type { NetworkNode } from "@c2t/types/office";
-import { Avatar, Badge, Button, DetailLine } from "../components/Controls";
+import type { NetworkNode, NetworkRequest } from "@c2t/types/office";
+import {
+  Avatar,
+  Badge,
+  Button,
+  DetailLine,
+  IconButton,
+} from "../components/Controls";
+import { Plus, ArrowRight, Pencil } from "lucide-react";
 import { NetworkGraph } from "../components/NetworkGraph";
-import { byId, time, fullDate, useOffice } from "../lib/context";
+import { byId, time, dateTime, fullDate, useOffice } from "../lib/context";
 import { useNetworkEditor } from "./NetworkEditor";
 import {
   availabilityLabel,
+  canAskForIntroduction,
   combine,
   nodeLabel,
   nodeTitle,
@@ -57,6 +65,125 @@ const outcomes = {
   unreachable: "ยังติดต่อไม่ได้",
   declined: "ไม่สะดวก",
 };
+export function Introduction({
+  record: r,
+  select,
+  inline = false,
+}: {
+  record: NetworkRequest;
+  select: (id: string) => void;
+  inline?: boolean;
+}) {
+  const { d, can, edit, run, patch } = useOffice();
+  const { reply } = useNetworkEditor(select);
+  const node = byId(d.network?.nodes ?? [], r.node);
+  const waiting = r.incoming && r.status === "pending";
+  const available = !r.central || node?.availability === "ready";
+  const tone = r.outcome
+    ? r.outcome === "introduced"
+      ? "yes"
+      : "no"
+    : r.status === "accepted"
+      ? "yes"
+      : r.status;
+  const recordOutcome =
+    r.incoming &&
+    r.central &&
+    r.status === "accepted" &&
+    !r.outcome &&
+    can("network.outcome");
+  return (
+    <div className="n-introduction">
+      <div className="section-head">
+        {inline ? (
+          <h3>คำขอแนะนำ</h3>
+        ) : (
+          <h2>
+            {node ? (
+              <Anchor component="button" onClick={() => select(node.id)}>
+                {combine(node.name, r.topic)}
+              </Anchor>
+            ) : (
+              r.topic
+            )}
+          </h2>
+        )}
+        <Badge value={tone}>
+          {r.outcome
+            ? outcomes[r.outcome]
+            : waiting
+              ? "รอคุณตอบ"
+              : states[r.status]}
+        </Badge>
+      </div>
+      <small>
+        {r.incoming ? r.other + " ขอให้คุณช่วย" : "คุณขอให้ " + r.other + " ช่วย"} ·{" "}
+        {dateTime(r.at)}
+      </small>
+      <p className="network-prose">{r.message}</p>
+      {r.reply && (
+        <p className="network-prose">
+          <strong>{r.incoming ? "คุณ" : r.other}ตอบ</strong> · {r.reply}
+        </p>
+      )}
+      {!available && (waiting || recordOutcome) && (
+        <p className="muted">เส้นทางนี้ยังไม่พร้อมแนะนำ</p>
+      )}
+      <div className="inline-actions">
+        {recordOutcome && (
+          <Button
+            kind={inline ? "primary" : ""}
+            onClick={() =>
+              edit({
+                title: "บันทึกผลการแนะนำ",
+                note: r.topic,
+                fields: [
+                  {
+                    key: "outcome",
+                    label: "ผลการประสาน",
+                    type: "select",
+                    options: [
+                      { value: "", label: "เลือกผลการประสาน" },
+                      ...Object.entries(outcomes)
+                        .filter(([key]) => available || key !== "introduced")
+                        .map(([value, label]) => ({ value, label })),
+                    ],
+                  },
+                ],
+                initial: { outcome: "" },
+                submit: "บันทึกผล",
+                save: (v) =>
+                  run("network.outcome", { id: r.id, outcome: v.outcome }),
+              })
+            }
+          >
+            บันทึกผลการแนะนำ
+          </Button>
+        )}
+        {waiting && can("network.reply") && (
+          <>
+            {available && (
+              <Button kind="primary" onClick={() => reply(r, "accepted")}>
+                ช่วยประสาน
+              </Button>
+            )}
+            <Button onClick={() => reply(r, "declined")}>ไม่สะดวก</Button>
+          </>
+        )}
+        {inline && (
+          <Button
+            kind="quiet"
+            onClick={() => patch({ tab: "requests", id: undefined })}
+          >
+            ดูคำขอแนะนำทั้งหมด
+            <ArrowRight size={15} />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function NetworkProfile({
   node,
   select,
@@ -66,7 +193,7 @@ export function NetworkProfile({
   select: (id: string) => void;
   back: () => void;
 }) {
-  const { d, session, can, go, edit, run, switchContext, patch } = useOffice();
+  const { d, session, can, go, edit, run, switchContext } = useOffice();
   const { profile, central, log, link, request, contribute } =
     useNetworkEditor(select);
   const own = node.kind === "contact";
@@ -83,13 +210,33 @@ export function NetworkProfile({
   const requests = (d.network?.requests ?? []).filter(
     (r) => r.node === node.id,
   );
-  const latest = requests[0];
-  const waiting = requests.find(
+  const waiting = requests.filter(
     (r) =>
       r.status === "pending" ||
       (r.central && r.status === "accepted" && !r.outcome),
   );
-  const summary = waiting ?? latest;
+  const summary =
+    waiting.find((r) => r.incoming && r.status === "pending") ??
+    waiting.find((r) => r.incoming) ??
+    waiting[0] ??
+    requests[0];
+  const ask =
+    canAskForIntroduction(node, d.context) &&
+    !waiting.length &&
+    can("network.request");
+  const canEdit = team && can("network.central");
+  const review =
+    canEdit &&
+    node.availability === "check" &&
+    !(summary?.incoming && waiting.length && summary.status === "accepted");
+  const canLog = team && can("network.log");
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = title.current;
+    if (!heading) return;
+    heading.closest(".mantine-Drawer-content")?.scrollTo({ top: 0 });
+    heading.focus({ preventScroll: true });
+  }, [node.id]);
   const archive = () =>
     edit({
       title: "เก็บรายชื่อนี้เข้าคลัง",
@@ -117,174 +264,212 @@ export function NetworkProfile({
     d.network?.nodes.some(
       (n) => n.id !== node.id && (n.kind === "member" || n.central),
     );
+  const editCentral = () =>
+    central(node.kind === "organization" ? "organization" : "person", {}, node);
+  const facts = !!(
+    node.aliases ||
+    node.lastContact ||
+    node.source ||
+    (member && (canEdit || node.enrollment || otherScope))
+  );
+  const info = combine(
+    node.position,
+    node.company,
+    node.kind === "person" && node.position && !node.former
+      ? undefined
+      : nodeLabel(node),
+  );
   return (
     <article className="network-profile" aria-label={nodeTitle(node)}>
       <header>
-        <h2>{nodeTitle(node)}</h2>
-        <p className="muted">
-          {combine(node.position, node.company, nodeLabel(node))}
-        </p>
+        <div className="n-profile-identity">
+          {!!node.name && <Avatar name={node.name} size={48} />}
+          <div>
+            <div className="inline-actions">
+              <h2 ref={title} data-autofocus tabIndex={-1}>
+                {nodeTitle(node)}
+              </h2>
+              {node.availability && (
+                <Badge
+                  value={
+                    node.availability === "ready"
+                      ? "yes"
+                      : node.availability === "closed"
+                        ? "no"
+                        : "pending"
+                  }
+                >
+                  {availabilityLabel(node)}
+                </Badge>
+              )}
+            </div>
+            {info && <p className="muted">{info}</p>}
+          </div>
+        </div>
         <div className="inline-actions">
-          {(shared || node.canRequest) &&
-            !waiting &&
-            can("network.request") && (
-              <Button kind="primary" onClick={() => request(node)}>
-                ขอให้ช่วยแนะนำ
-              </Button>
-            )}
-          {team && can("network.log") && (
-            <Button onClick={() => log(node)}>บันทึกการพูดคุย</Button>
+          {canEdit && !review && !member && (
+            <IconButton
+              title="แก้ไขข้อมูลกลาง"
+              icon={Pencil}
+              onClick={editCentral}
+            />
           )}
-          {canLink && <Button onClick={() => link(node)}>เชื่อมความสัมพันธ์</Button>}
-          {mayEditPersonal && (
-            <Button onClick={() => profile(node)}>
-              {member && node.central ? "แก้บันทึกส่วนตัว" : "แก้ไข"}
+          {canLog && (
+            <Button
+              kind={ask || review || waiting.length ? "" : "primary"}
+              onClick={() => log(node)}
+            >
+              บันทึกการพูดคุย
             </Button>
           )}
-          {team && can("network.central") && (
+          {own && mayEditPersonal && (
             <Button
-              onClick={() =>
-                central(
-                  node.kind === "organization" ? "organization" : "person",
-                  {},
-                  node,
-                )
-              }
+              kind={waiting.length ? "" : "primary"}
+              onClick={() => profile(node)}
             >
-              {!node.central ? "เพิ่มข้อมูลกลาง" : "แก้ไขข้อมูลกลาง"}
+              แก้ไข
             </Button>
           )}
-          {node.enrollment && (
-            <Button
-              kind="quiet"
-              onClick={() => go({ view: "members", id: node.enrollment })}
-            >
-              เปิดทะเบียน
+          {review && (
+            <Button kind="primary" onClick={editCentral}>
+              ตรวจและแก้ไขข้อมูล
             </Button>
           )}
-          {otherScope && (
-            <Button
-              kind="quiet"
-              onClick={() =>
-                switchContext(otherScope, { view: "network", id: node.id })
-              }
-            >
-              เปิดรุ่น {d.courses.find((c) => c.id === otherScope.cohort)?.number}
+          {ask && (
+            <Button kind="primary" onClick={() => request(node)}>
+              ขอให้ช่วยแนะนำ
             </Button>
           )}
         </div>
       </header>
-      {((node.topic && node.name) ||
-        node.place ||
-        node.aliases ||
-        node.lastContact ||
-        node.need ||
-        node.source) && (
-        <section>
+      <div className="n-profile-summary">
+        <div>
           {node.topic && node.name && (
             <DetailLine
               name={node.kind === "referral" ? "ต้องการความช่วยเหลือ" : "ช่วยเรื่อง"}
-              value={node.topic}
+              value={<strong>{node.topic}</strong>}
             />
           )}
           {node.place && <DetailLine name="พื้นที่" value={node.place} />}
           {node.need && <DetailLine name="กำลังมองหา" value={node.need} />}
-          {node.aliases && <DetailLine name="ชื่ออื่น" value={node.aliases} />}
-          {node.lastContact && (
-            <DetailLine name="คุยล่าสุด" value={fullDate(node.lastContact)} />
+        </div>
+        <div>
+          {(node.central || shared) && (
+            <DetailLine
+              name={shared ? "ขอผ่าน" : "ผู้ดูแลภายใน"}
+              value={<strong>{node.owner}</strong>}
+            />
           )}
-          {node.source && <DetailLine name="ที่มา" value={node.source} />}
-        </section>
-      )}
-      {node.central && (
-        <section>
-          <div className="section-head">
-            <h3>การประสานงาน</h3>
-            {node.availability && (
-              <Badge
-                value={
-                  node.availability === "ready"
-                    ? "yes"
-                    : node.availability === "closed"
-                      ? "no"
-                      : "pending"
-                }
-              >
-                {availabilityLabel(node)}
-              </Badge>
-            )}
-          </div>
-          {node.via && (
+          {node.central && node.via && (
             <DetailLine
               name="ผ่านผู้แนะนำ"
               value={combine(node.via, node.former ? "อดีต BD" : undefined)}
             />
           )}
-          {node.channel && (
-            <DetailLine
-              name={node.kind === "route" ? "ติดต่อผู้แนะนำ" : "ช่องทางประสานงาน"}
-              value={node.channel}
-            />
-          )}
-          <DetailLine name="ผู้ดูแลภายใน" value={node.owner} />
-          {!member && (
+          {node.central && !member && (
             <DetailLine
               name="ผู้รับช่วงสำรอง"
               value={node.backupName || "ยังไม่มีผู้รับช่วง"}
             />
           )}
-          {node.note && (
-            <>
-              <h3>บันทึกสำหรับทีม</h3>
-              <p className="network-prose">{node.note}</p>
-            </>
+          {node.central && node.channel && (
+            <DetailLine
+              name={node.kind === "route" ? "ติดต่อผู้แนะนำ" : "ช่องทางติดต่อ"}
+              value={node.channel}
+            />
           )}
-        </section>
-      )}
-      {own && can("network.contribute") && (
+          {own && node.channel && (
+            <DetailLine name="ช่องทางติดต่อ" value={node.channel} />
+          )}
+        </div>
+        {node.availability === "check" && (
+          <p className="n-profile-guidance">
+            {canEdit
+              ? "ยืนยันความพร้อมก่อนเปิดให้ทีมส่งคำขอแนะนำ"
+              : "สอบถามผู้ดูแลก่อน เส้นทางนี้ยังไม่เปิดรับคำขอ"}
+          </p>
+        )}
+      </div>
+      {summary && waiting.length > 0 && (
         <section>
-          {node.contributed ? (
-            <p>ส่งหัวข้อเข้าฐานกลางแล้ว ทีมติดต่อผ่านคุณ</p>
-          ) : (
-            <>
-              <h3>ให้ทีมขอคำแนะนำผ่านคุณ</h3>
-              <p className="muted">
-                คุณเลือกเรื่องและช่องทางที่ C2T ใช้ประสานต่อได้แม้พ้นหน้าที่
-                คู่ค้าและบันทึกยังอยู่ในสมุดส่วนตัว
-              </p>
-              <Button onClick={() => contribute(node)}>ส่งหัวข้อเข้าฐานกลาง</Button>
-            </>
-          )}
+          <Introduction record={summary} select={select} inline />
         </section>
       )}
-      {summary && (
+      <NetworkGraph
+        node={node}
+        select={select}
+        action={
+          canLink ? (
+            <Button
+              icon={Plus}
+              aria-label="เชื่อมความสัมพันธ์"
+              onClick={() => link(node)}
+            >
+              <span className="n-link-action">เชื่อมความสัมพันธ์</span>
+              <span className="n-link-compact">เชื่อม</span>
+            </Button>
+          ) : undefined
+        }
+      />
+      {facts && (
         <section>
           <div className="section-head">
-            <h3>คำขอแนะนำ</h3>
-            <Button
-              kind="quiet"
-              onClick={() => patch({ tab: "requests", id: undefined })}
-            >
-              {summary.outcome
-                ? outcomes[summary.outcome]
-                : states[summary.status]}{" "}
-              · ดูคำขอแนะนำ
-            </Button>
+            <h3>{member ? "ข้อมูลสมาชิก" : "ข้อมูลเพิ่มเติม"}</h3>
+            <div className="inline-actions">
+              {node.enrollment && (
+                <Button
+                  kind="quiet"
+                  onClick={() => go({ view: "members", id: node.enrollment })}
+                >
+                  เปิดทะเบียน
+                </Button>
+              )}
+              {otherScope && (
+                <Button
+                  kind="quiet"
+                  onClick={() =>
+                    switchContext(otherScope, { view: "network", id: node.id })
+                  }
+                >
+                  เปิดรุ่น{" "}
+                  {d.courses.find((c) => c.id === otherScope.cohort)?.number}
+                </Button>
+              )}
+              {member && canEdit && !review && (
+                <Button onClick={editCentral}>
+                  {node.central ? "แก้ไขข้อมูลกลาง" : "เพิ่มข้อมูลกลาง"}
+                </Button>
+              )}
+            </div>
           </div>
-          <p>{summary.message}</p>
-          {summary.reply && (
-            <p className="network-prose">
-              {summary.incoming ? "คุณ" : summary.other}ตอบ · {summary.reply}
-            </p>
+          {node.aliases && <DetailLine name="ชื่ออื่น" value={node.aliases} />}
+          {node.source && <DetailLine name="ที่มา" value={node.source} />}
+          {node.lastContact && (
+            <DetailLine name="คุยล่าสุด" value={fullDate(node.lastContact)} />
           )}
+        </section>
+      )}
+      {node.central && node.note && (
+        <section>
+          <h3>บันทึกสำหรับทีม</h3>
+          <p className="network-prose">{node.note}</p>
+        </section>
+      )}
+      {summary && !waiting.length && (
+        <section>
+          <Introduction record={summary} select={select} inline />
         </section>
       )}
       {(own || member) && (mayEditPersonal || personal?.note) && (
         <section>
-          <h3>บันทึกส่วนตัว</h3>
-          {own && node.channel && (
-            <DetailLine name="ช่องทางติดต่อ" value={node.channel} />
-          )}
+          <div className="section-head">
+            <h3>บันทึกส่วนตัว</h3>
+            {member && mayEditPersonal && (
+              <Button onClick={() => profile(node)}>
+                {node.central ? "แก้บันทึกส่วนตัว" : "แก้ไข"}
+              </Button>
+            )}
+          </div>
           {member && node.central && personal && (
             <p className="muted">
               {combine(
@@ -306,7 +491,22 @@ export function NetworkProfile({
           {own && node.shared && <small>ทีมในรุ่นเห็นเฉพาะหัวข้อ พื้นที่ และชื่อคุณ</small>}
         </section>
       )}
-      <NetworkGraph node={node} select={select} />
+      {own && can("network.contribute") && (
+        <section>
+          {node.contributed ? (
+            <p>ส่งหัวข้อเข้าฐานกลางแล้ว ทีมติดต่อผ่านคุณ</p>
+          ) : (
+            <>
+              <h3>ให้ทีมขอคำแนะนำผ่านคุณ</h3>
+              <p className="muted">
+                คุณเลือกเรื่องและช่องทางที่ C2T ใช้ประสานต่อได้แม้พ้นหน้าที่
+                คู่ค้าและบันทึกยังอยู่ในสมุดส่วนตัว
+              </p>
+              <Button onClick={() => contribute(node)}>ส่งหัวข้อเข้าฐานกลาง</Button>
+            </>
+          )}
+        </section>
+      )}
       <Timeline node={node} />
       {own && can("network.archive") && (
         <Button kind="flat" onClick={archive}>

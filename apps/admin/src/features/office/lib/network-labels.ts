@@ -1,4 +1,8 @@
-import type { NetworkData, NetworkNode } from "@c2t/types/office";
+import type {
+  NetworkData,
+  NetworkNode,
+  OfficeContext,
+} from "@c2t/types/office";
 export const nodeTitle = (n: NetworkNode) => n.name || n.topic;
 export const combine = (...parts: (string | undefined)[]) =>
   [...new Set(parts.filter(Boolean))].join(" · ");
@@ -30,6 +34,20 @@ export const availabilityLabel = (n: NetworkNode) =>
       : n.availability === "ready"
         ? "พร้อมแนะนำ"
         : "";
+// Match the assigned recipient of central requests. A coordinator can
+// contact the introducer directly instead of generating work for themselves.
+export function canAskForIntroduction(
+  node: NetworkNode,
+  context: OfficeContext,
+) {
+  if (node.kind === "shared") return true;
+  if (!node.canRequest) return false;
+  const assigned =
+    node.primary === "root"
+      ? context.role === "X"
+      : node.primary === context.grant;
+  return !node.central || !assigned;
+}
 export const nodeType = (n: NetworkNode) =>
   n.kind === "organization"
     ? "organization"

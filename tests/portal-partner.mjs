@@ -102,6 +102,26 @@ export async function checkPartner({
     .first()
     .waitFor();
   await capture(root, "partner-graph");
+  await btn(dlg(root), "ขยายเต็มจอ");
+  await btn(profile(root), "ขยายเส้นทางที่ 1");
+  await profile(root).getByRole("button", { name: "ย่อเส้นทางที่ 1" }).waitFor();
+  await capture(root, "partner-expanded");
+  await btn(dlg(root), "ย่อหน้าต่าง");
+  await btn(profile(root), company);
+  await profile(root)
+    .getByRole("heading", { name: company, exact: true })
+    .waitFor();
+  assert.equal(
+    await profile(root).getByRole("button", { name: "ขอให้ช่วยแนะนำ" }).count(),
+    0,
+  );
+  await btn(dlg(root), "กลับไปที่ ภัทรา ทดสอบ");
+  await profile(root)
+    .getByRole("heading", { name: "ภัทรา ทดสอบ", exact: true })
+    .waitFor();
+  await profile(root)
+    .getByRole("button", { name: "ตรวจและแก้ไขข้อมูล" })
+    .waitFor();
   await close(root);
   await capture(root, "partner-directory");
   await root.getByRole("tab", { name: "ค้นหา", exact: true }).click();

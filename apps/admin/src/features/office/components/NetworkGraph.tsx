@@ -1,9 +1,19 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Anchor, SegmentedControl } from "@mantine/core";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+} from "lucide-react";
 import type { NetworkLink, NetworkNode } from "@c2t/types/office";
 import { fullDate, useOffice } from "../lib/context";
-import { combine as join, nodeTitle as title } from "../lib/network-labels";
+import {
+  availabilityLabel,
+  combine as join,
+  nodeTitle as title,
+} from "../lib/network-labels";
 import { useNetworkEditor } from "../pages/NetworkEditor";
 import { Button, IconButton } from "./Controls";
 import "./network-graph.css";
@@ -23,6 +33,7 @@ type Props = {
   node: NetworkNode;
   select: (id: string) => void;
   mode?: "graph" | "list";
+  action?: ReactNode;
 };
 
 const companyKey = (name = "") =>
@@ -163,70 +174,111 @@ function Branches({
   edges,
   subject,
   childrenFor,
+  graph,
 }: {
   edges: Edge[];
   subject: string;
   childrenFor?: (n: NetworkNode) => Edge[];
+  graph: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [branch, setBranch] = useState("");
-  const limit = 6;
-  if (!edges.length) return <p className="muted">ยังไม่มีข้อมูลเชื่อมโยงเพิ่มเติม</p>;
+  const limit = childrenFor ? 6 : 3;
   return (
     <div className="network-branches">
       <ul>
         {(expanded ? edges : edges.slice(0, limit)).map((edge, index) => {
-          const open = edge.key === branch;
-          const canExpand = !!(childrenFor && edge.peer && !edge.ended);
+          const children =
+            childrenFor && edge.peer && !edge.ended
+              ? childrenFor(edge.peer)
+              : [];
+          const open = edge.key === branch && children.length > 0;
           const sentence = edge.incoming
             ? [edge.name, edge.label, subject].join(" ")
             : [subject, edge.label, edge.name].join(" ");
+          const Direction = edge.incoming ? ArrowLeft : ArrowRight;
           return (
-            <li key={edge.key} aria-label={sentence} data-ended={edge.ended}>
+            <li
+              key={edge.key}
+              aria-label={sentence}
+              data-ended={edge.ended}
+              data-expanded={open}
+            >
               <div className="network-branch-row">
                 <div className="network-edge" data-incoming={edge.incoming}>
-                  {edge.edit ? (
-                    <Anchor
-                      component="button"
-                      type="button"
-                      aria-label={"แก้ไขความสัมพันธ์ " + edge.label}
-                      onClick={edge.edit}
-                    >
-                      {edge.label}
-                    </Anchor>
-                  ) : (
+                  {graph ? (
                     <span>{edge.label}</span>
-                  )}
-                </div>
-                <div className="network-branch-label">
-                  {edge.open ? (
-                    <Anchor
-                      component="button"
-                      type="button"
-                      onClick={edge.open}
-                    >
-                      {edge.name}
-                    </Anchor>
                   ) : (
-                    <b>{edge.name}</b>
+                    <>
+                      <Direction aria-hidden size={15} />
+                      <span>{edge.label}</span>
+                    </>
                   )}
-                  {edge.detail && <small>{edge.detail}</small>}
                 </div>
-                {canExpand && (
-                  <IconButton
-                    title={(open ? "ย่อ" : "ขยาย") + "เส้นทางที่ " + (index + 1)}
-                    icon={open ? ChevronUp : ChevronDown}
-                    aria-expanded={open}
-                    onClick={() => setBranch(open ? "" : edge.key)}
-                  />
-                )}
+                <div className="network-point">
+                  <div className="network-branch-label">
+                    {edge.open ? (
+                      <Anchor
+                        component="button"
+                        type="button"
+                        onClick={edge.open}
+                      >
+                        {edge.name}
+                      </Anchor>
+                    ) : (
+                      <b>{edge.name}</b>
+                    )}
+                    {edge.detail && <small>{edge.detail}</small>}
+                    {edge.peer?.central && !edge.ended && (
+                      <small>
+                        {join(
+                          availabilityLabel(edge.peer),
+                          edge.peer.via &&
+                            "ผ่าน " +
+                              edge.peer.via +
+                              (edge.peer.former ? " (อดีต BD)" : ""),
+                        )}
+                      </small>
+                    )}
+                  </div>
+                  {(edge.edit || children.length > 0) && (
+                    <div className="inline-actions">
+                      {edge.edit && (
+                        <IconButton
+                          title={"แก้ไขความสัมพันธ์ " + edge.label}
+                          icon={Pencil}
+                          onClick={edge.edit}
+                        />
+                      )}
+                      {children.length > 0 && (
+                        <Button
+                          kind="quiet"
+                          aria-label={
+                            (open ? "ย่อ" : "ขยาย") + "เส้นทางที่ " + (index + 1)
+                          }
+                          aria-expanded={open}
+                          onClick={() => setBranch(open ? "" : edge.key)}
+                        >
+                          {open ? "ย่อ" : "ดูต่อ " + children.length}
+                          {open ? (
+                            <ChevronUp size={15} />
+                          ) : (
+                            <ChevronDown size={15} />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-              {open && childrenFor && edge.peer && (
+              {open && (
                 <div className="network-children">
+                  <strong>เชื่อมต่อจาก {edge.name}</strong>
                   <Branches
-                    key={edge.peer.id}
+                    key={edge.key}
                     subject={edge.name}
-                    edges={childrenFor(edge.peer)}
+                    edges={children}
+                    graph={false}
                   />
                 </div>
               )}
@@ -247,7 +299,7 @@ function Branches({
   );
 }
 
-export function NetworkGraph({ node, select, mode = "graph" }: Props) {
+export function NetworkGraph({ node, select, mode = "graph", action }: Props) {
   const connections = useConnections(select);
   const [view, change] = useState<string>(mode);
   const shared = node.kind === "shared";
@@ -261,7 +313,7 @@ export function NetworkGraph({ node, select, mode = "graph" }: Props) {
         {!!edges.length && !shared && (
           <SegmentedControl
             aria-label="มุมมองความสัมพันธ์"
-            size="xs"
+            size="sm"
             value={view}
             onChange={change}
             data={[
@@ -270,28 +322,31 @@ export function NetworkGraph({ node, select, mode = "graph" }: Props) {
             ]}
           />
         )}
+        {action}
       </div>
-      <div className="network-tree" data-view={view} data-empty={!edges.length}>
-        <div className="network-origin">
-          <span>
-            {shared ? "ขอผ่าน" : "ผู้ดูแล"} <b>{node.owner || "—"}</b>
-          </span>
-          {!shared && (
-            <div className="network-focus">
-              <b>{subject}</b>
-              {node.position && <small>{node.position}</small>}
-            </div>
-          )}
+      {edges.length ? (
+        <div className="network-tree" data-view={view}>
+          <div className="network-origin">
+            <strong>
+              {shared ? "ขอผ่าน " : ""}
+              {subject}
+            </strong>
+            {!shared && node.position && <small>{node.position}</small>}
+            {!shared && node.owner && <small>ผู้ดูแล {node.owner}</small>}
+          </div>
+          <Branches
+            key={node.id}
+            edges={edges}
+            graph={view === "graph"}
+            subject={subject}
+            childrenFor={(peer) =>
+              connections(peer).filter((e) => e.peer?.id !== node.id)
+            }
+          />
         </div>
-        <Branches
-          key={node.id}
-          edges={edges}
-          subject={subject}
-          childrenFor={(peer) =>
-            connections(peer).filter((e) => e.peer?.id !== node.id)
-          }
-        />
-      </div>
+      ) : (
+        <p className="muted">ยังไม่มีข้อมูลเชื่อมโยงเพิ่มเติม</p>
+      )}
     </section>
   );
 }
