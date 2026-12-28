@@ -93,7 +93,7 @@ function assignment(t: TaskRow) {
   return change?.by;
 }
 
-function activeDeal(t: Deal) {
+export function activeDeal(t: Deal) {
   return !t.paused && ["new", "contacted", "negotiating"].includes(t.stage);
 }
 const age = (at: string, now: number) => {

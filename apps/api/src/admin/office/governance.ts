@@ -15,7 +15,7 @@ import {
 } from "./facts.js";
 import { type Input } from "./input.js";
 import { readEvent } from "./programme.js";
-import type { CaseMeta } from "./snapshot.js";
+import type { CaseMeta } from "./case-access.js";
 import { validGrant } from "../policy.js";
 
 /** An unavailable staff grant never leaves an active case out of the lead's queue. */

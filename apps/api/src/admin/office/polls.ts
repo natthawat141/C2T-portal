@@ -54,9 +54,10 @@ export async function readPolls(
       r.sessionId,
     );
     const eligible: string[] = JSON.parse(r.eligibleIds || "[]");
+    const recipients = new Set(eligible);
     const deadline = r.closesAt.toISOString();
     const answers = r.replies.flatMap((y) => {
-      if (!eligible.includes(y.enrollmentId)) return [];
+      if (!recipients.has(y.enrollmentId)) return [];
       const a = y.answers as { text?: string; callback?: boolean };
       return [
         {
@@ -99,24 +100,32 @@ export async function readPolls(
       ],
     };
   });
-  const all = f.list<Response>("pollAnswer");
-  const items = f.list<Round>("poll");
-  for (const r of items) {
-    if (!r.publishedAt) r.plannedCount = (await audience(tx, f, r)).length;
+  const byRound = new Map<string, Response[]>();
+  for (const answer of f.list<Response>("pollAnswer")) {
+    const list = byRound.get(answer.round) ?? [];
+    list.push(answer);
+    byRound.set(answer.round, list);
   }
+  const items = f.list<Round>("poll");
+  const planned = await audiences(
+    tx,
+    f,
+    items.filter((r) => !r.publishedAt),
+  );
   return [
     ...items.map((r) => {
-      const answers = all
-        .filter((x) => x.round === r.id)
-        .map(({ person, text, at, callback, values }) => ({
+      const answers = (byRound.get(r.id) ?? []).map(
+        ({ person, text, at, callback, values }) => ({
           person,
           text,
           at,
           callback,
           values,
-        }));
+        }),
+      );
       return {
         ...r,
+        plannedCount: planned.get(r.id)?.length,
         status: activeState(f, r.event, r.status, r.deadline),
         answers,
         completed: answers.length,
@@ -329,34 +338,115 @@ function validateAnswers(r: Round, p: Input) {
   return values;
 }
 
-async function audience(tx: Tx, f: Facts, r: Round) {
+async function audiences(tx: Tx, f: Facts, rounds: Round[]) {
+  const result = new Map<string, string[]>();
+  if (!rounds.length) return result;
   const people = await tx.enrollment.findMany({
     where: { cohortId: f.scope, status: "approved" },
     select: { id: true },
   });
   const valid = new Set(people.map((e) => e.id));
-  if (r.audience === "all") return [...valid];
-  if (r.audience === "group") {
-    const rows = await tx.publishedGroupMembership.findMany({
-      where: { cohortId: f.scope, groupId: r.group },
-    });
-    return rows.map((m) => m.enrollmentId).filter((id) => valid.has(id));
+  const groups = [
+    ...new Set(
+      rounds.flatMap((r) =>
+        r.audience === "group" && r.group ? [r.group] : [],
+      ),
+    ),
+  ];
+  const present = [
+    ...new Set(
+      rounds.filter((r) => r.audience === "present").map((r) => r.event),
+    ),
+  ];
+  const memberships = groups.length
+    ? await tx.publishedGroupMembership.findMany({
+        where: { cohortId: f.scope, groupId: { in: groups } },
+        select: { groupId: true, enrollmentId: true },
+      })
+    : [];
+  const attendance = present.length
+    ? await tx.classAttendance.findMany({
+        where: { sessionId: { in: present }, session: { cohortId: f.scope } },
+        select: { sessionId: true, enrollmentId: true, status: true },
+      })
+    : [];
+  const checked = new Map(
+    attendance.map((a) => [a.sessionId + ":" + a.enrollmentId, a.status]),
+  );
+  const all = [...valid];
+  const byGroup = new Map<string, string[]>();
+  const invited = new Map<string, string[]>();
+  const attended = new Map<string, string[]>();
+  function add(index: Map<string, string[]>, key: string, person: string) {
+    const list = index.get(key) ?? [];
+    list.push(person);
+    index.set(key, list);
   }
-  const roster = f
-    .list<Invite>("invite")
-    .filter((i) => i.event === r.event && valid.has(i.person));
-  if (r.audience === "present") {
-    const attendance = await tx.classAttendance.findMany({
-      where: { sessionId: r.event },
-    });
-    const checked = new Map(attendance.map((a) => [a.enrollmentId, a.status]));
-    return roster
-      .filter((i) =>
-        ["late", "present"].includes(checked.get(i.person) ?? i.attendance),
-      )
-      .map((i) => i.person);
+  for (const m of memberships)
+    if (valid.has(m.enrollmentId)) add(byGroup, m.groupId, m.enrollmentId);
+  for (const i of f.list<Invite>("invite")) {
+    if (!valid.has(i.person)) continue;
+    add(invited, i.event, i.person);
+    const status = checked.get(i.event + ":" + i.person) ?? i.attendance;
+    if (status === "late" || status === "present")
+      add(attended, i.event, i.person);
   }
-  return roster.map((i) => i.person);
+  for (const round of rounds) {
+    if (round.audience === "all") result.set(round.id, all);
+    else if (round.audience === "group")
+      result.set(round.id, byGroup.get(round.group ?? "") ?? []);
+    else {
+      const index = round.audience === "present" ? attended : invited;
+      result.set(round.id, index.get(round.event) ?? []);
+    }
+  }
+  return result;
+}
+
+/** Compare closed-round counts without collecting answer text or estimating
+ * the audience of unpublished drafts. */
+export function historicalResponses(
+  f: Facts,
+  sessions: {
+    id: string;
+    round: {
+      eligibleIds: string | null;
+      state: string;
+      closesAt: Date;
+      replies: { enrollmentId: string }[];
+    } | null;
+  }[],
+) {
+  let completed = 0,
+    sent = 0;
+  const responses = new Map<string, number>();
+  for (const answer of f.list<Pick<Response, "round">>("pollAnswer"))
+    responses.set(answer.round, (responses.get(answer.round) ?? 0) + 1);
+  for (const poll of f.list<Round>("poll")) {
+    if (
+      eventMeta(f, poll.event).state === "cancelled" ||
+      activeState(f, poll.event, poll.status, poll.deadline) !== "closed"
+    )
+      continue;
+    sent += poll.recipients;
+    completed += responses.get(poll.id) ?? 0;
+  }
+  for (const { id, round } of sessions) {
+    if (
+      !round ||
+      eventMeta(f, id).state === "cancelled" ||
+      f.get<{ visible: boolean }>("survey", id)?.visible === false ||
+      activeState(f, id, round.state, round.closesAt.toISOString()) !== "closed"
+    )
+      continue;
+    const ids: string[] = JSON.parse(round.eligibleIds || "[]");
+    const eligible = new Set(ids);
+    sent += ids.length;
+    completed += round.replies.filter((r) =>
+      eligible.has(r.enrollmentId),
+    ).length;
+  }
+  return { completed, sent };
 }
 
 async function openRound(tx: Tx, f: Facts, r: Round) {
@@ -375,7 +465,9 @@ async function openRound(tx: Tx, f: Facts, r: Round) {
     "ยังไม่เปิดกลุ่มของรุ่นนี้",
   );
   assert(Date.parse(r.deadline) > Date.now(), "เลยกำหนดส่งแล้ว");
-  const eligible = r.publishedAt ? r.eligible : await audience(tx, f, r);
+  const eligible = r.publishedAt
+    ? r.eligible
+    : found((await audiences(tx, f, [r])).get(r.id));
   assert(eligible.length > 0, "ยังไม่มีผู้รับที่เข้าเกณฑ์");
   if (!r.publishedAt)
     for (const person of eligible)

@@ -19,7 +19,7 @@ import {
   stopFollowUps,
   reconcileRequests,
 } from "./follow-ups.js";
-import { polls, launchPolls } from "./polls.js";
+import { polls } from "./polls.js";
 import {
   Body,
   Inject,
@@ -55,6 +55,7 @@ import { privateText, canDiscuss } from "./assistant-context.js";
 import { assist, assistantTotals } from "./assistant.js";
 import {
   appendTurn,
+  checkAssistantTurn,
   assistantHistory,
   approvedNetworkNote,
   conversationHint,
@@ -73,6 +74,7 @@ import {
   found,
   fresh,
   staffFor,
+  lockOfficeWrites,
 } from "./facts.js";
 import {
   academicWrite,
@@ -83,9 +85,10 @@ import {
   policies,
 } from "./access.js";
 import { profiles } from "./review.seed.js";
-import { describe, project } from "./snapshot.js";
+import { project } from "./snapshot.js";
+import { courseIndex } from "./course-index.js";
 import { issueRoll, inspectRoll, confirmRoll } from "./roll.js";
-import { programme, deliverDue } from "./programme.js";
+import { programme } from "./programme.js";
 import { care } from "./care.js";
 import { learning } from "./learning.js";
 import {
@@ -95,7 +98,7 @@ import {
   publishAcross,
 } from "./shared-events.js";
 import { readCaseFile } from "./attachments.js";
-import { governance, clearExpiredAssignments } from "./governance.js";
+import { governance } from "./governance.js";
 
 const cookie = (req: Request) => {
   if (portalDb() && process.env.NODE_ENV !== "production")
@@ -179,10 +182,17 @@ async function context(
   const identity = await resolveIdentity(tx, token(r));
   const me = await workSession(tx, sys, identity);
   const a = chooseScope(me, cohort, grant);
-  const f = await Facts.load(tx, cohort);
+  const receiptKey = request
+    ? digest(JSON.stringify([a.id, a.grant, request]))
+    : "";
+  const f = await Facts.load(tx, cohort, receiptKey);
   const staff = await staffFor(tx, sys, cohort);
-  if (await reconcileRequests({ f, tx, cohort })) await f.save(tx);
+  // Reads project expired work without persisting a stale copy over an
+  // in-flight command. Only commands and the scheduler flush under the lock.
+  const reconciled = await reconcileRequests({ f, tx, cohort });
   return {
+    receiptKey,
+    reconciled,
     c: {
       tx,
       sys,
@@ -201,23 +211,6 @@ async function expire(tx: Tx, r: Request) {
   const tokenHash = token(r);
   await tx.adminSession.deleteMany({ where: { tokenHash } });
   await tx.loginSession.deleteMany({ where: { tokenHash } });
-}
-export async function scheduled(tx: Tx, cohort: string) {
-  const f = await Facts.load(tx, cohort);
-  const members = await tx.enrollment.findMany({
-    where: { cohortId: cohort, status: "approved" },
-    select: { id: true },
-  });
-  const expired = await clearExpiredAssignments(tx, f, cohort);
-  const launches = await launchPolls(tx, f);
-  const changes = await reconcileRequests({ tx, f, cohort });
-  if (
-    deliverDue(f, new Set(members.map((x) => x.id))) ||
-    expired ||
-    launches ||
-    changes
-  )
-    await f.save(tx);
 }
 async function auditDenied(db: Database, actor: OfficeContext | undefined) {
   if (!actor || actor.role === "M") return;
@@ -441,8 +434,7 @@ export class OfficeController {
       expiresAt: new Date(Date.now() + maxAge),
     };
     const data = await this.db.$transaction(async (tx) => {
-      if (portalDb())
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
+      await lockOfficeWrites(tx);
       const portal =
         "contact" in entry
           ? await portalAccount(tx, entry.contact, entry.scope)
@@ -516,6 +508,7 @@ export class OfficeController {
         await resolveIdentity(tx, token(req)),
       );
       const rows = [];
+      const { courses } = await courseIndex(tx, me.contexts);
       for (const scope of me.contexts) {
         const {
           id,
@@ -528,7 +521,7 @@ export class OfficeController {
           count,
           capacity,
           events,
-        } = await describe(tx, await Facts.load(tx, scope.cohort));
+        } = found(courses.get(scope.cohort));
         rows.push({
           id,
           grant: scope.grant,
@@ -703,11 +696,9 @@ export class OfficeController {
       req.get("accept") || "",
       (entry) =>
         this.db.$transaction(async (tx) => {
-          const { c } = await context(tx, req, cohort, grant);
-          check(
-            c.a.id === scope.id &&
-              c.a.grant === scope.grant &&
-              c.a.role === scope.role,
+          const { c, contexts } = await context(tx, req, cohort, grant);
+          await checkAssistantTurn(scope, c.a, entry, () =>
+            project(c, contexts),
           );
           return appendTurn(c, req.get("x-office-thread"), entry);
         }, txOptions),
@@ -778,17 +769,21 @@ export class OfficeController {
     let actor: OfficeContext | undefined;
     try {
       return await this.db.$transaction(async (tx) => {
-        if (portalDb())
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
-        const { c, contexts } = await context(tx, r, cohort, grant, request);
+        await lockOfficeWrites(tx);
+        const { c, contexts, receiptKey, reconciled } = await context(
+          tx,
+          r,
+          cohort,
+          grant,
+          request,
+        );
         actor = c.a;
         allow(c.a, action);
         if (action.startsWith("draft.")) allowDraft(c.a, action, data);
-        const digestKey = digest(JSON.stringify([c.a.id, c.a.grant, request]));
         const bodyKey = digest(JSON.stringify([action, data.raw]));
         const receipt = c.f.get<{ hash: string; result: CommandResponse }>(
           "receipt",
-          digestKey,
+          receiptKey,
         );
         if (receipt) {
           fresh(receipt.hash === bodyKey, "รหัสการบันทึกนี้ใช้กับเนื้อหาอื่นแล้ว");
@@ -911,7 +906,7 @@ export class OfficeController {
         if (action === "member.status" && data.raw.status === "suspended")
           stopFollowUps(c.f, data.id(), "พักทะเบียน");
 
-        if (!saving) await reconcileRequests(c);
+        const changedTasks = !saving && (await reconcileRequests(c));
         if (c.a.role !== "M")
           await tx.staffAction.create({
             data: {
@@ -928,25 +923,27 @@ export class OfficeController {
                   : null,
             },
           });
-        c.f.set("receipt", digestKey, { hash: bodyKey, result });
+        c.f.set("receipt", receiptKey, { hash: bodyKey, result });
         await c.f.save(
           tx,
-          !saving &&
-            action !== "knowledge.publish" &&
-            !action.startsWith("network.") &&
-            ![
-              "call.begin",
-              "call.end",
-              "chat.send",
-              "internal.send",
-              "internal.read",
-              "internal.create",
-              "internal.move",
-              "chat.read",
-              "room.send",
-              "room.read",
-              "room.mute",
-            ].includes(action),
+          reconciled ||
+            changedTasks ||
+            (!saving &&
+              action !== "knowledge.publish" &&
+              !action.startsWith("network.") &&
+              ![
+                "call.begin",
+                "call.end",
+                "chat.send",
+                "internal.send",
+                "internal.read",
+                "internal.create",
+                "internal.move",
+                "chat.read",
+                "room.send",
+                "room.read",
+                "room.mute",
+              ].includes(action)),
         );
         await c.sys.save(tx, false);
         return { ...result, version: c.f.version };

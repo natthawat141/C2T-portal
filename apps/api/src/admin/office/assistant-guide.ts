@@ -1,3 +1,4 @@
+import { activeDeal } from "@c2t/types/office-work";
 import type {
   AssistantResult,
   OfficeContext,
@@ -92,11 +93,7 @@ export function capabilities(d: OfficeData): AssistantResult {
   );
   const { plans, event, attendance } = draftOptions(a, d.cohort.state);
   const pending = d.people.filter((m) => m.status === "pending").length;
-  const activeDeals = d.deals.filter(
-    (t) =>
-      !t.paused &&
-      !["won", "lost", "withdrawn", "returned", "closed"].includes(t.stage),
-  ).length;
+  const activeDeals = d.deals.filter(activeDeal).length;
   const approved = d.people.some((m) => m.status === "approved");
   const suggestions: WorkKind[] = [
     ...(d.cohort.state === "planning" ? ["course.update" as const] : []),

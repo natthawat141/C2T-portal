@@ -30,6 +30,13 @@ export async function installExtension(db: Database) {
  id TEXT PRIMARY KEY,scope TEXT NOT NULL,caseId TEXT NOT NULL,public INTEGER NOT NULL,
  fileName TEXT NOT NULL,mime TEXT NOT NULL,body BLOB NOT NULL)`;
 }
+
+// A command can change multiple cohorts and system facts in one transaction.
+// Session creation, commands and scheduled writes must use the same lock.
+export async function lockOfficeWrites(tx: Tx) {
+  if (portalDb()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(342781011)`;
+}
+
 export class Facts {
   private rows = new Map<string, Map<string, unknown>>();
   private dirty = new Map<
@@ -37,13 +44,17 @@ export class Facts {
     { kind: string; item: string; value: unknown }
   >();
   private constructor(public scope: string) {}
-  static async load(tx: Tx, scope: string) {
+  // Receipts can contain the result of each past command. Only a replay of
+  // one command needs to read its own receipt, never the entire ledger.
+  static async load(tx: Tx, scope: string, receiptKey = "") {
     const store = new Facts(scope);
     if (portalDb()) {
       const rows = await tx.$queryRaw<
         { kind: string; item: string; body: unknown }[]
       >`
       SELECT kind,item,body FROM "OfficeFact" WHERE scope=${scope}
+      AND kind NOT IN ('internalMessage','internalJob')
+      AND (kind <> 'receipt' OR item=${receiptKey})
       UNION ALL SELECT 'need',item,body FROM "MemberNeed" WHERE scope=${scope}
       UNION ALL SELECT 'deal',item,body FROM "DealOutcome" WHERE scope=${scope}
       UNION ALL SELECT 'income',item,jsonb_build_object('amount',amount,'by',confirmed_by,'at',confirmed_at,'evidence',evidence)
@@ -53,9 +64,78 @@ export class Facts {
     }
     const raw = await tx.$queryRaw<
       { kind: string; item: string; body: string }[]
-    >`SELECT kind,item,body FROM OfficeFact WHERE scope=${scope}`;
+    >`SELECT kind,item,body FROM OfficeFact WHERE scope=${scope}
+      AND kind NOT IN ('internalMessage','internalJob')
+      AND (kind <> 'receipt' OR item=${receiptKey})`;
     for (const r of raw) store.bucket(r.kind).set(r.item, JSON.parse(r.body));
     return store;
+  }
+  // Team history is loaded only for its participants. The team service
+  // still checks current peer and case access before showing or changing it.
+  async loadTeam(
+    tx: Tx,
+    actor: string,
+    kind?: "internalMessage" | "internalJob",
+    items?: string[],
+  ) {
+    if (items?.length === 0) return;
+    const ids = JSON.stringify(items ?? []);
+    const postgres = portalDb();
+    type Row = { kind: string; item: string; body: unknown };
+    const rows = postgres
+      ? await tx.$queryRaw<Row[]>`
+      SELECT kind,item,body FROM "OfficeFact"
+      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"})
+        AND (${!items} OR item IN (SELECT jsonb_array_elements_text(${ids}::jsonb)))
+        AND ${actor} IN (body->>'from',body->>'to')`
+      : await tx.$queryRaw<Row[]>`
+      SELECT kind,item,body FROM OfficeFact
+      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"})
+        AND (${!items} OR item IN (SELECT value FROM json_each(${ids})))
+        AND ${actor} IN (json_extract(body,'$.from'),json_extract(body,'$.to'))`;
+    for (const row of rows)
+      this.bucket(row.kind).set(
+        row.item,
+        postgres ? row.body : JSON.parse(row.body as string),
+      );
+  }
+  // Read only the projections needed for other cohorts in this request.
+  static async courseIndex(
+    tx: Tx,
+    scopes: string[],
+    history: boolean,
+    network: boolean,
+  ) {
+    const stores = new Map(scopes.map((scope) => [scope, new Facts(scope)]));
+    if (!scopes.length) return stores;
+    const ids = JSON.stringify(scopes);
+    const kinds = JSON.stringify([
+      "cohort",
+      "counter",
+      ...(history
+        ? ["event", "paper", "invite", "poll", "pollAnswer", "survey"]
+        : []),
+      ...(network ? ["person", "networkMember"] : []),
+    ]);
+    type Row = { scope: string; kind: string; item: string; body: unknown };
+    const postgres = portalDb();
+    const rows = postgres
+      ? await tx.$queryRaw<Row[]>`
+      SELECT scope,kind,item,CASE WHEN kind='pollAnswer' THEN jsonb_build_object('round',body->>'round') ELSE body END AS body
+      FROM "OfficeFact"
+      WHERE scope IN (SELECT jsonb_array_elements_text(${ids}::jsonb))
+        AND kind IN (SELECT jsonb_array_elements_text(${kinds}::jsonb))`
+      : await tx.$queryRaw<Row[]>`
+      SELECT scope,kind,item,CASE WHEN kind='pollAnswer' THEN json_object('round',json_extract(body,'$.round')) ELSE body END AS body
+      FROM OfficeFact
+      WHERE scope IN (SELECT value FROM json_each(${ids}))
+        AND kind IN (SELECT value FROM json_each(${kinds}))`;
+    for (const row of rows)
+      stores
+        .get(row.scope)
+        ?.bucket(row.kind)
+        .set(row.item, postgres ? row.body : JSON.parse(row.body as string));
+    return stores;
   }
   private bucket(kind: string) {
     let b = this.rows.get(kind);

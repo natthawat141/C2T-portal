@@ -1,6 +1,6 @@
 import { type OfficeAttachment } from "@c2t/types/office";
 import { type Ctx, assert, check, found, uid } from "./facts.js";
-import { type CaseMeta, caseAccess } from "./snapshot.js";
+import { type CaseMeta, caseAccess } from "./case-access.js";
 import { Input } from "./input.js";
 
 // Documents are served through the protected case endpoint. No public share links.

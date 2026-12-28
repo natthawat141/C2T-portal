@@ -32,8 +32,6 @@ import type {
 } from "@c2t/types/office";
 import {
   type Ctx,
-  Facts,
-  meta,
   extra,
   now,
   eventMeta,
@@ -46,23 +44,11 @@ import {
   found,
 } from "./facts.js";
 import { academicWrite, matrix, catalogue } from "./access.js";
-import type { Tx } from "../policy.js";
+import { courseIndex } from "./course-index.js";
 
 import { caseAccess, type CaseMeta } from "./case-access.js";
-export { caseAccess, type CaseMeta } from "./case-access.js";
-export type DealMeta = {
-  need: string;
-  description: string;
-  contactAllowed: boolean;
-  stage?: string;
-  partner?: string;
-  partnerUntil?: string;
-  partnerNote?: string;
-  value?: number;
-  income?: number;
-  loss?: string;
-  closedAt?: string;
-};
+import { publicDeal, type DealMeta } from "./deal-access.js";
+
 export type SurveyMeta = { title: string; question: string; visible: boolean };
 export type PersonalMark = {
   base: number;
@@ -71,29 +57,6 @@ export type PersonalMark = {
   by: string;
   published?: number;
 };
-export async function describe(tx: Tx, f: Facts): Promise<Course> {
-  const c = await tx.cohort.findUniqueOrThrow({
-    where: { id: f.scope },
-    include: {
-      _count: {
-        select: {
-          enrollments: { where: { status: "approved" } },
-          sessions: true,
-        },
-      },
-    },
-  });
-  return {
-    ...meta(f),
-    id: c.id,
-    label: c.label,
-    number: c.number ?? 0,
-    count: c._count.enrollments,
-    events: c._count.sessions,
-    published: c.groupsPublished,
-    version: f.version,
-  };
-}
 const byTime = (a: { at: string }, b: { at: string }) =>
   b.at.localeCompare(a.at);
 function activeCall(c: Ctx, i: Invite) {
@@ -107,21 +70,6 @@ function activeCall(c: Ctx, i: Invite) {
         },
       }
     : {};
-}
-export function publicDeal(
-  a: OfficeContext,
-  meta: DealMeta,
-  owner: string | null,
-  allowedPerson: boolean,
-) {
-  if (a.role === "Y")
-    return (
-      meta.partner === a.id &&
-      !!meta.partnerUntil &&
-      Date.parse(meta.partnerUntil) > Date.now()
-    );
-  if (a.role === "B") return !!owner && owner === a.id;
-  return a.role === "X" || (["R", "L"].includes(a.role) && allowedPerson);
 }
 async function accessDetails(c: Ctx, d: OfficeData) {
   const { tx, sys, a, cohort } = c;
@@ -270,15 +218,18 @@ export async function project(
   const { tx, a, f, cohort, sys } = c;
   const is = (...r: string[]) => r.includes(a.role);
   const can = (key: OfficeContext["pages"][number]) => a.pages.includes(key);
-  const course = await describe(tx, f);
+  const { courses: index, otherCohorts } = await courseIndex(
+    tx,
+    contexts.filter((x) => x.role === a.role),
+    {
+      current: f,
+      history: can("report") && is("X", "V", "L", "P", "D"),
+      network: can("network") && is("X"),
+    },
+  );
+  const course = found(index.get(cohort));
   const courses: Course[] = [];
-  const otherCohorts = new Map<string, Facts>();
-  for (const id of new Set(
-    contexts.filter((x) => x.role === a.role).map((ctx) => ctx.cohort),
-  )) {
-    const facts = id === cohort ? f : await Facts.load(tx, id);
-    const row = id === cohort ? course : await describe(tx, facts);
-    if (is("X") && id !== cohort) otherCohorts.set(id, facts);
+  for (const row of index.values()) {
     if (
       is("M") &&
       (row.scoreMode === "hidden" ||
@@ -1289,6 +1240,7 @@ export async function project(
       new Set(members.filter((m) => m.status === "approved").map((m) => m.id)),
       liveGroups,
       loaded,
+      otherCohorts,
     );
     for (const step of data.insights.journey?.waiting || []) {
       const visible = new Set(

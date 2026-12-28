@@ -2,9 +2,16 @@ import type {
   AssistantStep,
   AssistantThread,
   AssistantTurn,
+  OfficeContext,
   OfficeData,
 } from "@c2t/types/office";
-import { canPlan, workForms, type WorkKind } from "@c2t/types/office-plans";
+import {
+  canPlan,
+  draftOptions,
+  workForms,
+  type WorkKind,
+  type WorkPlan,
+} from "@c2t/types/office-plans";
 import { privateText, type AgentContext } from "./assistant-context.js";
 import { toolsFor, type Tool } from "./assistant-guide.js";
 import { check, assert, now, uid, type Ctx } from "./facts.js";
@@ -55,6 +62,55 @@ export async function appendTurn(
     prompt: entry.prompt,
     answer: entry.answer,
   };
+}
+
+// A provider can take several seconds. Resolve record permissions again after
+// that wait, in the transaction that persists and releases the response.
+export async function checkAssistantTurn(
+  before: OfficeContext,
+  after: OfficeContext,
+  entry: Entry,
+  reload: () => Promise<OfficeData>,
+) {
+  check(
+    after.id === before.id &&
+      after.grant === before.grant &&
+      after.role === before.role &&
+      after.cohort === before.cohort &&
+      before.pages.every((page) => after.pages.includes(page)) &&
+      before.actions.every((action) => after.actions.includes(action)),
+  );
+  const { model, notice, method } = entry.answer;
+  if (entry.room || model || notice || method)
+    check(permitted(await reload(), entry));
+}
+
+// A paused deal or a closed BD contact can remain in the list with a masked
+// name. Do not replay the original name, prompt or notes from an older turn.
+function visibleDeal(d: OfficeData, id: string) {
+  return d.deals.some(
+    (deal) =>
+      deal.id === id &&
+      !deal.paused &&
+      !(d.context.role === "B" && deal.contactAllowed === false),
+  );
+}
+
+function visibleDraft(d: OfficeData, { kind, values }: WorkPlan) {
+  return (
+    visiblePlan(d, kind, values) &&
+    (!values.deal || visibleDeal(d, String(values.deal)))
+  );
+}
+
+function visibleProposal(
+  d: OfficeData,
+  proposal: NonNullable<Entry["answer"]["proposal"]>,
+) {
+  return (
+    draftOptions(d.context, d.cohort.state)[proposal.kind] &&
+    (!proposal.event || d.meetings.some((e) => e.id === proposal.event))
+  );
 }
 
 // A read can happen long after a deal, room or assignment was transferred.
@@ -131,26 +187,14 @@ function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
     return false;
   if (
     answer.preparations?.some(({ plan, proposal }) =>
-      plan
-        ? !visiblePlan(d, plan.kind, plan.values)
-        : !d.context.actions.includes("draft.save") ||
-          !d.context.actions.includes(
-            proposal.kind === "event" ? "event.save" : "attendance.open",
-          ),
+      plan ? !visibleDraft(d, plan) : !visibleProposal(d, proposal),
     )
   )
     return false;
   if (answer.topic && !toolsFor(d.context).some((t) => t.name === answer.topic))
     return false;
-  if (answer.plan && !visiblePlan(d, answer.plan.kind, answer.plan.values))
-    return false;
-  if (answer.proposal && !d.context.actions.includes("draft.save"))
-    return false;
-  if (
-    answer.proposal?.event &&
-    !d.meetings.some((r) => r.id === answer.proposal?.event)
-  )
-    return false;
+  if (answer.plan && !visibleDraft(d, answer.plan)) return false;
+  if (answer.proposal && !visibleProposal(d, answer.proposal)) return false;
   return answer.items.every(({ view, id, event }) => {
     if (view && !d.context.pages.includes(view)) return false;
     if (event && !d.meetings.some((x) => x.id === event)) return false;
@@ -166,13 +210,13 @@ function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
       case "network":
         return d.network?.nodes.some((n) => n.id === id) ?? false;
       case "deals":
-        return d.deals.some((x) => x.id === id);
+        return visibleDeal(d, id);
       case "chats":
         return d.chat?.threads.some((x) => x.id === id);
       case "tasks":
         return d.tasks.some((x) => x.id === id);
       case "cases":
-        return d.cases.some((x) => x.id === id);
+        return d.cases.some((x) => x.id === id && x.canOpen);
       case "needs":
         return d.needs.some((x) => x.id === id);
       case "schedule":
@@ -471,12 +515,7 @@ const captions: Record<AssistantStep, string> = {
 export async function assistantFollowUp(c: Ctx, p: Input) {
   const kind = p.id("kind");
   const proposal = kind === "event" || kind === "attendance";
-  check(
-    proposal
-      ? c.a.actions.includes("draft.save") &&
-          (kind !== "attendance" || c.a.actions.includes("attendance.open"))
-      : canPlan(c.a, kind as WorkKind),
-  );
+  check(proposal ? draftOptions(c.a)[kind] : canPlan(c.a, kind as WorkKind));
   const step = p.one("step", Object.keys(captions) as AssistantStep[]);
   const title = proposal
     ? kind === "event"

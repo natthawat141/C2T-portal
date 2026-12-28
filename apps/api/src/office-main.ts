@@ -8,14 +8,16 @@ import { lstatSync, realpathSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { Database, DatabaseModule } from "./database/database.module.js";
 import { databaseUrl } from "./database/config.js";
-import {
-  OfficeController,
-  scheduled,
-} from "./admin/office/office.controller.js";
+import { OfficeController } from "./admin/office/office.controller.js";
+import { OfficeScheduler } from "./admin/office/scheduler.js";
 import { installExtension } from "./admin/office/facts.js";
 import { seedReview } from "./admin/office/review.seed.js";
 
-@Module({ imports: [DatabaseModule], controllers: [OfficeController] })
+@Module({
+  imports: [DatabaseModule],
+  controllers: [OfficeController],
+  providers: [OfficeScheduler],
+})
 class OfficeReviewModule {}
 async function run() {
   const qa = process.env.C2T_OFFICE_TEST === "disposable";
@@ -27,6 +29,7 @@ async function run() {
   ];
   const path = resolve(".local/office-review.db");
   if (
+    process.env.C2T_POSTGRES_URL ||
     process.env.C2T_OFFICE_REVIEW !== "local-only" ||
     process.env.NODE_ENV !== "development" ||
     databaseUrl() !== "file:" + path ||
@@ -75,19 +78,6 @@ async function run() {
   await seedReview(db);
   await app.listen(port, "127.0.0.1");
   app.enableShutdownHooks();
-  let busy = false;
-  setInterval(async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      for (const row of await db.cohort.findMany({ select: { id: true } }))
-        await db.$transaction((tx) => scheduled(tx, row.id));
-    } catch {
-      console.warn("Will retry scheduled in-app notices next cycle");
-    } finally {
-      busy = false;
-    }
-  }, 30000).unref();
   console.log(
     "C2T Office API · local review on 127.0.0.1:" + port + "/api/v1/office",
   );

@@ -1,6 +1,6 @@
 import type { Journey, Need, OutcomeRow } from "@c2t/types/office";
 import { type Facts, now } from "./facts.js";
-import type { DealMeta } from "./snapshot.js";
+import type { DealMeta } from "./deal-access.js";
 
 type Mark =
   | "reached"

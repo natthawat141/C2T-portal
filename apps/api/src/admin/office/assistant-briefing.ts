@@ -1,3 +1,4 @@
+import { queuePeriod } from "./assistant-period.js";
 import type {
   AssistantResult,
   KnowledgeSection,
@@ -338,13 +339,19 @@ export function officeBriefing(
     )
       return say("งานติดตามดีล", "สิทธิ์นี้เปิดคิวติดตามของ BD ไม่ได้ครับ");
     const missing = /ยังไม่ได้นัด|ไม่มีนัด/.test(q);
-    const deals = followUpDeals(d, missing);
+    const { when, matches } = queuePeriod(q, d.now);
+    const deals = followUpDeals(d, missing).filter(
+      (deal) => missing || matches(deal.due),
+    );
     const title = "งานติดตามดีล · รุ่น " + d.cohort.number;
     if (!deals.length)
-      return say(
-        title,
-        missing ? "ไม่มีดีลรอนัดครั้งถัดไปครับ" : "ไม่มีดีลที่เกินนัดติดตามครับ",
-      );
+      return {
+        ...say(
+          title,
+          missing ? "ไม่มีดีลรอนัดครั้งถัดไปครับ" : when + "ไม่มีดีลที่เกินนัดติดตามครับ",
+        ),
+        topic: "active_deals",
+      };
     const items = deals.slice(0, 5).map((t) => ({
       view: "deals" as const,
       id: t.id,
@@ -357,8 +364,9 @@ export function officeBriefing(
         .filter(Boolean)
         .join(" · "),
     }));
-    const heading = missing ? "ยังไม่ได้นัดติดตาม" : "เกินนัดติดตาม";
+    const heading = missing ? "ยังไม่ได้นัดติดตาม" : when + "เกินนัดติดตาม";
     return {
+      topic: "active_deals",
       ...say(
         title,
         [

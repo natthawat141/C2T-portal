@@ -1,7 +1,8 @@
+import { readNotice } from "./notifications.js";
 import { trackDeal, writeBrief } from "../deal-record.js";
 import { markRequest } from "./business-journey.js";
 import { linkFromChat } from "./direct.js";
-import type { CommandResponse, Invite, Need, Notice } from "@c2t/types/office";
+import type { CommandResponse, Invite, Need } from "@c2t/types/office";
 import type { Input } from "./input.js";
 import {
   type Ctx,
@@ -22,12 +23,8 @@ import {
   callClaim,
   holdsCall,
 } from "./facts.js";
-import {
-  caseAccess,
-  publicDeal,
-  type CaseMeta,
-  type DealMeta,
-} from "./snapshot.js";
+import { caseAccess, type CaseMeta } from "./case-access.js";
+import { publicDeal, type DealMeta } from "./deal-access.js";
 import { sharedAnswer } from "./shared-events.js";
 import { storeCaseFile } from "./attachments.js";
 import { readEvent } from "./programme.js";
@@ -738,16 +735,7 @@ export async function care(
       message: res.rsvp === "waitlist" ? "บันทึกเข้าคิวสำรองแล้ว" : "ยืนยันคำตอบแล้ว",
     };
   }
-  if (key === "member.read") {
-    const n = found(c.f.get<Notice>("notice", p.id()));
-    check(n.person === c.a.id && ["sent", "read"].includes(n.status));
-    c.f.set("notice", n.id, { ...n, status: "read" });
-    if (n.type === "event" && n.event) {
-      const old = findInvite(c, n.event, c.a.id);
-      c.f.set("invite", old.id, { ...old, delivery: "read" });
-    }
-    return { id: n.id, message: "อ่านแล้ว" };
-  }
+  if (key === "member.read") return readNotice(c, p.id());
   if (
     key.startsWith("case.") ||
     ["member.ask", "member.respond", "root.takeover"].includes(key)

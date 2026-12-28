@@ -84,7 +84,12 @@ export function privateText(d: OfficeData, text: string) {
         note(t.instructions) ||
         t.history.some((h) => note(h.reason)),
     ) ||
-    d.cases.some((c) => note(c.description) || c.messages.some(message)) ||
+    d.cases.some(
+      (c) =>
+        (c.canOpen && note(c.subject)) ||
+        note(c.description) ||
+        c.messages.some(message),
+    ) ||
     d.needs.some((n) => note(n.description)) ||
     d.deals.some(
       (t) =>
@@ -102,7 +107,17 @@ export function privateText(d: OfficeData, text: string) {
     d.chat?.threads.some(
       (t) =>
         (t.kind === "direct" && includes(t.name)) ||
-        t.posts.some((p) => p.text.length >= size && message(p)),
+        t.posts.some((p) => {
+          if (p.text.length >= size) return message(p);
+          if (t.kind !== "direct") return false;
+          // A routine acknowledgement must not disable every later Thai
+          // question ending with the same polite particle.
+          return (
+            !/^(?:ครับ|ค่ะ|โอเค|ขอบคุณ|สวัสดี|ok|thanks)(?:ครับ|ค่ะ)?$/.test(
+              compact(p.text),
+            ) && message(p)
+          );
+        }),
     ) ||
     d.network?.nodes.some(
       (n) =>

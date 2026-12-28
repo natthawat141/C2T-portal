@@ -73,6 +73,15 @@ export async function lessonChecks(role) {
   );
   assert(meeting, "fixture must include failed deliveries");
   const event = meeting.id;
+  const original = base.notices.find(
+    (n) => n.person === guest.id && n.event === event && n.type === "event",
+  );
+  assert(original);
+  await guest.cmd("member.read", { id: original.id });
+  const guestDelivery = (data) =>
+    data.invites.find((i) => i.event === event && i.person === guest.id)
+      .delivery;
+  assert.equal(guestDelivery(await p.get()), "read");
   const clk = (h) => new Date(Date.now() + 3600000 * h).toISOString();
   const venue = "โถงทดสอบ ชั้น 2";
   const move = {
@@ -87,13 +96,22 @@ export async function lessonChecks(role) {
     reset: true,
   };
   await p.cmd("course.update", { ...base.cohort, state: "alumni" }, 400);
-  await p.cmd("event.change", move);
+  const changed = await p.cmd("event.change", move);
   const revised = await p.get();
   const announcements = revised.notices.filter(
     (n) => n.type === "change" && n.event === event,
   );
+  assert.equal(changed.count, announcements.length);
+  const replacement = announcements.find((n) => n.person === guest.id);
+  assert(replacement);
+  assert.equal(guestDelivery(revised), "sent");
+  await guest.cmd("member.read", { id: original.id });
+  assert.equal(guestDelivery(await p.get()), "sent");
+  await guest.cmd("member.read", { id: replacement.id });
+  assert.equal(guestDelivery(await p.get()), "read");
   const bounced = announcements.filter((n) => n.status === "failed");
   assert(announcements.length > bounced.length && bounced.length);
+  assert(changed.message.includes("ส่งไม่ถึง " + bounced.length + " คน"));
   assert(bounced.every((n) => n.body.includes(venue)));
   assert(
     !revised.notices.some(

@@ -17,8 +17,9 @@ import type {
   Timeline,
 } from "@c2t/types/office";
 import { type Ctx, type Facts, extra, eventMeta } from "./facts.js";
-import type { DealMeta, CaseMeta } from "./snapshot.js";
-import { readPolls } from "./polls.js";
+import type { DealMeta } from "./deal-access.js";
+import type { CaseMeta } from "./case-access.js";
+import { historicalResponses } from "./polls.js";
 import { finished } from "./follow-ups.js";
 
 type DealFact = {
@@ -482,6 +483,7 @@ export async function insights(
   members: Set<string>,
   live: Map<string, string>,
   membership: Map<string, string>,
+  otherCohorts: Map<string, Facts>,
 ) {
   const { f, a } = c,
     time = Date.parse(d.now);
@@ -553,24 +555,51 @@ export async function insights(
       unit: "คน",
       note: "เฉพาะรอบที่ระบุตัวและปิดแล้ว",
     });
+    const sessions = otherCohorts.size
+      ? await c.tx.programmeSession.findMany({
+          where: { cohortId: { in: [...otherCohorts.keys()] } },
+          select: {
+            id: true,
+            cohortId: true,
+            title: true,
+            startsAt: true,
+            endsAt: true,
+            venue: true,
+            description: true,
+            attendance: { select: { enrollmentId: true, status: true } },
+            round: {
+              select: {
+                eligibleIds: true,
+                state: true,
+                closesAt: true,
+                replies: {
+                  where: { status: "submitted" },
+                  select: { enrollmentId: true },
+                },
+              },
+            },
+          },
+        })
+      : [];
+    const byCourse = new Map<string, typeof sessions>();
+    for (const session of sessions) {
+      const group = byCourse.get(session.cohortId) ?? [];
+      group.push(session);
+      byCourse.set(session.cohortId, group);
+    }
     for (const course of d.courses) {
-      let list = lessons,
-        forms = waves(validPolls);
-      if (course.id !== c.cohort) {
-        const { Facts } = await import("./facts.js");
-        const other = await Facts.load(c.tx, course.id);
-        const ms = await c.tx.programmeSession.findMany({
-          where: { cohortId: course.id },
-        });
-        const marks = await c.tx.classAttendance.findMany({
-          where: { sessionId: { in: ms.map((x) => x.id) } },
-        });
+      let list = lessons;
+      let answers: Scale;
+      const other = otherCohorts.get(course.id);
+      if (other) {
+        const ms = byCourse.get(course.id) ?? [];
         const checked = new Map(
-          marks.map((x) => [x.sessionId + ":" + x.enrollmentId, x.status]),
+          ms.flatMap((e) =>
+            e.attendance.map(
+              (a) => [e.id + ":" + a.enrollmentId, a.status] as const,
+            ),
+          ),
         );
-        const p = (
-          await readPolls({ tx: c.tx, f: other, cohort: course.id })
-        ).filter((p) => eventMeta(other, p.event).state !== "cancelled");
         list = rollups(
           ms.map((e) => ({
             id: e.id,
@@ -586,9 +615,16 @@ export async function insights(
             ...i,
             attendance: checked.get(i.id) || i.attendance,
           })),
-          p,
+          [],
         );
-        forms = waves(p);
+        const totals = historicalResponses(other, ms);
+        answers = { count: totals.completed, base: totals.sent };
+      } else {
+        answers = sum(
+          validPolls.filter((p) => p.status === "closed"),
+          (p) => p.completed,
+          (p) => p.recipients,
+        );
       }
       const mandatory = list.filter((e) => e.required && e.state === "closed");
       history.push({
@@ -602,11 +638,7 @@ export async function insights(
           (r) => r.present,
           (r) => r.eligible,
         ),
-        answers: sum(
-          forms.filter((p) => p.state === "closed"),
-          (r) => r.completed,
-          (r) => r.sent,
-        ),
+        answers,
       });
     }
   }

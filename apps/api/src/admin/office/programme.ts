@@ -1,3 +1,4 @@
+import { notifications } from "./notifications.js";
 import { contactSchema } from "../../validation.js";
 import { sessionImpacts } from "../session-impact.js";
 import { readPolls } from "./polls.js";
@@ -19,7 +20,6 @@ import {
   getPerson,
   assignedTo,
   createInvite,
-  keyFor,
   reassign,
   addHistory,
   Facts,
@@ -33,7 +33,7 @@ import type {
   Post,
 } from "@c2t/types/office";
 import { Input } from "./input.js";
-import type { CaseMeta } from "./snapshot.js";
+import type { CaseMeta } from "./case-access.js";
 import type { Tx } from "../policy.js";
 import { gradebook } from "./gradebook.js";
 export const features = [
@@ -1245,12 +1245,11 @@ async function manageEvent(
     where: { sessionId: id, state: "open" },
     data: { state: cancel ? "closed" : "paused", version: { increment: 1 } },
   });
-  // A retry must use only the latest time/venue. Supersede failed
-  // deliveries before attempting the replacement announcement.
+  // Preserve read receipts, but retire outdated invitations and reminders.
   for (const n of f.list<Notice>("notice")) {
     if (
       n.event === id &&
-      n.status === "failed" &&
+      ["sent", "failed", "scheduled"].includes(n.status) &&
       ["event", "change", "reminder"].includes(n.type)
     )
       f.set("notice", n.id, {
@@ -1259,6 +1258,8 @@ async function manageEvent(
         reason: "มีประกาศใหม่แทนแล้ว",
       });
   }
+  let recipientCount = 0;
+  let failedCount = 0;
   for (const row of rows) {
     stopFollowUps(
       f,
@@ -1267,16 +1268,26 @@ async function manageEvent(
       (t) =>
         t.event === id && ["survey", "attendance", "missed"].includes(t.source),
     );
-    if (cancel || reset)
-      f.set("invite", row.id, {
-        ...row,
+    if (row.shadow && !cancel && !reset) continue;
+    f.set<Invite>("invite", row.id, {
+      ...row,
+      delivery: row.shadow
+        ? row.delivery
+        : row.delivery === "failed"
+          ? "failed"
+          : "sent",
+      ...((cancel || reset) && {
         status: cancel || extra(f, row.person).paused ? "hold" : "due",
         rsvp: cancel ? row.rsvp : "pending",
         answerAt: reset ? undefined : row.answerAt,
         version: row.version + 1,
         updated: now(),
         due: now(),
-      });
+      }),
+    });
+    if (row.shadow) continue;
+    recipientCount++;
+    if (row.delivery === "failed") failedCount++;
     pushNotice(
       f,
       row.person,
@@ -1290,9 +1301,6 @@ async function manageEvent(
         : {},
     );
   }
-  for (const n of f.list<Notice>("notice"))
-    if (n.event === id && n.status === "scheduled")
-      f.set("notice", n.id, { ...n, status: "cancelled" });
   if (remindAt && Date.parse(remindAt) > Date.now())
     for (const row of rows)
       if (!row.shadow && (reset || row.rsvp === "pending"))
@@ -1308,87 +1316,11 @@ async function manageEvent(
         );
   return {
     id,
-    count: rows.length,
-    message: "แจ้งการเปลี่ยนแปลงให้ผู้รับเดิม " + rows.length + " คนแล้ว",
+    count: recipientCount,
+    message:
+      "แจ้งการเปลี่ยนแปลงในระบบแล้ว " +
+      (recipientCount - failedCount) +
+      " คน" +
+      (failedCount ? " · ส่งไม่ถึง " + failedCount + " คน" : ""),
   };
-}
-async function notifications(
-  c: Ctx,
-  key: string,
-  p: Input,
-): Promise<CommandResponse> {
-  const { f, tx, cohort } = c;
-  const ids = p.ids();
-  if (key === "notice.retry") {
-    for (const id of ids) {
-      const n = found(f.get<Notice>("notice", id));
-      check(["event", "announcement", "change", "reminder"].includes(n.type));
-      fresh(n.status === "failed", "บางรายการส่งสำเร็จหรือถูกยกเลิกแล้ว");
-      await getPerson(c, n.person);
-      f.set("notice", id, {
-        ...n,
-        status: "sent",
-        reason: "",
-        at: now(),
-        attempts: n.attempts + 1,
-      });
-      const inv = f.get<Invite>("invite", keyFor(n.event, n.person));
-      if (inv && ["event", "change"].includes(n.type))
-        f.set("invite", inv.id, { ...inv, delivery: "sent" });
-    }
-  } else {
-    check(key === "notice.send");
-    const when = p.date("scheduled", true, true);
-    const recipients = new Set(
-      (await eligibleRoster(tx, cohort, "all")).map((r) => r.id),
-    );
-    assert(
-      ids.every((i) => recipients.has(i)),
-      "รายชื่อผู้รับเปลี่ยน กรุณาตรวจอีกครั้ง",
-    );
-    const title = p.text("title", 160),
-      body = p.text("body", 2000);
-    for (const id of ids)
-      pushNotice(
-        f,
-        id,
-        "announcement",
-        title,
-        body,
-        "",
-        "",
-        when ? { scheduled: when, status: "scheduled", attempts: 0 } : {},
-      );
-  }
-  return {
-    count: ids.length,
-    message: "บันทึกการแจ้งเตือน " + ids.length + " รายการแล้ว",
-  };
-}
-export function deliverDue(f: Facts, active: Set<string>) {
-  let changed = false;
-  for (const n of f.list<Notice>("notice")) {
-    if (
-      n.status !== "scheduled" ||
-      !n.scheduled ||
-      Date.parse(n.scheduled) > Date.now()
-    )
-      continue;
-    const m = n.event ? eventMeta(f, n.event) : undefined;
-    const i = n.event
-      ? f.get<Invite>("invite", keyFor(n.event, n.person))
-      : undefined;
-    const skip =
-      !active.has(n.person) ||
-      (n.type === "reminder" && !!extra(f, n.person).paused) ||
-      (!!m && (m.state !== "published" || !i || i.rsvp !== "pending"));
-    f.set("notice", n.id, {
-      ...n,
-      status: skip ? "cancelled" : "sent",
-      at: now(),
-      attempts: skip ? 0 : n.attempts + 1,
-    });
-    changed = true;
-  }
-  return changed;
 }

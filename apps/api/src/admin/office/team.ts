@@ -131,6 +131,7 @@ export async function projectTeam(
     cases.filter((t) => t.canOpen).map((t) => t.id),
   );
   const me = actorKey(c.a);
+  await c.f.loadTeam(c.tx, me);
   const visible = (item: InternalMessage | BoardJob) => {
     if (item.from !== me && item.to !== me) return false;
     return allowed(peers, item.from === me ? item.to : item.from, item.caseId);
@@ -163,9 +164,11 @@ export async function teamCommand(
   check(c.a.pages.includes("team") && c.a.actions.includes(action));
   const me = actorKey(c.a);
   if (action === "internal.read") {
-    const messages = p
-      .ids("ids", false, 100)
-      .map((id) => c.f.get<InternalMessage>("internalMessage", id));
+    const ids = p.ids("ids", false, 100);
+    await c.f.loadTeam(c.tx, me, "internalMessage", ids);
+    const messages = ids.map((id) =>
+      c.f.get<InternalMessage>("internalMessage", id),
+    );
     const peers = await directory(c, [
       ...new Set(messages.flatMap((m) => (m?.caseId ? [m.caseId] : []))),
     ]);
@@ -177,7 +180,9 @@ export async function teamCommand(
     return { message: "" };
   }
   if (action === "internal.move") {
-    const job = c.f.get<BoardJob>("internalJob", p.id());
+    const id = p.id();
+    await c.f.loadTeam(c.tx, me, "internalJob", [id]);
+    const job = c.f.get<BoardJob>("internalJob", id);
     check(job && (job.from === me || job.to === me));
     const next = p.one("next", ["doing", "done", "cancelled"]);
     const peers = await directory(c, job.caseId ? [job.caseId] : []);
@@ -239,6 +244,7 @@ export async function teamCommand(
     !due || !grant?.validTo || due <= grant.validTo,
     "สิทธิ์ของผู้รับสิ้นสุดก่อนกำหนดงาน",
   );
+  await c.f.loadTeam(c.tx, me, "internalJob");
   fresh(
     !c.f
       .list<BoardJob>("internalJob")

@@ -1,3 +1,5 @@
+import { bangkokDay, queuePeriod } from "./assistant-period.js";
+import { activeDeal } from "@c2t/types/office-work";
 import { officeBriefing } from "./assistant-briefing.js";
 import { advice, providerReads } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
@@ -78,11 +80,6 @@ function match(text: string): Action | undefined {
     return "my_tasks";
   if (/บัญชี|เจ้าหน้าที่|staff|accounts?/i.test(text)) return "staff";
   if (/ทำอะไรได้|สิทธิ์|หน้าที่|permissions?|access/i.test(text)) return "my_scope";
-}
-function bangkokDay(iso: string, offset = 0) {
-  return new Date(Date.parse(iso) + (offset * 24 + 7) * 3_600_000)
-    .toISOString()
-    .slice(0, 10);
 }
 function rate(count: number, base: number) {
   return base ? " (" + ((count * 100) / base).toFixed(1) + "%)" : "";
@@ -285,7 +282,9 @@ export async function assist(
   const last = previous?.topic;
   const repeat =
     last &&
-    ((["my_tasks", "team_workload"].includes(last) &&
+    ((["my_tasks", "team_workload", "open_cases", "active_deals"].includes(
+      last,
+    ) &&
       /วันนี้|พรุ่งนี้|เกิน|เลยนัด|เลยกำหนด|today|tomorrow|overdue/i.test(question)) ||
       (last === "next_events" && /วันนี้|พรุ่งนี้|today|tomorrow/i.test(question)) ||
       (last === "attendance" && /บังคับ/.test(question)) ||
@@ -483,30 +482,16 @@ export async function assist(
     },
   });
 
-  const morning = /เช้านี้/.test(question);
-  const day = /พรุ่งนี้|tomorrow/i.test(question)
-    ? 1
-    : morning || /วันนี้|today/i.test(question)
-      ? 0
-      : undefined;
-  const when = input.beforeToday
-    ? "ค้างจากวันก่อน · "
-    : morning
-      ? "เช้านี้ "
-      : day === 1
-        ? "พรุ่งนี้ "
-        : day === 0
-          ? "วันนี้ "
-          : "";
-  const targetDay = bangkokDay(d.now, day);
-  const sameDay = (iso: string) => {
-    if (input.beforeToday) return bangkokDay(iso) < targetDay;
-    if (day === undefined) return true;
-    return (
-      bangkokDay(iso) === targetDay &&
-      (!morning || Date.parse(iso) < Date.parse(targetDay + "T12:00:00+07:00"))
-    );
-  };
+  const { when, matches, dated } = queuePeriod(
+    question,
+    d.now,
+    input.beforeToday,
+  );
+  const now = Date.parse(d.now);
+  const overdueAt = (due: string | undefined) => !!due && Date.parse(due) < now;
+  const byDue = (x: { due?: string }, y: { due?: string }) =>
+    (x.due ? Date.parse(x.due) : Number.MAX_SAFE_INTEGER) -
+    (y.due ? Date.parse(y.due) : Number.MAX_SAFE_INTEGER);
   switch (action) {
     case "network_lookup": {
       const { line, items } =
@@ -521,10 +506,10 @@ export async function assist(
           (t) =>
             !["done", "cancelled"].includes(t.state) &&
             (action === "team_workload" || t.mine) &&
-            sameDay(t.due),
+            matches(t.due),
         )
-        .sort((x, y) => x.due.localeCompare(y.due));
-      const overdue = open.filter((t) => t.due < d.now);
+        .sort(byDue);
+      const overdue = open.filter((t) => overdueAt(t.due));
       const text =
         when +
         "งานเปิด " +
@@ -551,7 +536,7 @@ export async function assist(
                 t.name +
                 " · " +
                 date(t.due) +
-                (t.due < d.now ? " · เกินนัด" : ""),
+                (overdueAt(t.due) ? " · เกินนัด" : ""),
               view: "tasks",
               id: t.id,
             })),
@@ -569,7 +554,7 @@ export async function assist(
             late: 0,
           };
           row.count++;
-          if (task.due < d.now) row.late++;
+          if (overdueAt(task.due)) row.late++;
           totals.set(key, row);
         }
         return summary(
@@ -606,10 +591,10 @@ export async function assist(
           (t) =>
             t.state !== "resolved" &&
             (!urgent || t.priority === "high") &&
-            (!lateOnly || (!!t.due && t.due < d.now)) &&
-            (day === undefined || (!!t.due && sameDay(t.due))),
+            (!lateOnly || overdueAt(t.due)) &&
+            matches(t.due),
         )
-        .sort((x, y) => (x.due || "z").localeCompare(y.due || "z"));
+        .sort(byDue);
       return summary(
         when +
           "เคส" +
@@ -623,16 +608,19 @@ export async function assist(
           detail:
             (t.ownerName || "ยังไม่มีเจ้าของ") + (t.due ? " · " + date(t.due) : ""),
           view: "cases",
-          id: t.id,
+          id: t.canOpen ? t.id : undefined,
         })),
       );
     }
     case "next_events": {
       const rows = d.meetings
         .filter(
-          (t) => t.state === "published" && t.ends > d.now && sameDay(t.starts),
+          (t) =>
+            t.state === "published" &&
+            Date.parse(t.ends) > now &&
+            matches(t.starts),
         )
-        .sort((x, y) => x.starts.localeCompare(y.starts));
+        .sort((x, y) => Date.parse(x.starts) - Date.parse(y.starts));
       if (
         invitationQuestion(question) &&
         d.context.pages.includes("invitations")
@@ -785,16 +773,18 @@ export async function assist(
       const rows = d.deals
         .filter(
           (t) =>
-            !t.paused &&
-            !["won", "lost", "withdrawn", "closed"].includes(t.stage) &&
-            (day === undefined || (!!t.due && sameDay(t.due))),
+            activeDeal(t) && (!lateOnly || overdueAt(t.due)) && matches(t.due),
         )
-        .sort((x, y) => (x.due || "z").localeCompare(y.due || "z"));
+        .sort(byDue);
       return summary(
         when +
           "มี " +
           rows.length +
-          (day === undefined ? " ดีลที่ยังเปิดอยู่" : " ดีลที่ถึงกำหนดติดตาม"),
+          (lateOnly
+            ? " ดีลที่เกินนัดติดตาม"
+            : !dated
+              ? " ดีลที่ยังเปิดอยู่"
+              : " ดีลที่ถึงกำหนดติดตาม"),
         rows.map((t) => ({
           label: t.topic,
           detail: [t.name, t.next || "รอระบุขั้นตอนต่อไป", t.due && date(t.due)]
