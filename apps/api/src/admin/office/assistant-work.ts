@@ -229,7 +229,7 @@ export function workRequest(
       return reply("รุ่นนี้จบแล้ว", "ตรวจสถานะที่หน้าหลักสูตร หรือระบุเลขรุ่นใหม่ที่ต้องการสร้าง");
   }
   const review = /ดูร่าง|ร่างของฉัน|ร่างรอตรวจ/.test(s);
-  const onlyPublish = publish && !/สร้าง|เพิ่ม|เตรียม|create/i.test(s);
+  const onlyPublish = publish && !/สร้าง|เพิ่ม|เตรียม|ร่าง|create|draft/i.test(s);
   const matching = drafts
     .filter(
       (r) =>
@@ -271,7 +271,7 @@ export function workRequest(
         ids.length ? "ตรวจร่างก่อนยืนยัน" : "ยังไม่มีร่างที่รอตรวจ",
         ids.length
           ? "ตรวจข้อมูลและกดปุ่มของร่างที่ต้องการ ยังไม่มีการเผยแพร่"
-          : "เลือกงานจากเมนูสร้างร่าง หรือพิมพ์สิ่งที่ต้องการให้ช่วยเตรียม",
+          : "พิมพ์สิ่งที่ต้องการให้ช่วยเตรียมได้เลยครับ",
       ),
       reviewDrafts: ids,
     };

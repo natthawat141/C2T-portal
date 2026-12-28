@@ -253,7 +253,51 @@ const verifyAssistant = async (role) => {
     );
   }
   console.log(
-    "PASS · live scope, system instructions and single authorized tool selection, rejected extra arguments, multiple and unavailable tools",
+    "PASS · live scope, system instructions, rejected extra arguments, repeated and unavailable tools",
+  );
+  assert.match((await plan(root, "สวัสดี", models[0])).summary, /สวัสดี/);
+  assert.equal((await plan(root, "วันนี้มีอะไร", models[0])).title, "ภาพรวมวันนี้");
+  const combined = await plan(root, "QA-combine", models[0]);
+  assert.deepEqual(combined.sources, ["team_workload", "open_cases"]);
+  assert.equal(combined.summary, "ดูงานเกินกำหนดก่อนเปิดเคสใหม่");
+  const discuss = async (question, thread, model = models[0]) =>
+    (
+      await rpc(
+        root,
+        "tools/call",
+        { name: "ask_workspace", arguments: { question, model } },
+        200,
+        { ...root.headers, ...(thread && { "x-office-thread": thread }) },
+      )
+    ).result;
+  const discussion = await discuss("QA-brief อยากปรึกษาแผน");
+  const conversation = discussion._meta.thread;
+  assert.match(discussion.structuredContent.summary, /เรื่องการส่งออก/);
+  assert(
+    !(await discuss("QA-LOCAL คุยกับ Chen Wei", conversation)).structuredContent
+      .model,
+  );
+  assert(
+    !(await discuss("QA-LOCAL email@example.test", conversation))
+      .structuredContent.model,
+  );
+  const drafts = (
+    await discuss("QA-bundle ร่างกิจกรรม แบบสอบถาม และประกาศ", conversation)
+  ).structuredContent;
+  assert.equal(drafts.preparations.length, 3);
+  assert.equal(drafts.preparations[0].proposal.title, "Export Club");
+  assert.equal(
+    drafts.preparations[1].plan.values.questions.split("\n").length,
+    2,
+  );
+  assert.deepEqual(drafts.preparations[2].plan.values.ids, []);
+  assert.equal((await root.get()).version, before.version);
+  assert(
+    !(await plan(rm, "QA-bundle ร่างกิจกรรม แบบสอบถาม และประกาศ", models[0]))
+      .preparations,
+  );
+  console.log(
+    "PASS · scoped conversation, advisory planning, protected content, multi-read and three drafts without writes",
   );
   const testDraft = "สร้างกิจกรรม Executive Dinner พรุ่งนี้ 18:00–20:00 ที่ห้องบอลรูม";
   const local = (await plan(root, testDraft)).proposal;
@@ -261,7 +305,7 @@ const verifyAssistant = async (role) => {
   assert.equal(local.venue, "ห้องบอลรูม");
   assert(local.starts.endsWith("T18:00") && local.ends.endsWith("T20:00"));
   assert.equal(
-    (await plan(root, testDraft, models[0])).proposal.title,
+    (await plan(root, testDraft, models[0])).preparations[0].proposal.title,
     "QA Dinner",
   );
   const unsafe = await plan(root, "สร้างกิจกรรม QA-unsafe", models[1]);
@@ -557,7 +601,6 @@ const verifyAssistant = async (role) => {
               .getByText(/งานเปิด .*เกินนัด/)
               .first()
               .waitFor();
-            await pick("Claude Haiku 5.5");
           }
           if (phone) {
             const writer = page.locator(".talk-body textarea");
@@ -596,6 +639,50 @@ const verifyAssistant = async (role) => {
             await page.locator(".talk-stream").getByText(transcript).waitFor();
             await shot("narrow");
             await page.setViewportSize({ width: 1440, height: 900 });
+            await page.goto(address + "?as=root&cohort=c1&view=network");
+            await click("Ask AI");
+            await pick("Claude Haiku 5.5");
+            const prompt = page.getByLabel("ถามผู้ช่วย");
+            const enter = async (text) => {
+              await prompt.fill(text);
+              await prompt.press("Enter");
+              await page.waitForFunction(
+                () =>
+                  document.querySelector(".helper-ask textarea")?.value === "",
+              );
+            };
+            await enter("QA-brief อยากปรึกษาแผน");
+            await panel.getByText(/จับคู่เรื่องการส่งออก/).waitFor();
+            await enter("QA-bundle เตรียมร่างกิจกรรม แบบสำรวจ และประกาศ");
+            await panel.getByText("เตรียมไว้ 3 ร่าง").waitFor();
+            await shot("plan-bundle");
+            const version = (await root.get()).version;
+            await page.setViewportSize({ width: 375, height: 820 });
+            await click("ตรวจร่างกิจกรรม");
+            assert.equal(
+              await panel.getByLabel("ชื่อกิจกรรม").inputValue(),
+              "Export Club",
+            );
+            await click("กลับ");
+            await click("ตรวจร่างแบบสำรวจ");
+            assert.equal(
+              (await panel.getByLabel("คำถามปลายเปิด").inputValue()).split("\n")
+                .length,
+              2,
+            );
+            await shot("plan-survey");
+            await click("กลับไปถาม");
+            await enter("เผยแพร่ประกาศ");
+            await panel
+              .getByRole("button", { name: "เผยแพร่ประกาศ", exact: true })
+              .waitFor();
+            assert(
+              await panel
+                .getByRole("button", { name: "เผยแพร่ประกาศ", exact: true })
+                .isDisabled(),
+            );
+            assert.equal((await root.get()).version, version);
+            await page.setViewportSize({ width: 1400, height: 850 });
             await page.goto(address + "?as=root&cohort=c1&view=report");
             await trigger.waitFor();
             await page.keyboard.press("Control+i");

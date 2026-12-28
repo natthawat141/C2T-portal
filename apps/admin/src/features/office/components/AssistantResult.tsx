@@ -41,7 +41,7 @@ function Brief() {
           {answer.notice} · แสดงผลจากระบบในเครื่อง
         </p>
       )}
-      <h3 className="ask-answer-title">{answer.title}</h3>
+      {answer.title && <h3 className="ask-answer-title">{answer.title}</h3>}
       {answer.overdueOnly && !answer.model ? (
         <p>
           {answer.counts?.[1]?.value
@@ -73,7 +73,9 @@ function Brief() {
             : answer.summary}
         </p>
       )}
-      {answer.model && <small>{model} · ตรวจสอบข้อมูลก่อนนำไปใช้</small>}
+      {answer.model && !answer.conversation && (
+        <small>{model} · ตรวจสอบข้อมูลก่อนนำไปใช้</small>
+      )}
       {answer.method && (
         <small>
           {answer.method === "local-model"

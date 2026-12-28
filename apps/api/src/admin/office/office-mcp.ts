@@ -8,20 +8,10 @@ import type {
   AssistantResult,
   AssistantTurn,
 } from "@c2t/types/office";
-import { draftOptions, workForms } from "@c2t/types/office-plans";
-import { systemPrompt, toolsFor, type Tool } from "./assistant-guide.js";
-import {
-  askOpenRouter,
-  models,
-  routerKey,
-  type Model,
-  type AssistantChoice,
-} from "./openrouter.js";
 
-type Run = (
-  name: Tool,
-  params: { question?: string; room?: string; model?: Model },
-) => Promise<{ result: AssistantResult; totals?: Record<string, string> }>;
+import { systemPrompt, toolsFor, type Tool } from "./assistant-guide.js";
+import { routerKey, models } from "./openrouter.js";
+import { askOpenRouter, type AgentRun } from "./assistant-agent.js";
 
 // An optional loopback model sees only the selected extracts. It receives no
 // tools, session, system notes or authorization data. Output is plain text.
@@ -66,53 +56,11 @@ async function enrich(result: AssistantResult): Promise<AssistantResult> {
   }
 }
 
-// Private chat, CRM records and staff lookups require explicit user intent.
-// The provider receives only static labels, never raw rows or tool results.
-function providerChoices(a: OfficeContext): AssistantChoice[] {
-  const choices: AssistantChoice[] = toolsFor(a)
-    .filter((t) =>
-      [
-        "my_tasks",
-        "team_workload",
-        "next_events",
-        "survey_responses",
-        "open_cases",
-        "active_deals",
-        "attendance",
-        "grades",
-        "my_scope",
-      ].includes(t.name),
-    )
-    .map(({ name, title }) => ({ name, title, read: name }));
-  const { plans, event, attendance } = draftOptions(a);
-  for (const k of plans) {
-    const draft = "ร่าง " + workForms[k].title;
-    choices.push({
-      name: "prepare_" + k.replaceAll(".", "_"),
-      title: draft,
-      draft,
-    });
-  }
-  if (event)
-    choices.push({
-      name: "prepare_event",
-      title: "ร่างกิจกรรม",
-      draft: "ร่างกิจกรรม",
-    });
-  if (attendance)
-    choices.push({
-      name: "prepare_checkin",
-      title: "ร่างเช็กชื่อ",
-      draft: "ร่างรอบเช็กชื่อ",
-    });
-  return choices;
-}
-
 // Stateless per-request registration prevents tools leaking between grants.
 // Existing session, Origin and grant checks are enforced by Office before dispatch.
 export async function serveMcp(
   a: OfficeContext,
-  run: Run,
+  run: AgentRun,
   payload: unknown,
   accept: string,
   saveTurn: (entry: {
@@ -133,13 +81,13 @@ export async function serveMcp(
     const schema =
       name === "ask_workspace"
         ? z.strictObject({
-            question: z.string().trim().min(1).max(400),
+            question: z.string().trim().min(1).max(2000),
             ...(remote ? { model: z.enum(models).optional() } : {}),
           })
         : name === "chat_summary"
           ? z.strictObject({
               room: z.string().regex(/^rm\.[\w.:-]{1,100}$/),
-              question: z.string().trim().min(1).max(400).optional(),
+              question: z.string().trim().min(1).max(2000).optional(),
             })
           : z.strictObject({});
     server.registerTool(
@@ -165,25 +113,14 @@ export async function serveMcp(
             "model" in args &&
             args.model &&
             typeof args.question === "string" &&
-            (!local.result.localOnly ||
-              (local.result.proposal?.kind === "event" &&
-                !local.result.proposal.id)) &&
-            local.totals
+            local.context
               ? await askOpenRouter(
                   args.model,
                   args.question,
-                  local.totals,
-                  local.result,
+                  local,
                   instructions,
-                  local.result.clarify ? providerChoices(a) : [],
-                  async (selected) =>
-                    // Re-open the session and rebuild the projection after the provider call.
-                    (
-                      await run(
-                        selected.read ?? "ask_workspace",
-                        selected.read ? {} : { question: selected.draft },
-                      )
-                    ).result,
+                  a,
+                  run,
                 )
               : await enrich(local.result);
           const turn = await saveTurn({

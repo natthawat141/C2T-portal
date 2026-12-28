@@ -44,7 +44,7 @@ export function Transcript({
           {archive && <time dateTime={at}>{time(at)}</time>}
           {!hidden && <Question prompt={prompt} />}
           <div className="ask-reply">
-            {answer.title !== prompt && (
+            {answer.title && answer.title !== prompt && (
               <Text size="sm" fw={600}>
                 {answer.title}
               </Text>

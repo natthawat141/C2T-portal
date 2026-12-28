@@ -9,8 +9,17 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.redirect, "error");
   assert.equal(options.headers.Authorization, "Bearer qa-placeholder");
   const { model, messages, tools } = JSON.parse(options.body);
-  assert.equal(messages.length, 2);
-  const { question, totals } = JSON.parse(messages[1].content);
+  assert(messages.length >= 2);
+  const { question, totals } = JSON.parse(
+    messages.findLast((m) => m.role === "user").content,
+  );
+  const tool = (name, args = {}) => ({
+    id: "call-" + name,
+    type: "function",
+    function: { name, arguments: JSON.stringify(args) },
+  });
+  const response = (content, tool_calls) =>
+    Response.json({ choices: [{ message: { content, tool_calls } }] });
   assert(
     !/QA-ROOM|rm\.c1|qa-placeholder|Chen Wei|c1-e|@|grant|token/i.test(
       JSON.stringify(messages),
@@ -19,6 +28,57 @@ globalThis.fetch = async (url, options) => {
   assert.equal(messages[0].role, "system");
   assert.match(messages[0].content, /ผู้ช่วยงานหลักสูตร C2T/);
   assert.match(messages[0].content, /ห้ามเขียนหรือตอบแชต/);
+  if (question === "สวัสดี") return response("สวัสดีครับ มีอะไรให้ช่วยครับ");
+  if (question.includes("QA-brief"))
+    return response("ลองจัดช่วงจับคู่เรื่องการส่งออก 20 นาที");
+  if (question === "QA-combine") {
+    if (messages.at(-1).role === "tool") {
+      assert.deepEqual(
+        messages.slice(-2).map((x) => x.tool_call_id),
+        ["call-team_workload", "call-open_cases"],
+      );
+      assert(
+        !/name|member|account|id|label/.test(
+          JSON.stringify(messages.slice(-2).map((x) => x.content)),
+        ),
+      );
+      return response("ดูงานเกินกำหนดก่อนเปิดเคสใหม่");
+    }
+    return response(null, [tool("team_workload"), tool("open_cases")]);
+  }
+  if (question.includes("QA-bundle")) {
+    assert(
+      messages.some(
+        (m) => m.role === "assistant" && m.content.includes("จับคู่เรื่องการส่งออก"),
+      ),
+    );
+    assert(messages.every((m) => !m.content?.includes("QA-LOCAL")));
+    return response(null, [
+      tool("prepare_program", {
+        events: [
+          {
+            title: "Export Club",
+            venue: "Hall",
+            type: "network",
+            starts: "2031-01-15T18:00",
+            ends: "2031-01-15T20:00",
+            description: "จับคู่เรื่องการส่งออก",
+          },
+        ],
+        surveys: [
+          {
+            title: "Export",
+            purpose: "ความสนใจ",
+            questions: ["สนใจตลาดใด", "สนใจอะไรอีก"],
+          },
+        ],
+        announcements: [
+          { title: "Export invite", body: "พบกันในงาน Export Club" },
+        ],
+      }),
+    ]);
+  }
+  if (messages.at(-1).role === "tool") return response("ตรวจข้อมูลแล้ว");
   if (question.startsWith("QA-intent-")) {
     assert(
       tools &&
@@ -38,6 +98,7 @@ globalThis.fetch = async (url, options) => {
         ? "event.publish"
         : "team_workload";
     const call = {
+      id: "qa-call",
       type: "function",
       function: {
         name,
@@ -64,9 +125,9 @@ globalThis.fetch = async (url, options) => {
     );
   if (question === "ทดสอบตัดการเชื่อมต่อ") throw new Error("hidden-body");
   if (question === "ทดสอบไม่มีข้อความ") return Response.json({ choices: [] });
-  if (messages[0].content.includes("แยกข้อมูลกิจกรรม")) {
-    const payload = JSON.parse(messages[1].content);
-    assert.deepEqual(Object.keys(payload).sort(), ["question", "today"]);
+  if (
+    JSON.parse(options.body).tool_choice?.function?.name === "prepare_program"
+  ) {
     const fields = question.includes("QA-unsafe")
       ? { title: "forged", action: "event.publish", id: "foreign" }
       : {
@@ -76,9 +137,7 @@ globalThis.fetch = async (url, options) => {
           ends: "2031-01-15T20:00",
           type: "network",
         };
-    return Response.json({
-      choices: [{ message: { content: JSON.stringify(fields) } }],
-    });
+    return response(null, [tool("prepare_program", { events: [fields] })]);
   }
   const team = Object.hasOwn(totals, "ภาระงานของทีม");
   return Response.json({

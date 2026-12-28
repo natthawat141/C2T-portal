@@ -567,7 +567,13 @@ export type AssistantStep =
   | "wrongCohort"
   | "unsaved"
   | "proposal";
+export type AssistantPreparation =
+  | { plan: import("./office-plans.js").WorkPlan; proposal?: never }
+  | { proposal: NonNullable<AssistantResult["proposal"]>; plan?: never };
 export type AssistantResult = {
+  conversation?: boolean;
+  preparations?: AssistantPreparation[];
+  sources?: string[];
   clarify?: boolean;
   overdueOnly?: boolean;
   suggestDraft?: import("./office-plans.js").WorkKind;
@@ -595,6 +601,7 @@ export type AssistantResult = {
     starts?: string;
     ends?: string;
     type?: string;
+    description?: string;
     map?: string;
     event?: string;
     id?: string;

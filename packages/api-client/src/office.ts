@@ -60,7 +60,7 @@ async function request<T>(
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(protocol ? 45000 : 25000),
     });
   } catch {
     throw new Problem(0, "เชื่อมต่อไม่ได้ ข้อมูลอาจยังไม่ถูกบันทึก กรุณาตรวจแล้วลองอีกครั้ง");

@@ -6,22 +6,23 @@ import {
 } from "@c2t/types/office-plans";
 import { revisePlan } from "../lib/planFields";
 import { WorkEditor, WorkList, type ActivePlan } from "./AssistantWork";
+import { Preparations, type Candidate } from "./AssistantPreparations";
 import { AdminSelect } from "@/components/ui/AdminSelect";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import {
   Group,
-  Menu,
   Text,
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
   Textarea,
 } from "@mantine/core";
 
-import { ChevronDown, ArrowUp } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { DraftList, ProposalEditor, type Proposal } from "./AssistantDrafts";
 import { HistoryPanel, Transcript, Question } from "./AssistantHistory";
 import type {
   AssistantResult,
+  AssistantPreparation,
   AssistantStep,
   AssistantTurn,
 } from "@c2t/types/office";
@@ -33,6 +34,32 @@ import { api } from "../services/http";
 if (import.meta.env.DEV)
   Reflect.set(globalThis, Symbol.for("openui.devtools.autoMount"), true);
 const AssistantResponse = lazy(() => import("./AssistantResult"));
+const kindOf = (r: Candidate) =>
+  r.content.plan?.kind ?? r.content.proposal!.kind;
+function addCandidates(
+  previous: Candidate[],
+  next: AssistantPreparation[],
+  seq: number,
+  prompt: string,
+) {
+  const batch = next.map((content, i) => ({ key: seq + "-" + i, content }));
+  if (!previous.length) return batch;
+  const update = /(ปรับ|แก้|เปลี่ยน|แทน|เมื่อกี้|จากเดิม|revise|change|replace)/i.test(
+    prompt,
+  );
+  if (!update) return [...batch, ...previous];
+  // Replace only unambiguous, untouched proposals. Reviewed or edited data
+  // must not silently change when the model suggests another version.
+  const keep = previous.filter(
+    (r) =>
+      r.done ||
+      r.edited ||
+      previous.filter((x) => kindOf(x) === kindOf(r) && !x.done).length !== 1 ||
+      !batch.some((x) => kindOf(x) === kindOf(r)),
+  );
+  return [...batch, ...keep];
+}
+
 const modelLabels: Record<string, string> = {
   "anthropic/claude-haiku-5.5": "Claude Haiku 5.5",
   "openai/gpt-6-luna": "GPT-6 Luna",
@@ -54,7 +81,15 @@ export default function Workspace({
   const latest = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const [plan, setPlan] = useState<ActivePlan>();
-  const [search, filterMenu] = useState("");
+  const [batch, setBatch] = useState<Candidate[]>([]);
+  const [candidate, setCandidate] = useState<string>();
+  const finishCandidate = (message?: string) => {
+    if (candidate && message)
+      setBatch((rows) =>
+        rows.map((r) => (r.key === candidate ? { ...r, done: message } : r)),
+      );
+    setCandidate(undefined);
+  };
   const [filter, filterDrafts] = useState<string[]>();
   const [publishing, publishReview] = useState(false);
   const [proposal, prepare] = useState<Proposal>();
@@ -127,6 +162,8 @@ export default function Workspace({
   ]);
   function freshChat(next: AssistantTurn[] = []) {
     transcribe(next);
+    setCandidate(undefined);
+    setBatch([]);
     update(undefined);
     fail("");
     ask("");
@@ -141,8 +178,8 @@ export default function Workspace({
     prompt: string,
     apply?: () => void,
     values = plan?.values,
+    kind = plan?.kind || proposal?.kind,
   ) {
-    const kind = plan?.kind || proposal?.kind;
     if (!kind) return;
     wait("กำลังตรวจร่าง…");
     fail("");
@@ -188,9 +225,74 @@ export default function Workspace({
     fail("");
     ask("");
   }
+  function openCandidate(row: Candidate, reviewing = false) {
+    const { proposal: p, plan: w } = row.content;
+    const granted = draftOptions(d.context, d.cohort.state);
+    if (row.done || (w ? !granted.plans.includes(w.kind) : !granted.event))
+      return fail("โปรดตรวจสิทธิ์ก่อนเปิดร่างนี้");
+    setCandidate(row.key);
+    fail("");
+    ask("");
+    review(false);
+    if (w)
+      setPlan({
+        ...(row.edited ?? w),
+        review: reviewing,
+        version: row.edited?.version ?? d.version,
+      });
+    else {
+      prepare(p);
+      publishReview(reviewing);
+      showSource("");
+    }
+  }
   async function run(name: string, title: string, prompt = question.trim()) {
     if (pending || !tools.some((t) => t.name === name)) return;
     if (busy) return;
+    if (
+      !plan &&
+      !proposal &&
+      !list &&
+      batch.length &&
+      /^(?:ช่วย|ขอ|ตรวจร่าง|กด|กรุณา|\s)*(?:เผยแพร่|ยืนยัน|อนุมัติ|ตรวจร่าง|publish|approve)(?:เลย|ร่าง|แบบสำรวจ|ประกาศ|กิจกรรม|แบบสอบถาม|หน่อย|ครับ|ค่ะ|ใน Portal|\s)*$/i.test(
+        prompt,
+      )
+    ) {
+      const kind = /แบบสำรวจ|แบบสอบถาม/.test(prompt)
+        ? "poll.save"
+        : /กิจกรรม/.test(prompt)
+          ? "event"
+          : /ประกาศ/.test(prompt)
+            ? "notice.send"
+            : undefined;
+      const possible = batch.filter(
+        (r) => !r.done && (!kind || kindOf(r) === kind),
+      );
+      if (possible.length === 1) {
+        const match = possible[0]!;
+        return follow(
+          "review",
+          prompt,
+          () => openCandidate(match, true),
+          undefined,
+          kindOf(match),
+        );
+      }
+      if (possible.length > 1)
+        return follow(
+          "review",
+          prompt,
+          () => {
+            update({
+              title: "ตรวจร่างก่อนยืนยัน",
+              summary: "เลือกตรวจทีละรายการได้เลยครับ",
+              items: [],
+            });
+          },
+          undefined,
+          kindOf(possible[0]!),
+        );
+    }
     if (plan || proposal) {
       if (/ทำอะไรได้|ทำได้บ้าง|ทำยังไงต่อ|ช่วยอะไรได้|what can you do/i.test(prompt))
         return follow("help", prompt);
@@ -262,10 +364,20 @@ export default function Workspace({
       );
       transcribe((prev) => [...prev, turn]);
       const result = turn.answer;
+      if (result.preparations?.length) {
+        const ready = result.preparations;
+        setBatch((rows) => addCandidates(rows, ready, turn.seq, prompt));
+      }
       review(false);
       filterDrafts(undefined);
       highlight(undefined);
-      if (result.plan && canPlan(d.context, result.plan.kind)) {
+      if (result.notice && (result.plan || result.proposal)) {
+        update({
+          ...result,
+          title: "ยังไม่ได้เตรียมร่าง",
+          summary: "แก้ข้อความแล้วลองอีกครั้ง หรือเลือกค้นในระบบเท่านั้นเพื่อกรอกข้อมูลเอง",
+        });
+      } else if (result.plan && canPlan(d.context, result.plan.kind)) {
         setPlan({ ...result.plan, review: false, version: d.version });
       } else if (result.reviewDrafts?.length) {
         const ids = result.reviewDrafts;
@@ -320,11 +432,7 @@ export default function Workspace({
           staff: "staff",
         } as Record<string, string>
       )[q.view];
-  const sorted = choices.sort(
-    (a, b) => Number(b.name === contextTool) - Number(a.name === contextTool),
-  );
-  const reads = sorted.filter((t) => t.name !== "my_scope");
-  const pageTool = reads.find((t) => t.name === contextTool);
+  const pageTool = choices.find((t) => t.name === contextTool);
   const chatTool = pageTool?.name === "chat_summary" ? pageTool : undefined;
   const newThread =
     !turns.length &&
@@ -335,89 +443,11 @@ export default function Workspace({
     !list &&
     !answer &&
     !!tools.length;
-  const {
-    event: canEvent,
-    attendance: canRoll,
-    plans,
-  } = draftOptions(d.context, d.cohort.state);
-  const permitted = plans.sort(
-    (a, b) =>
-      Number(workForms[b].view === q.view) -
-      Number(workForms[a].view === q.view),
-  );
-  const matches = (s: string) =>
-    s.toLowerCase().includes(search.trim().toLowerCase());
-  const shown = permitted.filter((k) =>
-    matches(workForms[k].title + " " + links[workForms[k].view][0] + " " + k),
-  );
-  const showRoll = canRoll && matches("ร่างรอบเช็กชื่อ เช็คชื่อ attendance");
-  const showEvent = canEvent && matches("ร่างกิจกรรม ตารางเรียน นัดหมาย event");
-  const canPrepare = canEvent || canRoll || permitted.length > 0;
+  const { plans: permitted } = draftOptions(d.context, d.cohort.state);
   const personal = d.workDrafts.filter((r) => !filter || filter.includes(r.id));
   const total = d.assistantDrafts.length + d.workDrafts.length;
   const startDraft = (prompt: string) =>
     void run("ask_workspace", "กำลังเตรียมร่าง…", prompt);
-  const draftMenu = canPrepare && (
-    <Menu
-      onClose={() => filterMenu("")}
-      position="bottom-start"
-      shadow="sm"
-      width={252}
-    >
-      <Menu.Target>
-        <MantineButton
-          variant="default"
-          rightSection={<ChevronDown size={14} />}
-        >
-          สร้างร่าง
-        </MantineButton>
-      </Menu.Target>
-      <Menu.Dropdown>
-        {permitted.length > 5 && (
-          <Menu.Search
-            placeholder="ค้นหางานที่ให้ร่าง"
-            aria-label="ค้นหางานที่ให้ร่าง"
-            value={search}
-            onChange={(e) => filterMenu(e.currentTarget.value)}
-          />
-        )}
-        <div
-          style={{
-            maxHeight: "min(38dvh, 288px)",
-            overflowY: "auto",
-          }}
-        >
-          {!showEvent && !showRoll && !shown.length && (
-            <Menu.Label>ไม่พบงานนี้ในสิทธิ์ของคุณ</Menu.Label>
-          )}
-          {showEvent && (
-            <Menu.Item onClick={() => prepare({ kind: "event" })}>
-              ร่างกิจกรรม
-            </Menu.Item>
-          )}
-          {showRoll && (
-            <Menu.Item onClick={() => prepare({ kind: "attendance" })}>
-              ร่างรอบเช็กชื่อ
-            </Menu.Item>
-          )}
-          {shown.map((k) => (
-            <Menu.Item
-              key={k}
-              onClick={() =>
-                void run(
-                  "ask_workspace",
-                  "กำลังเตรียมร่าง…",
-                  "ร่าง " + workForms[k].title,
-                )
-              }
-            >
-              {workForms[k].title}
-            </Menu.Item>
-          ))}
-        </div>
-      </Menu.Dropdown>
-    </Menu>
-  );
   const shortcuts = (
     <Group gap="xs" justify="center" className="ask-tools">
       {pageTool && (
@@ -428,7 +458,6 @@ export default function Workspace({
           {pageTool.title}
         </MantineButton>
       )}
-      {draftMenu}
       {!!total && (
         <MantineButton
           variant="default"
@@ -449,21 +478,26 @@ export default function Workspace({
       </MantineButton>
     </Group>
   );
-  const guide = answer?.topic === "my_scope" || answer?.clarify;
+  const guide = answer?.topic === "my_scope";
   const suggested = answer?.suggestDraft;
   const suggestedTitle =
     suggested && permitted.includes(suggested)
       ? workForms[suggested].title
       : undefined;
-  const onlyRead = reads.length === 1 ? reads[0] : undefined;
-  const otherDrafts =
-    canEvent || canRoll || permitted.some((kind) => kind !== suggested);
   const composer = (
     <form
       className="helper-ask"
       onSubmit={(e) => {
         e.preventDefault();
-        if (question.trim()) void run("ask_workspace", "กำลังตรวจข้อมูล…");
+        if (question.trim())
+          void run(
+            "ask_workspace",
+            /ร่าง|เตรียม|สร้าง/.test(question)
+              ? "กำลังเตรียมร่าง…"
+              : model
+                ? "กำลังคิด…"
+                : "กำลังตรวจข้อมูล…",
+          );
       }}
     >
       <div className="ask-input">
@@ -477,7 +511,7 @@ export default function Workspace({
           maxRows={4}
           readOnly={!tools.length || busy || !!pending}
           value={question}
-          maxLength={400}
+          maxLength={2000}
           onChange={(e) => ask(e.target.value)}
           aria-label="ถามผู้ช่วย"
           placeholder={
@@ -542,7 +576,7 @@ export default function Workspace({
       {newThread && shortcuts}
       <small>
         {!proposal && !plan && model
-          ? "ส่งคำถามและยอดรวมผ่าน OpenRouter กรุณาเว้นข้อมูลส่วนบุคคล"
+          ? "OpenRouter ใช้บทสนทนาต่อเนื่องและยอดรวม กรุณาเว้นข้อมูลส่วนบุคคล"
           : "บันทึกประวัติอัตโนมัติและลบไม่ได้"}
       </small>
     </form>
@@ -644,13 +678,23 @@ export default function Workspace({
                       key={plan.kind}
                       thread={thread}
                       plan={plan}
-                      change={setPlan}
+                      change={(next) => {
+                        setPlan(next);
+                        if (candidate)
+                          setBatch((rows) =>
+                            rows.map((r) =>
+                              r.key === candidate ? { ...r, edited: next } : r,
+                            ),
+                          );
+                      }}
                       back={() => {
+                        finishCandidate();
                         setPlan(undefined);
                         ask("");
                         fail("");
                       }}
                       done={(message, turn) => {
+                        finishCandidate("ยืนยันแล้ว");
                         if (turn) transcribe((prev) => [...prev, turn]);
                         setPlan(undefined);
                         review(false);
@@ -672,11 +716,13 @@ export default function Workspace({
                     />
                   ) : proposal ? (
                     <ProposalEditor
-                      key={proposal.id ?? proposal.kind}
+                      key={candidate ?? proposal.id ?? proposal.kind}
+                      preparationKey={candidate}
                       publishing={publishing}
                       source={source}
                       proposal={proposal}
                       back={() => {
+                        finishCandidate();
                         prepare(undefined);
                         ask("");
                         fail("");
@@ -684,6 +730,7 @@ export default function Workspace({
                         showSource("");
                       }}
                       done={(id) => {
+                        finishCandidate("บันทึกร่างแล้ว รอตรวจผู้รับ");
                         showSource("");
                         fail("");
                         publishReview(false);
@@ -721,64 +768,26 @@ export default function Workspace({
                       draft={startDraft}
                     />
                   </Suspense>
-                  {guide && (
+                  {guide && suggestedTitle && (
                     <Group mt="md" gap="xs" className="ask-guide">
-                      {suggestedTitle && (
-                        <MantineButton
-                          onClick={() => startDraft("ร่าง " + suggestedTitle)}
-                        >
-                          {suggested === "deal.work"
-                            ? "ร่างผลดีล"
-                            : suggested === "member.note"
-                              ? "ร่างบันทึก CRM"
-                              : suggested === "member.review"
-                                ? "เตรียมรายชื่อรอตรวจ"
-                                : suggestedTitle}
-                        </MantineButton>
-                      )}
-                      {onlyRead ? (
-                        <MantineButton
-                          variant="default"
-                          onClick={() =>
-                            void run(onlyRead.name, onlyRead.title)
-                          }
-                        >
-                          {onlyRead.name === "active_deals"
-                            ? "ดูข้อมูลดีล"
-                            : onlyRead.title}
-                        </MantineButton>
-                      ) : (
-                        reads.length > 0 && (
-                          <Menu position="bottom-start" width={230}>
-                            <Menu.Target>
-                              <MantineButton
-                                variant="default"
-                                rightSection={<ChevronDown size={14} />}
-                              >
-                                ดูข้อมูล
-                              </MantineButton>
-                            </Menu.Target>
-                            <Menu.Dropdown
-                              mah="45dvh"
-                              style={{ overflowY: "auto" }}
-                            >
-                              {reads.map((t) => (
-                                <Menu.Item
-                                  key={t.name}
-                                  onClick={() => void run(t.name, t.title)}
-                                >
-                                  {t.title}
-                                </Menu.Item>
-                              ))}
-                            </Menu.Dropdown>
-                          </Menu>
-                        )
-                      )}
-                      {otherDrafts && draftMenu}
+                      <MantineButton
+                        onClick={() => startDraft("ร่าง " + suggestedTitle)}
+                      >
+                        {suggested === "deal.work"
+                          ? "ร่างผลดีล"
+                          : suggested === "member.note"
+                            ? "ร่างบันทึก CRM"
+                            : suggested === "member.review"
+                              ? "เตรียมรายชื่อรอตรวจ"
+                              : suggestedTitle}
+                      </MantineButton>
                     </Group>
                   )}
                 </section>
               ) : null}
+              {!editing && !pending && batch.length > 0 && (
+                <Preparations rows={batch} open={openCandidate} />
+              )}
             </div>
           </div>
         </div>

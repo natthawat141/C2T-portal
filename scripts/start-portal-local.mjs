@@ -1,4 +1,6 @@
 import { accessSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Only this entry point registers the synthetic staff directory. The normal
@@ -113,6 +115,18 @@ if (import.meta.main) {
   const port = Number(process.env.PORT ?? 3781);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error("Invalid PORT");
+  // Only the loopback launcher may read the shared developer file. Do not import
+  // the full environment or forward anything to Vite, a test or the browser.
+  const file = resolve("../.env.local");
+  if (
+    process.env.OPENROUTER_API_KEY === undefined &&
+    process.env.open_router_api_key === undefined &&
+    existsSync(file)
+  ) {
+    const local = parseEnv(readFileSync(file, "utf8"));
+    const key = local.OPENROUTER_API_KEY || local.open_router_api_key;
+    if (key?.trim()) process.env.OPENROUTER_API_KEY = key.trim();
+  }
   const app = await createLocalPortal();
   app.enableShutdownHooks();
   await app.listen(port, "127.0.0.1");

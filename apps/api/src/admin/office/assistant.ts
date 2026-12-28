@@ -1,3 +1,4 @@
+import { advice } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
 import { networkMatches } from "./network-search.js";
 import { officialTopics } from "./rooms.js";
@@ -92,15 +93,72 @@ export async function assist(
   const a = c.a;
   const available = toolsFor(a);
   check(available.length);
-  const question = tool === "ask_workspace" ? (input.question ?? "") : "";
+  const question = input.question ?? "";
+  if (
+    tool === "ask_workspace" &&
+    /^(?:สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|สมัสดี|hello|hi|你好)(?:ครับ|ค่า|ค่ะ|คับ|นะ|จ้า|คะ|ผม|แชต|ai|[!?.，。\s])*$/i.test(
+      question,
+    )
+  )
+    return {
+      title: "",
+      summary: "สวัสดีครับ วันนี้อยากให้ผมช่วยคิดหรือเตรียมงานเรื่องไหนครับ",
+      items: [],
+      conversation: true,
+    };
+  if (
+    tool === "ask_workspace" &&
+    /^(?:แล้ว|ช่วย|ดู|บอก|ขอ|สรุป|หน่อย|ตอนนี้|\s)*(?:วันนี้|พรุ่งนี้|today|tomorrow)(?:มี|เรา|ต้อง|ทำ|อะไร|งาน|บ้าง|ไหม|มั้ย|หรือเปล่า|ครับ|คะ|ค่ะ|ล่ะ|นะ|หน่อย|[?？\s])*$/i.test(
+      question,
+    ) &&
+    !input.previous?.topic
+  ) {
+    const scope = (
+      ["next_events", "my_tasks", "open_cases", "active_deals"] as const
+    ).filter(
+      (name) =>
+        available.some((t) => t.name === name) &&
+        (name !== "active_deals" || a.role === "B"),
+    );
+    const results: AssistantResult[] = [];
+    for (const name of scope)
+      results.push(await assist(c, d, name, { question }));
+    const day = /พรุ่งนี้|tomorrow/i.test(question) ? "พรุ่งนี้" : "วันนี้";
+    return {
+      title: "ภาพรวม" + day,
+      sources: scope,
+      summary: results.length
+        ? results.map((r) => r.summary).join("\n")
+        : "ยังไม่มีตารางหรืองานที่เปิดดูได้ในสิทธิ์นี้",
+      items: results.flatMap((r) => r.items.slice(0, 3)),
+      layout: "queue",
+      localOnly: true,
+    };
+  }
   const previous = followable(question) ? input.previous : undefined;
   if (
     tool === "my_scope" ||
-    (asksForGuide(question) &&
+    (tool === "ask_workspace" &&
+      asksForGuide(question) &&
       !/รุ่น\s*(?:ที่)?\s*\d|ลบ|ทัก|ส่งข้อความ|ตอบแช|เขียนแช|พิมพ์แช/i.test(question))
   )
     return capabilities(d);
-  if (question) {
+  if (
+    tool === "ask_workspace" &&
+    advice(question) &&
+    !/แช็?[ทต]|ตอบแทน|ส่งข้อความ|CRM|สรุปห้อง|chat|reply|ลบ|เผยแพร่|อนุมัติ|รุ่น\s*(?:ที่)?\s*\d+/i.test(
+      question,
+    )
+  ) {
+    return {
+      title: "ปรึกษาแผนงาน",
+      summary:
+        "การปรึกษาแผนต้องใช้โมเดลผ่าน OpenRouter ตอนนี้ยังค้นข้อมูลงานและเตรียมร่างจากข้อมูลที่ระบุได้ครับ",
+      conversation: true,
+      items: [],
+    };
+  }
+  if (question && tool === "ask_workspace") {
     const suggested = previous?.suggestDraft;
     if (
       suggested &&
@@ -587,10 +645,15 @@ export async function assist(
     }
     case "active_deals": {
       const rows = d.deals.filter(
-        (t) => !["won", "lost", "withdrawn", "closed"].includes(t.stage),
+        (t) =>
+          !["won", "lost", "withdrawn", "closed"].includes(t.stage) &&
+          (day === undefined || (!!t.due && sameDay(t.due))),
       );
       return summary(
-        "มี " + rows.length + " ดีลที่ยังเปิดอยู่",
+        when +
+          "มี " +
+          rows.length +
+          (day === undefined ? " ดีลที่ยังเปิดอยู่" : " ดีลที่ถึงกำหนดติดตาม"),
         rows.map((t) => ({
           label: t.topic,
           detail: t.next || "รอระบุขั้นตอนต่อไป",

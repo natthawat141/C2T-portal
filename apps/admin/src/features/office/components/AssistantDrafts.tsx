@@ -99,12 +99,14 @@ export function DraftList({
 
 export function ProposalEditor({
   publishing,
+  preparationKey,
   proposal,
   back,
   done,
   source,
 }: {
   source: string;
+  preparationKey?: string;
   publishing: boolean;
   proposal: Proposal;
   back: () => void;
@@ -142,7 +144,9 @@ export function ProposalEditor({
     saved,
   } = useDraft(
     "assistant",
-    proposal.id ? proposal.id + "." + original?.revision : kind,
+    proposal.id
+      ? proposal.id + "." + original?.revision
+      : (preparationKey ?? kind),
     {
       title: original?.title ?? proposal.title ?? "",
       venue: proposal.venue ?? original?.venue ?? "",
@@ -150,7 +154,7 @@ export function ProposalEditor({
       starts: proposal.starts ?? (original ? dateInput(original.starts) : ""),
       ends: proposal.ends ?? (original ? dateInput(original.ends) : ""),
       map: original?.map ?? proposal.map ?? "",
-      description: original?.description ?? "",
+      description: original?.description ?? proposal.description ?? "",
       event:
         original?.event ??
         (events.some((m) => m.id === selected) ? selected! : ""),

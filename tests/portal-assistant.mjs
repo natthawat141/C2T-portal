@@ -80,7 +80,8 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
       );
       await p.locator(".office-main").waitFor();
       await button("Ask AI").click();
-      await button("สร้างร่าง").waitFor();
+      await button("ทำอะไรได้บ้าง").waitFor();
+      assert.equal(await button("สร้างร่าง").count(), 0);
     };
     const first = await root.load();
     assert.equal(first.cohort.state, "planning");
@@ -95,7 +96,8 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await button("เปลี่ยนเป็นโหมดกลางคืน").click();
     await button("ปิดเมนู").click();
     await button("Ask AI").click();
-    await button("สร้างร่าง").waitFor();
+    await button("ทำอะไรได้บ้าง").waitFor();
+    assert.equal(await button("สร้างร่าง").count(), 0);
     const exact = "สร้างหลักสูตร c2t รุ่นที่ 1 ให้หน่อย";
     const history = pane.locator(".ask-history");
     const handle = pane.getByRole("separator", { name: "ปรับความกว้าง Ask AI" });
@@ -116,9 +118,8 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
       .getByRole("button", { name: "ตั้งค่าหลักสูตรและรุ่น", exact: true })
       .waitFor();
     await shot("guide");
-    await pane.getByRole("button", { name: "ดูข้อมูล", exact: true }).click();
-    await p.getByRole("menuitem", { name: "ภาระงานของทีม" }).waitFor();
-    await p.keyboard.press("Escape");
+    assert.equal(await button("ดูข้อมูล").count(), 0);
+    assert.equal(await button("สร้างร่าง").count(), 0);
     await ask("เริ่มเลย");
     await button("บันทึกร่าง").waitFor();
     assert.deepEqual(writes, []);
@@ -247,7 +248,8 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     assert.equal(await history.locator("article").count(), 6);
     await button("กลับไปแชต").click();
     await button("แชตใหม่").click();
-    await button("สร้างร่าง").waitFor();
+    await button("ทำอะไรได้บ้าง").waitFor();
+    assert.equal(await button("สร้างร่าง").count(), 0);
     await shot("wide-start");
     await ask("คุณช่วยผมทำอะไรได้บ้างตอนนี้");
     await pane.locator(".ask-guide").waitFor();
@@ -272,11 +274,12 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
       "New course saved and confirmed on desktop without copying members",
     );
     await open(375);
-    await button("สร้างร่าง").click();
-    await p.getByRole("menuitem", { name: "เพิ่มสมาชิก", exact: true }).waitFor();
-    await p.getByLabel("ค้นหางานที่ให้ร่าง").fill("สมาชิก");
+    await ask("สวัสดี");
+    await pane.locator(".ask-answer").getByText(/สวัสดี/).waitFor();
+    await ask("วันนี้มีอะไร");
+    await pane.locator(".ask-answer").getByText("ภาพรวมวันนี้").waitFor();
     await shot("commands");
-    await p.getByRole("menuitem", { name: "เพิ่มสมาชิก", exact: true }).click();
+    await ask("ร่างเพิ่มสมาชิก");
     await button("บันทึกร่าง").waitFor();
     await shot("member");
     await button("กลับไปถาม").click();

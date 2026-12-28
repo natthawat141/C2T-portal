@@ -5,6 +5,7 @@ import type {
   OfficeData,
 } from "@c2t/types/office";
 import { canPlan, workForms, type WorkKind } from "@c2t/types/office-plans";
+import { privateText, type AgentContext } from "./assistant-context.js";
 import { toolsFor, type Tool } from "./assistant-guide.js";
 import { check, assert, now, uid, type Ctx } from "./facts.js";
 import { Input } from "./input.js";
@@ -70,6 +71,21 @@ function permitted(d: OfficeData, { tool, room, answer }: Entry) {
         t.id === room &&
         t.kind === "direct" &&
         (d.context.role === "X" || !t.restricted),
+    )
+  )
+    return false;
+  if (
+    answer.sources?.some((n) => !toolsFor(d.context).some((t) => t.name === n))
+  )
+    return false;
+  if (
+    answer.preparations?.some(({ plan, proposal }) =>
+      plan
+        ? !visiblePlan(d, plan.kind, plan.values)
+        : !d.context.actions.includes("draft.save") ||
+          !d.context.actions.includes(
+            proposal.kind === "event" ? "event.save" : "attendance.open",
+          ),
     )
   )
     return false;
@@ -177,12 +193,25 @@ function snapshot(d: OfficeData, row: Row): AssistantTurn {
   // Old answers are inert snapshots. Never return a live confirmation, draft
   // id, recipient list for submission, or actionable navigation from storage.
   const detail = describeDraft(a.plan?.values ?? a.proposal, !!a.proposal);
+  const descriptions =
+    a.preparations?.map(({ plan, proposal }) =>
+      plan
+        ? [
+            describeDraft(plan.values),
+            plan.values.questions || plan.values.body,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : [describeDraft(proposal, true), proposal.description]
+            .filter(Boolean)
+            .join("\n"),
+    ) ?? [];
   return {
     ...base,
     prompt,
     answer: {
       title: a.title,
-      summary: [a.summary, detail].filter(Boolean).join("\n"),
+      summary: [a.summary, detail, ...descriptions].filter(Boolean).join("\n"),
       model: a.model,
       notice: a.notice,
       method: a.method,
@@ -193,6 +222,73 @@ function snapshot(d: OfficeData, row: Row): AssistantTurn {
         metric,
       })),
     },
+  };
+}
+
+// Carry forward only free conversation and content generated in this thread
+// by the provider. Old local questions, tool results, record ids and controls
+// must never enter the model context, including after a change of permission.
+export async function agentContext(
+  c: Ctx,
+  d: OfficeData,
+  thread?: string,
+): Promise<AgentContext> {
+  const { id, grant, role } = c.a;
+  const history: AgentContext["history"] = [];
+  if (thread) {
+    const rows = await c.tx.$queryRaw<Row[]>`SELECT entry FROM "AssistantTurn"
+    WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+    AND role_key=${role} AND thread=${thread}
+    ORDER BY seq DESC LIMIT 8`;
+    check(rows.length);
+    for (const row of rows.reverse()) {
+      const entry = JSON.parse(row.entry) as Entry;
+      const a = entry.answer;
+      if (!permitted(d, entry)) {
+        history.length = 0;
+        continue;
+      }
+      if (
+        !a.model ||
+        !a.conversation ||
+        a.items.length ||
+        a.topic ||
+        a.sources?.length
+      )
+        continue;
+      const notes = a.preparations?.map(({ plan, proposal }) =>
+        plan
+          ? {
+              type: plan.kind,
+              title: plan.values.title,
+              questions: plan.values.questions,
+              body: plan.values.body,
+              purpose: plan.values.purpose,
+            }
+          : {
+              type: proposal.kind,
+              title: proposal.title,
+              venue: proposal.venue,
+              starts: proposal.starts,
+              ends: proposal.ends,
+              description: proposal.description,
+            },
+      );
+      const content = [a.summary, notes && JSON.stringify(notes)]
+        .filter(Boolean)
+        .join("\n")
+        .slice(0, 2800);
+      if (privateText(d, entry.prompt + " " + content)) continue;
+      history.push(
+        { role: "user", content: entry.prompt.slice(0, 1600) },
+        { role: "assistant", content },
+      );
+    }
+  }
+  return {
+    history,
+    today: new Date(Date.parse(d.now) + 7 * 3600000).toISOString().slice(0, 10),
+    state: d.cohort.state,
   };
 }
 
@@ -290,7 +386,7 @@ export async function assistantFollowUp(c: Ctx, p: Input) {
     );
   }
   return appendTurn(c, p.id("thread", true), {
-    prompt: p.text("prompt", 400),
+    prompt: p.text("prompt", 2000),
     answer: {
       title,
       summary: [captions[step], detail].filter(Boolean).join("\n"),

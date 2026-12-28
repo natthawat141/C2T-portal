@@ -50,11 +50,13 @@ import {
   type StaffVerifier,
 } from "./staff-auth.js";
 import { followable } from "./assistant-guide.js";
+import { privateText, canDiscuss } from "./assistant-context.js";
 import { assist, assistantTotals } from "./assistant.js";
 import {
   appendTurn,
   assistantHistory,
   conversationHint,
+  agentContext,
   assistantFollowUp,
 } from "./assistant-history.js";
 import { serveMcp } from "./office-mcp.js";
@@ -683,11 +685,14 @@ export class OfficeController {
           const result = await assist(c, data, name, { ...args, previous });
           return {
             result,
-            totals: args.model
-              ? result.localOnly
-                ? {}
-                : assistantTotals(result)
-              : undefined,
+            totals: assistantTotals(result),
+            context:
+              args.model &&
+              args.question &&
+              canDiscuss(result) &&
+              !privateText(data, args.question)
+                ? await agentContext(c, data, thread)
+                : undefined,
           };
         }, txOptions),
       raw,
