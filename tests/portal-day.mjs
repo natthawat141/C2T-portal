@@ -348,12 +348,33 @@ export async function rehearse({ url, rootEmail }) {
     await btn(root, "รับสาย");
     await btn(root, "เข้าร่วม");
     await shot(root, "root-call");
+    // Hold the response until Root has switched views to exercise a slow save.
+    const release = Promise.withResolvers();
+    await root.route(
+      "**/actions/call.log",
+      async (route) => {
+        const response = await route.fetch();
+        await release.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
     const called = root.waitForResponse((r) =>
       r.url().endsWith("/actions/call.log"),
     );
     await btn(root, /^บันทึก(ผล$|และไปคนถัดไป)/);
+    try {
+      await root.locator(".office-main[aria-busy=true]").waitFor();
+      await nav(root, "attendance");
+      await root
+        .locator('[data-tour-nav="attendance"][aria-current="page"]')
+        .waitFor();
+    } finally {
+      release.resolve();
+    }
     assert.ok((await called).ok());
-    await nav(root, "attendance");
+    await root.locator(".office-main[aria-busy=false]").waitFor();
+    assert.equal(new URL(root.url()).searchParams.get("view"), "attendance");
     await txt(root, lesson);
     await btn(root, "เปิดเช็กชื่อ");
     await ok(root, "เปิดรอบ");

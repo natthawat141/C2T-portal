@@ -1,6 +1,6 @@
 import { AdminDate } from "@/components/ui/AdminDate";
 import { Discussion } from "./Chat";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Checkbox,
   Popover,
@@ -471,6 +471,14 @@ function Contact({
   const calling = !!i.working?.mine;
   const occupied = !!i.working && !calling;
   const [error, setError] = useState("");
+  // A save can finish after the operator opens a different person or page.
+  const stillViewing = useRef(true);
+  useLayoutEffect(() => {
+    stillViewing.current = true;
+    return () => {
+      stillViewing.current = false;
+    };
+  }, []);
   const draft = useDraft("call", i.id, {
     version: i.version,
     note: "",
@@ -533,7 +541,7 @@ function Contact({
     );
     if (result) {
       draft.reset();
-      onNext();
+      if (stillViewing.current) onNext();
     }
   }
   const profile = () => go({ view: "members", id: m.id });
