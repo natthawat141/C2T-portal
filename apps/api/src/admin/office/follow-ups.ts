@@ -152,7 +152,7 @@ function revised(
   reason: string,
   fields: Partial<FollowUp>,
 ) {
-  const at = now();
+  const at = fields.ended ?? now();
   const next = { ...job, ...fields, updated: at, version: job.version + 1 };
   next.history = [
     ...job.history,
@@ -395,14 +395,20 @@ export async function reconcileRequests(c: Pick<Ctx, "f" | "tx" | "cohort">) {
       );
     } else {
       const poll = polls.find((p) => p.id === job.ref);
-      if (
+      const awaitingReply =
         poll &&
         !poll.confidential &&
-        poll.status === "open" &&
         poll.eligible?.includes(job.person) &&
-        !poll.answers.some((a) => a.person === job.person)
-      )
-        continue;
+        !poll.answers.some((a) => a.person === job.person);
+      if (awaitingReply && poll.status === "open") continue;
+      // The projection and the later scheduler/command must agree on the
+      // time a deadline elapsed. Other cancellations happen at processing time.
+      const timedOut =
+        awaitingReply &&
+        poll.status === "closed" &&
+        Date.parse(poll.deadline) <= Date.now() &&
+        eventMeta(c.f, poll.event).state !== "cancelled" &&
+        (poll.legacy || c.f.get<Survey>("poll", poll.id)?.status === "open");
       revised(
         c.f,
         job,
@@ -411,7 +417,7 @@ export async function reconcileRequests(c: Pick<Ctx, "f" | "tx" | "cohort">) {
         "รอบสำรวจพักรับ ปิดแล้ว หรือไม่ต้องตามคำตอบแล้ว",
         {
           state: "cancelled",
-          ended: now(),
+          ended: timedOut ? poll.deadline : now(),
           offered: undefined,
           offeredDue: undefined,
         },

@@ -15,6 +15,7 @@ import {
   courseDefaults,
   installExtension,
 } from "../src/admin/office/facts.js";
+import { reconcileRequests } from "../src/admin/office/follow-ups.js";
 import { historicalResponses, readPolls } from "../src/admin/office/polls.js";
 
 const directory = mkdtempSync(join(tmpdir(), "c2t-office-projection-"));
@@ -223,4 +224,56 @@ test("team facts stay out of ordinary loads and match the participant, cohort an
   await command.loadTeam(db, me, "internalMessage", ["incoming", "hidden"]);
   assert.deepEqual(command.list("internalMessage"), [{ from: other, to: me }]);
   assert.deepEqual(command.list("internalJob"), []);
+});
+
+test("expired survey projections and the next command agree on the closure timestamp", async () => {
+  const cohort = "c4";
+  await db.cohort.create({ data: { id: cohort, label: "Test 4", number: 4 } });
+  const seed = await Facts.load(db, cohort);
+  const deadline = new Date(Date.now() - 60000).toISOString();
+  for (const id of ["expired", "manual"]) {
+    seed.set("poll", id, {
+      id,
+      event: "e",
+      status: id === "expired" ? "open" : "closed",
+      eligible: ["student"],
+      publishedAt: "2020-01-01",
+      deadline,
+    });
+    seed.set("follow", id, {
+      id,
+      source: "survey",
+      person: "student",
+      ref: id,
+      state: "pending",
+      version: 1,
+      history: [],
+    });
+  }
+  await seed.save(db);
+  function checkTimes(f: Facts) {
+    const row = f.get<{
+      ended: string;
+      updated: string;
+      history: { at: string }[];
+    }>("follow", "expired");
+    assert.equal(row?.ended, deadline);
+    assert.equal(row?.updated, deadline);
+    assert.equal(row?.history[0]?.at, deadline);
+    assert.notEqual(
+      f.get<{ ended: string }>("follow", "manual")?.ended,
+      deadline,
+    );
+  }
+  for (let i = 0; i < 2; i++) {
+    const f = await Facts.load(db, cohort);
+    assert(await reconcileRequests({ tx: db, f, cohort }));
+    checkTimes(f);
+  }
+  await controller.command(cohort, "course.features", req, "root:c4", {
+    version: seed.version,
+    request: randomUUID(),
+    data: { features: ["scores"] },
+  });
+  checkTimes(await Facts.load(db, cohort));
 });
