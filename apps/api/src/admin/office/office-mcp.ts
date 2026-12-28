@@ -85,7 +85,14 @@ export async function serveMcp(
             question: z.string().trim().min(1).max(2000),
             screen: z
               .strictObject({
-                view: z.enum(["deals", "members", "schedule", "tasks"]),
+                view: z.enum([
+                  "deals",
+                  "members",
+                  "schedule",
+                  "tasks",
+                  "work",
+                  "knowledge",
+                ]),
                 id: z.string().regex(/^[\w.:-]{1,100}$/),
               })
               .optional(),

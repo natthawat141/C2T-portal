@@ -65,7 +65,12 @@ type Output = {
 };
 export type AgentRun = (
   name: Tool,
-  args: { question?: string; room?: string; model?: Model },
+  args: {
+    question?: string;
+    room?: string;
+    model?: Model;
+    screen?: import("./assistant-screen.js").Screen;
+  },
 ) => Promise<Output>;
 type Choice = {
   name: string;

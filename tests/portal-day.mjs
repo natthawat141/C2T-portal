@@ -70,12 +70,10 @@ export async function rehearse({ url, rootEmail }) {
     await p.locator("input[type=password]").waitFor();
     await p.locator("button[type=submit]").click();
     if (member) await p.waitForURL("**/home");
-    else
-      await p
-        .locator(".work-home")
-        .or(p.getByText("ยังไม่มีดีลในขอบเขตนี้", { exact: true }))
-        .first()
-        .waitFor();
+    else {
+      await p.locator(".work-home").waitFor();
+      assert.equal(new URL(p.url()).searchParams.get("view"), "work");
+    }
     return p;
   };
   let step = "Root setup";
@@ -551,6 +549,12 @@ export async function rehearse({ url, rootEmail }) {
       login("a@c2t.test", false, 390),
       login("b@c2t.test"),
     ]);
+    for (const page of [a, b]) {
+      await shot(page, page === a ? "bd-home-mobile" : "bd-home-desktop");
+      await nav(page, "deals");
+      await page.waitForURL((u) => u.searchParams.get("view") === "deals");
+      await waitText(page, "ยังไม่มีดีลในขอบเขตนี้");
+    }
     await btn(rm, "ขออนุญาตส่งต่อ");
     await input(rm, 0).click();
     await rm.getByRole("option", { name: "บีดี เอ" }).waitFor();

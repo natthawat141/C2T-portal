@@ -1,0 +1,930 @@
+// The caller supplies only the server projection of the active grant. These
+// labels and links are for the person looking at Home, never a provider payload.
+import type { Deal, OfficeData, PageKey, TaskRow } from "./office.js";
+
+export type WorkTarget = {
+  view: PageKey;
+  tab?: string;
+  id?: string;
+  event?: string;
+  filter?: string;
+};
+
+export type WorkItem = {
+  label: string;
+  count: number;
+  unit: string;
+  priority: number;
+  to: WorkTarget;
+  detail: string;
+  action: string;
+};
+
+const day = new Intl.DateTimeFormat("th-TH-u-ca-gregory", {
+  timeZone: "Asia/Bangkok",
+  day: "numeric",
+  month: "short",
+});
+const time = new Intl.DateTimeFormat("th-TH", {
+  timeZone: "Asia/Bangkok",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dateTime = (iso: string) =>
+  iso ? day.format(Date.parse(iso)) + " " + time.format(Date.parse(iso)) : "—";
+const thaiDay = (t: string) =>
+  new Date(Date.parse(t) + 25200000).toISOString().slice(0, 10);
+export const closed = (r: TaskRow) =>
+  r.state === "done" || r.state === "cancelled";
+export const requested = (r: TaskRow) =>
+  !closed(r) && r.history.at(-1)?.action === "ขอความคืบหน้า";
+export function taskTests(
+  now: string,
+): Record<string, (r: TaskRow) => boolean> {
+  const due = (r: TaskRow) =>
+    r.state !== "cancelled" && Date.parse(r.firstDue) <= Date.parse(now);
+  return {
+    open: (r) => !closed(r),
+    pending: (r) => r.state === "pending" || (!!r.offered && !r.mine),
+    member: (r) => r.state === "waiting" && r.waitingFor === "member",
+    team: (r) => r.state === "waiting" && r.waitingFor === "team",
+    today: (r) => !closed(r) && thaiDay(r.due) === thaiDay(now),
+    upcoming: (r) =>
+      !closed(r) &&
+      r.due > now &&
+      thaiDay(r.due) > thaiDay(now) &&
+      r.state !== "pending" &&
+      !r.offered &&
+      !!r.owner,
+    overdue: (r) => !closed(r) && r.due < now,
+    waiting: (r) => r.state === "waiting",
+    returned: (r) => r.state === "returned" || (!r.owner && !closed(r)),
+    done: (r) => r.state === "done",
+    cancelled: (r) => r.state === "cancelled",
+    all: () => true,
+    requested,
+    onTime: (r) =>
+      due(r) && r.state === "done" && !!r.ended && r.ended <= r.firstDue,
+    lateFinish: (r) =>
+      due(r) && r.state === "done" && !!r.ended && r.ended > r.firstDue,
+    dueOpen: (r) => due(r) && !closed(r),
+  };
+}
+
+export const missingReceipt = (r: Deal) =>
+  !r.paused && r.stage === "won" && r.income === undefined;
+
+function assignment(t: TaskRow) {
+  const records = [...t.history].reverse();
+  if (t.offeredToMe)
+    return records.find((h) => h.action.startsWith("ขอโอนให้ "))?.by;
+  // A hand-off changes the owner only after the recipient accepts. Do not
+  // present that recipient, or a later editor, as the person who assigned it.
+  const change = records.find(
+    (h) =>
+      ["มอบหมาย", "โอนงาน", "รับช่วงงาน"].includes(h.action) &&
+      h.owner === t.owner,
+  );
+  if (change?.action === "รับช่วงงาน")
+    return records.find(
+      (h) => h.at <= change.at && h.action.startsWith("ขอโอนให้ "),
+    )?.by;
+  return change?.by;
+}
+
+function activeDeal(t: Deal) {
+  return !t.paused && ["new", "contacted", "negotiating"].includes(t.stage);
+}
+const age = (at: string, now: number) => {
+  const hrs = Math.max(0, Math.floor((now - Date.parse(at)) / 3600000));
+  return hrs >= 24
+    ? Math.floor(hrs / 24) + " วัน"
+    : hrs
+      ? hrs + " ชม."
+      : "ไม่ถึง 1 ชม.";
+};
+const unassigned = (d: OfficeData) =>
+  d.people.filter((p) => p.status === "approved" && !p.owner);
+const rootCoversAll = (d: OfficeData) =>
+  !!d.cohort.operationsOwner && !d.staff.some((s) => s.role === "R");
+const canSeeDealQueue = (d: OfficeData) =>
+  d.context.actions.includes("deal.transfer") || d.context.role === "B";
+const overdue = (t: Deal, now: number) =>
+  activeDeal(t) && !!t.due && Date.parse(t.due) < now;
+export function followUpDeals(d: OfficeData, missing: boolean) {
+  if (!d.context.pages.includes("deals") || !canSeeDealQueue(d)) return [];
+  if (missing)
+    return d.deals.filter(
+      (t) =>
+        !t.paused && !["won", "lost", "withdrawn"].includes(t.stage) && !t.due,
+    );
+  const now = Date.parse(d.now);
+  return d.deals
+    .filter((t) => overdue(t, now))
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+export const lateBy = (due: string, now: string) => age(due, Date.parse(now));
+const nextAppointment = (d: OfficeData, now: number) =>
+  d.deals
+    .filter((t) => activeDeal(t) && t.due && Date.parse(t.due) >= now)
+    .sort((a, b) => a.due.localeCompare(b.due))[0];
+const teamQueue = (d: OfficeData) =>
+  d.team?.jobs.filter(
+    (j) =>
+      j.to === d.team?.me && (j.state === "pending" || j.state === "doing"),
+  ) ?? [];
+export function workItems(d: OfficeData, portal: boolean) {
+  const tasks: WorkItem[] = [];
+  const can = (key: string) => d.context.actions.includes(key);
+  const add = (
+    priority: number,
+    label: string,
+    detail: string,
+    count: number,
+    unit: string,
+    action: string,
+    to: WorkTarget,
+  ) => {
+    if (count && d.context.pages.includes(to.view))
+      tasks.push({ priority, label, detail, count, unit, action, to });
+  };
+  if (portal && d.context.role === "X" && d.cohort.state !== "alumni") {
+    if (!d.cohort.starts)
+      add(
+        1,
+        "ตั้งค่ารุ่นแรก",
+        "กำหนดชื่อหลักสูตร วันเรียน และจำนวนที่รับ",
+        1,
+        "รุ่น",
+        "ตั้งค่ารุ่น",
+        { view: "cohorts", tab: "manage" },
+      );
+    if (!d.people.length)
+      add(1, "เพิ่มสมาชิกรุ่นนี้", "นำรายชื่อที่ยืนยันแล้วเข้าทะเบียน", 1, "รุ่น", "เปิดทะเบียน", {
+        view: "members",
+      });
+  }
+  const now = Date.parse(d.now);
+  const tests = taskTests(d.now);
+  const my = !can("task.move");
+  function addTasks(tab: string, label: string, priority: number) {
+    const jobs = d.tasks
+      .filter(tests[tab]!)
+      .sort((a, b) => a.due.localeCompare(b.due));
+    if (!jobs.length) return;
+    const first = jobs[0]!;
+    const by = my && assignment(first);
+    add(
+      priority,
+      label,
+      [
+        first.name,
+        first.subject,
+        dateTime((first.offeredToMe && first.offeredDue) || first.due),
+        by && "มอบโดย " + by,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      jobs.length,
+      "งาน",
+      my ? "เริ่มงาน" : "ตรวจงาน",
+      { view: "tasks", tab, id: my ? first.id : undefined },
+    );
+  }
+  if (!my) addTasks("returned", "งานรอจัดผู้รับผิดชอบ", 0);
+  if (my) addTasks("requested", "หัวหน้าขอความคืบหน้า", 0);
+  addTasks("overdue", "งานติดตามเกินกำหนด", 0);
+  addTasks("pending", my ? "รอคุณรับงาน" : "ผู้รับยังไม่ยืนยัน", 1);
+  addTasks("today", "ครบกำหนดวันนี้", 1);
+  addTasks("upcoming", "งานติดตามวันถัดไป", 2);
+  if (d.team) {
+    const jobs = teamQueue(d).sort((a, b) =>
+      (a.due || "z").localeCompare(b.due || "z"),
+    );
+    const next = jobs[0];
+    if (next) {
+      const overdueJobs = jobs.filter((j) => j.due && Date.parse(j.due) < now);
+      const sender = d.team.peers.find((p) => p.id === next.from);
+      add(
+        overdueJobs.length ? 0 : 1,
+        "งานที่ทีมมอบให้",
+        [
+          sender && "มอบโดย " + sender.name,
+          next.due && "นัดแรก " + dateTime(next.due),
+          overdueJobs.length ? "เกินกำหนด " + overdueJobs.length + " งาน" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || "เปิดบอร์ดงานเพื่อตรวจผู้มอบหมาย",
+        jobs.length,
+        "งาน",
+        "เปิดบอร์ด",
+        { view: "team", tab: "board", filter: "mine" },
+      );
+    }
+    add(
+      1,
+      "ข้อความจากทีม",
+      "มีข้อความภายในที่ยังไม่ได้อ่าน",
+      d.team.unread,
+      "ข้อความ",
+      "ดูข้อความ",
+      { view: "team", tab: "chat" },
+    );
+  }
+  if (d.context.role === "V") {
+    for (const m of d.metrics) {
+      if (m.label === "รอผู้ดูแลหลัก")
+        add(
+          0,
+          "สมาชิกยังไม่มีผู้ดูแลหลัก",
+          "ดูยอดรวมของทีมดูแล",
+          m.value,
+          "คน",
+          "ดูรายงาน",
+          { view: "report", tab: "other" },
+        );
+      if (m.label === "เกินนัดติดตาม")
+        add(0, "ดีลเกินนัดติดตาม", "ดูยอดรวมของทีมธุรกิจ", m.value, "ดีล", "ดูรายงาน", {
+          view: "report",
+          tab: "other",
+        });
+    }
+  }
+  if (d.context.role === "S" && can("grant.apply"))
+    add(
+      1,
+      "สิทธิ์ที่อนุมัติแล้ว",
+      "ตรวจขอบเขตก่อนลงสิทธิ์",
+      d.grants.filter(
+        (g) =>
+          g.state === "approved" &&
+          g.requesterId !== d.context.id &&
+          g.reviewerId !== d.context.id &&
+          g.user !== d.context.id,
+      ).length,
+      "คำขอ",
+      "ตรวจสิทธิ์",
+      { view: "permissions", filter: "approved" },
+    );
+  const unread =
+    d.chat?.threads.filter((t) => t.unread || t.invited).length ?? 0;
+  add(1, "แชตที่ยังไม่ได้อ่าน", "ข้อความใหม่และคำเชิญเข้าห้อง", unread, "ห้อง", "เปิดแชต", {
+    view: "chats",
+    tab: "unread",
+  });
+  const eligible = d.people.filter((p) => p.status === "approved");
+  if (
+    portal &&
+    d.cohort.state !== "alumni" &&
+    eligible.length &&
+    can("event.save") &&
+    !d.meetings.some((m) => m.state !== "cancelled")
+  )
+    add(
+      1,
+      "เพิ่มกิจกรรมแรก",
+      "กำหนดวันเรียน สถานที่ และเอกสาร แล้วตรวจรายชื่อก่อนเผยแพร่",
+      1,
+      "นัด",
+      "เปิดตาราง",
+      { view: "schedule" },
+    );
+  const unowned = unassigned(d).length;
+  const solo = rootCoversAll(d);
+  if (can("member.assign") && !solo)
+    add(
+      d.cohort.operationsOwner ? 2 : 0,
+      d.cohort.operationsOwner ? "สมาชิกที่ Root ยังดูแลอยู่" : "สมาชิกยังไม่มีผู้ดูแลหลัก",
+      d.cohort.operationsOwner
+        ? "เลือกสมาชิกเมื่อต้องการส่งต่อให้ RM"
+        : "มอบหมาย RM ก่อนเริ่มติดตาม",
+      unowned,
+      "คน",
+      "มอบหมาย",
+      { view: "members", filter: "unassigned" },
+    );
+  if (d.context.pages.includes("cases")) {
+    const open = d.cases.filter((t) => t.state !== "resolved");
+    const late = open.filter((t) => t.due && Date.parse(t.due) < now);
+    const high = open.filter((t) => t.priority === "high");
+    if (high.length && !high.every((t) => late.includes(t)))
+      add(
+        0,
+        "เคสบริการเร่งด่วน",
+        "ตรวจผู้รับเรื่องและกำหนดตอบ",
+        high.length,
+        "เคส",
+        "เปิดเคส",
+        { view: "cases", filter: "high" },
+      );
+    if (my)
+      add(
+        1,
+        "เคสที่ฉันรับไว้",
+        "ตรวจคำตอบล่าสุดและสิ่งที่ต้องทำต่อ",
+        open.filter((t) => t.owner === d.context.grant).length,
+        "เคส",
+        "เปิดเคสของฉัน",
+        { view: "cases", filter: "mine" },
+      );
+    add(
+      0,
+      "เคสเกินกำหนด",
+      "ตรวจผู้รับผิดชอบและเวลาที่สมาชิกได้รับคำตอบล่าสุด",
+      late.length,
+      "เคส",
+      "ตรวจเคส",
+      { view: "cases", filter: "due" },
+    );
+    add(
+      1,
+      "เคสรอรับเรื่อง",
+      "ตรวจงานที่ส่งต่อมาหรือยังไม่มีผู้รับ",
+      open.filter((t) => t.toMe || (!t.owner && !t.offered)).length,
+      "เคส",
+      "เปิดกล่องบริการ",
+      { view: "cases", filter: "received" },
+    );
+  }
+  const pending = d.needs
+    .filter((n) => n.callback && n.status === "pending")
+    .sort(
+      (a, b) =>
+        (a.due || "z").localeCompare(b.due || "z") || a.at.localeCompare(b.at),
+    );
+  const first = pending[0];
+  if (first)
+    add(
+      first.due && Date.parse(first.due) < now ? 0 : 1,
+      "สมาชิกขอให้ติดต่อกลับ",
+      first.subject + (first.due ? " · " + dateTime(first.due) : ""),
+      pending.length,
+      "เรื่อง",
+      "เปิดคำขอ",
+      {
+        view: "needs",
+        filter: "callback",
+        id: pending.length === 1 ? first.id : undefined,
+      },
+    );
+  add(
+    1,
+    "พร้อมส่งให้ BD",
+    "สมาชิกอนุญาตแล้ว",
+    d.needs.filter((n) => n.status === "ready" && n.consent).length,
+    "เรื่อง",
+    "ส่งต่อ",
+    { view: "needs", filter: "ready" },
+  );
+  if (can("deal.more")) {
+    const replies = d.deals.filter(
+      (t) =>
+        t.stage === "returned" &&
+        t.owner &&
+        !t.paused &&
+        t.contactAllowed !== false,
+    );
+    if (replies.length)
+      add(
+        1,
+        "BD ขอข้อมูลเพิ่ม",
+        replies[0]!.topic + " · " + replies[0]!.next,
+        replies.length,
+        "ดีล",
+        "ตอบ BD",
+        {
+          view: "deals",
+          filter: "returned",
+          id: replies.length === 1 ? replies[0]!.id : undefined,
+        },
+      );
+  }
+  if (canSeeDealQueue(d)) {
+    const lateDeals = followUpDeals(d, false);
+    const first = lateDeals[0];
+    if (first)
+      add(
+        0,
+        d.context.role === "B" ? "ดีลเกินนัดติดตาม" : "BD เลยนัดติดตาม",
+        [first.topic, first.assigned, "เกินนัด " + age(first.due, now)]
+          .filter(Boolean)
+          .join(" · "),
+        lateDeals.length,
+        "ดีล",
+        "ดูดีล",
+        {
+          view: "deals",
+          filter: "overdue",
+          id: lateDeals.length === 1 ? first.id : undefined,
+        },
+      );
+    if (d.context.role === "B") {
+      const unscheduled = followUpDeals(d, true);
+      if (unscheduled.length)
+        add(
+          1,
+          "ดีลยังไม่นัดครั้งถัดไป",
+          "ตรวจขั้นตอนถัดไปก่อนติดตามสมาชิก",
+          unscheduled.length,
+          "ดีล",
+          "ดูดีล",
+          { view: "deals", filter: "business-missing" },
+        );
+      const next = nextAppointment(d, now);
+      if (next)
+        add(
+          thaiDay(next.due) === thaiDay(d.now) ? 1 : 2,
+          "นัดติดตามดีลถัดไป",
+          next.topic + " · " + dateTime(next.due),
+          1,
+          "ดีล",
+          "เปิดดีล",
+          { view: "deals", id: next.id },
+        );
+    }
+  }
+  if (can("deal.transfer")) {
+    const back = d.deals.filter(
+      (t) =>
+        !t.paused &&
+        !t.owner &&
+        !["won", "lost", "withdrawn"].includes(t.stage),
+    );
+    if (back.length)
+      add(
+        0,
+        "เลือก BD รับช่วง",
+        "ยืนยันผู้รับใหม่กับสมาชิก",
+        back.length,
+        "เรื่อง",
+        "ตรวจดีล",
+        { view: "deals", id: back[0]!.id },
+      );
+  }
+  if (can("deal.income")) {
+    const waiting = d.deals.filter(missingReceipt);
+    if (waiting.length)
+      add(
+        1,
+        "รอยืนยันรายรับจริง",
+        "ตรวจยอดกับหลักฐานรับเงิน",
+        waiting.length,
+        "ดีล",
+        "ตรวจยอด",
+        {
+          view: "deals",
+          filter: "business-income",
+          id: waiting.length === 1 ? waiting[0]!.id : undefined,
+        },
+      );
+  }
+  if (can("need.reassign") && !solo)
+    add(
+      0,
+      "คำขอติดต่อที่ยังไม่มีผู้รับ",
+      "มอบหมายให้ทีมดูแลคุยกับสมาชิก",
+      d.needs.filter(
+        (n) =>
+          !n.owner &&
+          !n.callback &&
+          !["referred", "closed", "withdrawn"].includes(n.status),
+      ).length,
+      "เรื่อง",
+      "มอบหมาย",
+      { view: "needs", filter: "unassigned" },
+    );
+  if (can("notice.retry"))
+    add(
+      0,
+      "การแจ้งเตือนส่งไม่ถึง",
+      "ตรวจช่องทางและเลือกรายการที่จะส่งซ้ำ",
+      d.notices.filter((n) => n.status === "failed").length,
+      "รายการ",
+      "ตรวจการส่ง",
+      { view: "notices", filter: "failed" },
+    );
+  if (can("review.decide"))
+    add(
+      0,
+      "คำร้องรอทบทวนผล",
+      "ตรวจหลักฐานก่อนแจ้งผลให้สมาชิก",
+      d.reviews.filter((r) => r.state === "pending" && r.by !== d.context.id)
+        .length,
+      "เรื่อง",
+      "ทบทวน",
+      { view: "reviews", filter: "pending" },
+    );
+  if (can("review.decide"))
+    add(
+      1,
+      "รอผู้มีสิทธิ์อีกคนทบทวน",
+      "รายการที่คุณแก้เองต้องให้ผู้มีสิทธิ์อีกคนตรวจ",
+      d.reviews.filter((r) => r.state === "pending" && r.by === d.context.id)
+        .length,
+      "เรื่อง",
+      "ดูรายการ",
+      { view: "reviews", filter: "pending" },
+    );
+  for (const m of d.meetings) {
+    const event = m.id;
+    const rows = d.invites.filter((i) => i.event === event);
+    const detail = m.title + " · " + dateTime(m.starts) + " น.";
+    if (
+      d.context.role === "E" &&
+      can("team.save") &&
+      d.context.task === event &&
+      (m.state === "done" || m.state === "published")
+    ) {
+      const marked = new Set(
+        d.marks.filter((s) => s.event === event).map((s) => s.group),
+      );
+      add(
+        Date.parse(m.starts) <= now ? 1 : 2,
+        "กลุ่มที่คุณยังไม่ได้ประเมิน",
+        detail,
+        d.teams.filter((g) => g.published > 0 && !marked.has(g.id)).length,
+        "กลุ่ม",
+        "เปิดการประเมิน",
+        { view: "scores", event, tab: "team", filter: "none" },
+      );
+    }
+    if (m.state === "published") {
+      if (
+        portal &&
+        can("attendance.open") &&
+        !m.mirror &&
+        d.cohort.state !== "alumni"
+      ) {
+        const remaining = rows.filter((i) => !i.attendance).length;
+        const ended = Date.parse(m.ends) <= now;
+        if (
+          m.checkin === "waiting" &&
+          m.required &&
+          rows.length &&
+          m.starts &&
+          thaiDay(m.starts) <= thaiDay(d.now)
+        )
+          add(
+            ended ? 0 : 1,
+            ended ? "ยังไม่มีบันทึกเข้าเรียน" : "เตรียมเช็กชื่อวันนี้",
+            detail,
+            rows.length,
+            "คน",
+            "เปิดหน้าเช็กชื่อ",
+            { view: "attendance", event },
+          );
+        if (m.checkin === "open" && !remaining)
+          add(1, "เช็กชื่อครบแล้ว", detail, 1, "นัด", "ตรวจและปิดรอบ", {
+            view: "attendance",
+            event,
+          });
+        if (m.checkin === "closed" && remaining)
+          add(
+            0,
+            "ปิดรอบแล้วแต่ยังมีคนไม่ระบุผล",
+            detail,
+            remaining,
+            "คน",
+            "ตรวจรายชื่อ",
+            { view: "attendance", event, filter: "missing" },
+          );
+        if (m.paperDue)
+          add(0, "รอตรวจยอดใบเช็กชื่อสำรอง", detail, 1, "นัด", "ตรวจยอด", {
+            view: "attendance",
+            event,
+          });
+        if (
+          ended &&
+          can("event.finish") &&
+          m.checkin !== "open" &&
+          !m.paperDue &&
+          (!m.required || m.checkin === "closed") &&
+          (m.checkin !== "closed" || !remaining)
+        )
+          add(1, "รอจบกิจกรรม", detail, 1, "นัด", "ตรวจกิจกรรม", {
+            view: "schedule",
+            id: event,
+          });
+      }
+      if (can("attendance.mark") && m.checkin === "open")
+        add(
+          0,
+          "กำลังเช็กชื่อ",
+          detail,
+          rows.filter((i) => !i.attendance).length,
+          "คนที่ยังไม่เช็ก",
+          "ลงชื่อ",
+          { view: "attendance", event, filter: "missing" },
+        );
+      if ((can("call.assign") || can("call.log")) && m.respond !== false) {
+        const due = rows.filter(
+          (i) => !i.shadow && i.rsvp === "pending" && i.status === "due",
+        );
+        const late = due.filter((i) => i.attempts > 0);
+        const waiting = rows.filter(
+          (i) => !i.shadow && i.rsvp === "pending" && i.status === "review",
+        );
+        add(0, "งานโทรที่ต้องตรวจข้อมูล", detail, waiting.length, "คน", "ตรวจคิว", {
+          view: "queue",
+          event,
+          filter: "review",
+        });
+        add(
+          late.length ? 0 : 1,
+          "ถึงเวลาติดตามคำตอบ",
+          detail + (late.length ? " · เลยนัด " + late.length + " คน" : ""),
+          due.length,
+          "คน",
+          "เปิดคิวโทร",
+          { view: "queue", event, filter: "due" },
+        );
+      }
+      if (can("event.roster") && m.respond !== false && !can("call.assign"))
+        add(
+          1,
+          "ยังไม่ตอบคำเชิญ",
+          detail,
+          rows.filter((i) => i.rsvp === "pending").length,
+          "คน",
+          "ดูรายชื่อ",
+          { view: "invitations", event, filter: "pending" },
+        );
+    }
+    if (m.state === "done" && can("score.publish")) {
+      const marks = d.marks.filter((k) => k.event === event);
+      add(
+        1,
+        "ร่างคะแนนรายบุคคล",
+        detail,
+        marks.filter(
+          (k) =>
+            k.person &&
+            k.state === "draft" &&
+            rows.some((i) => i.person === k.person),
+        ).length,
+        "คน",
+        "ตรวจคะแนน",
+        { view: "scores", event, filter: "ready" },
+      );
+      add(
+        1,
+        "คะแนนกลุ่มรอประกาศ",
+        detail,
+        marks.filter(
+          (k) =>
+            k.group &&
+            k.state === "submitted" &&
+            k.by !== d.context.id &&
+            d.teams.some((t) => t.id === k.group && t.published),
+        ).length,
+        "กลุ่ม",
+        "ตรวจคะแนน",
+        { view: "scores", event, tab: "team", filter: "ready" },
+      );
+    }
+  }
+  if (can("member.review"))
+    add(
+      1,
+      "ทะเบียนรอพิจารณา",
+      "ตรวจสมาชิกเดิมก่อนอนุมัติรหัสผู้เรียน",
+      d.people.filter((p) => p.status === "pending").length,
+      "คน",
+      "ตรวจทะเบียน",
+      { view: "members", filter: "pending" },
+    );
+  if (can("grant.review"))
+    add(
+      1,
+      "คำขอสิทธิ์เจ้าหน้าที่",
+      "ตรวจขอบเขตและวันสิ้นสุดของสิทธิ์",
+      d.grants.filter(
+        (g) =>
+          g.state === "requested" &&
+          g.requesterId !== d.context.id &&
+          g.user !== d.context.id,
+      ).length,
+      "คำขอ",
+      "ตรวจสิทธิ์",
+      { view: "permissions", filter: "requested" },
+    );
+  if (can("member.access")) {
+    const inactive = eligible.filter((m) => !m.activated);
+    if (portal) {
+      const groups = [
+        ["help", "สมาชิกขอความช่วยเหลือเข้า Portal", "ติดต่อกลับเพื่อตรวจปัญหา"],
+        ["failed", "แจ้งวิธีเข้า Portal ไม่สำเร็จ", "ตรวจช่องทางติดต่อและแจ้งสมาชิกอีกครั้ง"],
+        ["new", "ยังไม่มีบันทึกการแจ้งเข้า Portal", "แจ้งลิงก์ให้สมาชิก แล้วบันทึกช่องทางที่ใช้"],
+        ["notified", "แจ้งแล้ว ยังไม่เข้า Portal", "ตรวจรายชื่อก่อนติดต่อซ้ำ"],
+      ] as const;
+      for (const [filter, title, description] of groups)
+        add(
+          filter === "new" || filter === "notified" ? 2 : 1,
+          title,
+          description,
+          inactive.filter((m) => (m.accessState ?? "new") === filter).length,
+          "คน",
+          "ตรวจรายชื่อ",
+          { view: "members", tab: "access", filter },
+        );
+    } else
+      add(
+        2,
+        "สมาชิกยังไม่เข้าใช้งาน",
+        "ตรวจอายุคำเชิญก่อนออกลิงก์ใหม่",
+        inactive.length,
+        "คน",
+        "ดูคำเชิญ",
+        { view: "members", tab: "access" },
+      );
+  }
+  if (
+    can("group.place") &&
+    d.cohort.features.includes("groups") &&
+    (!portal || d.teams.length > 0)
+  )
+    add(
+      2,
+      "รอจัดกลุ่มเรียน",
+      "จัดทุกคนให้ครบก่อนเผยแพร่กลุ่ม",
+      eligible.filter((m) => !m.group).length,
+      "คน",
+      "จัดกลุ่ม",
+      { view: "groups", filter: "unassigned" },
+    );
+  if (can("event.publish"))
+    add(
+      2,
+      "กิจกรรมฉบับร่าง",
+      "ตรวจเวลา สถานที่ และรายชื่อผู้รับก่อนส่ง",
+      d.meetings.filter((m) => m.state === "draft").length,
+      "นัด",
+      "ดูร่าง",
+      { view: "schedule", filter: "draft" },
+    );
+  return tasks.sort((a, b) => a.priority - b.priority);
+}
+
+export type WorkAlert = {
+  key: string;
+  version: string;
+  label: string;
+  detail: string;
+  to: WorkTarget;
+  at?: string;
+};
+
+// A current-state inbox, not a second store of tasks or a feed of private chats.
+export function workAlerts(d: OfficeData): WorkAlert[] {
+  const alerts: WorkAlert[] = [];
+  const { pages, actions } = d.context;
+  const now = Date.parse(d.now);
+  if (pages.includes("tasks")) {
+    for (const t of d.tasks) {
+      if (closed(t) || !(t.mine || t.offeredToMe)) continue;
+      const due = (t.offeredToMe && t.offeredDue) || t.due;
+      const assigned = assignment(t);
+      const update = requested(t) && !t.offeredToMe;
+      const actor = update ? t.history.at(-1)?.by : assigned;
+      const late = Date.parse(due) < now;
+      const title = update
+        ? "ขอความคืบหน้า"
+        : t.offeredToMe
+          ? "ขอให้คุณรับช่วง"
+          : t.state === "pending"
+            ? "มอบหมายให้คุณ"
+            : "งานของคุณ";
+      alerts.push({
+        key: "task:" + t.id,
+        version: t.version + (late ? "-late" : ""),
+        label: actor && title !== "งานของคุณ" ? actor + " " + title : title,
+        detail: [
+          t.name,
+          t.subject,
+          (late ? "เกินกำหนด " : "กำหนด ") + dateTime(due),
+          title === "งานของคุณ" && actor && "มอบโดย " + actor,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        at: t.updated,
+        to: { view: "tasks", id: t.id },
+      });
+    }
+  }
+  if (d.team && pages.includes("team")) {
+    for (const job of teamQueue(d)) {
+      const by = d.team.peers.find((p) => p.id === job.from)?.name;
+      const late = !!job.due && Date.parse(job.due) < now;
+      alerts.push({
+        key: "board:" + job.id,
+        version: job.state + (late ? "-late" : ""),
+        label: by ? by + " มอบงานให้คุณ" : "งานที่ทีมมอบให้",
+        detail: [
+          job.state === "pending" ? "รอคุณรับงาน" : "กำลังทำ",
+          job.due && (late ? "เกินกำหนด " : "กำหนด ") + dateTime(job.due),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        at: job.accepted || job.at,
+        to: { view: "team", tab: "board", filter: "mine" },
+      });
+    }
+  }
+  if (pages.includes("cases")) {
+    for (const t of d.cases) {
+      if (t.state === "resolved" || !(t.toMe || t.owner === d.context.grant))
+        continue;
+      const late = !!t.due && Date.parse(t.due) < now;
+      if (!t.toMe && !late && t.priority !== "high") continue;
+      alerts.push({
+        key: "case:" + t.id,
+        version: t.updated + (late ? "-late" : ""),
+        label: t.toMe
+          ? "เคสรอคุณรับช่วง"
+          : late
+            ? "เคสของคุณเกินกำหนด"
+            : "เคสเร่งด่วนของคุณ",
+        detail: [t.ref, t.canOpen && t.subject, t.due && dateTime(t.due)]
+          .filter(Boolean)
+          .join(" · "),
+        at: t.updated,
+        to: t.canOpen
+          ? { view: "cases", id: t.id }
+          : { view: "cases", filter: t.toMe ? "received" : "mine" },
+      });
+    }
+  }
+  if (pages.includes("deals") && canSeeDealQueue(d)) {
+    const bd = d.context.role === "B";
+    const next = bd && nextAppointment(d, now);
+    for (const t of d.deals) {
+      const late = overdue(t, now);
+      const fresh = bd && t.stage === "new" && !t.paused;
+      if (!late && !fresh && t !== next) continue;
+      const today = t === next && thaiDay(t.due) === thaiDay(d.now);
+      alerts.push({
+        key: "deal:" + t.id,
+        version: t.version + (late ? "-late" : today ? "-today" : ""),
+        label: late
+          ? "ดีลเกินนัด " + age(t.due, now)
+          : fresh
+            ? "ดีลใหม่ที่คุณรับผิดชอบ"
+            : today
+              ? "นัดติดตามดีลวันนี้"
+              : "นัดติดตามดีลถัดไป",
+        detail: [
+          t.topic,
+          d.context.role !== "B" && t.assigned,
+          t.due && dateTime(t.due),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        at: late ? t.due : t.updated,
+        to: { view: "deals", id: t.id },
+      });
+    }
+  }
+  if (
+    actions.includes("member.assign") &&
+    pages.includes("members") &&
+    !rootCoversAll(d)
+  ) {
+    const rows = unassigned(d).sort((a, b) =>
+      b.created.localeCompare(a.created),
+    );
+    const m = rows[0];
+    if (m)
+      alerts.push({
+        key: "unassigned",
+        version: rows
+          .map((p) => p.id)
+          .sort()
+          .join(","),
+        label: d.cohort.operationsOwner
+          ? "สมาชิกที่ Root ดูแลอยู่"
+          : "ยังไม่ได้มอบหมาย RM",
+        detail:
+          m.name +
+          (rows.length > 1 ? " และอีก " + (rows.length - 1) + " คน" : ""),
+        at: m.created,
+        to: { view: "members", filter: "unassigned" },
+      });
+  }
+  if (pages.includes("knowledge") && d.knowledge?.revision) {
+    const { revision, updatedAt, updatedBy } = d.knowledge;
+    alerts.push({
+      key: "knowledge",
+      version: String(revision),
+      label: "แนวทางทีมฉบับที่ " + revision,
+      detail: updatedBy ? "เผยแพร่โดย " + updatedBy : "เปิดอ่านแนวทางล่าสุด",
+      at: updatedAt,
+      to: { view: "knowledge" },
+    });
+  }
+  return alerts.sort(
+    (a, b) =>
+      Number(b.key === "knowledge") - Number(a.key === "knowledge") ||
+      (b.at || "").localeCompare(a.at || ""),
+  );
+}

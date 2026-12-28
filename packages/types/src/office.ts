@@ -16,6 +16,7 @@ export type PageKey =
   | "chats"
   | "tasks"
   | "work"
+  | "knowledge"
   | "queue"
   | "members"
   | "cases"
@@ -476,7 +477,17 @@ export type TeamLoad = {
   waiting: number;
 };
 export type * from "./gradebook.js";
+export type KnowledgeSection =
+  "about" | "direction" | "rules" | "roles" | "process";
+/** One reference for internal staff across cohorts. Revision zero is an example. */
+export type OfficeKnowledge = {
+  revision: number;
+  updatedAt?: string;
+  updatedBy?: string;
+  sections: Record<KnowledgeSection, string>;
+};
 export type OfficeData = {
+  knowledge?: OfficeKnowledge;
   network?: NetworkData;
   team?: TeamData;
   assistantDrafts: AssistantDraft[];
@@ -571,6 +582,9 @@ export type AssistantPreparation =
   | { plan: import("./office-plans.js").WorkPlan; proposal?: never }
   | { proposal: NonNullable<AssistantResult["proposal"]>; plan?: never };
 export type AssistantResult = {
+  courseIds?: string[];
+  knowledgeRevision?: number;
+  workAlerts?: boolean;
   conversation?: boolean;
   preparations?: AssistantPreparation[];
   sources?: string[];

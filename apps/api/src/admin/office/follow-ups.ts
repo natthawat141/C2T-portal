@@ -123,7 +123,11 @@ export function visibleTasks(c: Ctx, members: Map<string, MemberRef>) {
       ...job,
       offeredToMe,
       offeredName: next?.name,
-      history: offeredToMe ? job.history.slice(-1) : job.history,
+      // The current owner can keep recording progress during a handover.
+      // An invitee only gets the offer itself until they accept it.
+      history: offeredToMe
+        ? job.history.filter((h) => h.action.startsWith("ขอโอนให้ ")).slice(-1)
+        : job.history,
       name: m.member.displayName,
       language: person.language || "zh",
       hours: person.hours || "",

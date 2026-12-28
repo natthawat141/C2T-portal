@@ -5,6 +5,7 @@ import { Button, Empty } from "../components/Controls";
 const Team = lazy(() => import("./Team").then((m) => ({ default: m.Team })));
 const Chats = lazy(() => import("./Chat").then((m) => ({ default: m.Chats })));
 const Tasks = lazy(() => import("./Tasks").then((m) => ({ default: m.Tasks })));
+const Knowledge = lazy(() => import("./Knowledge"));
 const Work = lazy(() =>
   import("./Work").then((module) => ({ default: module.Work })),
 );
@@ -121,6 +122,8 @@ function CurrentPage() {
       return <Chats />;
     case "tasks":
       return <Tasks />;
+    case "knowledge":
+      return <Knowledge />;
     case "work":
       return <Work />;
     case "members":

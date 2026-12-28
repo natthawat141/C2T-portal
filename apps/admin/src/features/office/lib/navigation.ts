@@ -1,5 +1,6 @@
 import type { OfficeData, PageKey } from "@c2t/types/office";
 import {
+  BookOpenText,
   Inbox,
   Columns3,
   ListTodo,
@@ -34,6 +35,7 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
   chats: ["แชตสมาชิก", MessagesSquare, "ดูแลสมาชิก"],
   tasks: ["งานติดตาม", ListTodo, "ดูแลสมาชิก"],
   work: ["วันนี้", Inbox, "งานประจำรุ่น"],
+  knowledge: ["แนวทางทีม", BookOpenText, "งานประจำรุ่น"],
   queue: ["คิวโทรกิจกรรม", PhoneCall, "ดูแลสมาชิก"],
   members: ["สมาชิก", Users, "ดูแลสมาชิก"],
   cases: ["เคสบริการ", Headset, "ดูแลสมาชิก"],
@@ -81,6 +83,7 @@ export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   };
 }
 export const actionLabels: Record<string, string> = {
+  "knowledge.publish": "เผยแพร่แนวทางทีม",
   "internal.send": "ส่งข้อความภายในทีม",
   "internal.read": "อ่านแชตภายในของตน",
   "internal.create": "มอบหมายงานในทีม",

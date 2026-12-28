@@ -43,7 +43,7 @@ const nav = (key: string) => '[data-tour-nav="' + key + '"]';
 const list =
   ".office-main .searchbox input, .office-main .toolbar, .office-main .tabs, .office-main .event-picker, .office-main .op-heading, .office-main .grid-scroll thead, .office-main .compact-primary, .office-main .empty h2";
 const locators: Partial<Record<PageKey, string>> = {
-  work: ".work-title, .office-main .tabs",
+  work: ".work-intro",
   schedule: ".office-main .tabs",
   tasks: ".office-main .tabs",
   queue: ".event-picker, .office-main .searchbox",
@@ -515,12 +515,17 @@ export function training(env: Env) {
   if (q.view === "work") {
     here = [
       stop(
-        ".tabs, .work-title, .bread h1",
-        "เริ่มจากงานเร่งด่วน",
-        "ตัวเลขข้างหมวดคือจำนวนงาน เลือกหมวดที่ต้องการดู งานที่เลยกำหนดควรตรวจเป็นอันดับแรก",
+        ".work-bell",
+        "ตรวจแจ้งเตือน",
+        "ดูงานที่ส่งมาถึงคุณและแนวทางฉบับใหม่ การเปิดอ่านยังไม่เปลี่ยนสถานะงาน",
       ),
       stop(
-        ".work-scroll button, .work-title, .bread h1",
+        ".work-scroll .tabs, .work-scroll .empty",
+        "เริ่มจากงานเร่งด่วน",
+        "ตัวเลขแต่ละหมวดคือจำนวนคิว หนึ่งคิวอาจมีหลายงาน เริ่มตรวจรายการที่เลยกำหนดก่อน",
+      ),
+      stop(
+        ".work-item, .work-scroll .empty",
         "จากยอดรวมไปยังรายการ",
         "กดงานเพื่อดูรายละเอียด ตรวจเวลาและคนรับผิดชอบก่อนโทรหรือมอบหมาย",
       ),

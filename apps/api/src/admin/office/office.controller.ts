@@ -2,6 +2,7 @@ import { confirmedInput, consume, storePlan } from "./work-plans.js";
 import { OtpService } from "../../access/otp.service.js";
 import { portalDb } from "../../database/postgres.js";
 import { portalAccount } from "./first-run.js";
+import { publishKnowledge } from "./knowledge.js";
 import { networkCommand } from "./network.js";
 import { teamCommand } from "./team.js";
 import {
@@ -117,6 +118,7 @@ const token = (r: Request) =>
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
+  if (action === "knowledge.publish") return publishKnowledge(c, p);
   if (action === "score.release") {
     const info = meta(c.f);
     check(
@@ -690,6 +692,7 @@ export class OfficeController {
             context:
               args.model &&
               args.question &&
+              args.screen?.view !== "knowledge" &&
               canDiscuss(result) &&
               !privateText(data, args.question)
                 ? await agentContext(c, data, thread)
@@ -826,6 +829,8 @@ export class OfficeController {
             "task.move",
             "task.cancel",
             "task.reopen",
+            // The shared staff reference has its own cross-cohort revision.
+            "knowledge.publish",
             // Network writes check the visible node version or pending introduction under the same lock.
             "network.save",
             "network.archive",
@@ -927,6 +932,7 @@ export class OfficeController {
         await c.f.save(
           tx,
           !saving &&
+            action !== "knowledge.publish" &&
             !action.startsWith("network.") &&
             ![
               "call.begin",

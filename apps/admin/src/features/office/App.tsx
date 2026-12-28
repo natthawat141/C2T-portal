@@ -263,7 +263,11 @@ export default function App() {
         const data = await api.load(active);
         setD(data);
         setOffline(false);
-        if (result.message) toast.success(result.message);
+        if (result.message)
+          toast.success(
+            result.message,
+            action === "task.progress" ? { position: "top-center" } : undefined,
+          );
       } catch (err) {
         if (err instanceof Problem && [401, 403].includes(err.status)) {
           reset();

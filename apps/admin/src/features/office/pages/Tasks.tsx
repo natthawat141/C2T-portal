@@ -10,6 +10,7 @@ import {
 import { useMediaQuery } from "@mantine/hooks";
 import {
   Drawer,
+  Text,
   UnstyledButton,
   Anchor as MantineAnchor,
   Button as MantineButton,
@@ -30,6 +31,7 @@ import {
   dateTime,
   future,
   reason,
+  type Data,
   type Field,
 } from "../lib/context";
 import { useActions } from "../lib/work";
@@ -91,6 +93,16 @@ const deadline: Field = {
   label: "นัดครั้งถัดไป (เวลาไทย)",
   type: "time",
 };
+
+// Keep one plain-text record in the existing task history and, on closure,
+// the CRM call log. The reference is a pointer, not an uploaded attachment.
+function resultText(v: Data) {
+  const result = String(v.reason ?? "").trim();
+  const ref = String(v.reference ?? "").trim();
+  return ref ? result + "\nอ้างอิง · " + ref : result;
+}
+const contactScope =
+  "บันทึกในประวัติงานและประวัติการโทรใน CRM เฉพาะเจ้าหน้าที่ที่มีสิทธิ์ สมาชิกจะไม่ได้รับข้อความ";
 
 export function Tasks() {
   const { d, q, patch, can, go, editing, isMobile, chooseDesk } = useOffice();
@@ -259,7 +271,9 @@ export function Tasks() {
                 >
                   {(r.mine && r.state === "pending") || r.offeredToMe
                     ? "ดูและรับ"
-                    : "เปิดงาน"}
+                    : r.state === "done"
+                      ? "ดูผล"
+                      : "เปิดงาน"}
                 </Button>
               ),
             },
@@ -324,7 +338,7 @@ export function Tasks() {
 }
 
 function TaskDetail({ row: r }: { row: TaskRow }) {
-  const { d, q, can, go, run, busy } = useOffice();
+  const { d, q, can, go, run, busy, edit } = useOffice();
   const { simple } = useActions();
   const manage = can("task.move");
   const back = { ...q, id: undefined };
@@ -384,7 +398,11 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
       {
         title,
         submit: title,
-        note: r.subject + " · " + r.name,
+        note:
+          r.subject +
+          " · " +
+          r.name +
+          (action === "defer" ? "\n" + contactScope : ""),
         fields:
           action === "defer"
             ? [
@@ -418,6 +436,63 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
     );
   }
   const result = { ...reason, label: "ผลการติดต่อและสิ่งที่รับปาก", max: 600 };
+  function recordOutcome(action: "progress" | "close") {
+    const finish = action === "close";
+    edit({
+      title: finish ? "บันทึกผลและปิดงาน" : "บันทึกความคืบหน้า",
+      note: (
+        <div style={{ overflowWrap: "anywhere" }}>
+          <Text size="sm" fw={550} c="var(--ink)" mb={6}>
+            {r.name} · {r.subject}
+          </Text>
+          {finish
+            ? contactScope
+            : "ผู้รับงานและหัวหน้าที่มีสิทธิ์จะเห็นในประวัติงาน งานยังเปิดอยู่ ไม่ลงประวัติการโทรหรือส่งข้อความหาสมาชิก"}
+        </div>
+      ),
+      fields: [
+        finish
+          ? { ...result, placeholder: "เช่น สมาชิกยืนยันนัดและได้รับแผนที่แล้ว" }
+          : {
+              ...reason,
+              max: 600,
+              label: "ทำอะไรแล้วและเหลืออะไรต่อ",
+              placeholder: "เช่น ส่งแผนที่แล้ว รอสมาชิกยืนยันนัด",
+            },
+        {
+          key: "reference",
+          label: "หลักฐานอ้างอิง (ถ้ามี)",
+          placeholder: "เช่น แชต RM 8 ม.ค. 14.00 น.",
+          hint: "ระบุแหล่งที่ตรวจย้อนกลับได้หรือเลขเอกสารภายใน โดยเว้นข้อมูลส่วนตัว",
+          optional: true,
+          max: 600,
+        },
+      ],
+      validate: (v) =>
+        resultText(v).length > 600
+          ? "ข้อความรวมหลักฐานยาวเกิน 600 ตัวอักษร กรุณาย่ออีก " +
+            (resultText(v).length - 600) +
+            " ตัวอักษร"
+          : undefined,
+      review: finish
+        ? (v) => (
+            <section aria-label="ตรวจผลก่อนปิดงาน" className="op-entry">
+              <strong>
+                {String(v.reference ?? "").trim()
+                  ? "ผลและหลักฐานที่จะบันทึก"
+                  : "ผลที่จะบันทึก"}
+              </strong>
+              <p>{resultText(v)}</p>
+              {r.offeredName && (
+                <p>การปิดงานจะยกเลิกคำขอให้ {r.offeredName} รับช่วง</p>
+              )}
+            </section>
+          )
+        : undefined,
+      submit: finish ? "ยืนยันปิดงาน" : "บันทึกความคืบหน้า",
+      save: (v) => run("task." + action, { ...base, reason: resultText(v) }),
+    });
+  }
   return (
     <>
       <div className="op-detail task-detail">
@@ -427,10 +502,19 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
           <strong>{nextStep(r, manage)}</strong>
           {latest && (
             <p>
-              {latest?.by} · {dateTime(latest?.at)}
-              <br />
-              {latest?.reason}
+              {!closed(r) && latest.action + " · "}
+              {latest.by} · {dateTime(latest.at)}
             </p>
+          )}
+          {latest?.reason && latest.reason !== r.instructions && (
+            <Text
+              component="div"
+              size="sm"
+              mt={6}
+              style={{ whiteSpace: "pre-wrap" }}
+            >
+              {latest.reason}
+            </Text>
           )}
         </div>
         {r.waitingFor === "call" &&
@@ -440,7 +524,15 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
               นัดโทรอยู่นอกเวลาที่สมาชิกสะดวก {r.hours} น. (ไทย)
             </p>
           )}
-        <p>{r.instructions}</p>
+        {r.instructions && (
+          <p>
+            {closed(r) && <strong>งานที่มอบหมายเดิม · </strong>}
+            {r.instructions}
+          </p>
+        )}
+        {r.offeredToMe && (
+          <p className="op-note">เมื่อรับช่วงแล้ว คุณจะตรวจประวัติงานก่อนหน้านี้ได้</p>
+        )}
         {request && !enterResult && (manage || closed(r)) && (
           <Button onClick={() => go({ view: "needs", id: r.ref })}>
             ดูคำขอ
@@ -613,15 +705,8 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
                 </Button>
                 {can("task.progress") && (
                   <Button
-                    onClick={() =>
-                      update("progress", "บันทึกความคืบหน้า", [
-                        {
-                          ...reason,
-                          label: "ทำอะไรแล้วและเหลืออะไรต่อ",
-                          hint: "บันทึกภายในทีม งานนี้จะยังเปิดอยู่",
-                        },
-                      ])
-                    }
+                    kind={requested(r) ? "primary" : undefined}
+                    onClick={() => recordOutcome("progress")}
                   >
                     บันทึกความคืบหน้า
                   </Button>
@@ -637,8 +722,8 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
                 ) : (
                   <Button
                     icon={ClipboardCheck}
-                    kind="primary"
-                    onClick={() => update("close", "บันทึกผลและปิดงาน", [result])}
+                    kind={requested(r) ? undefined : "primary"}
+                    onClick={() => recordOutcome("close")}
                   >
                     บันทึกผลและปิดงาน
                   </Button>
@@ -690,17 +775,23 @@ function TaskDetail({ row: r }: { row: TaskRow }) {
         {entries
           .slice()
           .reverse()
-          .map((u, i) => (
-            <div className="op-entry" key={i}>
-              <strong>
-                {u.action} · {u.by}
-              </strong>
-              <small>
-                {dateTime(u.at)} {byId(d.staff, u.owner)?.name}
-              </small>
-              <p>{u.reason}</p>
-            </div>
-          ))}
+          .map((u, i) => {
+            const recipient = ["มอบหมาย", "โอนงาน"].includes(u.action)
+              ? byId(d.staff, u.owner)?.name
+              : undefined;
+            return (
+              <div className="op-entry" key={i}>
+                <strong>
+                  {u.action} · {u.by}
+                </strong>
+                <small>
+                  {dateTime(u.at)}
+                  {recipient && recipient !== u.by && " · ผู้รับงาน " + recipient}
+                </small>
+                {u.reason && <p>{u.reason}</p>}
+              </div>
+            );
+          })}
       </div>
     </>
   );

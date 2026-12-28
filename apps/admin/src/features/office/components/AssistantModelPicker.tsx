@@ -29,13 +29,13 @@ function ModelIcon({ id }: { id: string }) {
 
 export function AssistantModelPicker({
   allowed,
-  network,
+  localReason,
   model,
   disabled,
   change,
 }: {
   allowed?: string[];
-  network: boolean;
+  localReason?: string;
   model: string;
   disabled: boolean;
   change: (id: string) => void;
@@ -46,11 +46,7 @@ export function AssistantModelPicker({
         gap={6}
         wrap="nowrap"
         className="ask-local"
-        title={
-          network
-            ? "หน้าเครือข่ายใช้ข้อมูลในระบบเท่านั้น"
-            : "ยังไม่ได้เปิดใช้โมเดลภายนอกในระบบนี้"
-        }
+        title={localReason ?? "ยังไม่ได้เปิดใช้โมเดลภายนอกในระบบนี้"}
       >
         <LockKeyhole size={14} aria-hidden />
         <span>{modelName("")}</span>

@@ -333,15 +333,47 @@ await sandbox(async (role) => {
       "active",
     );
     await click(user, "บันทึกผลและปิดงาน");
-    await user
-      .getByRole("dialog")
-      .locator("textarea")
-      .fill("สมาชิกยืนยันแล้วและได้รับแผนที่");
-    await submitDialog(user);
-    await visible(user.getByRole("dialog"), "ปิดงานแล้ว");
+    const closing = user.getByRole("dialog", { name: "บันทึกผลและปิดงาน" });
+    const result = closing.getByLabel(/ผลการติดต่อและสิ่งที่รับปาก/);
+    const reference = closing.getByLabel(/หลักฐานอ้างอิง/);
+    const outcome = "สมาชิกยืนยันแล้วและได้รับแผนที่";
+    const evidence = "แชต RM วันที่ 8 ม.ค. เวลา 14.00 น.";
+    await result.fill(outcome);
+    await reference.fill("a".repeat(600));
+    await click(closing, "ตรวจรายการ");
+    await closing
+      .getByRole("alert")
+      .filter({ hasText: /เกิน 600/ })
+      .waitFor();
+    await reference.fill(evidence);
+    await snap(user, "evidence-form");
+    await click(closing, "ตรวจรายการ");
+    await closing.getByText(/สมาชิกจะไม่ได้รับข้อความ/).waitFor();
+    await closing
+      .getByRole("region", { name: "ตรวจผลก่อนปิดงาน" })
+      .filter({ hasText: evidence })
+      .waitFor();
     assert.equal(
       (await book.get()).tasks.find((t) => t.id === job.id).state,
-      "done",
+      "active",
+    );
+    await click(closing, "กลับไปแก้");
+    assert.equal(await result.inputValue(), outcome);
+    assert.equal(await reference.inputValue(), evidence);
+    await user.setViewportSize({ width: 320, height: 640 });
+    await click(closing, "ตรวจรายการ");
+    await button(closing, "ยืนยันปิดงาน").waitFor();
+    await snap(user, "evidence-review-320");
+    await submitDialog(user);
+    await visible(user.getByRole("dialog"), "ปิดงานแล้ว");
+    await lead.reload();
+    await lead.locator(".task-next").filter({ hasText: evidence }).waitFor();
+    await snap(lead, "evidence-lead");
+    const closedJob = (await book.get()).tasks.find((t) => t.id === job.id);
+    assert.equal(closedJob.state, "done");
+    assert.equal(
+      closedJob.history.at(-1).reason,
+      outcome + "\nอ้างอิง · " + evidence,
     );
     console.log(
       "OK · lead drills in, previews assignment, RM accepts, opens correct conversation, returns and closes with evidence",
@@ -646,7 +678,12 @@ await sandbox(async (role) => {
     assert(!/Chen Wei|M-0001|\+1202|@c2t.test/.test(content));
     await click(exec, "คู่มือการใช้งาน");
     await exec.locator('[data-lesson="report"]').waitFor();
-    assert.equal(await exec.locator("[data-lesson]").count(), 1);
+    assert.deepEqual(
+      await exec
+        .locator("[data-lesson]")
+        .evaluateAll((nodes) => nodes.map((n) => n.dataset.lesson).sort()),
+      ["knowledge", "report", "work"],
+    );
     await click(exec, "อ่านรายงานโดยไม่ปะปนหลายรุ่น");
     await snap(exec, "guide-aggregate");
     await click(exec, "เปิดรายงาน");

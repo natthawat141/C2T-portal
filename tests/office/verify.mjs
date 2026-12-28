@@ -8,6 +8,77 @@ import { surveyChecks } from "./surveys.mjs";
 import { chatChecks } from "./chat.mjs";
 import { strict as assert } from "node:assert";
 import { sandbox } from "./sandbox.mjs";
+
+async function verifyHandoverEvidence(role) {
+  const lead = await role("lead"),
+    owner = await role("rm"),
+    receiver = await role("service"),
+    member = await role("c1-e1");
+  const subject = "ส่งต่องานพร้อมหลักฐาน",
+    offer = "รับช่วงติดตามนัด",
+    evidence = "ผลระหว่างรอรับช่วง QA-PRIVATE-REF",
+    due = new Date(Date.now() + 86400000).toISOString();
+  const task = async (actor) =>
+    (await actor.get()).tasks.find((t) => t.subject === subject);
+  await lead.cmd("task.assign", {
+    source: "care",
+    ref: "",
+    subject,
+    owners: [],
+    ids: [member.id],
+    due,
+    reason: "ตรวจตารางแล้วแจ้งผล",
+  });
+  const { id, version } = await task(owner);
+  await owner.cmd("task.accept", { id, revision: version });
+  await lead.cmd("task.move", {
+    id,
+    owner: receiver.ctx.grant,
+    due,
+    reason: offer,
+    revision: (await task(owner)).version,
+  });
+  const initial = await task(receiver);
+  assert(initial.offeredToMe && !initial.contact);
+  await owner.cmd("task.progress", {
+    id,
+    revision: initial.version,
+    reason: evidence,
+  });
+  const offered = await task(receiver);
+  assert.deepEqual(
+    offered.history.map((h) => h.reason),
+    [offer],
+  );
+  assert(!JSON.stringify(await receiver.get()).includes(evidence));
+  assert.equal((await task(lead)).history.at(-1).reason, evidence);
+  await receiver.cmd("task.accept", { id, revision: initial.version }, 409);
+  await receiver.cmd("task.accept", { id, revision: offered.version });
+  assert.equal(await task(owner), undefined);
+  const accepted = await task(receiver);
+  assert(accepted.history.some((h) => h.reason === evidence));
+  const result = "ติดต่อแล้ว\nอ้างอิง · QA-REF-41";
+  await receiver.cmd("task.close", {
+    id,
+    revision: accepted.version,
+    reason: result,
+  });
+  const review = await lead.get();
+  assert.equal(
+    review.tasks.find((t) => t.id === id).history.at(-1).reason,
+    result,
+  );
+  assert(
+    review.history.some((h) => h.type === "call" && h.text.includes(result)),
+  );
+  assert(!review.history.some((h) => h.text.includes(evidence)));
+  const visible = JSON.stringify(await member.get());
+  assert(!visible.includes(evidence) && !visible.includes("QA-REF-41"));
+  console.log(
+    "OK · evidence stays private until acceptance, closing records CRM history without messaging the member",
+  );
+}
+
 await sandbox(async (role, dir) => {
   const boss = await role("root", "c2"),
     executive = await role("exec", "c2");
@@ -206,6 +277,7 @@ await sandbox(async (role, dir) => {
   console.log(
     "OK · approved leave excludes missed RSVP calls, stops the affected task and rejects stale acceptance or reopening",
   );
+  await verifyHandoverEvidence(role);
   await chatChecks(role);
   await timeChecks(role);
   await surveyChecks(role);

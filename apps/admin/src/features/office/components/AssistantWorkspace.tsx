@@ -1,3 +1,4 @@
+import { chapterKeys } from "@c2t/types/office-knowledge";
 import { requestsReview } from "@c2t/types/office-language";
 import {
   canPlan,
@@ -105,9 +106,10 @@ export default function Workspace({
   >([]);
   // Keep even an ambiguous prompt on the network page inside Workspace.
   const networkPage = q.view === "network";
-  const models = networkPage
-    ? undefined
-    : tools.find((t) => t.name === "ask_workspace")?.models;
+  const models =
+    networkPage || q.view === "knowledge"
+      ? undefined
+      : tools.find((t) => t.name === "ask_workspace")?.models;
   const preference = "c2t.ask.model." + d.context.id + "." + d.context.grant;
   const [selected, select] = useState(() => {
     try {
@@ -387,11 +389,18 @@ export default function Workspace({
         ? (last.answer.items[0]?.event ?? last.answer.items[0]?.id)
         : undefined;
     const screen =
-      q.id && ["deals", "members", "tasks", "schedule"].includes(q.view)
-        ? { view: q.view, id: q.id }
-        : previousEvent && /ตอบรับ|ยังไม่ตอบ|ส่งไม่ถึง/.test(prompt)
-          ? { view: "schedule", id: previousEvent }
-          : undefined;
+      q.view === "knowledge"
+        ? { view: q.view, id: chapterKeys.find((k) => k === q.tab) ?? "about" }
+        : q.id && ["deals", "members", "tasks", "schedule"].includes(q.view)
+          ? { view: q.view, id: q.id }
+          : previousEvent && /ตอบรับ|ยังไม่ตอบ|ส่งไม่ถึง/.test(prompt)
+            ? { view: "schedule", id: previousEvent }
+            : q.view === "work"
+              ? {
+                  view: q.view,
+                  id: ["0", "1", "2"].find((k) => k === q.tab) ?? "all",
+                }
+              : undefined;
     sendPrompt(name === "ask_workspace" ? prompt : title);
     wait(name === "ask_workspace" ? title : "กำลังตรวจข้อมูล…");
     fail("");
@@ -603,7 +612,13 @@ export default function Workspace({
         createPortal(
           <AssistantModelPicker
             allowed={models}
-            network={networkPage}
+            localReason={
+              networkPage
+                ? "หน้าเครือข่ายใช้ข้อมูลในระบบเท่านั้น"
+                : q.view === "knowledge"
+                  ? "แนวทางทีมเป็นข้อมูลภายใน"
+                  : undefined
+            }
             model={model}
             change={chooseModel}
             disabled={!!pending || busy}

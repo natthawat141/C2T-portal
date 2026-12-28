@@ -1,7 +1,7 @@
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
 
 export type Screen = {
-  view: "deals" | "members" | "schedule" | "tasks";
+  view: "deals" | "members" | "schedule" | "tasks" | "work" | "knowledge";
   id: string;
 };
 

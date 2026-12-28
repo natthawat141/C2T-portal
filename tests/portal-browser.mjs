@@ -111,6 +111,12 @@ export async function verify({ url, root, member, one, rm, empty = false }) {
     await mobile.getByRole("dialog").last().waitFor();
     await capture(mobile, "rm");
     const sales = await open(one, "/admin/");
+    await sales.locator(".work-home").waitFor();
+    assert.equal(new URL(sales.url()).searchParams.get("view"), "work");
+    assert.equal(await sales.locator('[data-tour-nav="members"]').count(), 0);
+    await capture(sales, "bd-home");
+    await sales.locator('[data-tour-nav="deals"]').click();
+    await sales.waitForURL((u) => u.searchParams.get("view") === "deals");
     await sales.getByText("ติดต่อคู่ค้าเพิ่ม", { exact: true }).first().waitFor();
     assert.equal(await sales.locator('[data-tour-nav="members"]').count(), 0);
     await capture(sales, "bd");

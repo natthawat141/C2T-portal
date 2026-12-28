@@ -9,6 +9,8 @@
     "./network-capture": "./src/network-capture.ts",
     "./office-plans": "./src/office-plans.ts",
     "./office-language": "./src/office-language.ts",
+    "./office-work": "./src/office-work.ts",
+    "./office-knowledge": "./src/office-knowledge.ts",
     "./office": "./src/office.ts",
     "./contact-details": "./src/contact-details.ts",
     "./social-links": "./src/social-links.ts"

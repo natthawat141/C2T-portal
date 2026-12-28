@@ -69,6 +69,7 @@ export function privateText(d: OfficeData, text: string) {
   const link = (row: { detail?: string; source?: string }) =>
     note(row.detail) || includes(row.source);
   return (
+    Object.values(d.knowledge?.sections ?? {}).some(note) ||
     d.people.some((p) =>
       [p.name, p.contact, p.student, p.code, p.company].some(includes),
     ) ||

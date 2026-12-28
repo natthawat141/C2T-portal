@@ -132,6 +132,9 @@ await sandbox(async (role) => {
   assert.match(next.items[0].detail, /ยังไม่ตอบ 20 คน/);
   const current = await ask(bd, "ดีลนี้สถานะอะไร", screen);
   assert(current.summary.includes(row.name) && !current.plan);
+  assert(
+    (await ask(bd, "ดีลนี้อยู่ขั้นตอนไหนแล้ว", screen)).summary.includes(row.name),
+  );
   const detail = await ask(bd, "สรุปดีลของ " + row.name, screen);
   assert.equal(detail.title, row.topic);
   assert.equal((await ask(bd, "เปิดหน้าดีลนี้", screen)).items[0].id, row.id);

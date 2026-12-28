@@ -12,7 +12,7 @@ globalThis.fetch = async (url, options) => {
   assert(messages.length >= 2);
   assert.doesNotMatch(
     options.body,
-    /QA-private-event|QA Network note|๐๘๑-๒๓๔|qa＠example|internal note งบประมาณ/i,
+    /QA-STAFF-PRIVATE|QA-private-event|QA Network note|๐๘๑-๒๓๔|qa＠example|internal note งบประมาณ/i,
   );
   const { question, totals } = JSON.parse(
     messages.findLast((m) => m.role === "user").content,
@@ -61,6 +61,7 @@ globalThis.fetch = async (url, options) => {
   );
   assert.equal(messages[0].role, "system");
   assert.match(messages[0].content, /ผู้ช่วยงานหลักสูตร C2T/);
+  assert.match(messages[0].content, /บทบาทของผู้ถามคือ/);
   assert.match(messages[0].content, /ห้ามเขียนหรือตอบแชต/);
   if (question === "QA-recheck-history") {
     assert(!options.body.includes("QA-ordinary-project"));

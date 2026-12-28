@@ -9,6 +9,7 @@ import { privateText, type AgentContext } from "./assistant-context.js";
 import { toolsFor, type Tool } from "./assistant-guide.js";
 import { check, assert, now, uid, type Ctx } from "./facts.js";
 import { Input } from "./input.js";
+import { workAlerts } from "@c2t/types/office-work";
 import { networkResponse } from "./network-search.js";
 import { visible as visiblePlan } from "./work-plans.js";
 
@@ -59,9 +60,35 @@ export async function appendTurn(
 // A read can happen long after a deal, room or assignment was transferred.
 // Hide even the prompt and thread title when their subject is no longer accessible.
 function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
+  // The grant for this thread can survive losing access to another cohort
+  // that contributed to a total in the original reply.
+  if (answer.courseIds?.some((id) => !d.courses.some((c) => c.id === id)))
+    return false;
   // A retained person id is not sufficient: a handover or role change can
   // remove individual fields. Hide the old prompt and answer together if we
   // can no longer reproduce what was visible at the time.
+  if (
+    answer.knowledgeRevision !== undefined &&
+    (!d.context.pages.includes("knowledge") ||
+      answer.knowledgeRevision !== d.knowledge?.revision)
+  )
+    return false;
+  if (answer.workAlerts) {
+    const alerts = workAlerts(d);
+    if (
+      answer.items.some(
+        (i) =>
+          !alerts.some(
+            (a) =>
+              a.to.view === i.view &&
+              a.to.id === i.id &&
+              a.label === i.label &&
+              a.detail === i.detail,
+          ),
+      )
+    )
+      return false;
+  }
   if (answer.topic === "network_lookup") {
     const { line, items } = networkResponse(
       d.network?.nodes ?? [],
@@ -129,6 +156,13 @@ function permitted(d: OfficeData, { tool, room, answer, prompt }: Entry) {
     if (event && !d.meetings.some((x) => x.id === event)) return false;
     if (!id) return true;
     switch (view) {
+      case "members":
+        return (
+          d.context.actions.includes("member.assign") &&
+          d.people.some(
+            (p) => p.id === id && p.status === "approved" && !p.owner,
+          )
+        );
       case "network":
         return d.network?.nodes.some((n) => n.id === id) ?? false;
       case "deals":

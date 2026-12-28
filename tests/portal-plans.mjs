@@ -174,6 +174,21 @@ export async function checkPlans({
     for (const k of workKinds.filter((k) => canPlan(d.context, k)))
       await proposal(who, k);
   }
+  const guideline = (await root.load()).knowledge;
+  const direction = "ติดตามงานที่ยังไม่มีผู้รับก่อนเปิดรุ่น QA-C2T";
+  const publication = {
+    revision: guideline.revision,
+    sections: { ...guideline.sections, direction },
+  };
+  await rm.post("knowledge.publish", publication, 403);
+  await root.post("knowledge.publish", publication);
+  await root.post("knowledge.publish", publication, 409);
+  assert.equal((await one.load()).knowledge.sections.direction, direction);
+  assert((await ask(rm, "ทิศทางทีมตอนนี้")).summary.includes(direction));
+  assert((await ask(one, "ตอนนี้งานเราไปถึงไหนแล้ว")).localOnly);
+  console.log(
+    "PostgreSQL · published guidance visible to BD and RM, stale revision and RM write refused",
+  );
   await one.post("plan.save", { kind: "deal.income", values: {} }, 403);
   await backup.post("plan.save", { kind: "score.publish", values: {} }, 403);
   await submit(root, "member.assign", { ids, owner: lead.grant });

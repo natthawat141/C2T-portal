@@ -1,3 +1,4 @@
+import { officeBriefing } from "./assistant-briefing.js";
 import { advice, providerReads } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
 import { networkResponse, networkFollowUp } from "./network-search.js";
@@ -197,6 +198,10 @@ export async function assist(
       conversation: true,
       localOnly: true,
     };
+  }
+  if (tool === "ask_workspace") {
+    const briefing = officeBriefing(d, question, input.screen);
+    if (briefing) return briefing;
   }
   const previous = followable(question) ? input.previous : undefined;
   if (

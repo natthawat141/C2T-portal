@@ -172,6 +172,26 @@ export const policies: Record<OfficeRole, Policy> = {
       " room.create room.invite room.leave room.helper room.transfer poll.respond member.rsvp member.ask member.respond member.read member.survey member.appeal member.feedback member.profile member.post member.checkin member.consent",
   ),
 };
+// Home is the default after a grant is selected. It grants no extra records.
+// Neither shared page is available to external partners or members.
+for (const role of [
+  "X",
+  "L",
+  "H",
+  "R",
+  "C",
+  "P",
+  "D",
+  "B",
+  "E",
+  "V",
+  "S",
+] as const) {
+  const pages = policies[role].pages;
+  if (!pages.includes("work")) pages.unshift("work");
+  pages.push("knowledge");
+}
+policies.X.actions.push("knowledge.publish");
 // Only operational staff in this cohort can participate. Task assignment
 // follows the existing supervisor permission, regardless of other grants.
 for (const role of ["X", "L", "H", "R", "C", "P", "B"] as const) {

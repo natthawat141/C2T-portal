@@ -1,5 +1,7 @@
 import type { Deal, Need, OfficeData } from "@c2t/types/office";
 import { label, type Query } from "./context";
+import { missingReceipt } from "@c2t/types/office-work";
+export { missingReceipt };
 
 export const amountIds = {
   open: "มูลค่าดีลเปิดที่ประเมินแล้ว",
@@ -8,9 +10,6 @@ export const amountIds = {
 };
 export const openDeal = (r: Pick<Deal, "stage">) =>
   !["won", "lost", "withdrawn"].includes(r.stage);
-export const missingReceipt = (r: Deal) =>
-  !r.paused && r.stage === "won" && r.income === undefined;
-
 type Slice<T> = { id: string; name: string; match: (record: T) => boolean };
 export const unownedCallbacks: Slice<Need> = {
   id: "business-noRm",

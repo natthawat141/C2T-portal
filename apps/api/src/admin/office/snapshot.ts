@@ -1,3 +1,4 @@
+import { readKnowledge } from "./knowledge.js";
 import { readBrief } from "../deal-record.js";
 import { projectNetwork } from "./network.js";
 import { projectTeam } from "./team.js";
@@ -338,6 +339,7 @@ export async function project(
     matrix: [],
     catalogue: [],
   };
+  if (can("knowledge")) data.knowledge = readKnowledge(sys);
   await accessDetails(c, data);
   if (is("S")) {
     data.workDrafts = visiblePlans(c, data);
