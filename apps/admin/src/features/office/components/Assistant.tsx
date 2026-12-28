@@ -7,15 +7,16 @@ import {
 } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
 import {
-  Orbit,
   PanelLeftOpen,
   PanelLeftClose,
   Maximize2,
   Minimize2,
 } from "lucide-react";
 import { useOffice } from "../lib/context";
+import { links } from "../lib/navigation";
 import "./assistant.css";
 
+const [assistantName, AssistantIcon] = links.ai;
 const Workspace = lazy(() => import("./AssistantWorkspace"));
 
 const widthKey = "c2t.ask.width";
@@ -98,14 +99,14 @@ export function Assistant() {
         aria-haspopup="dialog"
         aria-expanded={opened}
         aria-keyshortcuts="Control+I Meta+I"
-        aria-label="C2T AI"
-        title={"C2T AI · " + shortcut}
+        aria-label={assistantName}
+        title={assistantName + " · " + shortcut}
         onClick={() => {
           browse(false);
           show(true);
         }}
       >
-        <Orbit size={16} aria-hidden /> C2T AI
+        <AssistantIcon size={18} aria-hidden /> {assistantName}
       </MantineButton>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
@@ -180,7 +181,7 @@ export function Assistant() {
               )}
             </MantineActionIcon>
             <Drawer.Title className="helper-name">
-              <Orbit size={20} aria-hidden /> C2T AI
+              <AssistantIcon size={20} aria-hidden /> {assistantName}
             </Drawer.Title>
             <MantineActionIcon
               type="button"

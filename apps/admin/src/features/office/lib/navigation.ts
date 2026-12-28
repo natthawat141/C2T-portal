@@ -1,7 +1,7 @@
 import type { OfficeData, PageKey } from "@c2t/types/office";
 import {
   BookOpenText,
-  Orbit,
+  BotMessageSquare,
   Inbox,
   Columns3,
   ListTodo,
@@ -36,7 +36,7 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
   chats: ["แชตสมาชิก", MessagesSquare, "ดูแลสมาชิก"],
   tasks: ["งานติดตาม", ListTodo, "ดูแลสมาชิก"],
   work: ["วันนี้", Inbox, "งานประจำรุ่น"],
-  ai: ["C2T AI", Orbit, "งานประจำรุ่น"],
+  ai: ["C2T AI", BotMessageSquare, "งานประจำรุ่น"],
   knowledge: ["แนวทางทีม", BookOpenText, "งานประจำรุ่น"],
   queue: ["คิวโทรกิจกรรม", PhoneCall, "ดูแลสมาชิก"],
   members: ["สมาชิก", Users, "ดูแลสมาชิก"],
