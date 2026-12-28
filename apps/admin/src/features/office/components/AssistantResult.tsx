@@ -70,9 +70,7 @@ function Brief() {
             : answer.summary}
         </p>
       )}
-      {answer.model && !answer.conversation && (
-        <small>{model} · ตรวจสอบข้อมูลก่อนนำไปใช้</small>
-      )}
+      {answer.model && <small className="ask-source">ตอบโดย {model}</small>}
       {answer.method && (
         <small>
           {answer.method === "local-model"

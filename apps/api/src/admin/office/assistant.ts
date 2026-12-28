@@ -97,6 +97,7 @@ export async function assist(
   tool: Tool,
   input: {
     question?: string;
+    beforeToday?: boolean;
     screen?: Screen;
     room?: string;
     previous?: Pick<AssistantResult, "topic" | "suggestDraft"> & {
@@ -133,11 +134,8 @@ export async function assist(
       conversation: true,
       localOnly: true,
     };
-  if (
-    tool === "ask_workspace" &&
-    dailyQuestion(question) &&
-    !(input.previous?.topic && followable(question))
-  ) {
+  const period = tool === "ask_workspace" && dailyQuestion(question);
+  if (period && !(input.previous?.topic && followable(question))) {
     const scope = (
       ["my_tasks", "open_cases", "active_deals", "next_events"] as const
     ).filter(
@@ -145,33 +143,57 @@ export async function assist(
         available.some((t) => t.name === name) &&
         (name !== "active_deals" || a.role === "B"),
     );
+    // A request for personal priorities should not mix in the service or
+    // programme queues. Keep the ordered task links for this drill-down.
+    if (
+      scope.includes("my_tasks") &&
+      /งาน.*(?:ทำก่อน|ทำเป็นอันดับแรก|ไหนก่อน)/.test(question.replace(/\s/g, ""))
+    )
+      return {
+        ...(await assist(c, d, "my_tasks", { question: period })),
+        localOnly: true,
+      };
     const results: AssistantResult[] = [];
-    for (const name of scope)
-      results.push(
-        await assist(c, d, name, {
-          question: /พรุ่งนี้|tomorrow/i.test(question) ? "พรุ่งนี้" : "วันนี้",
-        }),
-      );
-    const day = /พรุ่งนี้|tomorrow/i.test(question) ? "พรุ่งนี้" : "วันนี้";
-    const relevant = results.filter((r) => r.items.length);
+    const carried: AssistantResult[] = [];
+    for (const name of scope) {
+      const due = await assist(c, d, name, { question: period });
+      if (due.items.length) results.push(due);
+      const queue =
+        name === "my_tasks"
+          ? d.tasks
+          : name === "active_deals"
+            ? d.deals
+            : name === "open_cases"
+              ? d.cases
+              : [];
+      if (
+        period === "วันนี้" &&
+        queue.some((t) => t.due && bangkokDay(t.due) < bangkokDay(d.now))
+      ) {
+        const earlier = await assist(c, d, name, {
+          question: period,
+          beforeToday: true,
+        });
+        if (earlier.items.length) carried.push(earlier);
+      }
+    }
+    const lines = (r: AssistantResult) =>
+      [
+        r.summary,
+        ...r.items.slice(0, 3).map((i) => "• " + i.label + " · " + i.detail),
+      ].join("\n");
     return {
-      title: "ภาพรวม" + day,
+      title: "ภาพรวม" + period,
       sources: scope,
-      summary: !results.length
+      summary: !scope.length
         ? "สิทธิ์นี้ยังไม่มีตารางหรืองานส่วนตัวให้ตรวจครับ"
-        : relevant.length
-          ? relevant
-              .map((r) =>
-                [
-                  r.summary,
-                  ...r.items
-                    .slice(0, 3)
-                    .map((i) => "• " + i.label + " · " + i.detail),
-                ].join("\n"),
-              )
-              .join("\n\n")
-          : day + "ยังไม่มีรายการถึงกำหนดในงานที่คุณดูได้ครับ",
-      items: relevant.flatMap((r) => r.items.slice(0, 3)),
+        : [
+            ...(results.length
+              ? results.map(lines)
+              : [period + "ยังไม่มีรายการถึงกำหนดในงานที่คุณดูได้ครับ"]),
+            ...carried.map(lines),
+          ].join("\n\n"),
+      items: [...results, ...carried].flatMap((r) => r.items.slice(0, 3)),
       conversation: true,
       localOnly: true,
     };
@@ -456,14 +478,30 @@ export async function assist(
     },
   });
 
+  const morning = /เช้านี้/.test(question);
   const day = /พรุ่งนี้|tomorrow/i.test(question)
     ? 1
-    : /วันนี้|today/i.test(question)
+    : morning || /วันนี้|today/i.test(question)
       ? 0
       : undefined;
-  const when = day === 1 ? "พรุ่งนี้ " : day === 0 ? "วันนี้ " : "";
-  const sameDay = (iso: string) =>
-    day === undefined || bangkokDay(iso) === bangkokDay(d.now, day);
+  const when = input.beforeToday
+    ? "ค้างจากวันก่อน · "
+    : morning
+      ? "เช้านี้ "
+      : day === 1
+        ? "พรุ่งนี้ "
+        : day === 0
+          ? "วันนี้ "
+          : "";
+  const targetDay = bangkokDay(d.now, day);
+  const sameDay = (iso: string) => {
+    if (input.beforeToday) return bangkokDay(iso) < targetDay;
+    if (day === undefined) return true;
+    return (
+      bangkokDay(iso) === targetDay &&
+      (!morning || Date.parse(iso) < Date.parse(targetDay + "T12:00:00+07:00"))
+    );
+  };
   switch (action) {
     case "network_lookup": {
       const { line, items } =
@@ -739,12 +777,14 @@ export async function assist(
       );
     }
     case "active_deals": {
-      const rows = d.deals.filter(
-        (t) =>
-          !t.paused &&
-          !["won", "lost", "withdrawn", "closed"].includes(t.stage) &&
-          (day === undefined || (!!t.due && sameDay(t.due))),
-      );
+      const rows = d.deals
+        .filter(
+          (t) =>
+            !t.paused &&
+            !["won", "lost", "withdrawn", "closed"].includes(t.stage) &&
+            (day === undefined || (!!t.due && sameDay(t.due))),
+        )
+        .sort((x, y) => (x.due || "z").localeCompare(y.due || "z"));
       return summary(
         when +
           "มี " +

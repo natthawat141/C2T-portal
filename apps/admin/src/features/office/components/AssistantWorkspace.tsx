@@ -8,18 +8,19 @@ import {
 import { revisePlan } from "../lib/planFields";
 import { WorkEditor, WorkList, type ActivePlan } from "./AssistantWork";
 import { Preparations, type Candidate } from "./AssistantPreparations";
-import { AdminSelect } from "@/components/ui/AdminSelect";
+import { createPortal } from "react-dom";
+import { AssistantModelPicker } from "./AssistantModelPicker";
+import { modelName, preferredModel } from "../lib/assistantModels";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import {
   Group,
-  Popover,
   Text,
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
   Textarea,
 } from "@mantine/core";
 
-import { ArrowUp, Info } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { DraftList, ProposalEditor, type Proposal } from "./AssistantDrafts";
 import { HistoryPanel, Transcript, Question } from "./AssistantHistory";
 import type {
@@ -62,17 +63,13 @@ function addCandidates(
   return [...batch, ...keep];
 }
 
-const modelLabels: Record<string, string> = {
-  "anthropic/claude-haiku-5.5": "Claude Haiku 5.5",
-  "openai/gpt-6-luna": "GPT-6 Luna",
-  "google/gemini-helium": "Gemini Helium",
-};
-
 export default function Workspace({
+  modelSlot,
   close,
   history,
   closeHistory,
 }: {
+  modelSlot: HTMLDivElement | null;
   close: () => void;
   history: boolean;
   closeHistory: () => void;
@@ -112,13 +109,22 @@ export default function Workspace({
     ? undefined
     : tools.find((t) => t.name === "ask_workspace")?.models;
   const preference = "c2t.ask.model." + d.context.id + "." + d.context.grant;
-  const [selected, select] = useState(() => sessionStorage.getItem(preference));
-  const model =
-    selected === ""
-      ? ""
-      : selected && models?.includes(selected)
-        ? selected
-        : (models?.[0] ?? "");
+  const [selected, select] = useState(() => {
+    try {
+      return sessionStorage.getItem(preference);
+    } catch {
+      return "";
+    }
+  });
+  const model = preferredModel(models, selected);
+  function chooseModel(id: string) {
+    select(id);
+    try {
+      sessionStorage.setItem(preference, id);
+    } catch {
+      // A blocked storage preference must not prevent someone working.
+    }
+  }
   const [question, ask] = useState("");
   const [sending, sendPrompt] = useState("");
   const [pending, wait] = useState("กำลังตรวจสิทธิ์…");
@@ -434,7 +440,7 @@ export default function Workspace({
           result.notice
             ? result.notice + " · ใช้ข้อมูลที่แยกได้ในเครื่อง"
             : result.model
-              ? "ร่างโดย " + modelLabels[result.model] + " · กรุณาตรวจความถูกต้อง"
+              ? "ร่างโดย " + modelName(result.model) + " · กรุณาตรวจความถูกต้อง"
               : "",
         );
         prepare(result.proposal);
@@ -573,53 +579,6 @@ export default function Workspace({
             }
           }}
         />
-        {!proposal && !plan && models?.length ? (
-          <Group wrap="nowrap" gap={2} className="helper-model">
-            <AdminSelect
-              aria-label="โมเดลสำหรับคำถาม"
-              value={model}
-              disabled={!!pending}
-              onChange={(nextValue) => {
-                select(nextValue);
-                sessionStorage.setItem(preference, nextValue);
-              }}
-              data={[
-                ...models.map((id) => ({
-                  value: id,
-                  label: modelLabels[id] ?? id,
-                })),
-                { value: "", label: "ค้นในระบบเท่านั้น" },
-              ]}
-              className="compact-select helper-picker"
-              comboboxProps={{
-                position: "top-start",
-                width: 210,
-                offset: 6,
-                zIndex: 1200,
-              }}
-            />
-            {model && (
-              <Popover width={248} position="top" zIndex={1200} withArrow>
-                <Popover.Target>
-                  <MantineActionIcon
-                    variant="subtle"
-                    type="button"
-                    size={32}
-                    aria-label="ข้อมูลที่อาจส่งให้ OpenRouter"
-                  >
-                    <Info size={17} />
-                  </MantineActionIcon>
-                </Popover.Target>
-                <Popover.Dropdown>
-                  <Text size="sm">
-                    OpenRouter อาจได้รับคำถาม ประวัติที่ผ่านการกรอง และยอดรวม เลือก
-                    “ค้นในระบบเท่านั้น” เมื่อต้องใช้ข้อมูลติดต่อหรือบันทึกภายใน
-                  </Text>
-                </Popover.Dropdown>
-              </Popover>
-            )}
-          </Group>
-        ) : null}
         <MantineActionIcon
           variant="filled"
           size={36}
@@ -637,6 +596,20 @@ export default function Workspace({
   const current = active && last;
   return (
     <>
+      {modelSlot &&
+        !history &&
+        !editing &&
+        tools.length > 0 &&
+        createPortal(
+          <AssistantModelPicker
+            allowed={models}
+            network={networkPage}
+            model={model}
+            change={chooseModel}
+            disabled={!!pending || busy}
+          />,
+          modelSlot,
+        )}
       {history && (
         <HistoryPanel
           key={d.version}
@@ -825,12 +798,22 @@ export default function Workspace({
                   <Suspense fallback={<p role="status">กำลังเปิดผลลัพธ์…</p>}>
                     <AssistantResponse
                       answer={answer}
-                      model={
-                        answer.model ? modelLabels[answer.model] : undefined
-                      }
+                      model={answer.model ? modelName(answer.model) : undefined}
                       close={close}
                     />
                   </Suspense>
+                  {answer.notice && model && (
+                    <MantineButton
+                      variant="default"
+                      size="sm"
+                      onClick={() => {
+                        chooseModel("");
+                        composerInput.current?.focus();
+                      }}
+                    >
+                      เปลี่ยนเป็นค้นในระบบ
+                    </MantineButton>
+                  )}
                   {guide && suggestedTitle && (
                     <Group mt="md" gap="xs" className="ask-guide">
                       <MantineButton

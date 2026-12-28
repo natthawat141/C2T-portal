@@ -36,9 +36,79 @@ await sandbox(async (role) => {
   const data = await root.get();
   const viewer = await exec.get();
   const staff = await rm.get();
-  const { assistantTotals } =
+  const { assist, assistantTotals } =
     await import("../../apps/api/.local/office-build/src/admin/office/assistant.js");
 
+  // Full counts are held in a server-side WeakMap. A JSON transport copy
+  // cannot be used as a provider input. Verify both sides of that boundary.
+  const evaluateRead = async (state, question) => {
+    const audit = [];
+    const ctx = {
+      a: state.context,
+      cohort: state.context.cohort,
+      tx: { staffAction: { create: async ({ data }) => audit.push(data) } },
+    };
+    const result = await assist(ctx, state, "ask_workspace", { question });
+    if (result.topic)
+      assert(
+        audit.some(
+          (t) =>
+            t.action === "assistant." + result.topic &&
+            t.grantId === state.context.grant,
+        ),
+      );
+    return result;
+  };
+  const providerTotals = async (state, question, transport) => {
+    const result = await evaluateRead(state, question);
+    assert.equal(result.topic, transport.topic);
+    assert.deepEqual(
+      result.items.map((i) => i.id),
+      transport.items.map((i) => i.id),
+    );
+    assert.deepEqual(assistantTotals(transport), {});
+    return assistantTotals(result);
+  };
+  // A fixed instant makes both sides of Bangkok midnight and noon
+  // reproducible, regardless of when the test suite is run.
+  const fixed = {
+    ...staff,
+    now: "2031-01-15T00:01:00+07:00",
+    meetings: [],
+    cases: [],
+    tasks: [
+      ["prior", "2031-01-14T23:59:00+07:00"],
+      ["early", "2031-01-15T11:59:00+07:00"],
+      ["noon", "2031-01-15T12:00:00+07:00"],
+      ["next", "2031-01-16T00:00:00+07:00"],
+      ["done", "2031-01-14T23:59:00+07:00"],
+      ["other", "2031-01-15T09:00:00+07:00"],
+    ].map(([id, due]) => ({
+      ...staff.tasks[0],
+      id,
+      due: new Date(due).toISOString(),
+      subject: id,
+      mine: id !== "other",
+      state: id === "done" ? "done" : "pending",
+    })),
+  };
+  for (const [prompt, ids] of [
+    ["วันนี้มีงานอะไรบ้าง", ["early", "noon", "prior"]],
+    ["เช้านี้มีงานอะไรบ้าง", ["early"]],
+    ["พรุ่งนี้ต้องทำอะไรบ้าง", ["next"]],
+    ["วันนี้งานไหนต้องทำก่อน", ["early", "noon"]],
+  ]) {
+    const reply = await evaluateRead(fixed, prompt);
+    assert.deepEqual(
+      reply.items.map((t) => t.id),
+      ids,
+      prompt,
+    );
+    assert.equal(reply.summary.includes("ค้างจากวันก่อน"), ids.includes("prior"));
+  }
+  console.log(
+    "OK · Bangkok midnight and noon boundaries, yesterday's carryover, closed tasks, and other assignees",
+  );
   const attendance = await ask(root, "แต่ละกิจกรรมคนมาเรียนกี่คน");
   const closed = data.insights.lessons
     .filter((x) => x.state === "closed")
@@ -91,7 +161,7 @@ await sandbox(async (role) => {
       expected.map((x) => x.id).sort(),
     );
     assert.equal(
-      Object.keys(assistantTotals(filtered)).length,
+      Object.keys(await providerTotals(data, prompt, filtered)).length,
       expected.filter((x) => x.sent > 0).length + 1,
     );
   }
@@ -117,7 +187,10 @@ await sandbox(async (role) => {
       "งานเปิด " + open.length + " งาน · เกินนัด " + late.length + " งาน",
     ),
   );
-  assert.deepEqual(Object.keys(assistantTotals(team)), ["ภาระงานของทีม"]);
+  assert.deepEqual(await providerTotals(data, "ใครมีงานเกินนัดบ้างในทีม", team), {
+    ภาระงานของทีม:
+      "งานเปิด " + open.length + " งาน · เกินนัด " + late.length + " งาน",
+  });
   const jobs = await ask(rm, "วันนี้มีงานไหนที่ต้องทำก่อน");
   const due = staff.tasks
     .filter(
@@ -197,9 +270,11 @@ await sandbox(async (role) => {
     before.slice(0, 6).map((t) => [t.id, "chats", "waiting"]),
   );
   assert(!JSON.stringify(waiting).includes(transcript));
-  assert.deepEqual(assistantTotals(waiting), {
-    [waiting.title]: waiting.summary,
-  });
+  // Chat queues are readable by staff but not in the provider allowlist.
+  assert.deepEqual(
+    await providerTotals(await agent.get(), "มีแชตไหนรอทีมตอบบ้าง", waiting),
+    {},
+  );
   assert.deepEqual(
     (await agent.get()).chat.threads.find((t) => t.id === selected.id),
     before.find((t) => t.id === selected.id),
@@ -212,11 +287,11 @@ await sandbox(async (role) => {
     const denied = await ask(actor, q);
     assert(denied.localOnly);
     assert.deepEqual(denied.items, []);
-    assert.deepEqual(assistantTotals(denied), {});
+    assert.deepEqual(await providerTotals(await actor.get(), q, denied), {});
   }
   const unrelated = await ask(root, "พรุ่งนี้ฝนตกไหม");
   assert.equal(unrelated.items.length, 0);
-  assert.deepEqual(assistantTotals(unrelated), {});
+  assert.deepEqual(await providerTotals(data, "พรุ่งนี้ฝนตกไหม", unrelated), {});
   console.log(
     "OK ·",
     waiting.summary,

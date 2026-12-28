@@ -6,7 +6,7 @@ import {
   ActionIcon as MantineActionIcon,
 } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, History, Maximize2, Minimize2 } from "lucide-react";
 import { useOffice } from "../lib/context";
 import "./assistant.css";
 
@@ -26,6 +26,7 @@ export function Assistant() {
   const { d, q } = useOffice();
   const [opened, show] = useState(false);
   const [expanded, expand] = useState(false);
+  const [modelSlot, mountModel] = useState<HTMLDivElement | null>(null);
   const [history, browse] = useState(false);
   const [width, setWidth] = useState(preferredWidth);
   const { width: viewport } = useViewportSize();
@@ -148,14 +149,22 @@ export function Assistant() {
           )}
           <Drawer.Header className="helper-heading">
             <Drawer.Title className="helper-name">Ask AI</Drawer.Title>
+            <div className="helper-model-slot" ref={mountModel} />
             <MantineButton
+              className="helper-history"
+              aria-label={history ? "กลับไปแชต" : "ประวัติแชต"}
+              title={history ? "กลับไปแชต" : "ประวัติแชต"}
               variant={history ? "light" : "subtle"}
               size="sm"
-
               aria-expanded={history}
               onClick={() => browse((v) => !v)}
             >
-              {history ? "กลับไปแชต" : "ประวัติแชต"}
+              {history ? (
+                <ArrowLeft size={17} aria-hidden />
+              ) : (
+                <History size={17} aria-hidden />
+              )}
+              <span>{history ? "กลับไปแชต" : "ประวัติแชต"}</span>
             </MantineButton>
             <MantineActionIcon
               type="button"
@@ -185,6 +194,7 @@ export function Assistant() {
                     q.view,
                     q.id,
                   ].join("/")}
+                  modelSlot={modelSlot}
                   history={history}
                   closeHistory={() => browse(false)}
                   close={() => show(false)}

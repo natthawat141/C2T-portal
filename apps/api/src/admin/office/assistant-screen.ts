@@ -227,18 +227,26 @@ export function invitations(
   };
 }
 
+// Only consume agenda language. A person, business object or action verb
+// left over must still go to the normal request and permission checks.
 export function dailyQuestion(input: string) {
-  if (input.length > 220) return false;
+  if (input.length > 220) return;
   const s = input
     .toLowerCase()
-    .replace(/[\s!?？.,，ๆ]/g, "")
+    .replace(/[\s!?？.,，ๆ’']/g, "")
     .replace(
-      /^(โอเค|ok|เออ|อืม|งั้น|แล้ว|ครับ|ค่ะ|คือ|ถ้า|ช่วย|สรุป|ขอ|บอก|ดู|รบกวน|หน่อย|ตอนนี้|ตอน)+/,
+      /^(?:สวัสดี|หวัดดี|โอเค|ok|เออ|อืม|งั้น|แล้ว|ครับ|ค่ะ|คือ|ถ้า|ช่วย|สรุป|ขอ|บอก|ดู|รบกวน|หน่อย|ตอนนี้|ตอน)+/,
       "",
     );
-  return (
-    /^(?:วันนี้|พรุ่งนี้|today|tomorrow|ตอนวันนี้|งาน|มีงาน|มีอะไร|ฉัน|ผม|เรา|ต้องทำ|อะไร|สิ่งที่|what)(?:วันนี้|พรุ่งนี้|today|tomorrow|วัน|งาน|อะไร|ไหน|ที่|มี|บ้าง|ไหม|มั้ย|หรือเปล่า|ให้|ต้อง|ทำ|ของ|ฉัน|ผม|เรา|ควร|ก่อน|หน่อย|ช่วย|ดู|สรุป|ที|ก็|เป็น|อย่างไร|ยังไง|ครับ|ค่ะ|คะ|ล่ะ|ละ|นะ|จ๊ะ|จ้า|is|s|on|my|agenda|do|i|have|to|tasks?)*$/i.test(
-      s,
-    ) && /วันนี้|พรุ่งนี้|today|tomorrow|มีงานอะไร/.test(s)
-  );
+  if (!/วันนี้|พรุ่งนี้|เช้านี้|today|tomorrow|มีงานอะไร/.test(s)) return;
+  const tomorrow = /พรุ่งนี้|tomorrow/.test(s);
+  if (tomorrow && /วันนี้|เช้านี้|today/.test(s)) return;
+  const rest = s
+    .replace(
+      /วันนี้|พรุ่งนี้|เช้านี้|หน้าที่|งาน|อะไร|ทำไร|ไหน|ที่|มี|บ้าง|มั่ง|ไหม|มั้ย|หรือเปล่า|รึเปล่า|ให้|ต้อง|ทำ|ของ|ฉัน|ผม|เรา|ควร|ก่อน|อันดับแรก|กัน|หน่อย|ช่วย|ดู|สรุป|ที|ก็|เป็น|อย่างไร|ยังไง|ครับ|ค่ะ|คะ|ล่ะ|ละ|นะ|จ๊ะ|จ้า/g,
+      "",
+    )
+    .replace(/today|tomorrow|whats?|is|on|my|agenda|do|have|to|tasks?|i/g, "");
+  if (rest) return;
+  return tomorrow ? "พรุ่งนี้" : s.includes("เช้านี้") ? "เช้านี้" : "วันนี้";
 }

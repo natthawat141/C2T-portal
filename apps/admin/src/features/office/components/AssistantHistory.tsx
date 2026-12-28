@@ -11,6 +11,7 @@ import {
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { AssistantThread, AssistantTurn } from "@c2t/types/office";
 import { api } from "../services/http";
+import { modelName } from "../lib/assistantModels";
 import { useOffice } from "../lib/context";
 
 const formatter = new Intl.DateTimeFormat("th-TH", {
@@ -52,6 +53,11 @@ export function Transcript({
             <Text size="sm">
               {answer.summary.replace(/\*\*([^*\n]+)\*\*/g, "$1")}
             </Text>
+            {answer.model && (
+              <small className="ask-source">
+                ตอบโดย {modelName(answer.model)}
+              </small>
+            )}
             {answer.notice && (
               <Text c="var(--warning)" size="sm">
                 {answer.notice}

@@ -37,17 +37,82 @@ await sandbox(async (role) => {
   assert(!JSON.stringify(digest).includes(row.name));
   assert(!(await ask(exec, "แก้ไขข้อมูลสมาชิก Chen Wei")).plan);
   assert(!(await ask(bd, "ยืนยันรายรับจริง 1 ล้านบาท", screen)).plan);
-  for (const question of [
+  const agenda = [
     "วันนี้มีงานอะไรบ้าง",
     "โอเค ตอนวันนี้มีงานอะไรบ้างครับ",
     "ผมต้องทำอะไรวันนี้",
     "วันนี้มีอะไรให้ทำบ้าง",
     "วันนี้มีอะไร",
-  ]) {
+    "วันนี้เรามีอะไรต้องทำกันบ้างนะ",
+    "เช้านี้มีงานอะไรบ้าง",
+    "วันนี้ฉันต้องทำอะไรบ้างคะ",
+    "มีงานอะไรให้ผมทำวันนี้บ้างครับ",
+    "วันนี้มี task อะไรบ้าง",
+    "สรุปงานวันนี้ให้หน่อย",
+    "วันนี้ต้องทำไรบ้าง",
+    "งานวันนี้ของฉันมีอะไรบ้าง",
+    "พรุ่งนี้ต้องทำอะไรบ้าง",
+    "วันนี้มีงานอะไรรึเปล่า",
+    "ขอดูงานวันนี้หน่อย",
+    "วันนี้มีอะไรต้องทำมั่ง",
+    "สวัสดี วันนี้มีงานอะไรบ้าง",
+    "วันนี้ผมมีหน้าที่ต้องทำอะไรบ้าง",
+  ];
+  for (const question of agenda) {
     const r = await ask(bd, question, screen);
-    assert(r.conversation && !r.plan && !r.proposal, question);
-    assert.equal(r.title, "ภาพรวมวันนี้");
+    assert(r.localOnly && r.conversation && !r.plan && !r.proposal, question);
+    assert.equal(
+      r.title,
+      "ภาพรวม" + question.match(/วันนี้|พรุ่งนี้|เช้านี้/)[0],
+      question,
+    );
+    assert(
+      r.items.every(
+        (i) => i.view === "deals" && initial.deals.some((t) => t.id === i.id),
+      ),
+    );
   }
+  const agent = await role("rm");
+  const tasks = (await agent.get()).tasks.filter(
+    (t) => t.mine && !["done", "cancelled"].includes(t.state),
+  );
+  const bangkok = (iso) =>
+    new Date(Date.parse(iso) + 7 * 3600000).toISOString();
+  const today = bangkok(initial.now).slice(0, 10);
+  for (const actor of [exec, manager, ops, agent]) {
+    const day = await ask(actor, "วันนี้มีงานอะไรบ้าง");
+    assert(day.conversation && day.localOnly && !day.plan && !day.proposal);
+    assert(!day.items.some((i) => i.view === "deals"));
+    if (actor === agent) {
+      const due = tasks.filter((t) => bangkok(t.due).slice(0, 10) <= today);
+      assert(due.length);
+      assert.deepEqual(
+        day.items
+          .filter((t) => t.view === "tasks")
+          .map((t) => t.id)
+          .sort(),
+        due.map((t) => t.id).sort(),
+      );
+      const morning = await ask(actor, "เช้านี้มีงานอะไรบ้าง");
+      const firstHalf = tasks.filter(
+        (t) =>
+          bangkok(t.due).slice(0, 10) === today &&
+          bangkok(t.due).slice(11, 13) < "12",
+      );
+      assert.deepEqual(
+        morning.items
+          .filter((t) => t.view === "tasks")
+          .map((t) => t.id)
+          .sort(),
+        firstHalf.map((t) => t.id).sort(),
+      );
+    }
+  }
+  console.log(
+    "PASS · " +
+      agenda.length +
+      " agenda prompts, 5 roles, personal tasks and Bangkok morning checked against source records",
+  );
   const appointment = await ask(
     manager,
     "มอบหมายงานติดตามให้ RM โทรยืนยันกับ Chen Wei พรุ่งนี้ 10 โมง",
@@ -144,6 +209,11 @@ await sandbox(async (role) => {
       () => document.activeElement?.getAttribute("aria-label") === "ถามผู้ช่วย",
     );
     assert.equal(await panel.locator(".helper-ask small").count(), 0);
+    await panel.locator(".ask-local").getByText("ค้นในระบบเท่านั้น").waitFor();
+    assert.equal(
+      await panel.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).count(),
+      0,
+    );
   };
   try {
     await page.goto(address + "?as=bd&cohort=c1&view=deals&id=" + screen.id);

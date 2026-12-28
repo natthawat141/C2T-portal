@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { networkApprovalChecks, reviewNetworkNote } from "./network.mjs";
 import { chromium } from "playwright";
+import { checkPicker } from "./assistant-picker.mjs";
 import { sandbox, address, memberAddress } from "./sandbox.mjs";
 
 const mcpHeaders = {
@@ -224,6 +225,17 @@ const verifyAssistant = async (role) => {
   const plan = async (actor, question, model) =>
     (await call(actor, "ask_workspace", { question, model })).result
       .structuredContent;
+  for (const model of models) {
+    const day = await plan(rm, "วันนี้มีงานอะไรบ้าง", model);
+    assert(day.conversation && day.localOnly && !day.model && !day.notice);
+    const tasks = await plan(rm, "วันนี้มีงานไหนที่ต้องทำก่อน", model);
+    assert(tasks.localOnly && !tasks.model && !tasks.notice);
+    assert.equal(tasks.topic, "my_tasks");
+    assert(tasks.items.every((i) => i.view === "tasks"));
+  }
+  console.log(
+    "PASS · agenda and personal priority queries stay local with all three providers selected",
+  );
   const guide = await plan(root, "คุณทำอะไรได้บ้าง", models[0]);
   assert(guide.localOnly && !guide.model && guide.topic === "my_scope");
   assert.match(guide.summary, /ยืนยันเอง/);
@@ -514,6 +526,7 @@ const verifyAssistant = async (role) => {
     channel: process.env.C2T_CHROME || "chrome",
   });
   try {
+    await checkPicker(browser, models);
     for (const actor of ["root", account, "inbox"]) {
       const phone = actor !== "root";
       const page = await browser.newPage({
@@ -590,7 +603,8 @@ const verifyAssistant = async (role) => {
           const pick = async (label) => {
             await picker.click();
             await page
-              .getByRole("option", { name: label, exact: true })
+              .getByRole("option")
+              .filter({ has: page.getByText(label, { exact: true }) })
               .click();
             assert.equal(await picker.inputValue(), label);
           };
@@ -599,12 +613,18 @@ const verifyAssistant = async (role) => {
             .getByRole("listbox")
             .filter({ hasText: "GPT-6 Luna" });
           await menu.waitFor();
-          assert.deepEqual(await menu.getByRole("option").allTextContents(), [
-            "Claude Haiku 5.5",
-            "GPT-6 Luna",
-            "Gemini Helium",
-            "ค้นในระบบเท่านั้น",
-          ]);
+          assert.deepEqual(
+            await menu
+              .getByRole("option")
+              .locator(".ask-model-label")
+              .allTextContents(),
+            [
+              "Claude Haiku 5.5",
+              "GPT-6 Luna",
+              "Gemini Helium",
+              "ค้นในระบบเท่านั้น",
+            ],
+          );
           const rect = await menu.boundingBox();
           const screen = page.viewportSize();
           assert(
@@ -678,9 +698,21 @@ const verifyAssistant = async (role) => {
             await click("ถาม");
             await panel.getByText(/OpenRouter จำกัดจำนวน/).waitFor();
             assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
-            await pick("ค้นในระบบเท่านั้น");
+            await click("เปลี่ยนเป็นค้นในระบบ");
+            assert.equal(await picker.inputValue(), "ค้นในระบบเท่านั้น");
+            assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
+            assert(
+              await prompt.evaluate((el) => el === document.activeElement),
+            );
+            const retry = page.waitForRequest(
+              (r) =>
+                r.url().endsWith("/mcp") &&
+                r.postDataJSON()?.params?.arguments?.question ===
+                  "ภาระงานของทีม",
+            );
             await prompt.fill("ภาระงานของทีม");
             await click("ถาม");
+            assert(!("model" in (await retry).postDataJSON().params.arguments));
             await panel
               .getByText(/งานเปิด .*เกินนัด/)
               .first()
@@ -737,6 +769,10 @@ const verifyAssistant = async (role) => {
             await panel.locator(".helper-option").waitFor();
             assert.equal(await panel.locator(".helper-ask small").count(), 0);
             assert.equal(await picker.count(), 0);
+            await panel
+              .locator(".ask-local")
+              .getByText("ค้นในระบบเท่านั้น")
+              .waitFor();
             const sent = page.waitForRequest(
               (request) =>
                 request.url().endsWith("/mcp") &&
