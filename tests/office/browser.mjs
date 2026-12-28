@@ -1,3 +1,4 @@
+import { verifySlowReads } from "./workspace-state.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -85,6 +86,7 @@ await sandbox(async (role) => {
     );
   }
   try {
+    await verifySlowReads(browser);
     const root = await open("root", null);
     await root.locator(".desk-rows button").first().waitFor();
     assert.equal(await root.locator(".desk-rows button").count(), 2);

@@ -236,19 +236,21 @@ export function OfficeInbox({ portal }: { portal?: PortalInbox }) {
     [unread, setUnread] = useState(false);
   const room = portal?.room ?? standaloneRoom;
   const reader = useRef<(() => Promise<OfficeData>) | null>(null);
-  const seq = useRef(0);
+  const readVersion = useRef(0);
+  const refreshing = useRef(false);
   const refresh = useCallback(async () => {
     const read = reader.current;
     if (!read) return;
-    const n = ++seq.current;
+    const version = ++readVersion.current;
+    refreshing.current = true;
     try {
       const row = await read();
-      if (seq.current !== n || reader.current !== read) return;
+      if (readVersion.current !== version || reader.current !== read) return;
       update(row);
       showInbox?.((row.chat?.threads ?? []).map(asMemberThread));
       warn("");
     } catch (err) {
-      if (seq.current !== n || reader.current !== read) return;
+      if (readVersion.current !== version || reader.current !== read) return;
       if (
         (err instanceof Problem || err instanceof PortalApiError) &&
         [403, 401, 404].includes(err.status)
@@ -258,6 +260,8 @@ export function OfficeInbox({ portal }: { portal?: PortalInbox }) {
         showInbox?.([]);
       }
       warn(readableError(err));
+    } finally {
+      if (readVersion.current === version) refreshing.current = false;
     }
   }, [load, showInbox]);
   useEffect(() => {
@@ -278,7 +282,8 @@ export function OfficeInbox({ portal }: { portal?: PortalInbox }) {
     };
     void init();
     const poll = () => {
-      if (!document.hidden) void refresh();
+      // A slow read may outlast the timer. Only a user action may supersede it.
+      if (!document.hidden && !refreshing.current) void refresh();
     };
     const timer = setInterval(poll, 3000);
     const back = () => focus(currentRoom());

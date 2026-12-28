@@ -1,19 +1,24 @@
 import { useMemberGroup, visibleRooms } from "@/state/useMemberGroup";
 import { useCallback, useEffect, useState } from "react";
 import { enabled, useAlerts } from "./useAlerts";
-import { officeMode } from "@/api/officeSession";
+import { officeMode, subscribeOfficeNotices } from "@/api/officeSession";
 import { chatApi, PortalApiError, type ChatThread } from "@/api/portal";
 
 const refreshInterval = 4_000;
 
 export type MessageAlerts = {
   threads: ChatThread[];
+  noticeUnread?: boolean;
   status: "loading" | "ready" | "failed";
   retry: () => void;
 };
 
 export function useChatUnread(pathname: string) {
   const [allRooms, setRooms] = useState<ChatThread[]>([]);
+  const [noticeUnread, setNoticeUnread] = useState(false);
+  useEffect(() => {
+    if (officeMode) return subscribeOfficeNotices(setNoticeUnread);
+  }, []);
   const { group } = useMemberGroup();
   const rooms = officeMode ? allRooms : visibleRooms(allRooms, group);
   const { prefs } = useAlerts();
@@ -84,6 +89,7 @@ export function useChatUnread(pathname: string) {
       0,
     ),
     alerts: {
+      noticeUnread,
       threads: rooms.filter((room) => room.unread > 0 && enabled(room, prefs)),
       status,
       retry: () => setAttempt((n) => n + 1),

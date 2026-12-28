@@ -1112,12 +1112,16 @@ export function Invitations() {
     can("call.assign") && e?.respond !== false && e?.state === "published";
   const canQueue = d.context.pages.includes("queue");
   const retry = (rows: Invite[], clear: () => void) => {
+    const failed = new Set(
+      rows.filter((r) => r.delivery === "failed").map((r) => r.person),
+    );
     const ids = d.notices
       .filter(
         (n) =>
           n.event === event &&
           n.status === "failed" &&
-          rows.some((r) => r.person === n.person),
+          ["event", "change"].includes(n.type) &&
+          failed.has(n.person),
       )
       .map((n) => n.id);
     simple(

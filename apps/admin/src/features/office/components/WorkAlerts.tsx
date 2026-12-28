@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Drawer, Group, UnstyledButton } from "@mantine/core";
 import { Bell, CheckCheck, ChevronRight } from "lucide-react";
 import {
@@ -35,6 +35,16 @@ export function WorkAlerts({
   const [opened, open] = useState(false);
   const [read, setRead] = useState(() => loadReadState(scope));
   const [temporary, setTemporary] = useState(false);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === scope || event.key === null) {
+        setRead(loadReadState(scope));
+        setTemporary(false);
+      }
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [scope]);
   const alerts = workAlerts(d);
   // Keep the board text in its own workspace. Only assignment metadata is
   // shared with the assistant, and no text enters read-state storage.
@@ -50,12 +60,13 @@ export function WorkAlerts({
   const acknowledge = (item?: WorkAlert) => {
     // Keep only identifiers + versions for the current queue. No message,
     // member name, or other content is copied into browser storage.
+    const latest = temporary ? read : loadReadState(scope);
     const next = Object.fromEntries(
       alerts
-        .filter((a) => !item || item.key === a.key || !!read[a.key])
+        .filter((a) => !item || item.key === a.key || !!latest[a.key])
         .map((a) => [
           a.key,
-          !item || item.key === a.key ? a.version : read[a.key],
+          !item || item.key === a.key ? a.version : latest[a.key],
         ]),
     );
     setRead(next);

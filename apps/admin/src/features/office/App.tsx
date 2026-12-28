@@ -6,68 +6,22 @@ import type {
   OfficeContext,
   WorkSession,
   AccessProfile,
-  PageKey,
 } from "@c2t/types/office";
-import { api, Problem } from "./services/http";
+import { api, Problem, sameScope } from "./services/http";
 import { Office, type Query, type Edit } from "./lib/context";
-import { links } from "./lib/navigation";
+import {
+  chooseContext,
+  readRoute,
+  rememberRoute,
+  routeParams,
+} from "./lib/route";
+import { useWorkspacePolling } from "./hooks/useWorkspacePolling";
 import { SidePanel, SignIn, Palette } from "./components/Shell";
 import { ResizableSide } from "./components/ResizableSide";
 import { Editor, Button, Empty } from "./components/Controls";
 import { Desk } from "./components/Desk";
 import { Page } from "./pages/Page";
 
-const read = () => new URLSearchParams(location.search);
-function readRoute(c: OfficeContext): Query {
-  const url = read();
-  const view = url.get("view") as PageKey;
-  if (!c.pages.includes(view)) return { view: c.pages[0] };
-  return {
-    view,
-    ...Object.fromEntries(
-      [
-        "id",
-        "event",
-        "tab",
-        "filter",
-        "from",
-        "query",
-        "sort",
-        "start",
-        "end",
-        "group",
-        "owner",
-        "kind",
-        "section",
-        "recordTab",
-      ].flatMap((k) => (url.get(k) ? [[k, url.get(k)]] : [])),
-    ),
-  };
-}
-function remember(c: OfficeContext, q: Query, replace = false) {
-  const url = new URL(location.href);
-  url.search = "";
-  for (const [key, value] of Object.entries({
-    cohort: c.cohort,
-    grant: c.grant,
-    ...q,
-  }))
-    if (value) url.searchParams.set(key, value);
-  history[replace ? "replaceState" : "pushState"]({}, "", url);
-  document.title = links[q.view][0] + " · C2T Workspace";
-}
-function choose(me: WorkSession) {
-  const url = read(),
-    grant = url.get("grant"),
-    cohort = url.get("cohort");
-  if (cohort || grant)
-    return me.contexts.find(
-      (c) => (!cohort || c.cohort === cohort) && (!grant || c.grant === grant),
-    );
-  return me.contexts.length === 1 || me.contexts[0].role === "M"
-    ? me.contexts[0]
-    : undefined;
-}
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "ยังเปิดข้อมูลไม่ได้";
 export default function App() {
@@ -75,8 +29,8 @@ export default function App() {
   const [desk, showDesk] = useState<"pick" | "personal" | "invalid">();
   const [profiles, setProfiles] = useState<AccessProfile[]>([]),
     [session, setSession] = useState<WorkSession>(),
-    [d, setD] = useState<OfficeData>(),
-    [q, setQ] = useState<Query>({ view: "members" });
+    [workspace, setWorkspace] = useState<OfficeData>(),
+    [route, setRoute] = useState<Query>({ view: "members" });
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
@@ -93,91 +47,99 @@ export default function App() {
     deserialize: (value) => value === "mini",
   });
   const narrow = !!useMediaQuery("(max-width: 880px)");
-  const count = useRef(0),
-    attempt = useRef<Record<string, string>>({}),
-    lock = useRef(false),
+  const requestVersion = useRef(0),
+    retryIds = useRef<Record<string, string>>({}),
+    commandPending = useRef(false),
     account = useRef("");
   function go(to: Query, replace = false) {
-    if (!d || !d.context.pages.includes(to.view)) return;
+    if (!workspace || !workspace.context.pages.includes(to.view)) return;
     setMenu(false);
-    setQ(to);
-    remember(d.context, to, replace);
+    setRoute(to);
+    rememberRoute(workspace.context, to, replace);
   }
   function reset() {
     showDesk(undefined);
-    count.current++;
+    requestVersion.current++;
     setMenu(false);
     edit(undefined);
     search(false);
     setSession(undefined);
-    setD(undefined);
+    setWorkspace(undefined);
     setOffline(false);
-    attempt.current = {};
+    retryIds.current = {};
   }
-  async function show(me: WorkSession, c: OfficeContext, route: Query) {
-    const n = ++count.current;
+  async function show(me: WorkSession, context: OfficeContext, route: Query) {
+    const generation = ++requestVersion.current;
+    // Stop readers of the previous grant before waiting for the new snapshot.
+    setWorkspace(undefined);
+    setSession(me);
     setLoading(true);
     setError("");
     setMenu(false);
     search(false);
     edit(undefined);
     try {
-      const data = await api.load(c);
-      if (count.current !== n) return;
+      const data = await api.load(context);
+      if (requestVersion.current !== generation) return;
       account.current = me.user;
-      setSession(me);
-      setD(data);
-      setQ(route);
+      setWorkspace(data);
+      setRoute(route);
       showDesk(undefined);
-      remember(c, route, true);
+      rememberRoute(context, route, true);
       setOffline(false);
     } catch (e) {
-      if (n === count.current) {
+      if (generation === requestVersion.current) {
         setError(errorText(e));
         reset();
         setLoading(false);
       }
     } finally {
-      if (n === count.current) setLoading(false);
+      if (generation === requestVersion.current) setLoading(false);
     }
   }
   async function open(id?: string) {
-    if (lock.current) return;
+    if (commandPending.current) return;
     setLoading(true);
     setError("");
     reset();
-    const n = count.current;
+    const generation = requestVersion.current;
     try {
       const config = await api.authConfig();
-      if (count.current !== n) return;
+      if (requestVersion.current !== generation) return;
       setReview(config.review);
       const choices = config.review ? await api.accounts() : [];
-      if (count.current !== n) return;
+      if (requestVersion.current !== generation) return;
       setProfiles(choices);
-      const login = config.review ? (id ?? read().get("as")) : undefined;
+      const login = config.review ? (id ?? routeParams().get("as")) : undefined;
       const me = login ? await api.login(login) : await api.me();
-      if (count.current !== n) return;
+      if (requestVersion.current !== generation) return;
       if (id) history.replaceState({}, "", location.pathname);
-      const c = choose(me);
-      if (!c) {
+      const context = chooseContext(me);
+      if (!context) {
         setSession(me);
         account.current = me.user;
         showDesk(
-          read().has("cohort") || read().has("grant") ? "invalid" : "pick",
+          routeParams().has("cohort") || routeParams().has("grant")
+            ? "invalid"
+            : "pick",
         );
         setLoading(false);
         return;
       }
-      await show(me, c, id ? { view: c.pages[0] } : readRoute(c));
+      await show(
+        me,
+        context,
+        id ? { view: context.pages[0] } : readRoute(context),
+      );
     } catch (e) {
-      if (count.current === n) {
+      if (requestVersion.current === generation) {
         if (!(e instanceof Problem && e.status === 401)) setError(errorText(e));
         setLoading(false);
       }
     }
   }
   async function logout() {
-    if (lock.current) return;
+    if (commandPending.current) return;
     try {
       await api.logout();
     } catch (e) {
@@ -193,17 +155,23 @@ export default function App() {
     setLoading(false);
   }
   async function reload(quiet = false) {
-    if (!d || lock.current) return;
-    const n = ++count.current;
+    if (
+      !workspace ||
+      loading ||
+      commandPending.current ||
+      latest.current.workspace !== workspace
+    )
+      return;
+    const generation = ++requestVersion.current;
     try {
-      const updates = await api.load(d.context);
-      if (n === count.current) {
-        setD(updates);
+      const updates = await api.load(workspace.context);
+      if (generation === requestVersion.current) {
+        setWorkspace(updates);
         setOffline(false);
         if (!quiet) toast.success("ข้อมูลเป็นปัจจุบันแล้ว");
       }
     } catch (e) {
-      if (n !== count.current) return;
+      if (generation !== requestVersion.current) return;
       if (e instanceof Problem && [401, 403].includes(e.status)) {
         setError(errorText(e));
         reset();
@@ -215,37 +183,38 @@ export default function App() {
     }
   }
   async function run(action: string, body: object, version?: number) {
-    if (!d || lock.current || !d.context.actions.includes(action)) return null;
+    if (
+      !workspace ||
+      commandPending.current ||
+      !workspace.context.actions.includes(action)
+    )
+      return null;
     const key = JSON.stringify([
-      d.context.id,
-      d.context.cohort,
-      d.context.grant,
+      workspace.context.id,
+      workspace.context.cohort,
+      workspace.context.grant,
       action,
       body,
     ]);
-    const request = attempt.current[key] ?? crypto.randomUUID();
-    attempt.current[key] = request;
+    const request = retryIds.current[key] ?? crypto.randomUUID();
+    retryIds.current[key] = request;
     setBusy(true);
-    lock.current = true;
-    count.current++;
+    commandPending.current = true;
+    requestVersion.current++;
     try {
-      const current = latest.current.d;
-      if (
-        !current ||
-        current.context.grant !== d.context.grant ||
-        current.context.cohort !== d.context.cohort
-      )
+      const current = latest.current.workspace;
+      if (!current || !sameScope(current.context, workspace.context))
         throw new Problem(403, "ขอบเขตการทำงานเปลี่ยนไปแล้ว กรุณาเปิดรายการใหม่");
       const result = await api.post(
-        d.context,
+        workspace.context,
         version ?? current.version,
         action,
         body,
         request,
       );
-      delete attempt.current[key];
+      delete retryIds.current[key];
       try {
-        let active = d.context;
+        let active = workspace.context;
         if (
           action === "course.create" ||
           action === "member.review" ||
@@ -256,12 +225,22 @@ export default function App() {
           const fresh = await api.me();
           setSession(fresh);
           setProfiles(fresh.review ? await api.accounts() : []);
-          active =
-            fresh.contexts.find((c) => c.grant === d.context.grant) ??
-            fresh.contexts[0];
+          const renewed = fresh.contexts.find((next) =>
+            sameScope(next, workspace.context),
+          );
+          // Never move a completed command or an open editor into a different grant.
+          if (!renewed) {
+            setWorkspace(undefined);
+            edit(undefined);
+            search(false);
+            showDesk("invalid");
+            toast.warning("สิทธิ์เดิมเปลี่ยนแล้ว กรุณาเลือกพื้นที่ทำงานใหม่");
+            return null;
+          }
+          active = renewed;
         }
         const data = await api.load(active);
-        setD(data);
+        setWorkspace(data);
         setOffline(false);
         if (result.message)
           toast.success(
@@ -286,13 +265,13 @@ export default function App() {
         [403, 404, 409].includes(e.status)
       ) {
         try {
-          const synced = await api.load(d.context);
+          const synced = await api.load(workspace.context);
           if (
-            latest.current.d?.context.grant !== d.context.grant ||
-            latest.current.d?.context.cohort !== d.context.cohort
+            !latest.current.workspace ||
+            !sameScope(latest.current.workspace.context, workspace.context)
           )
             return null;
-          setD(synced);
+          setWorkspace(synced);
           const id = (body as { id?: string }).id;
           const current = synced.deals.find((row) => row.id === id);
           if (
@@ -320,65 +299,57 @@ export default function App() {
       } else if (e instanceof Problem && e.status === 409) {
         toast.warning(e.message, { duration: 6500 });
         try {
-          const synced = await api.load(d.context);
-          setD(synced);
-        } catch {
-          setOffline(true);
+          setWorkspace(await api.load(workspace.context));
+        } catch (reloadError) {
+          if (
+            reloadError instanceof Problem &&
+            [401, 403].includes(reloadError.status)
+          ) {
+            reset();
+            setError(errorText(reloadError));
+          } else setOffline(true);
         }
       } else toast.error(errorText(e), { duration: 5000 });
       return null;
     } finally {
-      lock.current = false;
+      commandPending.current = false;
       setBusy(false);
     }
   }
-  const latest = useRef({
-    open,
+  const handlers = { open, workspace, session, show, editor, desk, route };
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  useWorkspacePolling(
+    route.view,
+    !!workspace && !desk && !loading && !editor && !busy,
     reload,
-    d,
-    session,
-    show,
-    editor,
-    menu,
-    palette,
-    desk,
-    q,
-  });
-  latest.current = {
-    open,
-    reload,
-    d,
-    session,
-    show,
-    editor,
-    menu,
-    palette,
-    desk,
-    q,
-  };
+  );
   useEffect(() => {
     void latest.current.open();
     const handle = () => {
-      const { d, session, show } = latest.current;
+      const { workspace, session, show } = latest.current;
       if (!session) return;
-      if (lock.current) {
-        if (d) remember(d.context, latest.current.q, true);
+      if (commandPending.current) {
+        if (workspace)
+          rememberRoute(workspace.context, latest.current.route, true);
         return;
       }
-      const ctx = choose(session);
+      const ctx = chooseContext(session);
       if (!ctx) {
+        requestVersion.current++;
+        setLoading(false);
         showDesk("pick");
         return;
       }
       showDesk(undefined);
-      if (!d) {
+      if (!workspace) {
         void show(session, ctx, readRoute(ctx));
         return;
       }
-      if (ctx.grant !== d.context.grant)
+      if (!sameScope(ctx, workspace.context))
         void show(session, ctx, readRoute(ctx));
       else {
-        setQ(readRoute(ctx));
+        setRoute(readRoute(ctx));
         setMenu(false);
         edit(undefined);
         search(false);
@@ -390,55 +361,16 @@ export default function App() {
         e.key.toLowerCase() === "k" &&
         !latest.current.desk &&
         !latest.current.editor &&
-        latest.current.d
+        latest.current.workspace
       ) {
         e.preventDefault();
         setMenu(false);
         search((old) => !old);
       }
     };
-    let last = Date.now();
-    let polling = false;
-    const refresh = async () => {
-      const { d, q, editor, reload } = latest.current;
-      const fast = [
-        "work",
-        "team",
-        "chats",
-        "tasks",
-        "queue",
-        "cases",
-        "portal",
-        "invitations",
-        "needs",
-        "deals",
-        "network",
-      ].includes(q.view);
-      if (
-        latest.current.desk ||
-        polling ||
-        document.hidden ||
-        !d ||
-        lock.current ||
-        editor ||
-        Date.now() - last < (fast ? 3800 : 17600)
-      )
-        return;
-      polling = true;
-      try {
-        await reload(true);
-      } finally {
-        polling = false;
-        last = Date.now();
-      }
-    };
-    const timer = setInterval(() => void refresh(), 2000);
-    document.addEventListener("visibilitychange", refresh);
     window.addEventListener("popstate", handle);
     document.addEventListener("keydown", keyboard);
     return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("popstate", handle);
       document.removeEventListener("keydown", keyboard);
     };
@@ -458,9 +390,9 @@ export default function App() {
         session={session}
         startQueue={desk === "personal"}
         invalid={desk === "invalid"}
-        current={d?.context}
+        current={workspace?.context}
         cancel={
-          d
+          workspace
             ? () => {
                 showDesk(undefined);
                 void reload(true);
@@ -468,15 +400,17 @@ export default function App() {
             : undefined
         }
         logout={logout}
-        choose={(c, to) => {
+        choose={(context, to) => {
           const target =
             to ??
-            (!d && desk !== "invalid" ? readRoute(c) : { view: c.pages[0] });
-          void show(session, c, target);
+            (!workspace && desk !== "invalid"
+              ? readRoute(context)
+              : { view: context.pages[0] });
+          void show(session, context, target);
         }}
       />
     );
-  if (!d || !session)
+  if (!workspace || !session)
     return (
       <SignIn
         review={review}
@@ -489,47 +423,54 @@ export default function App() {
     );
   // Switching evidence inside the gradebook must keep filters, scroll and focus.
   const matrix =
-    q.view === "scores" &&
-    d.gradebook &&
-    (q.tab === "matrix" || (!q.tab && !q.event));
+    route.view === "scores" &&
+    workspace.gradebook &&
+    (route.tab === "matrix" || (!route.tab && !route.event));
   const pageKey = matrix
-    ? [d.context.grant, q.view, "matrix"]
-    : [d.context.grant, q.view, q.event, q.tab];
+    ? [workspace.context.grant, route.view, "matrix"]
+    : [workspace.context.grant, route.view, route.event, route.tab];
   return (
     <Office.Provider
       value={{
-        d,
-        q,
+        d: workspace,
+        q: route,
         editing: !!editor,
         go,
         session,
         profiles,
-        can: (key) => d.context.actions.includes(key),
+        can: (key) => workspace.context.actions.includes(key),
         run,
         edit,
         busy,
         reload: () => void reload(),
         refreshQuietly: () => void reload(true),
-        patch: (partial, replace) => go({ ...q, ...partial }, replace),
+        patch: (partial, replace) => go({ ...route, ...partial }, replace),
         chooseDesk: (personal = false) => {
-          if (!lock.current) {
+          if (!commandPending.current) {
             setMenu(false);
             search(false);
             showDesk(personal ? "personal" : "pick");
           }
         },
-        switchContext: (x, to) => {
-          if (lock.current || (!to && x.grant === d.context.grant)) return;
+        switchContext: (targetContext, to) => {
+          if (
+            commandPending.current ||
+            (!to && targetContext.grant === workspace.context.grant)
+          )
+            return;
           if (to) {
-            void show(session, x, to);
+            void show(session, targetContext, to);
             return;
           }
-          if (x.cohort !== d.context.cohort)
+          if (targetContext.cohort !== workspace.context.cohort)
             toast.info("เปิดรุ่นใหม่แล้ว ล้างรายชื่อที่เลือกและตัวกรองเดิม");
-          void show(session, x, {
-            view: x.pages.includes(q.view) ? q.view : x.pages[0],
+          void show(session, targetContext, {
+            view: targetContext.pages.includes(route.view)
+              ? route.view
+              : targetContext.pages[0],
             tab:
-              q.view === "cohorts" && x.pages.includes("cohorts")
+              route.view === "cohorts" &&
+              targetContext.pages.includes("cohorts")
                 ? "manage"
                 : undefined,
           });
@@ -546,7 +487,7 @@ export default function App() {
       <ResizableSide
         side={
           <SidePanel
-            key={d.context.grant}
+            key={workspace.context.grant}
             opened={menu}
             close={() => setMenu(false)}
           />
@@ -560,13 +501,15 @@ export default function App() {
             </div>
           )}
           {busy && <div className="saving" aria-label="กำลังบันทึก" />}
-          {d.context.pages.includes(q.view) ? (
+          {workspace.context.pages.includes(route.view) ? (
             <Page key={pageKey.join(":")} />
           ) : (
             <Empty
               title="ไม่มีสิทธิ์เปิดหน้านี้"
               action={
-                <Button onClick={() => go({ view: d.context.pages[0] })}>
+                <Button
+                  onClick={() => go({ view: workspace.context.pages[0] })}
+                >
                   กลับหน้าหลัก
                 </Button>
               }

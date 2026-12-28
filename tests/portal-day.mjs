@@ -568,6 +568,10 @@ export async function rehearse({ url, rootEmail }) {
       .getByText(/ตรวจคำขอส่งต่อข้อมูล/)
       .first()
       .waitFor();
+    await m
+      .locator('button[aria-description="การแจ้งเตือนที่ยังไม่ได้อ่าน"]:visible')
+      .first()
+      .waitFor();
     await shot(m, "home-consent");
     await btn(m, "การแจ้งเตือน");
     await m

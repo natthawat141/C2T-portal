@@ -101,6 +101,15 @@ async function rpc<T>(
     throw new Error("ผู้ช่วยเปิดข้อมูลไม่ได้ โปรดตรวจสอบสิทธิ์แล้วลองอีกครั้ง");
   return result?.result;
 }
+export function sameScope(a: OfficeContext, b: OfficeContext) {
+  return (
+    a.id === b.id &&
+    a.cohort === b.cohort &&
+    a.grant === b.grant &&
+    a.role === b.role
+  );
+}
+
 export const api = {
   requestCode: (scope: "admin" | "member", contact: string) =>
     request<{ localCode?: string }>(`auth/${scope}/request`, undefined, {
@@ -244,8 +253,16 @@ export const api = {
       event,
       cohorts,
     }),
-  load: (c: OfficeContext) =>
-    request<OfficeData>("cohorts/" + c.cohort, c.grant),
+  async load(context: OfficeContext) {
+    const data = await request<OfficeData>(
+      "cohorts/" + encodeURIComponent(context.cohort),
+      context.grant,
+    );
+    // A shared cookie may have changed in another tab during this request.
+    if (!data.context || !sameScope(context, data.context))
+      throw new Problem(403, "บัญชีหรือสิทธิ์เปลี่ยนแล้ว กรุณาเปิดพื้นที่ทำงานใหม่");
+    return data;
+  },
   post: (
     c: OfficeContext,
     version: number,

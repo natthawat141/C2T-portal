@@ -47,12 +47,18 @@ export function NotificationBell({ alerts }: { alerts: MessageAlerts }) {
     close.current.focus({ preventScroll: true });
   }
   const copy = alertLabels[language];
-  const hasUnread = alerts.threads.length > 0;
+  const hasUnread = alerts.noticeUnread || alerts.threads.length > 0;
   const trigger = (
     <button
       type="button"
       aria-label={copy.title}
-      aria-description={hasUnread ? copy.unread : undefined}
+      aria-description={
+        alerts.noticeUnread
+          ? copy.unreadUpdates
+          : hasUnread
+            ? copy.unread
+            : undefined
+      }
       className="relative grid size-11 place-items-center rounded-full text-cuw-secondary hover:bg-cuw-surface aria-expanded:bg-cuw-blue-soft aria-expanded:text-cuw-blue motion-safe:transition-transform motion-safe:active:scale-90"
     >
       <Bell size={22} aria-hidden />

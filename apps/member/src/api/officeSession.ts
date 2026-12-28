@@ -8,6 +8,24 @@ let reading: Promise<OfficeData> | undefined;
 let contexts: OfficeContext[] = [];
 const choice = "c2t.member.enrollment";
 
+// The bell shares the scoped snapshot already refreshed by the inbox.
+// Publish only the unread flag and never cache member data between sessions.
+type NoticeListener = (unread: boolean) => void;
+const noticeListeners = new Set<NoticeListener>();
+export function subscribeOfficeNotices(listener: NoticeListener) {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
+}
+function publishUnread(unread: boolean) {
+  for (const listener of noticeListeners) listener(unread);
+}
+function resetMemberReads() {
+  reading = undefined;
+  publishUnread(false);
+}
+
 // Load the Office client before removing the demo selector. It allocates an
 // isolated review cookie per tab, including when a link opens in the same browser.
 async function identify() {
@@ -40,6 +58,7 @@ async function scoped<T>(work: () => Promise<T>): Promise<T> {
     if (!(e instanceof Problem)) throw e;
     if (e.status === 401) {
       active = undefined;
+      resetMemberReads();
       window.dispatchEvent(new Event("c2t-session-expired"));
     }
     throw new PortalApiError(e.status, { detail: e.message });
@@ -58,18 +77,32 @@ export function loadOfficeMember(): Promise<OfficeData> {
   const read = scoped(async () => {
     const c = await context();
     const { api } = await import("@c2t/api-client/office");
-    const d = await api.load(c);
-    if (
-      d.context.role !== "M" ||
-      d.context.id !== c.id ||
-      d.context.cohort !== c.cohort ||
-      d.context.grant !== c.grant
+    if (c.role !== "M") throw new PortalApiError(403);
+    return api.load(c);
+  })
+    .then(
+      (d) => {
+        if (reading === read)
+          publishUnread(
+            d.notices.some(
+              (n) => n.person === d.context.id && n.status === "sent",
+            ),
+          );
+        return d;
+      },
+      (error: unknown) => {
+        if (
+          reading === read &&
+          error instanceof PortalApiError &&
+          [401, 403, 404].includes(error.status)
+        )
+          publishUnread(false);
+        throw error;
+      },
     )
-      throw new PortalApiError(403);
-    return d;
-  }).finally(() => {
-    if (reading === read) reading = undefined;
-  });
+    .finally(() => {
+      if (reading === read) reading = undefined;
+    });
   return (reading = read);
 }
 export async function postOfficeMember(
@@ -107,7 +140,7 @@ export async function officeRequest<T>(
     const { api } = await import("@c2t/api-client/office");
     await api.logout();
     active = undefined;
-    reading = undefined;
+    resetMemberReads();
     contexts = [];
     sessionStorage.removeItem(choice);
     return undefined as T;
@@ -125,6 +158,8 @@ export async function officeRequest<T>(
       (c) => path === "/cohorts/" + encodeURIComponent(c.id) + "/select",
     );
     if (!selected) throw new PortalApiError(403);
+    resetMemberReads();
+    active = Promise.resolve(selected);
     sessionStorage.setItem(choice, selected.id);
     return { onboardingCompleted: true } as T;
   }

@@ -2,6 +2,7 @@ export const alertLabels = {
   en: {
     title: "Notifications",
     unread: "Unread messages",
+    unreadUpdates: "Unread notifications",
     action: "Waiting for your reply",
     rsvp: "RSVP requested",
     upcoming: "Upcoming",
@@ -23,6 +24,7 @@ export const alertLabels = {
   th: {
     title: "การแจ้งเตือน",
     unread: "ข้อความที่ยังไม่ได้อ่าน",
+    unreadUpdates: "การแจ้งเตือนที่ยังไม่ได้อ่าน",
     action: "รอคุณตอบ",
     rsvp: "รอตอบรับ",
     upcoming: "นัดหมายถัดไป",
@@ -44,6 +46,7 @@ export const alertLabels = {
   zh: {
     title: "通知",
     unread: "未读消息",
+    unreadUpdates: "未读通知",
     action: "待回复",
     rsvp: "回复邀请",
     upcoming: "近期安排",

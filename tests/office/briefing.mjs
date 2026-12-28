@@ -216,12 +216,13 @@ await sandbox(
     });
     const errors = [];
     const open = async (as, view, width = 1366, height = 820) => {
-      const p = await browser.newPage({
+      const context = await browser.newContext({
         viewport: { width, height },
         locale: "th-TH",
         timezoneId: "Asia/Bangkok",
         reducedMotion: "reduce",
       });
+      const p = await context.newPage();
       p.setDefaultTimeout(18000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.goto(address + "?as=" + as + "&cohort=c1&view=" + view);
@@ -307,7 +308,7 @@ await sandbox(
       await btn(editor, "ทิ้งการแก้ไข").click();
       await editor.waitFor({ state: "hidden" });
       assert.equal((await rm.get()).knowledge.revision, 1);
-      await p.close();
+      await p.context().close();
       p = await open("rm", "work", 390, 844);
       await bell(p).waitFor();
       await shot(p, "rm");
@@ -332,16 +333,21 @@ await sandbox(
       await local.fill("สรุปหัวข้อนี้");
       await local.press("Enter");
       await p.locator(".ask-answer").filter({ hasText: newText }).waitFor();
-      await p.close();
+      await p.context().close();
       p = await open("bd", "work", 390, 844);
       await bell(p).waitFor();
       await shot(p, "bd");
+      const second = await p.context().newPage();
+      await second.goto(address + "?as=bd&cohort=c1&view=work");
+      await bell(second).waitFor();
       await bell(p).click();
       await btn(p, "อ่านทั้งหมด").click();
+      await btn(second, /แจ้งเตือนของฉัน · ยังไม่ได้อ่าน 0 รายการ/).waitFor();
+      await second.close();
       await btn(p, "ปิดแจ้งเตือน").click();
       await p.reload();
       await btn(p, /แจ้งเตือนของฉัน · ยังไม่ได้อ่าน 0 รายการ/).waitFor();
-      await p.close();
+      await p.context().close();
       p = await open("manager", "knowledge&tab=roles", 973, 760);
       await p.locator(".chapter-row[data-current]").waitFor();
       assert.equal(await btn(p, "แก้ไขแนวทาง").count(), 0);

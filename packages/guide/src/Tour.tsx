@@ -12,7 +12,8 @@ import {
   Play,
   FlaskConical,
 } from "lucide-react";
-import { Spotlight, visible } from "./Spotlight";
+import { Spotlight } from "./Spotlight";
+import { visible } from "./visible";
 import { useTourRecord, type Transport } from "./useTourRecord";
 import "./tour.css";
 export type { Transport, SummaryRow } from "./useTourRecord";
