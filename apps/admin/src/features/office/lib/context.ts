@@ -48,7 +48,11 @@ export type Field = {
   max?: number;
   half?: boolean;
   when?: (v: Data) => boolean;
-  render?: (v: Data, set: (key: string, value: unknown) => void) => ReactNode;
+  render?: (
+    v: Data,
+    set: (key: string, value: unknown) => void,
+    close?: () => void,
+  ) => ReactNode;
 };
 export type Edit = {
   sameRecord?: (d: OfficeData) => boolean;

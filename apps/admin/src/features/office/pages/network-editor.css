@@ -1,0 +1,94 @@
+.network-links {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.network-links > .btn {
+  justify-self: start;
+}
+.network-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.network-link > div {
+  min-width: 0;
+}
+@media (max-width: 500px) {
+  .network-link {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .network-link > div {
+    grid-column: 1;
+  }
+  .network-link > .iconbtn {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+.network-profile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.network-profile > header {
+  padding-bottom: 18px;
+}
+.network-profile > header h2 {
+  margin: 0 0 4px;
+  font-size: 21px;
+}
+.network-profile > header .inline-actions {
+  margin-top: 14px;
+}
+.network-profile > section {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+}
+.network-profile .section-head {
+  margin-bottom: 6px;
+}
+.network-profile h3 + p,
+.network-profile h3 + .activity,
+.network-profile p + .btn,
+.network-profile p + h3,
+.network-profile .detail-line + h3 {
+  margin-top: 9px;
+}
+.network-profile .activity-row:last-child {
+  padding-bottom: 0;
+}
+.network-profile p + small {
+  display: block;
+  margin-top: 6px;
+}
+.network-prose {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.network-similar {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.network-similar .mantine-Anchor-root {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.network-review {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.network-review p,
+.network-preview {
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--wash);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.network-review p {
+  margin-top: 16px;
+}

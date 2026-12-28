@@ -16,6 +16,8 @@ import {
   type Field,
   type Option,
 } from "../lib/context";
+import { useNetworkRecordEditor } from "./NetworkRecordEditor";
+import "./network-editor.css";
 
 const introHint = "เว้นชื่อคู่ค้า ข้อมูลติดต่อ และรายละเอียดดีล";
 const asLinks = (value: unknown): NetworkLink[] =>
@@ -82,8 +84,23 @@ function relationFields(
 
 export function useNetworkEditor(select: (id: string) => void) {
   const { d, q, run, edit } = useOffice();
+  const central = useNetworkRecordEditor(select);
   function profile(node?: NetworkNode) {
     const member = node?.kind === "member";
+    // A member may also have an institutional record. A personal edit must
+    // never copy its notes, links or revision into this user's notebook.
+    const personal = (item?: NetworkNode) =>
+      item?.kind === "member" && item.central
+        ? (item.personal ?? {
+            version: 0,
+            topic: "",
+            place: "",
+            note: "",
+            links: [],
+            lastContact: "",
+          })
+        : item;
+    const current = personal(node);
     const targets = (d.network?.nodes ?? [])
       .filter(
         (n) =>
@@ -192,6 +209,13 @@ export function useNetworkEditor(select: (id: string) => void) {
           half: true,
           max: 100,
         },
+        {
+          key: "channel",
+          label: "ช่องทางติดต่อส่วนตัว",
+          hint: "เห็นเฉพาะคุณ",
+          optional: true,
+          max: 160,
+        },
       );
     edit({
       title: member
@@ -204,8 +228,8 @@ export function useNetworkEditor(select: (id: string) => void) {
           {(context) => {
             if (
               node &&
-              byId(context?.d.network?.nodes ?? [], node.id)?.version !==
-                node.version
+              personal(byId(context?.d.network?.nodes ?? [], node.id))
+                ?.version !== current?.version
             )
               return (
                 <p role="alert" className="error">
@@ -214,8 +238,8 @@ export function useNetworkEditor(select: (id: string) => void) {
                 </p>
               );
             return member
-              ? "ข้อมูลชื่อและบริษัทมาจากทะเบียนสมาชิก"
-              : "เพิ่มเฉพาะคนรู้จักของคุณ ไม่คัดลอกข้อมูลสมาชิกจากดีล";
+              ? "บันทึกส่วนตัวของคุณ · ชื่อและบริษัทมาจากทะเบียนสมาชิก"
+              : "สมุดส่วนตัว · เพิ่มเฉพาะคนรู้จักของคุณ ไม่คัดลอกข้อมูลสมาชิกจากดีล";
           }}
         </Office.Consumer>
       ),
@@ -238,18 +262,20 @@ export function useNetworkEditor(select: (id: string) => void) {
               name: node?.name ?? "",
               company: node?.company ?? "",
               position: node?.position ?? "",
+              channel: node?.channel ?? "",
               shared: !!node?.shared,
               deals: node?.deals ?? (suggested ? [suggested.value] : []),
             }),
-        topic: node?.topic ?? "",
-        place: node?.place ?? "",
-        lastContact: node?.lastContact ?? "",
-        note: node?.note ?? "",
-        links: node?.links ?? [],
+        topic: current?.topic ?? "",
+        place: current?.place ?? "",
+        lastContact: current?.lastContact ?? "",
+        note: current?.note ?? "",
+        links: current?.links ?? [],
       },
       sameRecord: (data) =>
         !node ||
-        byId(data.network?.nodes ?? [], node.id)?.version === node.version,
+        personal(byId(data.network?.nodes ?? [], node.id))?.version ===
+          current?.version,
       validate: (v) => {
         if (asLinks(v.links).some((r) => !!r.target !== !!r.label.trim()))
           return "กรุณาเลือกชื่อและระบุความสัมพันธ์ให้ครบ หรือเอาแถวนั้นออก";
@@ -258,7 +284,7 @@ export function useNetworkEditor(select: (id: string) => void) {
       save: async (values) => {
         const result = await run("network.save", {
           ...values,
-          ...(node ? { id: node.id, version: node.version } : {}),
+          ...(node ? { id: node.id, version: current?.version } : {}),
           links: asLinks(values.links).filter((row) => row.target),
         });
         if (result?.id) select(result.id);
@@ -268,8 +294,15 @@ export function useNetworkEditor(select: (id: string) => void) {
   }
   function request(node: NetworkNode) {
     edit({
-      title: "ขอให้ " + node.owner + " ช่วยแนะนำ",
-      note: [node.topic, node.place].filter(Boolean).join(" · "),
+      title: "ขอให้ " + node.owner + (node.via ? " ช่วยประสาน" : " ช่วยแนะนำ"),
+      note: [
+        node.topic || node.name,
+        node.place,
+        node.via && "ผ่าน " + node.via + (node.former ? " (อดีต BD)" : ""),
+        node.central && "ส่งคำขอภายในทีมเท่านั้น",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       fields: [
         {
           key: "message",
@@ -310,5 +343,5 @@ export function useNetworkEditor(select: (id: string) => void) {
       save: (v) => run("network.reply", { id: r.id, status, reply: v.reply }),
     });
   }
-  return { profile, request, reply };
+  return { profile, request, reply, ...central };
 }

@@ -81,7 +81,7 @@ export async function rehearse({ url, rootEmail }) {
   let step = "Root setup";
   try {
     const root = await login(rootEmail);
-    await checkAppearance(root, shot);
+    if (!process.env.C2T_PORTAL_PARTNER) await checkAppearance(root, shot);
     let m, rm, a, b;
     const input = (p, i) =>
       dlg(p).locator("input:visible,textarea:visible").nth(i);
@@ -144,6 +144,25 @@ export async function rehearse({ url, rootEmail }) {
     await ok(root, "ยืนยันแก้รุ่น");
     await dlg(root).waitFor({ state: "hidden" });
     await root.goto(url + "/admin/");
+    if (process.env.C2T_PORTAL_PARTNER === "1") {
+      step = "Partner Network";
+      await nav(root, "staff");
+      await staff("ออม RM", "rm@c2t.test", /RM · ดูแลสมาชิก/);
+      const { checkPartner } = await import("./portal-partner.mjs");
+      await checkPartner({ root, login, btn, dlg, nav, shot, opt, staff });
+      assert.deepEqual(errors, []);
+      assert.deepEqual(
+        writes.filter((w) => w[2] >= 400),
+        [],
+      );
+      assert(!external.some((host) => host.includes("openrouter")));
+      console.log(
+        "Partner Network · verified",
+        writes.length,
+        "operations on local PostgreSQL",
+      );
+      return;
+    }
     await txt(root, "เพิ่มสมาชิกรุ่นนี้");
     await btn(root, "นำเข้ารายชื่อ");
     if (process.env.C2T_PORTAL_ROSTER === "1") {

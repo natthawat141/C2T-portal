@@ -195,7 +195,7 @@ async function verifyRoles(origin, normal) {
       new URL(page.url()).searchParams.get("grant"),
       grant.get("a@c2t.test"),
     );
-    await page.getByRole("tab", { name: /เครือข่าย/ }).click();
+    await page.getByRole("tab", { name: "ดูข้อมูล" }).click();
     const search = page.getByLabel("ค้นคน บริษัท หรือเรื่องที่ช่วยได้");
     const rows = page.locator("[data-network-id]");
     await search.fill("Harbour Pantry");
@@ -203,8 +203,10 @@ async function verifyRoles(origin, normal) {
     await search.fill("อาหาร เซี่ยงไฮ้");
     await rows.filter({ hasText: "นำเข้าอาหารแห้ง" }).click();
     await page.waitForURL((u) => u.searchParams.has("id"));
+    await button("ปิดรายละเอียด").click();
     await open();
     await select("b@c2t.test", "network");
+    await page.getByRole("tab", { name: "ดูข้อมูล" }).click();
     await search.fill("Harbour Pantry");
     await rows.filter({ hasText: "หลิน เหว่ย" }).click();
     await page
@@ -212,22 +214,25 @@ async function verifyRoles(origin, normal) {
       .first()
       .waitFor();
 
+    await button("ปิดรายละเอียด").click();
     await page.setViewportSize({ width: 390, height: 844 });
     await open();
     await item("root@c2t.test").waitFor();
     await shot("mobile");
     await select("root@c2t.test", "network");
+    await page.getByRole("tab", { name: "ดูข้อมูล" }).click();
     await rows.filter({ hasText: "มิน ทดสอบ" }).first().waitFor();
     assert(!(await page.locator("body").innerText()).includes("มะม่วงอบแห้ง"));
     await page.setViewportSize({ width: 320, height: 650 });
     await open();
     await item("rm@c2t.test").waitFor();
     await shot("compact");
-    await select("rm@c2t.test", "work");
-    await page.locator(".work-home").waitFor();
+    await select("rm@c2t.test", "network");
+    await page.getByRole("tab", { name: "ดูข้อมูล" }).click();
+    assert.equal(await rows.count(), 0);
     await button("เปิดเมนู").click();
     await picker.waitFor();
-    assert.equal(await page.locator('[data-tour-nav="network"]').count(), 0);
+    assert.equal(await page.locator('[data-tour-nav="network"]').count(), 1);
     await shot("rm");
     assert.deepEqual(errors, []);
     console.log(

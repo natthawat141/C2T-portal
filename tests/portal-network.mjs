@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 // Reuse the authenticated browser's isolated test session to inspect server
 // projections. Invalid cross-role operations must fail even without the UI.
-function office(page) {
+export function office(page) {
   const { origin, hostname, searchParams } = new URL(page.url());
   assert.equal(hostname, "127.0.0.1");
   const headers = { "x-office-grant": searchParams.get("grant"), origin };
@@ -64,7 +64,7 @@ export async function checkNetwork({
     ),
   );
   assert(!JSON.stringify(active.network).includes("นิด ทดสอบ"));
-  assert.equal((await office(rm).load()).network, undefined);
+  assert.deepEqual((await office(rm).load()).network.nodes, []);
   await office(rm).denied("save", { name: "ทดสอบ", topic: "ทดสอบ" });
 
   const name = "หลิน เหว่ย";
@@ -77,25 +77,38 @@ export async function checkNetwork({
   const question = "มีผู้ผลิตชาสนใจส่งออก ช่วยเช็กว่าคู่ค้าสะดวกคุยไหม";
   const reply = "ขอรายการสินค้าและปริมาณต่อเดือนก่อนนัดคุย";
   const list = (p) => p.locator("[data-network-id]");
-  const search = (p) => p.getByLabel("ค้นคน บริษัท หรือเรื่องที่ช่วยได้");
+  const search = async (p, term) => {
+    const field = p.getByRole("combobox", { name: "ค้นคน บริษัท หรือเรื่องที่ช่วยได้" });
+    await field.fill(term);
+    await field.press("Enter");
+    assert(!p.url().includes(encodeURIComponent(term)));
+  };
+  const closeProfile = async (p) => {
+    await btn(p, "ปิดรายละเอียด");
+    await p.locator(".network-profile").waitFor({ state: "hidden" });
+  };
+  const directory = async (p) => p.getByRole("tab", { name: "ดูข้อมูล" }).click();
+
   const graph = (p) => p.getByRole("region", { name: "ความเชื่อมโยง" });
   const field = (label) => dlg(b).getByLabel(label);
   const sharing = () => dlg(b).getByRole("checkbox", { name: /ให้ทีมค้นเจอ/ });
   const save = async (p, label = "บันทึก") => {
     await btn(dlg(p), label);
-    await dlg(p).waitFor({ state: "hidden" });
+    await p.locator(".edit-body").waitFor({ state: "hidden" });
   };
   const add = async (person, help) => {
-    await btn(b, "เพิ่มรายชื่อ");
+    await btn(b, "เพิ่มรายชื่อส่วนตัว");
     await field("ชื่อบุคคลหรือบริษัท").fill(person);
     await field("ช่วยเรื่องอะไรได้").fill(help);
     assert.equal(await sharing().isChecked(), false);
   };
 
   await nav(b, "network");
+  await btn(b, "เพิ่มข้อมูล");
   await add(source, "ขนส่งสินค้าแช่เย็น");
   await save(b);
   await graph(b).waitFor();
+  await closeProfile(b);
   await add(name, topic);
   await dlg(b).getByLabel("บริษัท", { exact: true }).fill(company);
   await field("ตำแหน่ง").fill("ฝ่ายจัดซื้อ");
@@ -182,13 +195,13 @@ export async function checkNetwork({
   );
 
   await nav(a, "network");
-  await search(a).fill(company);
+  await search(a, company);
   assert.equal(await list(a).count(), 0);
-  await search(a).fill("อาหาร เซี่ยงไฮ้");
+  await search(a, "อาหาร เซี่ยงไฮ้");
   await list(a).filter({ hasText: topic }).click();
   await a.getByRole("region", { name: "เส้นทางแนะนำ" }).waitFor();
   await shot(a, "network-shared-mobile");
-  await btn(a, "ขอให้ช่วยแนะนำ");
+  await btn(dlg(a), "ขอให้ช่วยแนะนำ");
   await dlg(a).getByLabel("เรื่องที่ต้องการให้ช่วย").fill(question);
   await save(a, "ส่งคำขอ");
   await a.getByText("รอคำตอบ", { exact: false }).first().waitFor();
@@ -197,6 +210,9 @@ export async function checkNetwork({
   );
   assert.equal(request.status, "pending");
   await requester.denied("reply", { id: request.id, status: "accepted" });
+  await closeProfile(a);
+  await closeProfile(b);
+  await btn(b, "กลับไปค้นหา");
   await a.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
   await b.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
   await b.getByText(question, { exact: true }).first().waitFor();
@@ -216,8 +232,8 @@ export async function checkNetwork({
   );
 
   await b.setViewportSize({ width: 973, height: 820 });
-  await b.getByRole("tab", { name: /เครือข่าย/ }).click();
-  await search(b).fill("มะม่วงอบแห้ง");
+  await directory(b);
+  await b.getByLabel("ค้นคน บริษัท หรือเรื่องที่ช่วยได้").fill("มะม่วงอบแห้ง");
   await list(b).filter({ hasText: name }).click();
   await target.waitFor();
   await shot(b, "network-tablet");
@@ -249,9 +265,10 @@ export async function checkNetwork({
     await owner.denied("save", { name, topic, deals: [deal.id] });
 
     await nav(b, "network");
+    await directory(b);
+    await btn(b, "เปลี่ยนเป็นโหมดกลางคืน");
     await list(b).filter({ hasText: name }).click();
     await target.waitFor();
-    await btn(b, "เปลี่ยนเป็นโหมดกลางคืน");
     await b.locator('html[data-mantine-color-scheme="dark"]').waitFor();
     await shot(b, "network-night");
     await btn(b, "เก็บเข้าคลัง");
@@ -272,6 +289,7 @@ export async function checkNetwork({
     assert.equal(restored.note, note);
     assert.deepEqual(restored.deals, []);
     assert.equal((await safeProjection()).requests.length, 0);
+    await closeProfile(b);
     await btn(b, "เปลี่ยนเป็นโหมดกลางวัน");
     console.log(
       "BD restored the archived contact with its private note and relationship, without restoring sharing or revoked deals.",
@@ -280,7 +298,7 @@ export async function checkNetwork({
     await root.reload();
     await root.locator("main.office-main").waitFor();
     await nav(root, "network");
-    await search(root).fill(min.name);
+    await search(root, min.name);
     await list(root).filter({ hasText: min.name }).click();
     await graph(root).getByText("ผู้เรียน", { exact: true }).waitFor();
     const expertise = "การผลิตชาไทย";
@@ -296,6 +314,7 @@ export async function checkNetwork({
     await save(root);
     await graph(root).getByText(expertise, { exact: true }).waitFor();
     await shot(root, "network-student");
+    await closeProfile(root);
     await nav(root, "schedule");
     await btn(root, "จัดการนัด");
     await txt(root, "จบกิจกรรม");
@@ -307,7 +326,7 @@ export async function checkNetwork({
     await btn(dlg(root), "ตรวจรายการ");
     await save(root, "ยืนยันแก้รุ่น");
     await nav(root, "network");
-    await search(root).fill(min.name);
+    await search(root, min.name);
     await list(root).filter({ hasText: min.name }).click();
     await graph(root).getByText("ศิษย์เก่า", { exact: true }).waitFor();
     await shot(root, "network-alumni");
@@ -332,6 +351,7 @@ export async function checkNetwork({
     // Root can rediscover alumni while planning a new cohort. The new
     // course must not inherit enrollments, BD contacts or write access.
     const second = "รุ่นทดสอบเครือข่าย";
+    await closeProfile(root);
     await nav(root, "schedule");
     await nav(root, "cohorts");
     await btn(root, "สร้างรุ่น");
@@ -349,9 +369,10 @@ export async function checkNetwork({
         u.searchParams.get("tab") === "manage",
     );
     await nav(root, "network");
+    await directory(root);
     await root.getByRole("combobox", { name: "กรองรายชื่อ" }).click();
     await root.getByRole("option", { name: "ศิษย์เก่า", exact: true }).click();
-    await search(root).fill(expertise);
+    await root.getByLabel("ค้นคน บริษัท หรือเรื่องที่ช่วยได้").fill(expertise);
     await list(root).filter({ hasText: min.name }).click();
     await graph(root).getByText("ศิษย์เก่า", { exact: true }).waitFor();
     await shot(root, "network-second-cohort");
@@ -407,7 +428,7 @@ export async function checkNetwork({
     assert.equal(returning[0].cohorts[0].topic, expertise);
     assert(!returning[0].note);
     await nav(root, "network");
-    await search(root).fill(expertise);
+    await search(root, expertise);
     await list(root).filter({ hasText: min.name }).click();
     const previous = graph(root).getByRole("button", { name: /^รุ่น 1/ });
     await previous.waitFor();

@@ -1,64 +1,38 @@
 .network-graph {
   container-type: inline-size;
-  margin-block: 18px;
   overflow-wrap: anywhere;
   font-size: 14px;
 }
 .network-tree {
-  --branch-color: var(--quiet);
-  --branch-gap: 14px;
+  --network-line: var(--control-line);
+  --branch-gap: 20px;
   display: grid;
-  grid-template-columns: 46% 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: center;
-  margin-top: 12px;
+  margin-block: 14px 8px;
 }
 .network-tree small {
   display: block;
   margin-top: 2px;
 }
 .network-origin {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(68px, 0.7fr) minmax(0, 1.4fr);
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-}
-.network-focus {
+  padding: 12px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--wash);
-  padding: 10px;
-}
-.network-edge {
-  position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
   text-align: center;
+}
+.network-origin > span {
   font-size: 12px;
   color: var(--muted);
-  padding-inline: 10px;
-  background: linear-gradient(var(--branch-color), var(--branch-color))
-    center/100% 1px no-repeat;
 }
-.network-edge span {
-  display: inline-block;
-  padding-inline: 4px;
-  background: var(--paper);
-}
-.network-edge::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: calc(50% - 3.5px);
-  width: 7px;
-  height: 7px;
-  border: solid var(--branch-color);
-  border-width: 1px 1px 0 0;
-  transform: rotate(45deg);
-}
-.network-edge[data-incoming="true"]::after {
-  left: 4px;
-  transform: rotate(-135deg);
+.network-origin > span b {
+  font-weight: 480;
 }
 .network-branches {
+  position: relative;
   min-width: 0;
   padding-left: var(--branch-gap);
 }
@@ -68,68 +42,165 @@
   margin: 0;
   position: relative;
 }
-.network-branches ul::before {
+.network-branches::before {
   content: "";
   position: absolute;
   top: 50%;
-  right: 100%;
+  left: 0;
   width: var(--branch-gap);
-  border-top: 1px solid var(--branch-color);
+  border-top: 1px solid var(--network-line);
 }
-.network-branches li {
-  display: grid;
-  grid-template-columns: minmax(116px, 35%) minmax(0, 1fr);
-  align-items: center;
-  column-gap: 10px;
+.network-branch-row {
   position: relative;
-  min-height: 42px;
-  padding-block: 6px;
+  padding-block: 4px;
+  display: grid;
+  grid-template-columns: minmax(92px, 37%) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 50px;
 }
-.network-branches li::before {
+.network-branch-row::before,
+.network-branches li:not(:last-child) > .network-children::before {
   content: "";
   position: absolute;
   inset: 0;
   width: 0;
-  border-left: 1px solid var(--branch-color);
+  border-left: 1px solid var(--network-line);
 }
-.network-branches li:first-child::before {
+.network-branches li:first-child > .network-branch-row::before {
   top: 50%;
 }
-.network-branches li:last-child::before {
+.network-branches li:last-child > .network-branch-row::before {
   bottom: 50%;
+}
+@container (min-width: 541px) {
+  .network-tree:has(.network-children) {
+    align-items: start;
+  }
+  .network-tree:has(.network-children) > .network-branches::before {
+    top: 25px;
+  }
+  .network-tree:has(.network-children)
+    > .network-branches
+    > ul
+    > li:first-child
+    > .network-branch-row::before {
+    top: 25px;
+  }
+}
+.network-edge {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding-inline: 10px;
+  background: linear-gradient(var(--network-line), var(--network-line))
+    center/100% 1px no-repeat;
+}
+.network-edge > :is(span, .mantine-Anchor-root) {
+  display: inline-block;
+  padding-inline: 4px;
+  background: var(--paper);
+  font-size: 12px;
+}
+.network-edge::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border: solid var(--quiet);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.network-edge[data-incoming="true"]::after {
+  left: 1px;
+  transform: rotate(-135deg);
 }
 .network-branches .mantine-Anchor-root {
   max-width: 100%;
   overflow-wrap: anywhere;
-  text-align: left;
   min-height: 32px;
 }
-@container (max-width:560px) {
+.network-branch-label .mantine-Anchor-root {
+  text-align: left;
+}
+.network-tree[data-view="graph"]
+  .network-branches
+  li[data-ended="true"]
+  .network-edge {
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--network-line) 0 4px,
+    transparent 4px 8px
+  );
+}
+.network-branches li[data-ended="true"] .network-branch-label small {
+  color: var(--warning);
+}
+.network-children {
+  position: relative;
+  padding: 4px 0 4px 24px;
+}
+.network-children .network-branches {
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+}
+.network-children .network-branches::before,
+.network-children .network-branch-row::before,
+.network-tree[data-view="list"]
+  :is(.network-branches, .network-branch-row, .network-children)::before {
+  display: none;
+}
+.network-tree[data-view="list"],
+.network-tree[data-empty="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 10px;
+  --branch-gap: 0;
+}
+.network-tree[data-view="list"] .network-origin {
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+.network-tree[data-view="list"] .network-branches li {
+  border-top: 1px solid var(--line);
+}
+.network-tree[data-view="list"] .network-edge {
+  text-align: left;
+  background: none;
+}
+@container (max-width: 540px) {
   .network-tree {
     grid-template-columns: minmax(0, 1fr);
+    --branch-gap: 10px;
   }
-  .network-branches {
-    padding-left: 8px;
+  .network-tree[data-view="graph"] > .network-branches::before {
+    top: 12px;
+    left: var(--branch-gap);
+    width: calc(50% - var(--branch-gap));
   }
-  .network-branches ul::before {
-    top: 0;
-    right: unset;
-    left: 0;
-    width: 78%;
-  }
-  .network-branches ul {
+  .network-tree[data-view="graph"] > .network-branches > ul {
     margin-top: 12px;
-    padding-top: 6px;
   }
-  .network-branches ul::after {
+  .network-tree[data-view="graph"] > .network-branches > ul::after {
     content: "";
     position: absolute;
     bottom: 100%;
-    left: 78%;
+    left: calc(50% - var(--branch-gap) / 2);
     height: 12px;
-    border-left: 1px solid var(--branch-color);
+    border-left: 1px solid var(--network-line);
   }
-  .network-branches li:first-child::before {
-    top: -6px;
+  .network-tree[data-view="graph"]
+    > .network-branches
+    > ul
+    > li:first-child
+    > .network-branch-row::before {
+    top: 0;
+  }
+  .network-children {
+    padding-left: 10px;
   }
 }

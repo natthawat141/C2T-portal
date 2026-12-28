@@ -63,10 +63,12 @@ type Input<T> = {
   onOpen?: (r: T) => void;
   bulk?: (rows: T[], clear: () => void) => ReactNode;
   searchText?: (r: T) => string;
+  matchWords?: boolean;
   tableId?: string;
   initialFilter?: string;
   noSave?: boolean;
   compact?: boolean;
+  privateSearch?: boolean;
 };
 const positions = new Map<
   string,
@@ -84,12 +86,16 @@ export function List<T extends { id: string }>({
   onOpen,
   bulk,
   searchText,
+  matchWords = false,
   tableId = "",
   initialFilter = "",
   noSave = false,
   compact = false,
+  privateSearch = false,
 }: Input<T>) {
   const { d, q, patch, reload, edit, busy } = useOffice();
+  const [localQuery, setLocalQuery] = useState("");
+  const phrase = privateSearch ? localQuery : (q.query ?? "");
   const narrow = useMediaQuery("(max-width: 760px)");
   const [expanded, expand] = useState("");
   const storage = [
@@ -110,7 +116,7 @@ export function List<T extends { id: string }>({
     q.group,
     q.owner,
     q.filter,
-    q.query,
+    privateSearch ? undefined : q.query,
     q.sort,
     q.kind,
     q.start,
@@ -153,21 +159,21 @@ export function List<T extends { id: string }>({
   const [openCols, setOpenCols] = useState(false);
   const filter = q.filter ?? initialFilter;
   const group = filters.find((x) => x.id === filter);
-  const query = (q.query ?? "").toLocaleLowerCase().trim();
+  const query = phrase.toLocaleLowerCase().trim();
   const [sortCol, direction] = (q.sort ?? "").split(":");
   const sort = columns.find((c) => c.id === sortCol && c.value);
   const data = useMemo(() => {
-    const result = rows.filter(
-      (r) =>
-        (!group || group.match(r)) &&
-        (!query ||
-          (searchText
-            ? searchText(r)
-            : columns.map((c) => c.value?.(r) ?? "").join(" ")
-          )
-            .toLocaleLowerCase()
-            .includes(query)),
-    );
+    const terms = matchWords ? query.split(/\s+/) : [query];
+    const result = rows.filter((r) => {
+      if (group && !group.match(r)) return false;
+      if (!query) return true;
+      const text = (
+        searchText
+          ? searchText(r)
+          : columns.map((c) => c.value?.(r) ?? "").join(" ")
+      ).toLocaleLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
     if (sort?.value) {
       const value = sort.value,
         collator = new Intl.Collator("th", { numeric: true });
@@ -178,7 +184,7 @@ export function List<T extends { id: string }>({
       );
     }
     return result;
-  }, [rows, group, query, searchText, columns, sort, direction]);
+  }, [rows, group, query, searchText, matchWords, columns, sort, direction]);
   const index = Math.min(
       page,
       Math.max(0, Math.ceil(data.length / pageSize) - 1),
@@ -258,10 +264,11 @@ export function List<T extends { id: string }>({
         <div className="toolrow">
           {prefix}
           <SearchBox
-            value={q.query ?? ""}
+            value={phrase}
             placeholder={placeholder}
             onChange={(value) => {
-              patch({ query: value || undefined }, true);
+              if (privateSearch) setLocalQuery(value);
+              else patch({ query: value || undefined }, true);
               setPage(0);
               pick([]);
             }}
@@ -484,6 +491,7 @@ export function List<T extends { id: string }>({
               <Button
                 onClick={() => {
                   setFilter("all");
+                  setLocalQuery("");
                   patch({ query: undefined, filter: "all" });
                 }}
               >

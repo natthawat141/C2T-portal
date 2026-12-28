@@ -4,7 +4,7 @@ const address = z.email();
 
 // One line per member. A spreadsheet's tab separator takes precedence over
 // commas within a company name. CSV quotes may contain escaped double quotes.
-function cells(line: string) {
+export function cells(line: string) {
   const separator = line.includes("\t") ? "\t" : ",";
   const fields: string[] = [];
   let value = "",

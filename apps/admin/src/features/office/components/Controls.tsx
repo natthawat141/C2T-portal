@@ -543,10 +543,12 @@ export function FieldControl({
   field: f,
   v,
   set,
+  close,
 }: {
   field: Field;
   v: Data;
   set: (k: string, value: unknown) => void;
+  close?: () => void;
 }) {
   const name = f.key,
     raw = v[name],
@@ -560,7 +562,7 @@ export function FieldControl({
     size: "sm",
   };
   const change = (text: unknown) => set(name, text);
-  if (f.render) return f.render(v, set);
+  if (f.render) return f.render(v, set, close);
   if (f.type === "select")
     return (
       <Select
@@ -703,6 +705,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
       <FieldControl
         field={f}
         v={v}
+        close={pending ? undefined : close}
         set={(k, val) => {
           setV((old) => ({ ...old, [k]: val }));
           setError("");

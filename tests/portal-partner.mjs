@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { office } from "./portal-network.mjs";
+
+export async function checkPartner({
+  root,
+  login,
+  btn,
+  dlg,
+  nav,
+  shot,
+  opt,
+  staff,
+}) {
+  const capture = async (p, name) => {
+    await p.locator("[data-sonner-toast]").first().waitFor({ state: "hidden" });
+    await shot(p, name);
+  };
+  const search = async (p, term) => {
+    const field = p.getByRole("combobox", { name: "ค้นคน บริษัท หรือเรื่องที่ช่วยได้" });
+    await field.fill(term);
+    await field.press("Enter");
+    assert(!p.url().includes(encodeURIComponent(term)));
+  };
+  const pick = async (p, field, value) => {
+    await dlg(p).getByRole("combobox", { name: field }).click();
+    await opt(p, value);
+  };
+  const save = async (p, label) => {
+    await btn(dlg(p), label);
+    await p.locator(".edit-body").waitFor({ state: "hidden" });
+  };
+  const profile = (p) => p.locator(".network-profile");
+  const close = async (p) => {
+    await btn(dlg(p), "ปิดรายละเอียด");
+    await profile(p).waitFor({ state: "hidden" });
+  };
+  const company = "Mercedes-Benz ทองหล่อ";
+  const secret = "contact@dealer.test";
+  const car = "อยากซื้อรถบริษัท";
+  const list = (p) => p.locator("[data-network-id]");
+  const showNetwork = async (p) => {
+    await nav(p, "network");
+    await p.getByRole("search").waitFor();
+  };
+  await showNetwork(root);
+  await capture(root, "partner-home");
+  await btn(root, "เพิ่มข้อมูล");
+  await btn(root, "เพิ่มองค์กร");
+  await dlg(root).getByLabel("ชื่อองค์กร").fill(company);
+  await dlg(root).getByLabel("ช่วยเรื่องอะไรได้").fill("จัดหารถยนต์ในนามบริษัท");
+  await dlg(root).getByLabel("พื้นที่ให้บริการ").fill("กรุงเทพฯ");
+  await dlg(root).getByLabel("รู้จักผ่านใคร").fill("คุณป้อม");
+  await dlg(root).getByLabel("ช่องทางประสานงาน").fill(secret);
+  await pick(root, /ความพร้อมรับ/, "ยินดีรับการแนะนำ");
+  await save(root, "บันทึกเข้าฐานกลาง");
+  await profile(root).getByText(company, { exact: true }).first().waitFor();
+  await close(root);
+  const quick = root.getByLabel("คุยอะไรไว้บ้าง");
+  await quick.fill("คุยกับคุณบี รับสร้างบ้านที่เชียงใหม่ ต้องการหาลูกค้าใหม่");
+  await btn(root, "แยกข้อมูลเป็นร่าง");
+  await root.getByText("รับสร้างบ้าน", { exact: true }).waitFor();
+  assert.equal((await office(root).load()).network.nodes.length, 1);
+  await capture(root, "partner-quick");
+  await btn(root, "แก้ร่างบุคคล");
+  await save(root, "บันทึกเข้าฐานกลาง");
+  await profile(root).waitFor();
+  await close(root);
+  assert.equal(await quick.inputValue(), "");
+  console.log(
+    "Partner · organization and local extraction saved only after review",
+  );
+  await btn(root, "นำเข้าข้อมูล");
+  await dlg(root).getByLabel("แหล่งข้อมูล").fill("C2M ชุดจำลอง");
+  const csv = dlg(root).getByLabel("วางตารางจาก Excel หรือ CSV");
+  const row =
+    "ภัทรา ทดสอบ,Mercedes-Benz ทองหล่อ,ผู้จัดการฝ่ายขาย,จำหน่ายรถยนต์,กรุงเทพฯ,คุณภัทร";
+  await csv.fill(row + "\n" + row);
+  await dlg(root).getByRole("checkbox").check();
+  await btn(dlg(root), "ตรวจรายการ");
+  await root
+    .getByText(/ชื่อและบริษัทซ้ำ/)
+    .first()
+    .waitFor();
+  await csv.fill(row + "\nนิชา ทดสอบ,北方汽车,ที่ปรึกษา,จัดหารถยนต์บริษัท,กรุงเทพฯ,");
+  await btn(dlg(root), "ตรวจรายการ");
+  await dlg(root)
+    .getByText(/ตรวจ 2 รายการ/)
+    .waitFor();
+  await save(root, "ยืนยันนำเข้า");
+  const person = list(root).filter({ hasText: "ภัทรา ทดสอบ" });
+  await person.click();
+  await btn(profile(root), "เชื่อมความสัมพันธ์");
+  await pick(root, /เชื่อมกับ/, /^Mercedes-Benz/);
+  await dlg(root)
+    .getByPlaceholder(/เช่น เป็นเจ้าของ/)
+    .fill("ทำงานที่");
+  await pick(root, /ระดับความสัมพันธ์/, "เคยร่วมงาน");
+  await btn(dlg(root), "ตรวจรายการ");
+  await save(root, "บันทึกความสัมพันธ์");
+  await profile(root)
+    .getByText(/ทำงานที่/)
+    .first()
+    .waitFor();
+  await capture(root, "partner-graph");
+  await close(root);
+  await capture(root, "partner-directory");
+  await root.getByRole("tab", { name: "ค้นหา", exact: true }).click();
+  await search(root, car);
+  await list(root).filter({ hasText: company }).first().waitFor();
+  await capture(root, "partner-results");
+  await search(root, "สร้างบ้านที่เชียงใหม่");
+  await list(root).first().waitFor();
+  assert.equal(await list(root).count(), 1);
+  console.log(
+    "Partner · duplicate warning, C2M preview, directed link, car and builder searches",
+  );
+  const rm = await login("rm@c2t.test", false, 390);
+  await showNetwork(rm);
+  const ctx = await office(rm).load();
+  assert(!JSON.stringify(ctx.network).includes(secret));
+  await search(rm, car);
+  await rm.getByRole("button", { name: "ขอให้ช่วยแนะนำ" }).waitFor();
+  await capture(rm, "partner-mobile");
+  await btn(rm, "ขอให้ช่วยแนะนำ");
+  const message = "ต้องการรถบริษัท 2 คัน สะดวกนัดดูรถวันศุกร์";
+  await dlg(rm).getByLabel("เรื่องที่ต้องการให้ช่วย").fill(message);
+  await save(rm, "ส่งคำขอ");
+  await root.reload();
+  await root.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
+  await root.getByText(message, { exact: true }).waitFor();
+  await btn(root, "ช่วยประสาน");
+  await save(root, "ยืนยัน");
+  await btn(root, "บันทึกผลการแนะนำ");
+  await pick(root, /ผลการประสาน/, "แนะนำแล้ว");
+  await save(root, "บันทึกผล");
+  assert.equal(
+    (await office(rm).load()).network.requests[0].outcome,
+    "introduced",
+  );
+  await rm.setViewportSize({ width: 320, height: 680 });
+  await search(rm, "รับจัดงานสัมมนานอกสถานที่");
+  await btn(rm, "บันทึกเรื่องที่ยังหาไม่ได้");
+  await save(rm, "บันทึกให้ทีม");
+  assert.equal((await office(root).load()).network.gaps[0].count, 1);
+  await capture(rm, "partner-compact");
+  console.log("Partner · RM to Root introduction, outcome and demand recorded");
+
+  await nav(root, "staff");
+  await staff("กานต์ BD", "a@c2t.test", /BD ·/);
+  await staff("นที BD", "b@c2t.test", /BD ·/);
+  const a = await login("a@c2t.test");
+  const b = await login("b@c2t.test");
+  await showNetwork(a);
+  await showNetwork(b);
+  await btn(a, "เพิ่มข้อมูล");
+  await btn(a, "เพิ่มรายชื่อส่วนตัว");
+  const privateName = "ศิวกร ส่วนตัว";
+  const route = "จัดหารถยนต์นำเข้าสำหรับผู้บริหาร";
+  const channel = "kant@agency.test";
+  await dlg(a).getByLabel("ชื่อบุคคลหรือบริษัท").fill(privateName);
+  await dlg(a).getByLabel("ช่วยเรื่องอะไรได้").fill(route);
+  await dlg(a).getByLabel("บันทึกส่วนตัว").fill("ข้อมูลเฉพาะคนดูแล");
+  await save(a, "บันทึก");
+  await btn(profile(a), "ส่งหัวข้อเข้าฐานกลาง");
+  await dlg(a).getByLabel("ช่องทางติดต่อคุณเมื่อพ้นหน้าที่").fill(channel);
+  await btn(dlg(a), "ตรวจรายการ");
+  assert(!(await dlg(a).innerText()).includes(privateName));
+  assert(
+    !(await office(root).load()).network.nodes.some((n) => n.kind === "route"),
+  );
+  await capture(a, "partner-consent");
+  await save(a, "ยืนยันให้ทีมใช้ต่อ");
+  const projection = async (p) => (await office(p).load()).network;
+  assert(!(await projection(b)).nodes.some((n) => n.central));
+  assert(!JSON.stringify(await projection(rm)).includes(channel));
+  assert(!JSON.stringify(await projection(root)).includes(privateName));
+  await root.reload();
+  await root.locator("main.office-main").waitFor();
+  const url = new URL(root.url());
+  const grant = new URL(a.url()).searchParams.get("grant");
+  assert(
+    grant &&
+      grant ===
+        (await office(root).load()).grants.find((g) => g.name === "กานต์ BD").id,
+  );
+  url.searchParams.set("view", "permissions");
+  url.searchParams.set("id", grant);
+  await root.goto(url.href);
+  await btn(root, "ถอนสิทธิ์");
+  await dlg(root).getByLabel(/เหตุผล/).fill("สิ้นสุดหน้าที่ในรุ่นทดสอบ");
+  await save(root, "ถอนสิทธิ์");
+  const central = await projection(root);
+  const keep = central.nodes.find((n) => n.kind === "route");
+  assert(keep.former && keep.canRequest);
+  assert.equal(keep.channel, channel);
+  assert(!JSON.stringify(central).includes(privateName));
+  assert(!JSON.stringify(central).includes("ข้อมูลเฉพาะคนดูแล"));
+  assert(!(await projection(b)).nodes.some((n) => n.central));
+  await showNetwork(root);
+  await search(root, car);
+  await root
+    .getByText(/ผ่าน กานต์ BD .อดีต BD/)
+    .first()
+    .waitFor();
+  await capture(root, "partner-handover");
+  await btn(root, "เปลี่ยนเป็นโหมดกลางคืน");
+  await root.locator('html[data-mantine-color-scheme="dark"]').waitFor();
+  await capture(root, "partner-night");
+  console.log(
+    "Partner · departing BD retained as introducer, private fields excluded from Root, RM and BD",
+  );
+}
