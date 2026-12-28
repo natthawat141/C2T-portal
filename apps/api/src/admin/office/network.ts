@@ -1,4 +1,5 @@
 import type {
+  NetworkChange,
   NetworkData,
   NetworkLink,
   NetworkNode,
@@ -18,6 +19,12 @@ import {
 } from "./facts.js";
 import { Input } from "./input.js";
 import {
+  change,
+  difference,
+  rejectAttribution,
+  type Evidence,
+} from "./network-audit.js";
+import {
   projectDirectory,
   networkDate,
   publicText,
@@ -34,6 +41,7 @@ import {
 // role switches, and a replacement BD grant does not inherit a former grant's work.
 type Actor = { account: string; grant: string };
 type Annotation = {
+  audit?: NetworkChange[];
   topic: string;
   place: string;
   note: string;
@@ -182,6 +190,7 @@ async function addMembers(
       place: annotation?.place ?? "",
       lastContact: annotation?.lastContact,
       note: annotation?.note,
+      audit: annotation?.audit,
       version: annotation?.version ?? 0,
       links: p ? (annotation?.links ?? []) : [],
       deals: p
@@ -231,6 +240,7 @@ export async function projectNetwork(
         place: row.place,
         lastContact: row.lastContact,
         note: row.note,
+        audit: row.audit,
         shared: !!row.listing,
         contributed: row.contributed,
         channel: row.channel,
@@ -325,9 +335,12 @@ export function networkCommand(
   d: OfficeData,
   action: string,
   p: Input,
+  ai?: Evidence,
 ) {
   const network = d.network;
   check(network);
+  rejectAttribution(p);
+  if (ai) check(action === "network.log" && p.raw.knowledge === true);
   if (
     [
       "network.central",
@@ -337,7 +350,7 @@ export function networkCommand(
       "network.gap",
     ].includes(action)
   )
-    return centralCommand(c, network, action, p);
+    return centralCommand(c, network, action, p, ai);
   if (action === "network.outcome")
     return respondCentral(c, network, action, p);
   if (action === "network.reply") {
@@ -372,6 +385,10 @@ export function networkCommand(
     c.f.set<Contact>("networkContact", id, {
       ...contact,
       archived: false,
+      audit: [
+        change(c, "คืนรายชื่อส่วนตัว", { fields: ["สถานะรายชื่อ"] }),
+        ...(contact.audit ?? []),
+      ],
       listing: undefined,
       version: row.version + 1,
     });
@@ -392,6 +409,10 @@ export function networkCommand(
     c.f.set<Contact>("networkContact", contact.id, {
       ...contact,
       contributed: true,
+      audit: [
+        change(c, "ยืนยันหัวข้อให้บริษัท", { fields: ["การส่งหัวข้อเข้าฐานกลาง"] }),
+        ...(contact.audit ?? []),
+      ],
       version: contact.version + 1,
     });
     return result;
@@ -438,39 +459,62 @@ export function networkCommand(
       version,
       listing: undefined,
       archived: true,
+      audit: [
+        change(c, "เก็บรายชื่อ", {
+          fields: prior.listing ? ["สถานะรายชื่อ", "การแชร์หัวข้อ"] : ["สถานะรายชื่อ"],
+        }),
+        ...(prior.audit ?? []),
+      ],
     });
     return { id, message: "เก็บรายชื่อออกจากเครือข่ายแล้ว" };
   }
   check(action === "network.save");
-  const lastContact = networkDate(p.text("lastContact", 10, true));
   const isMember = node?.kind === "member";
-  const topic = p.text("topic", 100, isMember),
-    place = p.text("place", 80, true);
+  // A note patch must not replace the rest of an entry with empty form
+  // defaults, or copy the organization's fields into a personal notebook.
+  const previous = isMember
+    ? c.f.get<Annotation>("networkMember", memberKey(c, id))
+    : prior;
+  const edit = (field: string, limit: number, value?: string) =>
+    p.has(field) ? p.text(field, limit, true) : (value ?? "");
+  const topic = edit("topic", 100, previous?.topic),
+    place = edit("place", 80, previous?.place);
   const base: Annotation = {
     version,
     topic,
     place,
-    lastContact,
-    note: p.text("note", 5000, true),
-    links: readLinks(p, network, id),
+    lastContact: networkDate(edit("lastContact", 10, previous?.lastContact)),
+    note: edit("note", 5000, previous?.note),
+    links: p.has("links") ? readLinks(p, network, id) : (previous?.links ?? []),
   };
-  const deals = p.has("deals") ? p.ids("deals", true, 20) : [];
-  const shared = p.bool("shared");
+  const deals = p.has("deals")
+    ? p.ids("deals", true, 20)
+    : (prior?.deals ?? []);
+  const shared = p.has("shared") ? p.bool("shared") : !!prior?.listing;
   if (isMember) {
     check(!shared && !deals.length);
+    const diff = difference(c, previous ?? {}, base);
+    if (!diff.fields.length) return { id, message: "ข้อมูลตรงกับที่บันทึกไว้แล้ว" };
+    base.audit = [
+      change(c, "แก้ไขสมุดส่วนตัวของสมาชิก", diff),
+      ...(previous?.audit ?? []),
+    ];
     c.f.set<Annotation>("networkMember", memberKey(c, id), base);
     return { id, message: "บันทึกข้อมูลเครือข่ายของสมาชิกแล้ว" };
   }
-  check(
-    deals.every((key) =>
-      d.deals.some((t) => t.id === key && t.contactAllowed && !t.paused),
-    ),
-    "ดีลนี้ปิดหรือเปลี่ยนสิทธิ์แล้ว กรุณาเลือกดีลอีกครั้ง",
-  );
-  const name = p.text("name", 120),
-    company = p.text("company", 160, true);
-  const position = p.text("position", 100, true);
+  if (p.has("deals"))
+    check(
+      deals.every((key) =>
+        d.deals.some((t) => t.id === key && t.contactAllowed && !t.paused),
+      ),
+      "ดีลนี้ปิดหรือเปลี่ยนสิทธิ์แล้ว กรุณาเลือกดีลอีกครั้ง",
+    );
+  const name = edit("name", 120, prior?.name),
+    company = edit("company", 160, prior?.company);
+  assert(name, "กรุณาระบุชื่อ");
+  const position = edit("position", 100, prior?.position);
   if (shared) {
+    assert(topic, "กรุณาระบุเรื่องที่ช่วยได้ก่อนเปิดให้ทีมค้นหา");
     const summary = publicText(topic + " " + place).toLowerCase();
     assert(
       ![name, company].some(
@@ -490,7 +534,7 @@ export function networkCommand(
       ? prior.listing
       : uid()
     : undefined;
-  c.f.set<Contact>("networkContact", id, {
+  const next: Contact = {
     ...base,
     id,
     by: actor(c),
@@ -501,7 +545,14 @@ export function networkCommand(
     position,
     listing,
     deals,
-  });
+  };
+  const diff = difference(c, prior ?? {}, next);
+  if (!diff.fields.length) return { id, message: "ข้อมูลตรงกับที่บันทึกไว้แล้ว" };
+  next.audit = [
+    change(c, prior ? "แก้ไขรายชื่อส่วนตัว" : "เพิ่มรายชื่อส่วนตัว", diff),
+    ...(prior?.audit ?? []),
+  ];
+  c.f.set<Contact>("networkContact", id, next);
   return {
     id,
     message: shared

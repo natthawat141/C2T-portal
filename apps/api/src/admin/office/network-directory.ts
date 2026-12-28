@@ -1,6 +1,7 @@
 import type {
   NetworkAvailability,
   NetworkCentralInput,
+  NetworkChange,
   NetworkData,
   NetworkEvent,
   NetworkLink,
@@ -22,6 +23,7 @@ export type Entry = NetworkCentralInput & {
   cohort: string;
   links: NetworkLink[];
   events: NetworkEvent[];
+  audit?: (NetworkChange & { linkTarget?: string })[];
   introducer?: { account: string; grant: string; person: string; bd: boolean };
 };
 export type Introduction = Pick<
@@ -38,6 +40,7 @@ export type Introduction = Pick<
 > & {
   from: { account: string; grant: string; name: string };
 };
+export const contactField = "ช่องทางติดต่อ";
 export const entryKind = "networkDirectory";
 export const introKind = "networkRequest";
 export const stale = "ข้อมูลเครือข่ายเปลี่ยนแล้ว กรุณาเปิดรายการล่าสุดอีกครั้ง";
@@ -125,6 +128,11 @@ export async function projectDirectory(c: Ctx, network: NetworkData) {
   const visible = new Map(
     network.nodes.filter((n) => n.kind === "member").map((n) => [n.id, n]),
   );
+  // Link edits must not identify a hidden member, even in change history.
+  const visibleIds = new Set([
+    ...visible.keys(),
+    ...entries.filter((row) => row.kind !== "member").map((row) => row.id),
+  ]);
   for (const row of entries) {
     const member = visible.get(row.id);
     if (row.kind === "member" && !member) continue;
@@ -167,11 +175,17 @@ export async function projectDirectory(c: Ctx, network: NetworkData) {
       canRequest: row.availability === "ready",
       links: row.links,
       events: row.events,
+      audit: row.audit?.flatMap(({ linkTarget, ...entry }) => {
+        if (linkTarget && !visibleIds.has(linkTarget)) return [];
+        if (root) return [entry];
+        const fields = entry.fields.filter((field) => field !== contactField);
+        return fields.length ? [{ ...entry, fields }] : [];
+      }),
     };
     if (member) {
       // A Root's own private notes retain their independent version and are
       // never used as defaults for an organizational edit or another Root.
-      const { version, topic, place, lastContact, note, links } = member;
+      const { version, topic, place, lastContact, note, links, audit } = member;
       Object.assign(member, node, {
         personal: {
           version,
@@ -180,6 +194,7 @@ export async function projectDirectory(c: Ctx, network: NetworkData) {
           lastContact,
           note,
           links: links ?? [],
+          audit,
         },
       });
     } else network.nodes.push(node);

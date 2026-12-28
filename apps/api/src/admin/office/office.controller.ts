@@ -55,6 +55,7 @@ import { assist, assistantTotals } from "./assistant.js";
 import {
   appendTurn,
   assistantHistory,
+  approvedNetworkNote,
   conversationHint,
   agentContext,
   assistantFollowUp,
@@ -854,10 +855,19 @@ export class OfficeController {
         const execute = confirming
           ? confirmedInput(c, await project(c, contexts), action, data)
           : data;
+        const networkData = action.startsWith("network.")
+          ? await project(c, contexts)
+          : undefined;
         const result: CommandResponse = saving
           ? storePlan(c, await project(c, contexts), action, data)
-          : action.startsWith("network.")
-            ? networkCommand(c, await project(c, contexts), action, execute)
+          : networkData
+            ? networkCommand(
+                c,
+                networkData,
+                action,
+                execute,
+                await approvedNetworkNote(c, networkData, action, execute),
+              )
             : await write(c, action, execute);
         if (confirming) {
           if (action === "poll.save") {

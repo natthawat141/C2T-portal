@@ -1,14 +1,22 @@
 import type {
   CommandResponse,
+  NetworkChange,
   NetworkData,
+  NetworkEvent,
   NetworkLink,
   NetworkNode,
 } from "@c2t/types/office";
 import { assert, check, found, fresh, now, uid, type Ctx } from "./facts.js";
 import { Input } from "./input.js";
 import {
+  change,
+  difference,
+  linkDifference,
+  rejectAttribution,
+  type Evidence,
+} from "./network-audit.js";
+import {
   entryKind,
-  event,
   introKind,
   networkDate,
   normalize,
@@ -52,18 +60,35 @@ function editEntry(c: Ctx, node: NetworkNode, p: Input) {
   return { ...blank(c, "member", node.id), version: node.version };
 }
 
+// Store the immutable change description alongside the current record.
+// Knowledge entries and legacy interactions keep their own body once, with
+// the same server id as their audit entry. No note text enters the audit.
 function store(
   c: Ctx,
   row: Entry,
-  text: string,
-  date?: string,
-  outcome?: Introduction["outcome"],
+  description: string,
+  diff: Pick<NetworkChange, "fields" | "changes">,
+  options: {
+    event?: Pick<NetworkEvent, "text" | "date" | "knowledge" | "outcome">;
+    linkTarget?: string;
+    ai?: Evidence;
+  } = {},
 ) {
-  const version = row.version + 1;
-  const item = { ...event(c, text, date), outcome };
-  const next = { ...row, version, events: [item, ...row.events] };
-  c.sys.set<Entry>(entryKind, row.id, next);
-  return next;
+  const record = change(c, description, diff, options.ai);
+  const { id, at, by } = record;
+  const audit = [
+    { ...record, linkTarget: options.linkTarget },
+    ...(row.audit ?? []),
+  ];
+  const events = options.event
+    ? [{ id, at, by, ...options.event }, ...row.events]
+    : row.events;
+  c.sys.set<Entry>(entryKind, row.id, {
+    ...row,
+    version: row.version + 1,
+    audit,
+    events,
+  });
 }
 
 function uniqueEntry(
@@ -72,6 +97,7 @@ function uniqueEntry(
   p: Input,
   existing?: Entry,
 ): Entry {
+  rejectAttribution(p);
   const kind = p.one("kind", ["person", "organization", "member", "route"]);
   check(
     existing
@@ -146,22 +172,21 @@ function saveCentral(c: Ctx, network: NetworkData, p: Input) {
       ),
       "มีชื่อนี้และบริษัทเดียวกันในทะเบียนแล้ว กรุณาตรวจรายการเดิม",
     );
-  if (original) {
-    c.sys.set("networkRevision", uid(), {
-      entry: row.id,
-      at: now(),
-      by: c.a.id,
-      previous: { ...original, events: undefined },
-    });
-  }
+  const diff = difference(c, original ?? blank(c, row.kind, row.id), row);
+  if (!diff.fields.length)
+    return { id: row.id, message: "ข้อมูลตรงกับที่บันทึกไว้แล้ว" };
   const message = !original
     ? "เพิ่มข้อมูลในทะเบียนกลางแล้ว"
-    : original.primary !== row.primary || original.backup !== row.backup
-      ? "ปรับผู้ดูแลและการรับช่วงแล้ว"
-      : original.availability !== row.availability
-        ? "ปรับความพร้อมรับการแนะนำแล้ว"
-        : "แก้ไขข้อมูลในทะเบียนกลางแล้ว";
-  store(c, row, message);
+    : diff.fields.length === 1 && original.note !== row.note
+      ? original.note
+        ? "แก้ไขโน้ตหลัก"
+        : "เขียนโน้ตหลัก"
+      : original.primary !== row.primary || original.backup !== row.backup
+        ? "ปรับผู้ดูแลและการรับช่วงแล้ว"
+        : original.availability !== row.availability
+          ? "ปรับความพร้อมรับการแนะนำแล้ว"
+          : "แก้ไขข้อมูลในทะเบียนกลางแล้ว";
+  store(c, row, message, diff);
   return { id: row.id, message };
 }
 
@@ -186,7 +211,8 @@ function importCentral(c: Ctx, network: NetworkData, p: Input) {
     known.add(key);
     return row;
   });
-  for (const row of rows) store(c, row, "นำเข้าจาก " + row.source);
+  for (const row of rows)
+    store(c, row, "นำเข้ารายชื่อ", difference(c, blank(c, row.kind, row.id), row));
   return {
     id: rows[0]!.id,
     count: rows.length,
@@ -241,9 +267,12 @@ export function contribute(c: Ctx, node: NetworkNode, p: Input) {
         introducer,
       },
       "ยืนยันเป็นผู้แนะนำให้ C2T",
+      { fields: ["ชื่อ", "ที่มา", "ผู้แนะนำ"] },
     );
   else if (existing.introducer?.grant !== c.a.grant)
-    store(c, { ...existing, introducer }, "ยืนยันการเป็นผู้แนะนำอีกครั้ง");
+    store(c, { ...existing, introducer }, "ยืนยันการเป็นผู้แนะนำอีกครั้ง", {
+      fields: ["ผู้แนะนำ"],
+    });
   const source = "ยืนยันให้บริษัทประสานผ่านผู้แนะนำต่อได้";
   const route = {
     ...blank(c, "route"),
@@ -256,13 +285,14 @@ export function contribute(c: Ctx, node: NetworkNode, p: Input) {
     links: [{ id: uid(), target: person, label: "แนะนำผ่าน", source }],
     availability: "ready" as const,
   };
-  store(c, route, source);
+  store(c, route, source, difference(c, blank(c, "route", route.id), route));
   return { id: node.id, message: "ส่งหัวข้อและเส้นทางให้ C2T แล้ว" };
 }
 
 function updateLink(c: Ctx, network: NetworkData, row: Entry, p: Input) {
   check(c.a.role === "X");
   const input = new Input(p.raw.link);
+  rejectAttribution(input);
   const target = input.id("target"),
     id = input.id("id", true);
   check(
@@ -306,22 +336,19 @@ function updateLink(c: Ctx, network: NetworkData, row: Entry, p: Input) {
     ),
     "มีความสัมพันธ์นี้อยู่แล้ว",
   );
-  if (prior)
-    c.sys.set("networkRevision", uid(), {
-      entry: row.id,
-      at: now(),
-      by: c.a.id,
-      previous: prior,
-    });
+  const diff = linkDifference(prior, link);
+  if (!diff.fields.length)
+    return { id: row.id, message: "ข้อมูลตรงกับที่บันทึกไว้แล้ว" };
   const links = prior
     ? row.links.map((l) => (l.id === id ? link : l))
     : [...row.links, link];
-  const message = link.end
-    ? "บันทึกวันสิ้นสุดความสัมพันธ์แล้ว"
-    : prior
-      ? "แก้ไขความสัมพันธ์แล้ว"
-      : "เพิ่มความสัมพันธ์แล้ว";
-  store(c, { ...row, links }, message);
+  const message =
+    link.end && link.end !== prior?.end
+      ? "บันทึกวันสิ้นสุดความสัมพันธ์แล้ว"
+      : prior
+        ? "แก้ไขความสัมพันธ์แล้ว"
+        : "เพิ่มความสัมพันธ์แล้ว";
+  store(c, { ...row, links }, message, diff, { linkTarget: target });
   return { id: row.id, message };
 }
 
@@ -407,7 +434,15 @@ export function respondCentral(
     unreachable: "ยังติดต่อไม่ได้",
     declined: "ไม่สะดวก",
   }[outcome];
-  store(c, row, "ผลการประสาน · " + summary, undefined, outcome);
+  store(
+    c,
+    row,
+    "บันทึกผลการประสาน",
+    { fields: ["ผลการประสาน"] },
+    {
+      event: { text: "ผลการประสาน · " + summary, outcome },
+    },
+  );
   return { id, message: "บันทึกผลแล้ว · " + summary };
 }
 
@@ -416,6 +451,7 @@ export function centralCommand(
   network: NetworkData,
   action: string,
   p: Input,
+  ai?: Evidence,
 ): CommandResponse {
   check(c.a.role === "X" || c.a.role === "R" || c.a.role === "L");
   if (action === "network.central") return saveCentral(c, network, p);
@@ -439,16 +475,29 @@ export function centralCommand(
   const row = editEntry(c, visible(network, p.id()), p);
   if (action === "network.link") return updateLink(c, network, row, p);
   check(action === "network.log");
+  const text = p.text("text", 2000);
+  if (p.bool("knowledge")) {
+    assert(!p.has("date"), "โน้ตไม่ใช้วันที่ติดต่อ");
+    store(
+      c,
+      row,
+      "เพิ่มโน้ต",
+      { fields: ["โน้ต"] },
+      {
+        event: { text, knowledge: true },
+        ai,
+      },
+    );
+    return { id: row.id, message: "เพิ่มโน้ตแล้ว" };
+  }
   const date = networkDate(p.text("date", 10));
-  store(
-    c,
-    {
-      ...row,
-      lastContact:
-        row.lastContact && row.lastContact > date ? row.lastContact : date,
-    },
-    p.text("text", 2000),
-    date,
-  );
+  const next = {
+    ...row,
+    lastContact:
+      row.lastContact && row.lastContact > date ? row.lastContact : date,
+  };
+  const diff = difference(c, row, next);
+  diff.fields.unshift("บันทึกการพูดคุย");
+  store(c, next, "บันทึกการพูดคุย", diff, { event: { text, date } });
   return { id: row.id, message: "บันทึกการพูดคุยแล้ว" };
 }

@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { networkApprovalChecks, reviewNetworkNote } from "./network.mjs";
 import { chromium } from "playwright";
 import { sandbox, address, memberAddress } from "./sandbox.mjs";
 
@@ -839,6 +840,7 @@ const verifyAssistant = async (role) => {
               if (width === 320 || width === 1024)
                 await shot("report-" + width);
             }
+            await reviewNetworkNote({ page, address, partner, shot, root });
           }
         }
         assert(
@@ -859,6 +861,14 @@ const verifyAssistant = async (role) => {
   } finally {
     await browser.close();
   }
+  await networkApprovalChecks({
+    root,
+    rm,
+    rootOther,
+    partner,
+    discussion,
+    vehicle,
+  });
   await root.cmd("member.assign", {
     ids: [person],
     owner: other.ctx.grant,

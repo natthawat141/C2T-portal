@@ -195,6 +195,7 @@ async function directoryChecks(role, root, a, b, other, member) {
   assert.equal((await node(other, org.id)).owner, rm.ctx.name);
   assert.equal((await node(rm, org.id)).channel, undefined);
   for (const actor of [a, b, elsewhere]) assert(!(await node(actor, org.id)));
+  await knowledgeChecks(root, rm, a, b, node);
   await importAndGapChecks(root, rm, b, other, elsewhere);
   const m = await node(root, member.id);
   const sameMember = await node(other, m.id);
@@ -215,6 +216,24 @@ async function directoryChecks(role, root, a, b, other, member) {
   const peer = await node(await role("root2"), m.id);
   assert.equal(peer.note, overlay.note);
   assert(!peer.personal.note);
+  assert(!peer.personal.audit?.length);
+  assert(overlay.personal.audit[0].fields.includes("โน้ตหลัก"));
+  assert(!JSON.stringify(overlay.audit).includes(overlay.note));
+  await root.cmd("network.save", {
+    id: m.id,
+    version: overlay.personal.version,
+    note: "PRIVATE-MEMBER-MEMO",
+  });
+  const updated = await node(root, m.id);
+  assert.equal(updated.personal.topic, overlay.personal.topic);
+  assert.equal(updated.personal.note, "PRIVATE-MEMBER-MEMO");
+  assert.equal(updated.note, overlay.note);
+  assert.deepEqual(updated.audit, overlay.audit);
+  assert(
+    !JSON.stringify(await node(await role("root2"), m.id)).includes(
+      "PRIVATE-MEMBER-MEMO",
+    ),
+  );
   const edge = {
     id: org.id,
     version: 1,
@@ -224,6 +243,9 @@ async function directoryChecks(role, root, a, b, other, member) {
   await root.cmd("network.link", edge, 409);
   assert.equal((await node(root, org.id)).links.length, 1);
   assert.equal((await node(rm, org.id)).links.length, 0);
+  const linkedChange = (await node(root, org.id)).audit[0];
+  assert(linkedChange.fields.includes("ความสัมพันธ์"));
+  assert(!(await node(rm, org.id)).audit.some((a) => a.id === linkedChange.id));
   assert(!JSON.stringify(await get(rm)).includes(m.id));
   await rm.cmd("network.log", {
     id: org.id,
@@ -253,6 +275,13 @@ async function directoryChecks(role, root, a, b, other, member) {
   const linked = await node(other, org.id);
   assert.equal(linked.links[0].end, ended.end);
   assert.equal(linked.links[0].source, ended.source);
+  assert.deepEqual(linked.audit[0].fields, [
+    "ระดับความสัมพันธ์",
+    "ที่มา",
+    "วันเริ่ม",
+    "วันสิ้นสุด",
+  ]);
+  assert(!JSON.stringify(linked.audit).includes(ended.source));
   await root.cmd(
     "network.link",
     {
@@ -461,6 +490,9 @@ async function importAndGapChecks(root, rm, bd, other, elsewhere) {
   await other.cmd("network.import", payload, 409);
   const imported = (await get(root)).nodes.find((n) => n.id === saved.id);
   assert.equal(imported.availability, "check");
+  assert.equal(imported.audit.length, 1);
+  assert.match(imported.audit[0].text, /นำเข้า/);
+  assert(!JSON.stringify(imported.audit).includes(person.source));
   await rm.cmd(
     "network.request",
     { id: imported.id, version: imported.version, message: "ขอแนะนำ" },
@@ -479,4 +511,243 @@ async function importAndGapChecks(root, rm, bd, other, elsewhere) {
   console.log(
     "OK · C2M import atomicity, safe retry, scoped gap counts and unverified introductions",
   );
+}
+
+async function knowledgeChecks(root, rm, bd, other, node) {
+  const kind = "person",
+    name = "QA-Name-Only";
+  const { id } = await root.cmd("network.central", { kind, name });
+  const first = await node(root, id);
+  assert.deepEqual(first.audit[0].fields, ["ชื่อ"]);
+  assert.equal(first.audit[0].by, root.ctx.name);
+  assert(Number.isFinite(Date.parse(first.audit[0].at)));
+  const identity = { id, kind, version: first.version };
+  await root.cmd(
+    "network.central",
+    { ...identity, by: "คนอื่น", audit: [] },
+    400,
+  );
+  await root.cmd("network.central", { ...identity, name: "QA-Name-Updated" });
+  await root.cmd("network.central", { ...identity, name: "overwrite" }, 409);
+  const renamed = await node(root, id);
+  assert.equal(renamed.name, "QA-Name-Updated");
+  assert.deepEqual(renamed.audit[0].fields, ["ชื่อ"]);
+  const record = {
+    id,
+    kind,
+    version: renamed.version,
+    channel: "qa-hidden@example.org",
+    note: "QA-ROOT-ONLY-TEXT",
+    primary: rm.ctx.grant,
+    availability: "ready",
+    lastContact: "2025-01-11",
+  };
+  await root.cmd("network.central", record);
+  const saved = await node(root, id);
+  assert.equal(saved.audit.length, 3);
+  assert.equal(
+    saved.audit[0].changes.find((x) => x.field === "ผู้ดูแลหลัก").after,
+    rm.ctx.name,
+  );
+  assert.equal(
+    saved.audit[0].changes.find((x) => x.field === "สถานะการแนะนำ").after,
+    "พร้อมแนะนำ",
+  );
+  assert.equal(
+    saved.audit[0].changes.find((x) => x.field === "วันที่ติดต่อล่าสุด").after,
+    record.lastContact,
+  );
+  assert(!(await node(rm, id)).audit[0].fields.includes("ช่องทางติดต่อ"));
+  const memo = {
+    id,
+    version: saved.version,
+    knowledge: true,
+    text: "QA-TEAM-KNOWLEDGE",
+  };
+  await rm.cmd(
+    "network.log",
+    { ...memo, ai: { source: "assistant", model: "forged" } },
+    400,
+  );
+  await rm.cmd("network.log", { ...memo, date: "2025-01-10" }, 400);
+  await bd.cmd("network.log", memo, 403);
+  await rm.cmd("network.log", memo);
+  await rm.cmd("network.log", memo, 409);
+  const current = await node(root, id);
+  assert.equal(current.note, record.note);
+  assert.equal(current.lastContact, record.lastContact);
+  assert.equal(current.events[0].knowledge, true);
+  assert.equal(current.events[0].text, memo.text);
+  assert.equal(current.audit[0].by, rm.ctx.name);
+  assert.equal(current.audit[0].ai, undefined);
+  assert.deepEqual(current.audit[0].fields, ["โน้ต"]);
+  for (const key of ["id", "at", "by"])
+    assert.equal(current.events[0][key], current.audit[0][key]);
+  await root.cmd("network.central", {
+    id,
+    kind,
+    version: current.version,
+    note: "QA-ROOT-EDIT",
+  });
+  const patched = await node(root, id);
+  assert.deepEqual(patched.audit[0].fields, ["โน้ตหลัก"]);
+  assert.equal(patched.channel, record.channel);
+  assert.equal(patched.lastContact, record.lastContact);
+  assert.equal(patched.name, renamed.name);
+  assert.deepEqual(patched.events, current.events);
+  await root.cmd("network.central", {
+    id,
+    kind,
+    version: patched.version,
+    note: patched.note,
+  });
+  assert.deepEqual((await node(root, id)).audit, patched.audit);
+  for (const secret of [record.note, record.channel, memo.text, patched.note])
+    assert(!JSON.stringify(patched.audit).includes(secret));
+  const privateRow = await bd.cmd("network.save", {
+    name: "QA-PRIVATE-CONTACT",
+  });
+  const personal = await node(bd, privateRow.id);
+  assert.deepEqual(personal.audit[0].fields, ["ชื่อ"]);
+  const annotation = {
+    id: personal.id,
+    version: personal.version,
+    note: "QA-PRIVATE-NOTE",
+  };
+  await bd.cmd("network.save", { ...annotation, shared: true }, 400);
+  await other.cmd("network.save", annotation, 404);
+  await bd.cmd("network.save", annotation);
+  const amended = await node(bd, personal.id);
+  assert.equal(amended.name, personal.name);
+  assert.equal(amended.note, annotation.note);
+  assert.deepEqual(amended.audit[0].fields, ["โน้ตหลัก"]);
+  assert(!JSON.stringify(amended.audit).includes(annotation.note));
+  assert(!(await node(root, personal.id)));
+  assert(!(await node(other, personal.id)));
+  console.log(
+    "OK · server audit, name-only records, isolated knowledge notes, private patches, no forged authors or stale writes",
+  );
+}
+
+// Runs in the disposable assistant suite only, using its mocked model turn.
+// The server must establish both authors separately and bind the approved text.
+export async function networkApprovalChecks({
+  root,
+  rm,
+  rootOther,
+  partner,
+  discussion,
+  vehicle,
+}) {
+  const load = async () =>
+    (await root.get()).network.nodes.find((n) => n.id === partner);
+  const before = await load();
+  const { summary, model, conversation } = discussion.structuredContent;
+  assert(conversation && model && summary);
+  const payload = {
+    id: partner,
+    version: before.version,
+    knowledge: true,
+    text: summary,
+    sourceThread: discussion._meta.thread,
+    sourceTurn: discussion._meta.seq,
+    approveNote: true,
+  };
+  await rm.cmd("network.log", payload, 403);
+  await rootOther.cmd("network.log", payload, 403);
+  await root.cmd(
+    "network.log",
+    { ...payload, text: summary + " เปลี่ยนเนื้อหา" },
+    400,
+  );
+  await root.cmd("network.log", { ...payload, approveNote: undefined }, 403);
+  await root.cmd("network.log", { ...payload, approveNote: false }, 403);
+  await root.cmd(
+    "network.log",
+    { ...payload, sourceTurn: vehicle._meta.seq },
+    403,
+  );
+  await root.cmd(
+    "network.log",
+    {
+      ...payload,
+      sourceThread: vehicle._meta.thread,
+      sourceTurn: vehicle._meta.seq,
+      text: vehicle.structuredContent.summary,
+    },
+    403,
+  );
+  assert.deepEqual(await load(), before);
+  const request = randomUUID();
+  await root.cmd("network.log", payload, 201, 0, request);
+  assert((await root.cmd("network.log", payload, 201, 0, request)).duplicate);
+  await root.cmd("network.log", payload, 409);
+  const after = await load();
+  assert.equal(after.version, before.version + 1);
+  assert.equal(after.events.length, before.events.length + 1);
+  assert.equal(after.audit.length, before.audit.length + 1);
+  assert.equal(after.lastContact, before.lastContact);
+  assert.equal(after.note, before.note);
+  const [event] = after.events,
+    [audit] = after.audit;
+  assert(event.knowledge && event.text === summary);
+  assert.equal(event.id, audit.id);
+  assert.equal(event.at, audit.at);
+  assert.equal(event.by, root.ctx.name);
+  assert.equal(audit.by, root.ctx.name);
+  assert.deepEqual(audit.ai, { source: "assistant", model });
+  for (const value of [
+    summary,
+    payload.sourceThread,
+    before.channel,
+    before.note,
+  ])
+    assert(!JSON.stringify(audit).includes(value));
+  console.log(
+    "PASS · approved AI network note bound to the original text, actor, role and cohort, with one human confirmation",
+  );
+}
+
+export async function reviewNetworkNote({
+  page,
+  address,
+  partner,
+  shot,
+  root,
+}) {
+  const load = async () =>
+    (await root.get()).network.nodes.find((n) => n.id === partner);
+  const before = await load();
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto(
+    address +
+      "?as=root&cohort=c1&view=network&id=" +
+      encodeURIComponent(partner),
+  );
+  const profile = page.locator(".network-profile");
+  await profile.getByRole("tab", { name: "โน้ต" }).click();
+  await profile.getByRole("button", { name: "เลือกจาก Ask AI" }).click();
+  const chats = profile.getByRole("combobox", { name: "แชตล่าสุดของคุณ" });
+  await chats.click();
+  await chats.fill("QA-brief");
+  await page
+    .getByRole("option", { name: /QA-brief/ })
+    .first()
+    .click();
+  await profile.getByRole("button", { name: "ตรวจโน้ต" }).first().click();
+  const accept = page.getByRole("button", { name: "อนุมัติและเพิ่มโน้ต" });
+  await accept.waitFor();
+  assert.deepEqual(await load(), before);
+  await shot("network-note-review");
+  await accept.click();
+  await profile.getByText(/อนุมัติโดย/).waitFor();
+  await profile.getByRole("tab", { name: "ประวัติการแก้ไข" }).click();
+  await profile.getByText(/ร่างโดย Ask AI/).waitFor();
+  await shot("network-note-approved");
+  const after = await load();
+  assert.equal(after.version, before.version + 1);
+  assert(after.audit[0].ai.model);
+  assert.equal(after.audit[0].by, root.ctx.name);
+  assert.equal(after.lastContact, before.lastContact);
+  assert.equal(after.note, before.note);
 }

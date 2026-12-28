@@ -194,6 +194,53 @@ function describeDraft(v?: Record<string, unknown>, event = false) {
     .join("\n");
 }
 
+// Only a plain, model-authored response can become an attributed note.
+// Local results, recipient lists and draft forms stay inside the original chat.
+function noteSource(a: AssistantTurn["answer"]) {
+  return !!(
+    a.model &&
+    a.conversation &&
+    !a.localOnly &&
+    !a.items.length &&
+    !a.topic &&
+    !a.sources?.length &&
+    !a.preparations?.length &&
+    !a.proposal &&
+    !a.plan &&
+    a.summary.trim() &&
+    a.summary.length <= 2000
+  );
+}
+
+export async function approvedNetworkNote(
+  c: Ctx,
+  d: OfficeData,
+  action: string,
+  p: Input,
+) {
+  if (!["sourceThread", "sourceTurn", "approveNote"].some((key) => p.has(key)))
+    return;
+  check(
+    action === "network.log" && p.bool("knowledge") && p.bool("approveNote"),
+  );
+  const { id, grant, role } = c.a;
+  const thread = p.id("sourceThread");
+  const seq = p.num("sourceTurn", 1, 2147483647);
+  const [row] = await c.tx.$queryRaw<Row[]>`SELECT entry FROM "AssistantTurn"
+    WHERE owner_key=${id} AND scope_key=${c.cohort} AND grant_key=${grant}
+    AND role_key=${role} AND thread=${thread} AND seq=${seq} LIMIT 1`;
+  check(!!row);
+  const entry = JSON.parse(row.entry) as Entry;
+  check(
+    permitted(d, entry) && noteSource(entry.answer) && !!entry.answer.model,
+  );
+  assert(
+    entry.answer.summary.trim() === p.text("text", 2000),
+    "ข้อความไม่ตรงกับร่างที่เลือก กรุณาตรวจอีกครั้ง",
+  );
+  return { source: "assistant" as const, model: entry.answer.model };
+}
+
 const unavailable = "ข้อมูลอยู่นอกสิทธิ์ปัจจุบัน";
 function snapshot(d: OfficeData, row: Row): AssistantTurn {
   const entry = JSON.parse(row.entry) as Entry;
@@ -237,6 +284,7 @@ function snapshot(d: OfficeData, row: Row): AssistantTurn {
       title: a.title,
       summary: [a.summary, detail, ...descriptions].filter(Boolean).join("\n"),
       model: a.model,
+      ...(noteSource(a) ? { conversation: true } : {}),
       notice: a.notice,
       method: a.method,
       layout: a.layout,

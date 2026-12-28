@@ -9,7 +9,18 @@ export type NetworkLink = {
   end?: string;
   detail?: string;
 };
+/** Server-authored history. Free-form data is represented by field labels only. */
+export type NetworkChange = {
+  id: string;
+  at: string;
+  by: string;
+  text: string;
+  fields: string[];
+  changes?: { field: string; before: string; after: string }[];
+  ai?: { source: "assistant"; model: string };
+};
 export type NetworkEvent = {
+  knowledge?: true;
   id: string;
   at: string;
   by: string;
@@ -29,6 +40,7 @@ export type NetworkNode = {
     | "organization"
     | "route";
   personal?: {
+    audit?: NetworkChange[];
     version: number;
     topic: string;
     place: string;
@@ -48,6 +60,7 @@ export type NetworkNode = {
   backupName?: string;
   availability?: NetworkAvailability;
   events?: NetworkEvent[];
+  audit?: NetworkChange[];
   canRequest?: boolean;
   contributed?: boolean;
   owner: string; // Display name of the coordinator
@@ -133,7 +146,13 @@ export type NetworkCommands = {
   };
   "network.link": { id: string; version: number; link: NetworkLink };
   "network.gap": { topic: string; place?: string };
-  "network.log": { id: string; version: number; text: string; date: string };
+  "network.log": { id: string; version: number; text: string } & (
+    | ({ knowledge: true; date?: never } & (
+        | { sourceThread: string; sourceTurn: number; approveNote: true }
+        | { sourceThread?: never; sourceTurn?: never; approveNote?: never }
+      ))
+    | { knowledge?: false; date: string }
+  );
   "network.import": { rows: NetworkCentralInput[]; confirm: boolean };
   "network.outcome": {
     id: string;
