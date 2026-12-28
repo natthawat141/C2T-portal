@@ -5,6 +5,7 @@ import { Button, Empty } from "../components/Controls";
 const Team = lazy(() => import("./Team").then((m) => ({ default: m.Team })));
 const Chats = lazy(() => import("./Chat").then((m) => ({ default: m.Chats })));
 const Tasks = lazy(() => import("./Tasks").then((m) => ({ default: m.Tasks })));
+const AssistantPage = lazy(() => import("./AssistantPage"));
 const Knowledge = lazy(() => import("./Knowledge"));
 const Work = lazy(() =>
   import("./Work").then((module) => ({ default: module.Work })),
@@ -114,7 +115,7 @@ export function Page() {
   );
 }
 function CurrentPage() {
-  const { q } = useOffice();
+  const { q, d } = useOffice();
   switch (q.view) {
     case "team":
       return <Team />;
@@ -122,6 +123,17 @@ function CurrentPage() {
       return <Chats />;
     case "tasks":
       return <Tasks />;
+    case "ai":
+      return (
+        <AssistantPage
+          key={JSON.stringify([
+            d.context.id,
+            d.context.grant,
+            d.context.role,
+            d.cohort.id,
+          ])}
+        />
+      );
     case "knowledge":
       return <Knowledge />;
     case "work":

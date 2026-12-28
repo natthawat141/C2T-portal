@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { address, sandbox } from "./sandbox.mjs";
+
+await sandbox(
+  async (role) => {
+    const browser = await chromium.launch({
+      channel: process.env.C2T_CHROME || "chrome",
+    });
+    const root = await role("root");
+    const page = await browser.newPage({
+      viewport: { width: 1366, height: 820 },
+      locale: "th-TH",
+      reducedMotion: "reduce",
+    });
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const nav = (view) => page.locator('[data-tour-nav="' + view + '"]');
+    const ai = page.locator(".ai-page");
+    const box = page.getByRole("textbox", { name: "ถามผู้ช่วย" });
+    const id = () => new URL(page.url()).searchParams.get("id");
+    const shot = async (name) => {
+      await page.evaluate(() => document.fonts.ready);
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+        name,
+      );
+      await page.screenshot({
+        path: ".local/qa/ai-page/" + name + ".png",
+        animations: "disabled",
+      });
+    };
+    const send = async (text) => {
+      await box.fill(text);
+      await box.press("Enter");
+      await page
+        .locator(".ask-current .ask-question")
+        .filter({ hasText: text })
+        .waitFor();
+      await page.locator(".ask-pending").waitFor({ state: "hidden" });
+    };
+    try {
+      await page.goto(address + "?as=root&cohort=c1&view=work");
+      await button("Ask AI").click();
+      await page.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).click();
+      await page.getByRole("option", { name: /ค้นในระบบเท่านั้น/ }).click();
+      const question = "ตอนนี้งานเราไปถึงไหนแล้ว";
+      await send(question);
+      await page.locator(".helper-panel .ask-answer").waitFor();
+      await page.keyboard.press("Escape");
+      await nav("ai").click();
+      await ai.locator(".ask-intro").waitFor();
+      assert.equal(await button("Ask AI").count(), 0);
+      const history = page.locator(".ai-thread");
+      const previous = history.filter({ hasText: question });
+      await previous.waitFor();
+      await shot("welcome");
+      await ai.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).click();
+      await page.getByRole("option", { name: /Gemini Helium/ }).waitFor();
+      await shot("models");
+      await page.keyboard.press("Escape");
+      await button("งานวันนี้").click();
+      await ai.locator(".ask-answer").waitFor();
+      await history.filter({ hasText: "วันนี้มีงานอะไรบ้าง" }).waitFor();
+      const first = id();
+      assert(first);
+      await box.fill("รอถามต่อ");
+      await previous.click();
+      await ai.locator(".ask-earlier").filter({ hasText: question }).waitFor();
+      assert.equal(await box.inputValue(), "");
+      const original = id();
+      assert(original && original !== first);
+      await send("หน้าที่ของฉันคืออะไร");
+      await ai
+        .locator(".ask-answer")
+        .filter({ hasText: "Root Admin" })
+        .waitFor();
+      assert.equal(id(), original);
+      await history.filter({ hasText: question }).waitFor();
+      assert.equal(await history.count(), 2);
+      await shot("continued");
+      // A failed switch must not restore an out-of-date transcript or leave
+      // the next prompt detached from the selected conversation.
+      await page.route(
+        (url) =>
+          url.pathname.endsWith("/assistant/history") &&
+          url.searchParams.get("thread") === first,
+        (route) => route.fulfill({ status: 503, json: {} }),
+        { times: 1 },
+      );
+      await history.filter({ hasText: "วันนี้มีงานอะไรบ้าง" }).click();
+      await ai.locator(".ai-conversation [role=alert]").waitFor();
+      await previous.click();
+      await ai.locator(".ask-earlier").nth(1).waitFor();
+      assert.equal(id(), original);
+      await page.reload();
+      await ai.locator(".ask-earlier").nth(1).waitFor();
+      assert.equal(id(), original);
+      const search = page.getByLabel("ค้นหาชื่อแชต");
+      await search.fill("วันนี้มีงาน");
+      assert.equal(await history.count(), 1);
+      await history.click();
+      await ai.locator(".ask-earlier").waitFor();
+      assert.equal(id(), first);
+      await box.fill("รอถามต่อ");
+      await button("ล้างคำค้น").click();
+      await previous.click();
+      await ai.locator(".ask-earlier").nth(1).waitFor();
+      await history.filter({ hasText: "วันนี้มีงานอะไรบ้าง" }).click();
+      await ai.locator(".ask-earlier").waitFor();
+      assert.equal(await box.inputValue(), "รอถามต่อ");
+      await button("แชตใหม่").click();
+      await ai.locator(".ask-intro").waitFor();
+      assert.equal(id(), null);
+      assert.equal(await box.inputValue(), "");
+      await button("เปลี่ยนเป็นโหมดกลางคืน").click();
+      await button("เปลี่ยนเป็นโหมดกลางวัน").waitFor();
+      const before = (await root.get()).meetings.length;
+      await send(
+        "สร้างกิจกรรม “QA Dinner” วันที่ 2031-01-15 18:00-20:00 ที่ River Room",
+      );
+      await button("บันทึกร่าง").waitFor();
+      assert.equal(await page.getByLabel("ชื่อกิจกรรม").inputValue(), "QA Dinner");
+      assert(await button("แชตใหม่").isDisabled());
+      assert.equal((await root.get()).meetings.length, before);
+      await shot("draft-dark");
+      await page.reload();
+      await ai.locator(".ask-earlier").waitFor();
+      assert.equal(await button("บันทึกร่าง").count(), 0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await button("ประวัติแชต").click();
+      await page.getByRole("dialog").locator(".ai-thread").nth(2).waitFor();
+      await shot("phone-history");
+      await previous.click();
+      await ai.locator(".ask-earlier").nth(1).waitFor();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await shot("phone-chat");
+      await button("แชตใหม่").click();
+      await ai.locator(".ask-intro").waitFor();
+      await shot("phone-new");
+      await page.setViewportSize({ width: 320, height: 730 });
+      const model = ai.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" });
+      await model.click();
+      const gemini = page.getByRole("option", { name: /Gemini Helium/ });
+      await gemini.waitFor();
+      const option = await gemini.boundingBox();
+      assert(option && option.x >= 0 && option.x + option.width <= 320);
+      await shot("phone-models");
+      await gemini.click();
+      assert.equal(await model.inputValue(), "Gemini Helium");
+      assert.equal(await box.inputValue(), "");
+
+      const other = await browser.newPage();
+      other.setDefaultTimeout(12000);
+      await other.goto(
+        address + "?as=bd&cohort=c1&view=ai&id=" + encodeURIComponent(original),
+      );
+      await other.locator(".ai-conversation [role=alert]").waitFor();
+      assert(!(await other.locator(".ai-page").innerText()).includes(question));
+      await other
+        .locator(".ai-history")
+        .getByRole("button", { name: "แชตใหม่" })
+        .click();
+      await other.locator(".ask-intro").waitFor();
+      assert.deepEqual(errors, []);
+      console.log(
+        "PASS · AI page navigation, shared history, search, resume, unsent text, reload, model menu, draft review, mobile, role isolation",
+      );
+    } catch (error) {
+      await shot("failure").catch(() => {});
+      console.log(
+        page.url(),
+        (await page.locator(".office-main").innerText()).slice(-750),
+      );
+      throw error;
+    } finally {
+      await browser.close();
+    }
+  },
+  true,
+  { mockRouter: true },
+);

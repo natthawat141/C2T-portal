@@ -173,7 +173,7 @@ export const policies: Record<OfficeRole, Policy> = {
   ),
 };
 // Home is the default after a grant is selected. It grants no extra records.
-// Neither shared page is available to external partners or members.
+// Only internal staff get the full chat page and the shared handbook.
 for (const role of [
   "X",
   "L",
@@ -189,7 +189,7 @@ for (const role of [
 ] as const) {
   const pages = policies[role].pages;
   if (!pages.includes("work")) pages.unshift("work");
-  pages.push("knowledge");
+  pages.push("ai", "knowledge");
 }
 policies.X.actions.push("knowledge.publish");
 // Only operational staff in this cohort can participate. Task assignment

@@ -15,6 +15,7 @@ await sandbox(async (role, dir) => {
   assert(Object.values(template.sections).every((s) => s.length));
   assert(root.ctx.actions.includes(action));
   assert.deepEqual(root.ctx.pages.slice(0, 2), ["work", "team"]);
+  assert(root.ctx.pages.includes("ai"));
   const sections = {
     ...template.sections,
     direction: "ตรวจงานค้างก่อนเปิดรุ่น\nส่งงานถึงคนที่รับผิดชอบ QA-STAFF-331",
@@ -68,6 +69,7 @@ await sandbox(async (role, dir) => {
     const actor = await role(id);
     const data = await actor.get();
     const internal = !["M", "Y"].includes(actor.ctx.role);
+    assert.equal(actor.ctx.pages.includes("ai"), internal, id);
     assert.equal(actor.ctx.pages.includes("knowledge"), internal, id);
     assert.equal(actor.ctx.pages.includes("work"), internal, id);
     assert(!actor.ctx.actions.includes(action), id);

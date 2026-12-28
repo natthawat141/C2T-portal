@@ -16,6 +16,7 @@ export type PageKey =
   | "chats"
   | "tasks"
   | "work"
+  | "ai"
   | "knowledge"
   | "queue"
   | "members"

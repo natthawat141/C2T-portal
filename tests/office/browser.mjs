@@ -767,7 +767,7 @@ await sandbox(async (role) => {
       await exec
         .locator("[data-lesson]")
         .evaluateAll((nodes) => nodes.map((n) => n.dataset.lesson).sort()),
-      ["knowledge", "report", "work"],
+      ["ai", "knowledge", "report", "work"],
     );
     await click(exec, "อ่านรายงานโดยไม่ปะปนหลายรุ่น");
     await snap(exec, "guide-aggregate");

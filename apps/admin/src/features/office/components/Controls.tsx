@@ -348,7 +348,7 @@ export function Header({
             aria-haspopup="dialog"
           />
         )}
-        <Assistant />
+        {q.view !== "ai" && <Assistant />}
       </header>
       {(q.view === "work" || q.view === d.context.pages[0]) && (
         <div data-tour-start="" />

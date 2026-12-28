@@ -474,7 +474,7 @@ button.helper-row:hover,
     flex-shrink: 0;
   }
 }
-@container ask-header (max-width: 410px) {
+@container (max-width: 410px) {
   .helper-model-slot .ask-model .mantine-Select-section[data-position="left"] {
     display: none;
   }

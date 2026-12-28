@@ -271,3 +271,57 @@ export function HistoryPanel({ resume, close }: Props) {
     </div>
   );
 }
+
+// The archive is read-only. Never replay a saved turn as a pending action.
+export function EarlierMessages({
+  first,
+  scroll,
+}: {
+  first: AssistantTurn;
+  scroll: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { d } = useOffice();
+  const [rows, setRows] = useState<AssistantTurn[]>([]);
+  const [pending, wait] = useState(false);
+  const [more, setMore] = useState(true);
+  const [failed, fail] = useState(false);
+  async function load() {
+    wait(true);
+    fail(false);
+    try {
+      const page = await api.assistantHistory(
+        d.context,
+        first.thread,
+        (rows[0] ?? first).seq,
+      );
+      const before = scroll.current?.scrollHeight ?? 0;
+      setRows((prev) => [...page.turns, ...prev]);
+      setMore(page.more);
+      requestAnimationFrame(() => {
+        const box = scroll.current;
+        if (box) box.scrollTop += box.scrollHeight - before;
+      });
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      {failed && (
+        <Text role="alert" size="sm">
+          โหลดข้อความไม่ได้ ลองอีกครั้งได้ครับ
+        </Text>
+      )}
+      {more && (
+        <Group justify="center" mb="md">
+          <Button variant="default" size="sm" loading={pending} onClick={load}>
+            โหลดข้อความก่อนหน้า
+          </Button>
+        </Group>
+      )}
+      <Transcript turns={rows} />
+    </>
+  );
+}
