@@ -5,6 +5,7 @@ const path = (file) => fileURLToPath(new URL(file, import.meta.url));
 const qa = process.env.C2T_OFFICE_TEST === "disposable";
 export default defineConfig({
   base: "/admin/",
+  define: { "import.meta.env.C2T_LOCAL_PICKER": "false" },
   cacheDir: qa ? "node_modules/.vite-office-qa" : "node_modules/.vite-office",
   resolve: { alias: { "@": path("./src") } },
   plugins: [

@@ -24,6 +24,7 @@ import type {
 } from "@c2t/types/office";
 import { api } from "../services/http";
 import { type Query, fullDate, dateTime, label } from "../lib/context";
+import { LocalRoles } from "./LocalRoles";
 import { AppearanceButton } from "./AppearanceButton";
 import { Badge } from "./Controls";
 import { Tour } from "@c2t/guide/tour";
@@ -134,6 +135,7 @@ export function Desk({
         </MantineActionIcon>
       </header>
       <section>
+        {import.meta.env.C2T_LOCAL_PICKER && <LocalRoles current={current} />}
         <Tour
           auto={false}
           scope={"desk-" + session.user}

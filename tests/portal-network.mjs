@@ -201,6 +201,10 @@ export async function checkNetwork({
   await b.getByRole("tab", { name: /คำขอแนะนำ/ }).click();
   await b.getByText(question, { exact: true }).first().waitFor();
   await shot(b, "network-inbox");
+  if (process.env.C2T_PORTAL_LOCAL_ROLES === "1") {
+    const { checkLocalRoles } = await import("./portal-local-roles.mjs");
+    await checkLocalRoles(new URL(root.url()).origin);
+  }
   await btn(b, "ช่วยประสาน");
   await dlg(b).getByLabel("ข้อความถึงผู้ขอ").fill(reply);
   await save(b, "ยืนยัน");

@@ -36,6 +36,7 @@ import {
 import type { AccessProfile, PageKey } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
+import { LocalRoles } from "./LocalRoles";
 import { AppearanceButton } from "./AppearanceButton";
 import { Avatar, Empty, SearchBox } from "./Controls";
 const OfficeTour = lazy(() => import("./OfficeTour"));
@@ -51,6 +52,8 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     isMobile,
     search,
     switchProfile,
+    busy,
+    editing,
     logout,
     session,
     chooseDesk,
@@ -170,6 +173,9 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
               <Menu.Divider />
             </>
           )}
+          {import.meta.env.C2T_LOCAL_PICKER && selecting && (
+            <LocalRoles inMenu current={d.context} busy={busy || editing} />
+          )}
           {profiles.length > 0 && <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>}
           <ScrollArea.Autosize mah="min(63dvh,560px)" type="auto">
             {profiles.map((p) => (
@@ -285,16 +291,24 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             <span>กลับไปเลือกรุ่น</span>
           </UnstyledButton>
         )}
-        <UnstyledButton
-          className="nav-row"
-          title={session.review ? "เลือกบัญชีสาธิต" : "บัญชีและบทบาท"}
-          aria-label={short ? "บัญชีและบทบาท" : undefined}
-          onClick={() => setSelecting(true)}
-        >
-          <Avatar name={d.context.name} size={23} />
-          <span>{d.context.name.split(" ")[0]}</span>
-          <ArrowLeftRight size={14} />
-        </UnstyledButton>
+        {import.meta.env.C2T_LOCAL_PICKER ? (
+          <LocalRoles
+            current={d.context}
+            busy={busy || editing}
+            logout={logout}
+          />
+        ) : (
+          <UnstyledButton
+            className="nav-row"
+            title={session.review ? "เลือกบัญชีสาธิต" : "บัญชีและบทบาท"}
+            aria-label={short ? "บัญชีและบทบาท" : undefined}
+            onClick={() => setSelecting(true)}
+          >
+            <Avatar name={d.context.name} size={23} />
+            <span>{d.context.name.split(" ")[0]}</span>
+            <ArrowLeftRight size={14} />
+          </UnstyledButton>
+        )}
         {!isMobile && (
           <UnstyledButton
             className="nav-row"
@@ -580,6 +594,9 @@ function PortalSignIn({ retry }: { retry: () => void }) {
             <span className="space" />
             <AppearanceButton />
           </div>
+          {import.meta.env.C2T_LOCAL_PICKER && !issued && (
+            <LocalRoles login busy={busy} />
+          )}
           <TextInput
             required
             label="อีเมลเจ้าหน้าที่"
