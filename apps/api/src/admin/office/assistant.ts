@@ -2,7 +2,7 @@ import { bangkokDay, queuePeriod } from "./assistant-period.js";
 import { activeDeal, assignedBoardJobs } from "@c2t/types/office-work";
 import { officeBriefing } from "./assistant-briefing.js";
 import { advice, providerReads } from "./assistant-context.js";
-import { workForms } from "@c2t/types/office-plans";
+import { dialogue } from "./assistant-dialogue.js";
 import { networkResponse, networkFollowUp } from "./network-search.js";
 import { networkQuestion } from "@c2t/types/network-search";
 import {
@@ -126,7 +126,7 @@ export async function assist(
     beforeToday?: boolean;
     screen?: Screen;
     room?: string;
-    previous?: Pick<AssistantResult, "topic" | "suggestDraft"> & {
+    previous?: Pick<AssistantResult, "topic" | "guidance"> & {
       networkIds?: string[];
     };
   },
@@ -135,6 +135,11 @@ export async function assist(
   const available = toolsFor(a);
   check(available.length);
   const question = input.question ?? "";
+  if (tool === "ask_workspace") {
+    const help = dialogue(question, input.previous?.guidance);
+    if (help?.guidance === "capabilities") return capabilities(d);
+    if (help) return help;
+  }
   if (
     tool === "ask_workspace" &&
     /^(?:สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|สมัสดี|hello|hi|你好)(?:ครับ|ค่า|ค่ะ|คับ|นะ|จ้า|คะ|ผม|แชต|ai|[!?.，。\s])*$/i.test(
@@ -261,14 +266,6 @@ export async function assist(
     };
   }
   if (question && tool === "ask_workspace") {
-    const suggested = previous?.suggestDraft;
-    if (
-      suggested &&
-      /ทำเลย|เริ่มเลย|ทำให้หน่อย|ร่างเลย|จัดให้หน่อย/.test(question) &&
-      capabilities(d).suggestDraft === suggested
-    ) {
-      return staffRequest("ร่าง " + workForms[suggested].title, d)!;
-    }
     const request = staffRequest(question, d, input.screen);
     if (request) return request;
     if (

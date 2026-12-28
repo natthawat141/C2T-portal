@@ -9,19 +9,25 @@ import {
 import { revisePlan } from "../lib/planFields";
 import { WorkEditor, WorkList, type ActivePlan } from "./AssistantWork";
 import { Preparations, type Candidate } from "./AssistantPreparations";
-import { createPortal } from "react-dom";
 import { AssistantModelPicker } from "./AssistantModelPicker";
 import { modelName, preferredModel } from "../lib/assistantModels";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import {
   Group,
+  Overlay,
   Text,
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
   Textarea,
 } from "@mantine/core";
 
-import { ArrowUp, ListChecks, BookOpen, CircleHelp } from "lucide-react";
+import {
+  ArrowUp,
+  ListChecks,
+  BookOpen,
+  CircleHelp,
+  SquarePen,
+} from "lucide-react";
 import { DraftList, ProposalEditor, type Proposal } from "./AssistantDrafts";
 import {
   HistoryPanel,
@@ -70,10 +76,8 @@ function addCandidates(
 }
 
 export default function Workspace({
-  modelSlot,
+  sidebar,
   close,
-  history,
-  closeHistory,
   page,
 }: {
   page?: {
@@ -85,14 +89,13 @@ export default function Workspace({
     lock: (blocked: boolean) => void;
     drafts: Map<string, string>;
   };
-  modelSlot: HTMLDivElement | null;
+  sidebar?: { open: boolean; overlay: boolean; close: () => void };
   close: () => void;
-  history: boolean;
-  closeHistory: () => void;
 }) {
   const [turns, transcribe] = useState<AssistantTurn[]>(page?.initial ?? []);
-  const [inlineSlot, mountPicker] = useState<HTMLDivElement | null>(null);
-  const picker = page ? inlineSlot : modelSlot;
+  const history = !!(sidebar?.open && sidebar.overlay);
+  const [earlier, setEarlier] = useState(false);
+  const drawerDrafts = useRef(new Map<string, string>());
   const last = turns.at(-1);
   const thread = last?.thread;
   const [actions, mountActions] = useState<HTMLDivElement | null>(null);
@@ -205,17 +208,42 @@ export default function Workspace({
     last,
     history,
   ]);
-  function freshChat(next: AssistantTurn[] = []) {
+  async function switchThread(id?: string) {
+    if (busy || pending) return;
+    let next: AssistantTurn[] = [];
+    let more = false;
+    if (id) {
+      wait("กำลังเปิดแชต…");
+      fail("");
+      try {
+        const result = await api.assistantHistory(d.context, id);
+        if (!result.turns.length) throw new Error();
+        next = result.turns;
+        more = result.more;
+      } catch {
+        fail("เปิดแชตนี้ไม่ได้ กรุณาตรวจสิทธิ์แล้วลองอีกครั้ง");
+        sidebar?.close();
+        return;
+      } finally {
+        wait("");
+      }
+    }
+    const drafts = drawerDrafts.current;
+    if (question) drafts.set(thread ?? "", question);
+    else drafts.delete(thread ?? "");
+    if (!id && !thread) drafts.delete("");
     transcribe(next);
+    setEarlier(more);
     setCandidate(undefined);
     setBatch([]);
     update(undefined);
     fail("");
-    ask("");
+    ask(drafts.get(id ?? "") ?? "");
+    drafts.delete(id ?? "");
     review(false);
     highlight(undefined);
     filterDrafts(undefined);
-    closeHistory();
+    sidebar?.close();
     requestAnimationFrame(() => composerInput.current?.focus());
   }
   async function follow(
@@ -338,9 +366,16 @@ export default function Workspace({
         );
     }
     if (plan || proposal) {
-      if (/ทำอะไรได้|ทำได้บ้าง|ทำยังไงต่อ|ช่วยอะไรได้|what can you do/i.test(prompt))
+      if (
+        /^(?:คุณ|ตอนนี้|ช่วย|\s)*(?:ทำอะไรได้|ทำได้บ้าง|ทำยังไงต่อ|ช่วยอะไรได้|what can you do)(?:บ้าง|อีก|ครับ|คะ|[?？\s])*$/i.test(
+          prompt,
+        )
+      )
         return follow("help", prompt);
-      const chat = /แช็?[ตท]|chat|ตอบแทน|พิมพ์|ส่งข้อความ|reply|ทักหา/i.test(prompt);
+      const chat =
+        /^(?:ช่วย|กรุณา|รบกวน|ขอ|\s)*(?:(?:ตอบ|เขียน|ร่าง|ส่ง|พิมพ์)(?:ตอบ)?\s*(?:แช็?[ตท]|ข้อความ|สมาชิก|chat\b)|ตอบแทน|ทักหา|(?:send|reply)\b)/i.test(
+          prompt,
+        );
       if (chat) return follow("chat", prompt);
       if (requestsReview(prompt)) {
         const cohortNo = prompt.match(/รุ่น\s*(?:ที่)?\s*(\d+)/)?.[1];
@@ -504,11 +539,8 @@ export default function Workspace({
     !list &&
     !answer &&
     !!tools.length;
-  const { plans: permitted } = draftOptions(d.context, d.cohort.state);
   const personal = d.workDrafts.filter((r) => !filter || filter.includes(r.id));
   const total = d.assistantDrafts.length + d.workDrafts.length;
-  const startDraft = (prompt: string) =>
-    void run("ask_workspace", "กำลังเตรียมร่าง…", prompt);
   const shortcuts = (
     <Group gap="xs" justify="center" className="ask-tools">
       {page && (
@@ -553,35 +585,25 @@ export default function Workspace({
         </MantineButton>
       )}
       <MantineButton
-        variant={page ? "default" : "subtle"}
-        leftSection={page ? <CircleHelp size={16} /> : undefined}
+        variant="default"
+        leftSection={<CircleHelp size={16} />}
         className="helper-option"
-        onClick={() => void run("my_scope", "ทำอะไรได้บ้าง")}
+        onClick={() =>
+          void run("ask_workspace", "กำลังดูงานที่ช่วยได้…", "ทำอะไรได้บ้าง")
+        }
       >
         ทำอะไรได้บ้าง
       </MantineButton>
     </Group>
   );
-  const guide = answer?.topic === "my_scope";
-  const suggested = answer?.suggestDraft;
-  const suggestedTitle =
-    suggested && permitted.includes(suggested)
-      ? workForms[suggested].title
-      : undefined;
+  const editing = !!(proposal || plan || list);
   const composer = (
     <form
       className="helper-ask"
       onSubmit={(e) => {
         e.preventDefault();
         if (question.trim())
-          void run(
-            "ask_workspace",
-            /ร่าง|เตรียม|สร้าง/.test(question)
-              ? "กำลังเตรียมร่าง…"
-              : model
-                ? "กำลังคิด…"
-                : "กำลังตรวจข้อมูล…",
-          );
+          void run("ask_workspace", model ? "กำลังคิด…" : "กำลังตรวจข้อมูล…");
       }}
     >
       <div className="ask-input">
@@ -628,7 +650,23 @@ export default function Workspace({
             }
           }}
         />
-        {page && <div className="helper-model-slot" ref={mountPicker} />}
+        {!editing && tools.length > 0 && (
+          <div className="helper-model-slot">
+            <AssistantModelPicker
+              allowed={models}
+              localReason={
+                networkPage
+                  ? "หน้าเครือข่ายใช้ข้อมูลในระบบเท่านั้น"
+                  : q.view === "knowledge"
+                    ? "แนวทางทีมเป็นข้อมูลภายใน"
+                    : undefined
+              }
+              model={model}
+              change={chooseModel}
+              disabled={!!pending || busy}
+            />
+          </div>
+        )}
         <MantineActionIcon
           variant="filled"
           size={36}
@@ -641,7 +679,6 @@ export default function Workspace({
       </div>
     </form>
   );
-  const editing = !!(proposal || plan || list);
   const active = editing || !!answer;
   const current = active && last;
   const lock = page?.lock;
@@ -660,51 +697,43 @@ export default function Workspace({
   }, [page, last, question]);
   return (
     <>
-      {picker &&
-        !history &&
-        !editing &&
-        tools.length > 0 &&
-        createPortal(
-          <AssistantModelPicker
-            allowed={models}
-            localReason={
-              networkPage
-                ? "หน้าเครือข่ายใช้ข้อมูลในระบบเท่านั้น"
-                : q.view === "knowledge"
-                  ? "แนวทางทีมเป็นข้อมูลภายใน"
-                  : undefined
-            }
-            model={model}
-            change={chooseModel}
-            disabled={!!pending || busy}
-          />,
-          picker,
-        )}
       {history && (
+        <Overlay
+          color="#000"
+          backgroundOpacity={0.14}
+          zIndex={1}
+          aria-hidden
+          onClick={sidebar.close}
+        />
+      )}
+      {sidebar?.open && (
         <HistoryPanel
           key={d.version}
-          resume={
-            editing || pending || busy || question ? undefined : freshChat
-          }
-          close={closeHistory}
+          thread={thread}
+          latest={last?.seq ?? 0}
+          overlay={sidebar.overlay}
+          locked={!!pending || busy}
+          previewOnly={editing}
+          select={(id) => void switchThread(id)}
         />
       )}
       <div
         className="helper-layout"
         data-welcome={newThread || undefined}
-        hidden={history}
+        inert={history}
       >
         {!page && (
           <div className="helper-scope">
             <strong>
               {d.context.title} · รุ่น {d.cohort.number}
             </strong>
-            {!editing && turns.length > 0 ? (
+            {!sidebar?.open && !editing && turns.length > 0 ? (
               <MantineButton
                 size="compact-sm"
                 variant="subtle"
                 disabled={!!pending || busy}
-                onClick={() => freshChat()}
+                leftSection={<SquarePen size={15} />}
+                onClick={() => void switchThread()}
               >
                 แชตใหม่
               </MantineButton>
@@ -740,8 +769,12 @@ export default function Workspace({
         )}
         <div className="helper-scroll" ref={scroll} hidden={newThread}>
           <div className="helper-content">
-            {page?.more && turns[0] && (
-              <EarlierMessages first={turns[0]} scroll={scroll} />
+            {(page?.more || earlier) && turns[0] && (
+              <EarlierMessages
+                key={turns[0].seq}
+                first={turns[0]}
+                scroll={scroll}
+              />
             )}
             <Transcript turns={current ? turns.slice(0, -1) : turns} />
             <div ref={latest} className="ask-current">
@@ -893,21 +926,6 @@ export default function Workspace({
                     >
                       เปลี่ยนเป็นค้นในระบบ
                     </MantineButton>
-                  )}
-                  {guide && suggestedTitle && (
-                    <Group mt="md" gap="xs" className="ask-guide">
-                      <MantineButton
-                        onClick={() => startDraft("ร่าง " + suggestedTitle)}
-                      >
-                        {suggested === "deal.work"
-                          ? "ร่างผลดีล"
-                          : suggested === "member.note"
-                            ? "ร่างบันทึก CRM"
-                            : suggested === "member.review"
-                              ? "เตรียมรายชื่อรอตรวจ"
-                              : suggestedTitle}
-                      </MantineButton>
-                    </Group>
                   )}
                 </section>
               ) : null}

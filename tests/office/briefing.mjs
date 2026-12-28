@@ -209,7 +209,7 @@ await sandbox(
       ),
     );
     console.log(
-      "PASS · Home vs. Ask AI, shared queues, 11 grants, role duties, unassigned members, assignment and deal notices. Gemini selected without forwarding.",
+      "PASS · Home vs. C2T AI, shared queues, 11 grants, role duties, unassigned members, assignment and deal notices. Gemini selected without forwarding.",
     );
     const browser = await chromium.launch({
       channel: process.env.C2T_CHROME || "chrome",
@@ -251,7 +251,7 @@ await sandbox(
       const bell = (page) => btn(page, /แจ้งเตือนของฉัน/);
       await bell(p).waitFor();
       await shot(p, "root");
-      await btn(p, "Ask AI").click();
+      await btn(p, "C2T AI").click();
       const panel = p.locator(".helper-panel");
       const picker = panel.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" });
       await picker.click();
@@ -417,7 +417,7 @@ await sandbox(
       await readOnly(p);
       await p.setViewportSize({ width: 320, height: 640 });
       await shot(p, "knowledge-phone");
-      await btn(p, "Ask AI").click();
+      await btn(p, "C2T AI").click();
       await p.locator(".ask-local").waitFor();
       assert.equal(await p.locator(".ask-model").count(), 0);
       const local = p

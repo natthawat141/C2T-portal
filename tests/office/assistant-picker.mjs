@@ -20,12 +20,8 @@ export async function checkPicker(browser, models) {
   const errors = [],
     calls = [],
     writes = [];
-  const labels = [
-    "Claude Haiku 5.5",
-    "GPT-6 Luna",
-    "Gemini Helium",
-    "ค้นในระบบเท่านั้น",
-  ];
+  const labels = ["Haiku 5.5", "GPT-6 Luna", "Gemini Helium", "ค้นในระบบ"];
+  const fullNames = ["Claude Haiku 5.5", ...labels.slice(1)];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => {
     if (r.url().includes("/actions/")) writes.push(r.url());
@@ -34,7 +30,7 @@ export async function checkPicker(browser, models) {
     if (params?.name === "ask_workspace") calls.push(params.arguments);
   });
   const open = async () => {
-    await button("Ask AI").click();
+    await button("C2T AI").click();
     await picker.waitFor();
     await page.evaluate(() => document.fonts.ready);
   };
@@ -153,13 +149,13 @@ export async function checkPicker(browser, models) {
           .getByText("ทดสอบ · " + models[index], { exact: false })
           .waitFor();
         await answer
-          .getByText("ตอบโดย " + labels[index], { exact: true })
+          .getByText("ตอบโดย " + fullNames[index], { exact: true })
           .waitFor();
       }
     }
     assert.deepEqual(
       await panel.locator(".ask-earlier .ask-source").allTextContents(),
-      [1, 2, 0].map((i) => "ตอบโดย " + labels[i]),
+      [1, 2, 0].map((i) => "ตอบโดย " + fullNames[i]),
     );
     await page.reload();
     await open();
@@ -187,10 +183,36 @@ export async function checkPicker(browser, models) {
     await open();
     assert.equal(await picker.inputValue(), labels[3]);
     assert.equal(calls.length, 4);
+    await page.setViewportSize({ width: 1366, height: 820 });
+    // The discovery shortcut must use the same model path as a typed turn.
+    assert.equal(
+      await panel.locator(".helper-heading [role=combobox]").count(),
+      0,
+    );
+    assert.equal(await panel.locator(".helper-ask [role=combobox]").count(), 1);
+    await choose(1);
+    await button("ทำอะไรได้บ้าง").click();
+    const answer = panel.locator(".ask-answer");
+    await answer.getByText(/ผมช่วยสรุปภาระงานของทีม/).waitFor();
+    assert.equal(calls.at(-1).model, models[1]);
+    assert.equal(calls.at(-1).question, "ทำอะไรได้บ้าง");
+    assert.equal(await answer.getByRole("button").count(), 0);
+    await shot("capabilities");
+    await prompt.fill("chat");
+    await prompt.press("Enter");
+    await answer.getByText(/อยากคุยเรื่องอะไร/).waitFor();
+    assert.equal(await answer.getByRole("button").count(), 0);
+    await button("ขยายเต็มจอ").click();
+    await panel.locator(".ai-history .ai-thread").first().waitFor();
+    await shot("drawer-sidebar");
+    await button("ซ่อนแถบแชต").click();
+    await panel.locator(".ai-history").waitFor({ state: "hidden" });
+    await button("ประวัติแชต").click();
+    await panel.locator(".ai-history .ai-thread").first().waitFor();
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS · 7 viewport sizes plus dark mode, 4 explicit selections in two clicks, matching payloads and response labels, reload, grant isolation, retired model fallback and no writes",
+      "PASS · 7 viewport sizes plus dark mode, 4 model options, capability and chat conversations, sidebar, matching payloads and response labels, reload, grant isolation, retired model fallback and no writes",
     );
   } catch (err) {
     await shot("models-failed").catch(() => {});

@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { networkApprovalChecks, reviewNetworkNote } from "./network.mjs";
 import { chromium } from "playwright";
 import { checkPicker } from "./assistant-picker.mjs";
@@ -42,7 +44,7 @@ function denied(r) {
   assert(!JSON.stringify(r).includes("QA-ROOM"));
 }
 process.env.C2T_OLLAMA_MODEL = "";
-const verifyAssistant = async (role) => {
+const verifyAssistant = async (role, dir) => {
   const root = await role("root"),
     guest = await role("c1-e1"),
     lead = await role("lead");
@@ -97,9 +99,9 @@ const verifyAssistant = async (role) => {
     clientInfo: { name: "c2t-qa", version: "1" },
   });
   assert.equal(init.result.protocolVersion, "2025-11-25");
-  assert.match(init.result.instructions, /my_scope/);
+  assert.match(init.result.instructions, /C2T AI/);
   assert.match(init.result.instructions, /กดปุ่มยืนยันเอง/);
-  assert.match(init.result.instructions, /ห้ามเขียนหรือตอบแชต/);
+  assert.match(init.result.instructions, /แชตสมาชิกอ่านได้ตามสิทธิ์/);
   const before = await root.get();
   const draft = before.meetings.find((m) => m.state === "draft");
   const scheduled = before.meetings.find(
@@ -237,9 +239,44 @@ const verifyAssistant = async (role) => {
     "PASS · agenda and personal priority queries stay local with all three providers selected",
   );
   const guide = await plan(root, "คุณทำอะไรได้บ้าง", models[0]);
-  assert(guide.localOnly && !guide.model && guide.topic === "my_scope");
-  assert.match(guide.summary, /ยืนยันเอง/);
+  assert.equal(guide.model, models[0]);
+  assert.equal(guide.guidance, "capabilities");
+  assert.match(guide.summary, /ภาระงานของทีม/);
+  assert.equal(guide.items.length, 0);
+  assert(!guide.topic && !guide.suggestDraft && !guide.plan);
+  for (const model of models) {
+    const chat = await plan(root, "chat", model);
+    assert.equal(chat.model, model);
+    assert.match(chat.summary, /อยากคุย/);
+    assert.deepEqual(chat.items, []);
+    const mode = await plan(root, "โหมดค้นในระบบเท่านั้นคืออะไร", model);
+    assert.equal(mode.model, model);
+    assert.match(mode.summary, /ไม่ส่งคำถาม/);
+    const correction = await plan(
+      root,
+      'ผมถามว่า "โหมดค้าหาข้อมูลในระบบเท่านั้นคืออะไร" แต่คุณตอบว่า "ผมช่วยร่างแบบสำรวจ ผมไม่เขียนหรือส่งแชตแทนคุณ" มันเกี่ยวยังไง',
+      model,
+    );
+    assert.match(correction.summary, /ไม่ส่งคำถาม/);
+    assert(
+      !correction.model &&
+        !correction.plan &&
+        !correction.proposal &&
+        !correction.items.length,
+    );
+    for (const q of ["QA-invent ทำอะไรได้บ้าง", "QA-stop ทำอะไรได้บ้าง"]) {
+      const refused = await plan(root, q, model);
+      assert(
+        refused.notice &&
+          !refused.model &&
+          !refused.plan &&
+          !refused.proposal &&
+          !refused.items.length,
+      );
+    }
+  }
   const bdScope = await plan(await role("bd"), "what can you do?", models[1]);
+  assert.equal(bdScope.model, models[1]);
   assert.match(bdScope.summary, /เฉพาะดีลที่มอบหมาย/);
   assert.doesNotMatch(bdScope.summary, /รายรับจริง|บัญชีเจ้าหน้าที่|ภาระงานของทีม/);
   assert.equal(
@@ -250,6 +287,38 @@ const verifyAssistant = async (role) => {
     (await plan(root, "QA-intent-b", models[0])).plan.kind,
     "member.add",
   );
+  const db = new DatabaseSync(join(dir, ".local/office-review.db"), {
+    readOnly: true,
+  });
+  try {
+    const savedTrace = db.prepare(
+      `SELECT entry FROM "AssistantTurn" WHERE json_extract(entry, '$.prompt') = ?
+       ORDER BY seq DESC LIMIT 1`,
+    );
+    const trace = (prompt) => JSON.parse(savedTrace.get(prompt).entry).trace;
+    assert.deepEqual(trace("คุณทำอะไรได้บ้าง"), {
+      selected: models[0],
+      steps: 1,
+      tools: [],
+    });
+    assert.deepEqual(trace("QA-intent-a"), {
+      selected: models[0],
+      steps: 2,
+      tools: ["team_workload"],
+    });
+    assert.deepEqual(trace("QA-invent ทำอะไรได้บ้าง"), {
+      selected: models.at(-1),
+      steps: 1,
+      tools: [],
+    });
+    assert.deepEqual(trace("วันนี้มีงานไหนที่ต้องทำก่อน"), {
+      selected: models.at(-1),
+      steps: 0,
+      tools: [],
+    });
+  } finally {
+    db.close();
+  }
   for (const [actor, q] of [
     [rm, "QA-intent-a"],
     [root, "QA-intent-fake"],
@@ -283,6 +352,13 @@ const verifyAssistant = async (role) => {
         { ...root.headers, ...(thread && { "x-office-thread": thread }) },
       )
     ).result;
+  const firstHelp = await discuss("โหมดค้นในระบบคืออะไร");
+  const retryHelp = await discuss(
+    "ทำไมเมื่อกี้ตอบไม่ตรงคำถาม",
+    firstHelp._meta.thread,
+  );
+  assert.equal(retryHelp.structuredContent.model, models[0]);
+  assert.match(retryHelp.structuredContent.summary, /ไม่ส่งคำถาม/);
   const discussion = await discuss("QA-brief อยากปรึกษาแผน");
   const conversation = discussion._meta.thread;
   assert.match(discussion.structuredContent.summary, /เรื่องการส่งออก/);
@@ -569,27 +645,30 @@ const verifyAssistant = async (role) => {
           } else
             await page.locator(".talk-stream").getByText(transcript).waitFor();
           const trigger = page.getByRole("button", {
-            name: "Ask AI",
+            name: "C2T AI",
             exact: true,
           });
           assert.equal(await trigger.count(), 1);
-          assert.equal(await trigger.innerText(), "Ask AI");
-          assert.equal(await trigger.locator("svg, img, kbd").count(), 0);
+          assert.equal(await trigger.innerText(), "C2T AI");
+          assert.equal(await trigger.locator("svg.lucide-orbit").count(), 1);
           const box = await trigger.boundingBox();
           assert(
             box &&
               box.y < 42 &&
               box.x + box.width > page.viewportSize().width - 42,
-            "Ask AI should stay at the top right",
+            "C2T AI should stay at the top right",
           );
-          await click("Ask AI");
+          await click("C2T AI");
           const panel = page.locator(".helper-panel");
           await page.locator(".helper-option").first().waitFor();
-          assert.equal(await panel.locator(".helper-name svg").count(), 0);
+          assert.equal(
+            await panel.locator(".helper-name svg.lucide-orbit").count(),
+            1,
+          );
           const picker = page.getByRole("combobox", {
             name: "โมเดลสำหรับคำถาม",
           });
-          assert.equal(await picker.inputValue(), "Claude Haiku 5.5");
+          assert.equal(await picker.inputValue(), "Haiku 5.5");
           assert.equal(await panel.locator(".helper-ask small").count(), 0);
           const info = panel.getByRole("button", {
             name: "ข้อมูลที่อาจส่งให้ OpenRouter",
@@ -618,12 +697,7 @@ const verifyAssistant = async (role) => {
               .getByRole("option")
               .locator(".ask-model-label")
               .allTextContents(),
-            [
-              "Claude Haiku 5.5",
-              "GPT-6 Luna",
-              "Gemini Helium",
-              "ค้นในระบบเท่านั้น",
-            ],
+            ["Haiku 5.5", "GPT-6 Luna", "Gemini Helium", "ค้นในระบบ"],
           );
           const rect = await menu.boundingBox();
           const screen = page.viewportSize();
@@ -645,7 +719,7 @@ const verifyAssistant = async (role) => {
           await picker.press("Enter");
           await menu.waitFor({ state: "hidden" });
           assert.equal(await picker.inputValue(), "GPT-6 Luna");
-          await pick("Claude Haiku 5.5");
+          await pick("Haiku 5.5");
           const side = await panel.boundingBox();
           assert(
             side && Math.abs(side.width - (phone ? 375 : 644)) < 3,
@@ -699,7 +773,7 @@ const verifyAssistant = async (role) => {
             await panel.getByText(/OpenRouter จำกัดจำนวน/).waitFor();
             assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
             await click("เปลี่ยนเป็นค้นในระบบ");
-            assert.equal(await picker.inputValue(), "ค้นในระบบเท่านั้น");
+            assert.equal(await picker.inputValue(), "ค้นในระบบ");
             assert.equal(await prompt.inputValue(), "ทดสอบจำกัดคำขอ");
             assert(
               await prompt.evaluate((el) => el === document.activeElement),
@@ -725,7 +799,7 @@ const verifyAssistant = async (role) => {
             assert.equal(await writer.inputValue(), "");
             assert.equal((await thread(guest)).posts.at(-1).id, saved.id);
             await writer.fill("ยังเขียนไม่เสร็จ");
-            await click("Ask AI");
+            await click("C2T AI");
             await click("สรุปแชตที่เลือก");
             await page.locator(".helper-row").getByText(transcript).waitFor();
             assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
@@ -739,7 +813,7 @@ const verifyAssistant = async (role) => {
             await page.locator(".head .office-helper").waitFor();
             assert.equal(await writer.inputValue(), "ยังเขียนไม่เสร็จ");
             await writer.fill("");
-            await click("Ask AI");
+            await click("C2T AI");
             await click("สรุปแชตที่เลือก");
             await page.locator(".helper-row").getByText(transcript).waitFor();
             await click("ขยายเต็มจอ");
@@ -756,7 +830,7 @@ const verifyAssistant = async (role) => {
             await shot("narrow");
             await page.setViewportSize({ width: 1440, height: 900 });
             await page.goto(address + "?as=root&cohort=c1&view=network");
-            await click("Ask AI");
+            await click("C2T AI");
             const prompt = page.getByLabel("ถามผู้ช่วย");
             const enter = async (text) => {
               await prompt.fill(text);
@@ -769,10 +843,7 @@ const verifyAssistant = async (role) => {
             await panel.locator(".helper-option").waitFor();
             assert.equal(await panel.locator(".helper-ask small").count(), 0);
             assert.equal(await picker.count(), 0);
-            await panel
-              .locator(".ask-local")
-              .getByText("ค้นในระบบเท่านั้น")
-              .waitFor();
+            await panel.locator(".ask-local").getByText("ค้นในระบบ").waitFor();
             const sent = page.waitForRequest(
               (request) =>
                 request.url().endsWith("/mcp") &&
@@ -793,8 +864,8 @@ const verifyAssistant = async (role) => {
             await shot("network-evidence");
             await page.setViewportSize({ width: 1440, height: 900 });
             await page.goto(address + "?as=root&cohort=c1&view=report");
-            await click("Ask AI");
-            await pick("Claude Haiku 5.5");
+            await click("C2T AI");
+            await pick("Haiku 5.5");
             await enter("QA-brief อยากปรึกษาแผน");
             await panel.getByText(/จับคู่เรื่องการส่งออก/).waitFor();
             await enter("QA-bundle เตรียมร่างกิจกรรม แบบสำรวจ และประกาศ");
@@ -831,7 +902,7 @@ const verifyAssistant = async (role) => {
             await trigger.waitFor();
             await page.keyboard.press("Control+i");
             await prompt.waitFor();
-            await pick("ค้นในระบบเท่านั้น");
+            await pick("ค้นในระบบ");
             await shot("report");
             await enter("การเข้าเรียนแต่ละครั้ง");
             await page.locator(".helper-row").first().waitFor();
@@ -865,7 +936,7 @@ const verifyAssistant = async (role) => {
               const loc = await trigger.boundingBox();
               assert(
                 loc && loc.y < 45 && Math.abs(loc.x + loc.width - width) < 44,
-                "Ask AI alignment " + width + " " + JSON.stringify(loc),
+                "C2T AI alignment " + width + " " + JSON.stringify(loc),
               );
               assert(
                 await page

@@ -27,7 +27,7 @@ await sandbox(
       await click("ถาม");
     };
     const show = async () => {
-      await click("Ask AI");
+      await click("C2T AI");
       await panel.locator(".helper-option").first().waitFor();
       assert((await panel.locator(".helper-option").count()) <= 2);
     };

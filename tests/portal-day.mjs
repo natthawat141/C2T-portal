@@ -497,7 +497,7 @@ export async function rehearse({ url, rootEmail }) {
     await m.getByText("100 / 100", { exact: false }).first().waitFor();
     await shot(m, "member-score");
     assert(!(await show(m)).includes("นิด ทดสอบ"));
-    await btn(root, "Ask AI");
+    await btn(root, "C2T AI");
     const prompt = root.getByLabel("ถามผู้ช่วย", { exact: true });
     await prompt.fill("สรุป CRM");
     await root.locator('button[aria-label="ถาม"]:enabled').waitFor();

@@ -6,7 +6,13 @@ import {
   ActionIcon as MantineActionIcon,
 } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
-import { ArrowLeft, History, Maximize2, Minimize2 } from "lucide-react";
+import {
+  Orbit,
+  PanelLeftOpen,
+  PanelLeftClose,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
 import { useOffice } from "../lib/context";
 import "./assistant.css";
 
@@ -26,8 +32,8 @@ export function Assistant() {
   const { d, q } = useOffice();
   const [opened, show] = useState(false);
   const [expanded, expand] = useState(false);
-  const [modelSlot, mountModel] = useState<HTMLDivElement | null>(null);
-  const [history, browse] = useState(false);
+  const [pinned, pin] = useState(true);
+  const [overlay, browse] = useState(false);
   const [width, setWidth] = useState(preferredWidth);
   const { width: viewport } = useViewportSize();
   const screen = viewport || window.innerWidth;
@@ -35,6 +41,9 @@ export function Assistant() {
   const clamp = (n: number) =>
     Math.min(maxWidth, Math.max(minWidth, Math.round(n)));
   const size = clamp(width ?? Math.min(760, Math.max(520, screen * 0.46)));
+  const wide = (expanded ? screen : size) >= 820;
+  const history = wide ? pinned : overlay;
+  const historyAction = !history ? "ประวัติแชต" : wide ? "ซ่อนแถบแชต" : "กลับไปแชต";
   const changeWidth = (n: number) => {
     const value = clamp(n);
     setWidth(value);
@@ -89,31 +98,39 @@ export function Assistant() {
         aria-haspopup="dialog"
         aria-expanded={opened}
         aria-keyshortcuts="Control+I Meta+I"
-        aria-label="Ask AI"
-        title={"Ask AI · " + shortcut}
+        aria-label="C2T AI"
+        title={"C2T AI · " + shortcut}
         onClick={() => {
           browse(false);
           show(true);
         }}
       >
-        Ask AI
+        <Orbit size={16} aria-hidden /> C2T AI
       </MantineButton>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}
         position="right"
         size={expanded || screen <= 520 ? "100%" : size}
+        closeOnEscape={wide || !history}
         opened={opened}
         onClose={() => show(false)}
       >
         <Drawer.Overlay backgroundOpacity={0.12} />
-        <Drawer.Content>
+        <Drawer.Content
+          onKeyDown={(e) => {
+            if (!wide && history && e.key === "Escape") {
+              e.preventDefault();
+              browse(false);
+            }
+          }}
+        >
           {!expanded && screen > 520 && (
             <div
               role="separator"
               tabIndex={0}
               aria-orientation="vertical"
               className="helper-grip"
-              aria-label="ปรับความกว้าง Ask AI"
+              aria-label="ปรับความกว้าง C2T AI"
               aria-valuenow={size}
               aria-valuemin={minWidth}
               aria-valuemax={maxWidth}
@@ -148,30 +165,32 @@ export function Assistant() {
             />
           )}
           <Drawer.Header className="helper-heading">
-            <Drawer.Title className="helper-name">Ask AI</Drawer.Title>
-            <div className="helper-model-slot" ref={mountModel} />
-            <MantineButton
+            <MantineActionIcon
+              aria-label={historyAction}
+              title={historyAction}
+              variant="subtle"
               className="helper-history"
-              aria-label={history ? "กลับไปแชต" : "ประวัติแชต"}
-              title={history ? "กลับไปแชต" : "ประวัติแชต"}
-              variant={history ? "light" : "subtle"}
-              size="sm"
               aria-expanded={history}
-              onClick={() => browse((v) => !v)}
+              onClick={() => (wide ? pin(!pinned) : browse(!overlay))}
             >
               {history ? (
-                <ArrowLeft size={17} aria-hidden />
+                <PanelLeftClose size={18} />
               ) : (
-                <History size={17} aria-hidden />
+                <PanelLeftOpen size={18} />
               )}
-              <span>{history ? "กลับไปแชต" : "ประวัติแชต"}</span>
-            </MantineButton>
+            </MantineActionIcon>
+            <Drawer.Title className="helper-name">
+              <Orbit size={20} aria-hidden /> C2T AI
+            </Drawer.Title>
             <MantineActionIcon
               type="button"
               className="helper-resize"
               aria-label={resize}
               title={resize}
-              onClick={() => expand((v) => !v)}
+              onClick={() => {
+                browse(false);
+                expand((v) => !v);
+              }}
             >
               {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </MantineActionIcon>
@@ -194,9 +213,11 @@ export function Assistant() {
                     q.view,
                     q.id,
                   ].join("/")}
-                  modelSlot={modelSlot}
-                  history={history}
-                  closeHistory={() => browse(false)}
+                  sidebar={{
+                    open: history,
+                    overlay: !wide,
+                    close: () => browse(false),
+                  }}
                   close={() => show(false)}
                 />
               </Suspense>

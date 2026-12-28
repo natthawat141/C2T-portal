@@ -1,6 +1,7 @@
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
 
 import { networkQuestion } from "@c2t/types/network-search";
+import { chatTerm } from "./assistant-dialogue.js";
 import type { Action } from "./assistant-guide.js";
 import { networkFollowUp } from "./network-search.js";
 
@@ -36,9 +37,12 @@ const normalize = (s: string) =>
 const compact = (s: string) => normalize(s).replace(/[\p{P}\s]/gu, "");
 
 export function privateText(d: OfficeData, text: string) {
+  // The standalone UI term contains no message. Mentions with any other
+  // text retain the normal private-chat filter, including quoted material.
   const normalized = normalize(text);
   if (networkQuestion(normalized) || networkFollowUp(normalized)) return true;
   if (
+    !chatTerm(normalized) &&
     /@|(?:\p{Nd}[\s.()-]*){9,}|(?:api[_ -]?key|password|bearer|token|otp|รหัสผ่าน|เบอร์โทร|เบอร์ติดต่อ|ข้อมูลติดต่อ|ไลน์ไอดี|(?:line|wechat)\s*(?:id|:)|เลขบัตร|เลขบัญชี|บันทึกภายใน|หมายเหตุภายใน|(?:internal|private)\s+notes?|ข้อความส่วนตัว|แช็?[ทต]|\bchat\b|\bdm\b|https?:\/\/|sk-or-)/u.test(
       normalized,
     )

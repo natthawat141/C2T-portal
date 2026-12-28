@@ -13,6 +13,7 @@ import {
   type WorkPlan,
 } from "@c2t/types/office-plans";
 import { privateText, type AgentContext } from "./assistant-context.js";
+import { modeQuestion } from "./assistant-dialogue.js";
 import { toolsFor, type Tool } from "./assistant-guide.js";
 import { check, assert, now, uid, type Ctx } from "./facts.js";
 import { Input } from "./input.js";
@@ -21,6 +22,7 @@ import { networkResponse } from "./network-search.js";
 import { visible as visiblePlan } from "./work-plans.js";
 
 type Entry = Pick<AssistantTurn, "prompt" | "answer"> & {
+  trace?: import("./assistant-agent.js").AgentTrace;
   tool?: Tool;
   room?: string;
 };
@@ -458,7 +460,13 @@ export async function conversationHint(c: Ctx, d: OfficeData, thread: string) {
   if (!permitted(d, entry)) return;
   return {
     topic: entry.answer.topic,
-    suggestDraft: entry.answer.suggestDraft,
+    // Older turns predate guidance. Carry only the product topic, never the raw prompt.
+    guidance:
+      entry.answer.guidance ??
+      modeQuestion(entry.prompt) ??
+      (entry.answer.topic === "my_scope"
+        ? ("capabilities" as const)
+        : undefined),
     networkIds:
       entry.answer.topic === "network_lookup"
         ? entry.answer.items.flatMap((i) => (i.id ? [i.id] : []))

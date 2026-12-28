@@ -1,126 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Drawer, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Drawer, Loader, Stack, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { History, MessageCircle, SquarePen } from "lucide-react";
-import type { AssistantThread, AssistantTurn } from "@c2t/types/office";
-import { Button, Header, IconButton, SearchBox } from "../components/Controls";
+import { PanelLeftOpen, PanelLeftClose, SquarePen } from "lucide-react";
+import type { AssistantTurn } from "@c2t/types/office";
+import { Button, Header, IconButton } from "../components/Controls";
+import { Conversations } from "../components/AssistantConversations";
 import Workspace from "../components/AssistantWorkspace";
-import { dateInput, day, time, useOffice } from "../lib/context";
+import { useOffice } from "../lib/context";
 import { api } from "../services/http";
 import "./assistant-page.css";
-
-function Conversations({
-  select,
-  locked,
-  latest,
-}: {
-  select: (id?: string) => void;
-  locked: boolean;
-  latest: number;
-}) {
-  const { d, q } = useOffice();
-  const scope = useRef(d.context);
-  const [search, setSearch] = useState("");
-  const [heads, setHeads] = useState<AssistantThread[]>([]);
-  const [more, setMore] = useState(false);
-  const [pending, setPending] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [request, load] = useState<{ before?: number; version: number }>({
-    version: latest,
-  });
-  useEffect(() => {
-    let live = true;
-    const before = request.version === latest ? request.before : undefined;
-    setFailed(false);
-    setPending(true);
-    api
-      .assistantThreads(scope.current, before)
-      .then((result) => {
-        if (!live) return;
-        setHeads((rows) =>
-          before ? [...rows, ...result.threads] : result.threads,
-        );
-        setMore(result.more);
-      })
-      .catch(() => {
-        if (live) setFailed(true);
-      })
-      .finally(() => {
-        if (live) setPending(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [request, latest]);
-  const query = search.trim().toLowerCase();
-  const matching = heads.filter((h) => h.title.toLowerCase().includes(query));
-  const today = (at: string) =>
-    dateInput(at).slice(0, 10) === dateInput(d.now).slice(0, 10);
-  return (
-    <div className="ai-history">
-      <Button icon={SquarePen} onClick={() => select()} disabled={locked}>
-        แชตใหม่
-      </Button>
-      <SearchBox value={search} onChange={setSearch} placeholder="ค้นหาชื่อแชต" />
-      <div className="ai-history-list" aria-busy={pending}>
-        {matching.map((h, i) => {
-          const recent = today(h.at);
-          return (
-            <div key={h.thread}>
-              {(!i || recent !== today(matching[i - 1]!.at)) && (
-                <h3>{recent ? "วันนี้" : "ก่อนหน้านี้"}</h3>
-              )}
-              <UnstyledButton
-                className="ai-thread"
-                aria-current={q.id === h.thread ? "page" : undefined}
-                disabled={locked}
-                title={h.title}
-                onClick={() => select(h.thread)}
-              >
-                <span>{h.title || "บทสนทนา"}</span>
-                <time dateTime={h.at}>{recent ? time(h.at) : day(h.at)}</time>
-              </UnstyledButton>
-            </div>
-          );
-        })}
-        {!pending && !matching.length && !failed && (
-          <Stack gap={8} align="center" mt="xl">
-            <MessageCircle size={20} aria-hidden />
-            <Text size="sm">
-              {query ? "ไม่พบชื่อนี้ในแชตที่โหลดแล้ว" : "ยังไม่มีประวัติแชต"}
-            </Text>
-          </Stack>
-        )}
-        {pending ? (
-          <Loader size="xs" my="md" aria-label="กำลังโหลดประวัติ" />
-        ) : (
-          <>
-            {failed && (
-              <Text role="alert" size="sm">
-                โหลดประวัติไม่ได้
-              </Text>
-            )}
-            {(failed || more) && (
-              <Button
-                kind="quiet"
-                onClick={() => {
-                  const before = failed
-                    ? request.version === latest
-                      ? request.before
-                      : undefined
-                    : heads.at(-1)?.latest;
-                  load({ before, version: latest });
-                }}
-              >
-                {failed ? "ลองใหม่" : "ดูแชตก่อนหน้า"}
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
 
 type Conversation = {
   id?: string;
@@ -188,17 +76,25 @@ export default function AssistantPage() {
     }
   }
   const history = (
-    <Conversations latest={latest} select={select} locked={locked} />
+    <Conversations
+      current={id}
+      latest={latest}
+      select={select}
+      locked={locked}
+    />
   );
   return (
     <>
-      <Header>
-        <IconButton
-          icon={History}
-          title="ประวัติแชต"
-          aria-expanded={narrow ? drawer : !hidden}
-          onClick={() => (narrow ? show(true) : hide(!hidden))}
-        />
+      <Header
+        crumb={
+          <IconButton
+            icon={narrow || hidden ? PanelLeftOpen : PanelLeftClose}
+            title="ประวัติแชต"
+            aria-expanded={narrow ? drawer : !hidden}
+            onClick={() => (narrow ? show(true) : hide(!hidden))}
+          />
+        }
+      >
         {(narrow || hidden) && (
           <IconButton
             icon={SquarePen}
@@ -238,10 +134,7 @@ export default function AssistantPage() {
           ) : (
             <Workspace
               key={chat.key}
-              modelSlot={null}
               close={() => show(false)}
-              closeHistory={() => show(false)}
-              history={false}
               page={{ ...chat, latest, record, lock, drafts: drafts.current }}
             />
           )}

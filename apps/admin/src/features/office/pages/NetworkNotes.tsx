@@ -43,7 +43,7 @@ function Changes({ entry }: { entry: NetworkChange }) {
   );
   return (
     <>
-      {entry.ai && <p>ร่างโดย Ask AI · {entry.ai.model}</p>}
+      {entry.ai && <p>ร่างโดย C2T AI · {entry.ai.model}</p>}
       {changes.map(({ field, before, after }) => (
         <p key={field}>
           {field} · {before || "ยังไม่ระบุ"} → {after || "ยังไม่ระบุ"}
@@ -192,7 +192,7 @@ export function NetworkNotes({
       {node.central && (
         <section className="n-notebook">
           <div className="section-head">
-            <h3>{pick ? "เลือกคำตอบจาก Ask AI" : "โน้ตของทีม"}</h3>
+            <h3>{pick ? "เลือกคำตอบจาก C2T AI" : "โน้ตของทีม"}</h3>
             <div className="inline-actions">
               {mayWrite && (
                 <Button
@@ -200,7 +200,7 @@ export function NetworkNotes({
                   aria-expanded={pick}
                   onClick={() => show(!pick)}
                 >
-                  {pick ? "ปิดตัวเลือก" : "เลือกจาก Ask AI"}
+                  {pick ? "ปิดตัวเลือก" : "เลือกจาก C2T AI"}
                 </Button>
               )}
               {!pick && mayEdit && (
@@ -243,7 +243,7 @@ export function NetworkNotes({
                   )}
                   <p className="network-prose">{event.text}</p>
                   {"ai" in entry && entry.ai && (
-                    <p>ร่างโดย Ask AI · {entry.ai.model}</p>
+                    <p>ร่างโดย C2T AI · {entry.ai.model}</p>
                   )}
                   <Author entry={entry} />
                 </div>

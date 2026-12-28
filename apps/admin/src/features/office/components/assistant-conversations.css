@@ -1,0 +1,102 @@
+.ai-page aside,
+.helper-drawer .ask-history {
+  flex: 0 0 clamp(225px, 19vw, 286px);
+  min-width: 0;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.ai-history-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: calc(100dvh - 70px);
+  padding: 0;
+}
+.helper-drawer .ask-history[data-overlay] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: min(304px, 88%);
+  background: var(--paper);
+  box-shadow: 4px 0 24px rgb(0 0 0 / 5%);
+}
+.helper-drawer .ask-history[data-overlay]:has(.helper-layout) {
+  width: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .helper-drawer .ask-history[data-overlay] {
+    animation: ai-sidebar-enter 160ms ease-out;
+  }
+}
+@keyframes ai-sidebar-enter {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.ask-history {
+  min-height: 0;
+}
+.ask-history .helper-layout {
+  --gutter: 14px;
+}
+.ai-history {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 10px;
+  min-height: 0;
+}
+.ai-history > .btn {
+  justify-content: flex-start;
+  min-height: 36px;
+}
+.ai-history .searchbox {
+  width: 100%;
+  min-width: 0;
+}
+.ai-history-list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+  color: var(--muted);
+}
+.ai-history-list h3 {
+  font: 550 13px/1.5 var(--face);
+  margin: 13px 10px 5px;
+}
+.ai-thread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  border-radius: 9px;
+  padding: 9px 10px;
+  min-height: 44px;
+  color: var(--text);
+}
+.ai-thread span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-thread time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ai-thread:hover {
+  background: var(--wash);
+}
+.ai-thread[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ai-thread:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

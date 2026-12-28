@@ -243,13 +243,13 @@ await sandbox(async (role) => {
       animations: "disabled",
     });
   const open = async () => {
-    await page.getByRole("button", { name: "Ask AI", exact: true }).click();
+    await page.getByRole("button", { name: "C2T AI", exact: true }).click();
     await panel.locator(".helper-option").waitFor();
     await page.waitForFunction(
       () => document.activeElement?.getAttribute("aria-label") === "ถามผู้ช่วย",
     );
     assert.equal(await panel.locator(".helper-ask small").count(), 0);
-    await panel.locator(".ask-local").getByText("ค้นในระบบเท่านั้น").waitFor();
+    await panel.locator(".ask-local").getByText("ค้นในระบบ").waitFor();
     assert.equal(
       await panel.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).count(),
       0,

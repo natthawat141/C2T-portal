@@ -45,16 +45,16 @@ await sandbox(
     };
     try {
       await page.goto(address + "?as=root&cohort=c1&view=work");
-      await button("Ask AI").click();
+      await button("C2T AI").click();
       await page.getByRole("combobox", { name: "โมเดลสำหรับคำถาม" }).click();
-      await page.getByRole("option", { name: /ค้นในระบบเท่านั้น/ }).click();
+      await page.getByRole("option", { name: /ค้นในระบบ/ }).click();
       const question = "ตอนนี้งานเราไปถึงไหนแล้ว";
       await send(question);
       await page.locator(".helper-panel .ask-answer").waitFor();
       await page.keyboard.press("Escape");
       await nav("ai").click();
       await ai.locator(".ask-intro").waitFor();
-      assert.equal(await button("Ask AI").count(), 0);
+      assert.equal(await button("C2T AI").count(), 0);
       const history = page.locator(".ai-thread");
       const previous = history.filter({ hasText: question });
       await previous.waitFor();

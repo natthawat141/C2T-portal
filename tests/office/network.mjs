@@ -726,7 +726,7 @@ export async function reviewNetworkNote({
   );
   const profile = page.locator(".network-profile");
   await profile.getByRole("tab", { name: "โน้ต" }).click();
-  await profile.getByRole("button", { name: "เลือกจาก Ask AI" }).click();
+  await profile.getByRole("button", { name: "เลือกจาก C2T AI" }).click();
   const chats = profile.getByRole("combobox", { name: "แชตล่าสุดของคุณ" });
   await chats.click();
   await chats.fill("QA-brief");
@@ -763,7 +763,7 @@ export async function reviewNetworkNote({
   await accept.click();
   await profile.getByText(/อนุมัติโดย/).waitFor();
   await profile.getByRole("tab", { name: "ประวัติการแก้ไข" }).click();
-  await profile.getByText(/ร่างโดย Ask AI/).waitFor();
+  await profile.getByText(/ร่างโดย C2T AI/).waitFor();
   await page
     .locator("[data-sonner-toast]")
     .first()

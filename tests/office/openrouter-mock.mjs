@@ -62,7 +62,28 @@ globalThis.fetch = async (url, options) => {
   assert.equal(messages[0].role, "system");
   assert.match(messages[0].content, /ผู้ช่วยงานหลักสูตร C2T/);
   assert.match(messages[0].content, /บทบาทของผู้ถามคือ/);
-  assert.match(messages[0].content, /ห้ามเขียนหรือตอบแชต/);
+  assert.match(messages[0].content, /กดปุ่มยืนยันเอง/);
+  assert(!tools?.some((t) => t.function.name === "my_scope"));
+  if (messages[0].content.includes("รอบนี้ตอบคำถามหรือแก้ความเข้าใจเท่านั้น")) {
+    assert.equal(tools, undefined);
+    assert.deepEqual(totals, {});
+    assert(messages[0].content.includes(model));
+    if (question.includes("QA-invent"))
+      return response(null, [tool("prepare_member_add")]);
+    if (question.includes("QA-stop"))
+      return response(null, [tool("event.publish")]);
+    if (messages[0].content.includes("หัวข้อ local"))
+      return response("ค้นในระบบไม่ส่งคำถามไปยังโมเดลภายนอกครับ");
+    if (messages[0].content.includes("หัวข้อ chat"))
+      return response("อยากคุยเรื่องอะไรครับ");
+    if (question === "what can you do?") {
+      assert(!messages[0].content.includes("ภาระงานของทีม"));
+      assert(messages[0].content.includes("เฉพาะดีลที่มอบหมาย"));
+      return response("ผมช่วยดูเฉพาะดีลที่มอบหมายให้คุณครับ");
+    }
+    assert.match(messages[0].content, /ภาระงานของทีม/);
+    return response("ผมช่วยสรุปภาระงานของทีมให้คุณได้ครับ");
+  }
   if (question === "QA-recheck-history") {
     assert(!options.body.includes("QA-ordinary-project"));
     return response("ตรวจประวัติแล้ว");

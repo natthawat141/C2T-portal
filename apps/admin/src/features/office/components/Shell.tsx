@@ -115,7 +115,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           (selected === k ? " current" : "")
         }
         title={text}
-        aria-label={short ? text : undefined}
+        aria-label={k === "ai" ? "เปิดหน้า C2T AI" : short ? text : undefined}
         aria-current={q.view === k ? "page" : undefined}
         onClick={() => {
           go({ view: k });

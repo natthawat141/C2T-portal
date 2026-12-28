@@ -202,3 +202,50 @@ test("short direct messages and visible case subjects stay local", () => {
   assert.equal(privateText(d, "ช่วยวิเคราะห์ ผลตรวจปกติ"), true);
   assert.equal(privateText(d, "ช่วยวิเคราะห์ Private case"), true);
 });
+
+test("C2T AI explains the mode and recovers from quoted replies without opening a workflow", async () => {
+  const { c, d } = fixture();
+  const question = "โหมดค้นหาข้อมูลในระบบเท่านั้นคืออะไร";
+  const previous = await assist(c, d, "ask_workspace", { question });
+  for (const text of [
+    question,
+    "้โหมดค้าหาข้อมูลในระบบเท่านั้นคืออะไร",
+    "คำว่า “ค้นในระบบ” หมายถึงอะไร",
+    "มันเกี่ยวยังไงกับที่ถาม",
+    'ผมถามว่า "โหมดค้นในระบบคืออะไร" แต่คุณตอบว่า "ร่างแบบสำรวจ ตอบแชตแทนคุณ" มันเกี่ยวยังไง',
+    "ทำไมคุณตอบว่า “สร้างกิจกรรม” ตอนถามโหมดค้นในระบบ",
+  ]) {
+    const result = await assist(c, d, "ask_workspace", {
+      question: text,
+      previous,
+    });
+    assert.equal(result.guidance, "local", text);
+    assert.match(result.summary, /ไม่ส่งคำถาม/);
+    assert(
+      !result.items.length &&
+        !result.plan &&
+        !result.proposal &&
+        !result.reviewDrafts,
+    );
+  }
+  for (const question of [
+    "chat",
+    "Chat",
+    "แชต",
+    "ไม่ต้องเปิดแชต",
+    "อธิบายคำว่า “ร่างแบบสำรวจ”",
+    "ทำไมคุณตอบว่า ‘สร้างกิจกรรม’",
+  ]) {
+    const result = await assist(c, d, "ask_workspace", { question });
+    assert(
+      result.conversation &&
+        !result.plan &&
+        !result.proposal &&
+        !result.items.length,
+      question,
+    );
+  }
+  assert.equal(privateText(d, "chat"), false);
+  assert.equal(privateText(d, "chat กับสมาชิก"), true);
+  assert.equal(privateText(d, "แชต 0812345678"), true);
+});

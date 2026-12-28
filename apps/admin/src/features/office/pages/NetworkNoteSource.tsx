@@ -89,7 +89,7 @@ export function NetworkNoteReview({
               <dl>
                 <dt>อนุมัติในชื่อ</dt>
                 <dd>{d.context.name}</dd>
-                <dt>ร่างโดย Ask AI</dt>
+                <dt>ร่างโดย C2T AI</dt>
                 <dd>{turn.answer.model}</dd>
                 <dd>
                   {fullDate(turn.at)} · {time(turn.at)} น.
@@ -193,7 +193,7 @@ export function NetworkNoteSource({
           <Button onClick={() => retry(attempt + 1)}>ลองอีกครั้ง</Button>
         </p>
       ) : !threads.length ? (
-        <p>ยังไม่มีประวัติ Ask AI ในรุ่นและสิทธิ์นี้</p>
+        <p>ยังไม่มีประวัติ C2T AI ในรุ่นและสิทธิ์นี้</p>
       ) : thread && !turns.length ? (
         <p>
           ไม่พบคำตอบที่ใช้ได้ใน 30 ข้อความล่าสุด

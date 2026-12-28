@@ -8,10 +8,11 @@ import {
   UnstyledButton,
   Spoiler,
 } from "@mantine/core";
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import type { AssistantThread, AssistantTurn } from "@c2t/types/office";
+import { ArrowLeft } from "lucide-react";
+import type { AssistantTurn } from "@c2t/types/office";
 import { api } from "../services/http";
 import { modelName } from "../lib/assistantModels";
+import { Conversations } from "./AssistantConversations";
 import { useOffice } from "../lib/context";
 
 const formatter = new Intl.DateTimeFormat("th-TH", {
@@ -83,191 +84,121 @@ export function Transcript({
   );
 }
 
-type Props = { resume?: (turns: AssistantTurn[]) => void; close: () => void };
-export function HistoryPanel({ resume, close }: Props) {
+// Keep the in-progress editor mounted while looking up a previous exchange.
+// Previewing an archive must never replay its buttons or replace the draft.
+export function HistoryPanel({
+  thread,
+  latest,
+  previewOnly,
+  locked,
+  overlay,
+  select,
+}: {
+  thread?: string;
+  latest: number;
+  previewOnly: boolean;
+  locked: boolean;
+  overlay: boolean;
+  select: (id?: string) => void;
+}) {
+  const [preview, show] = useState<string>();
+  return (
+    <aside
+      className="ask-history"
+      aria-label="ประวัติแชต"
+      data-overlay={overlay || undefined}
+    >
+      {preview ? (
+        <HistoryPreview thread={preview} back={() => show(undefined)} />
+      ) : (
+        <Conversations
+          current={thread}
+          latest={latest}
+          locked={locked}
+          previewOnly={previewOnly}
+          select={(id) => {
+            if (id && previewOnly) show(id);
+            else select(id);
+          }}
+        />
+      )}
+    </aside>
+  );
+}
+
+function HistoryPreview({
+  thread,
+  back,
+}: {
+  thread: string;
+  back: () => void;
+}) {
   const { d } = useOffice();
   const scope = useRef(d.context);
-  const [heads, setHeads] = useState<AssistantThread[]>([]);
-  const [turns, setTurns] = useState<AssistantTurn[]>([]);
-  const [moreHeads, more] = useState(false);
-  const [earlier, older] = useState(false);
-  const [pending, wait] = useState(true);
-  const [error, fail] = useState("");
-  const [attempt, retry] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
-  const opened = turns.length > 0;
-  const message = "โหลดประวัติไม่ได้ กรุณาตรวจสิทธิ์แล้วลองอีกครั้ง";
+  const [page, setPage] =
+    useState<Awaited<ReturnType<typeof api.assistantHistory>>>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let live = true;
     api
-      .assistantThreads(scope.current)
-      .then((r) => {
-        if (live) {
-          setHeads(r.threads);
-          more(r.more);
-        }
+      .assistantHistory(scope.current, thread)
+      .then((result) => {
+        if (!live) return;
+        if (result.turns.length) setPage(result);
+        else fail(true);
       })
       .catch(() => {
-        if (live) fail(message);
-      })
-      .finally(() => {
-        if (live) wait(false);
+        if (live) fail(true);
       });
     return () => {
       live = false;
     };
-  }, [attempt]);
-  async function load(thread?: string, before?: number) {
-    if (pending) return;
-    wait(true);
-    fail("");
-    try {
-      if (thread) {
-        const page = await api.assistantHistory(scope.current, thread, before);
-        const previous = scroll.current?.scrollHeight || 0;
-        setTurns((t) => (before ? [...page.turns, ...t] : page.turns));
-        older(page.more);
-        requestAnimationFrame(() => {
-          const box = scroll.current;
-          if (box)
-            box.scrollTop = before
-              ? box.scrollHeight - previous
-              : box.scrollHeight;
-        });
-      } else {
-        const page = await api.assistantThreads(
-          scope.current,
-          heads.at(-1)?.latest,
-        );
-        setHeads((h) => [...h, ...page.threads]);
-        more(page.more);
-      }
-    } catch {
-      fail(message);
-    } finally {
-      wait(false);
-    }
-  }
+  }, [thread, attempt]);
+  useEffect(() => {
+    const box = scroll.current;
+    if (box && page) box.scrollTop = box.scrollHeight;
+  }, [page]);
   return (
-    <div className="helper-layout ask-history">
+    <div className="helper-layout">
       <div className="helper-scope">
-        {opened ? (
-          <Button
-            variant="subtle"
-
-            size="sm"
-            disabled={pending}
-            leftSection={<ArrowLeft size={15} />}
-            onClick={() => {
-              setTurns([]);
-              fail("");
-              scroll.current?.scrollTo({ top: 0 });
-            }}
-          >
-            ทุกแชต
-          </Button>
-        ) : (
-          <strong>ประวัติแชตของฉัน</strong>
-        )}
-        <span>
-          {d.context.title} · รุ่น {d.cohort.number}
-        </span>
+        <Button
+          variant="subtle"
+          size="sm"
+          leftSection={<ArrowLeft size={15} />}
+          onClick={back}
+        >
+          ทุกแชต
+        </Button>
       </div>
       <div className="helper-scroll" ref={scroll}>
         <div className="helper-content">
-          {opened ? (
+          {page ? (
             <>
-              {earlier && (
-                <Button
-                  variant="default"
-
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => void load(turns[0]!.thread, turns[0]!.seq)}
-                >
-                  โหลดข้อความก่อนหน้า
-                </Button>
+              {page.more && (
+                <EarlierMessages first={page.turns[0]!} scroll={scroll} />
               )}
-              <Transcript turns={turns} archive />
+              <Transcript turns={page.turns} archive />
             </>
-          ) : (
-            <Stack gap={0}>
-              {heads.map((h) => (
-                <UnstyledButton
-                  key={h.thread}
-                  className="ask-history-row"
-                  disabled={pending}
-                  onClick={() => void load(h.thread)}
-                >
-                  <span>
-                    <Text component="span" size="sm" fw={600} lineClamp={2}>
-                      {h.title}
-                    </Text>
-                    <small>
-                      {time(h.at)} · {h.count} รายการ
-                    </small>
-                  </span>
-                  <ChevronRight size={16} aria-hidden />
-                </UnstyledButton>
-              ))}
-              {moreHeads && (
-                <Button
-                  variant="subtle"
-
-                  disabled={pending}
-                  onClick={() => void load()}
-                >
-                  ดูแชตก่อนหน้า
-                </Button>
-              )}
-              {!pending && !heads.length && !error && (
-                <Stack align="center" mt="xl" gap="xs">
-                  <h3>ยังไม่มีประวัติแชต</h3>
-                  <Button color="ink" variant="default" onClick={close}>
-                    เริ่มถาม Ask AI
-                  </Button>
-                </Stack>
-              )}
-            </Stack>
-          )}
-          {pending && (
-            <Group justify="center" py="sm">
-              <Loader color="ink" size="sm" aria-label="กำลังเปิดประวัติ" />
-            </Group>
-          )}
-          {error && (
-            <Text role="alert" c="red" size="sm">
-              {error}{" "}
-              {!heads.length && (
-                <Button
-                  variant="subtle"
-                  onClick={() => {
-                    wait(true);
-                    fail("");
-                    retry((x) => x + 1);
-                  }}
-                >
-                  ลองใหม่
-                </Button>
-              )}
+          ) : failed ? (
+            <Text role="alert" size="sm">
+              โหลดประวัติไม่ได้
+              <Button
+                variant="subtle"
+                onClick={() => {
+                  fail(false);
+                  retry((n) => n + 1);
+                }}
+              >
+                ลองใหม่
+              </Button>
             </Text>
+          ) : (
+            <Loader size="sm" aria-label="กำลังเปิดประวัติ" />
           )}
         </div>
       </div>
-      <Group className="helper-scope ask-history-foot" justify="space-between">
-        <Group gap={6} wrap="nowrap">
-          <span>ประวัติแชตบันทึกอัตโนมัติและลบไม่ได้</span>
-        </Group>
-        {opened && resume && (
-          <Button
-            size="sm"
-
-            onClick={() => resume(turns)}
-          >
-            ถามต่อในแชตนี้
-          </Button>
-        )}
-      </Group>
     </div>
   );
 }

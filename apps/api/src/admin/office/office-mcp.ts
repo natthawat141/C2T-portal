@@ -10,9 +10,12 @@ import type {
 } from "@c2t/types/office";
 
 import { systemPrompt, toolsFor, type Tool } from "./assistant-guide.js";
-import { providerReads } from "./assistant-context.js";
 import { routerKey, models } from "./openrouter.js";
-import { askOpenRouter, type AgentRun } from "./assistant-agent.js";
+import {
+  askOpenRouter,
+  type AgentRun,
+  type AgentTrace,
+} from "./assistant-agent.js";
 
 // An optional loopback model sees only the selected extracts. It receives no
 // tools, session, system notes or authorization data. Output is plain text.
@@ -69,6 +72,7 @@ export async function serveMcp(
     room?: string;
     prompt: string;
     answer: AssistantResult;
+    trace: AgentTrace;
   }) => Promise<AssistantTurn>,
   version?: string,
 ) {
@@ -122,6 +126,11 @@ export async function serveMcp(
         try {
           const args = schema.parse(input);
           const local = await run(name, args);
+          const trace: AgentTrace = {
+            selected: "model" in args ? args.model : undefined,
+            steps: 0,
+            tools: [],
+          };
           // Call the provider only after the permission-checked transaction closes.
           const result =
             "model" in args &&
@@ -132,13 +141,15 @@ export async function serveMcp(
                   args.model,
                   args.question,
                   local,
-                  systemPrompt(a, providerReads),
+                  systemPrompt(a, local.context.state),
                   a,
                   run,
+                  trace,
                 )
               : await enrich(local.result);
           const turn = await saveTurn({
             tool: name,
+            trace,
             room: "room" in args ? args.room : undefined,
             prompt: "question" in args && args.question ? args.question : title,
             answer: result,

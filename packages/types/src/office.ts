@@ -608,7 +608,8 @@ export type AssistantResult = {
   sources?: string[];
   clarify?: boolean;
   overdueOnly?: boolean;
-  suggestDraft?: import("./office-plans.js").WorkKind;
+  guidance?:
+    "capabilities" | "local" | "model" | "chat" | "correction" | "discussion";
   topic?: string;
   counts?: { label: string; value: number; attention?: boolean }[];
   layout?: "comparison" | "schedule" | "queue" | "notes";

@@ -1,4 +1,5 @@
 import { current, here, type Screen } from "./assistant-screen.js";
+import { instruction } from "./assistant-dialogue.js";
 import { workRequest } from "./assistant-work.js";
 import type { OfficeData, AssistantResult, PageKey } from "@c2t/types/office";
 
@@ -72,21 +73,24 @@ export function staffRequest(
     pages.includes(view)
       ? [{ label, view, detail: "รุ่น " + d.cohort.number }]
       : [];
-  const attendance = /เช็?[คก]ชื่อ|ลงเวลา|check[ -]?in|attendance/i.test(s);
+  const request = instruction(s);
+  const attendance = /เช็?[คก]ชื่อ|ลงเวลา|check[ -]?in|attendance/i.test(request);
   const activity =
-    /กิจกรรม|ตารางเรียน|งานสัมมนา|คาบเรียน|นัดหมาย|event|workshop/i.test(s);
+    /กิจกรรม|ตารางเรียน|งานสัมมนา|คาบเรียน|นัดหมาย|event|workshop/i.test(request);
   const chat =
-    /แช[ทต]|บทสนทนา|ตอบแทน|ตอบสมาชิก|ส่งข้อความ|ร่าง(?:คำ)?ตอบ|ร่างข้อความ(?:ถึง|ให้|ตอบ)|เขียน(?:ข้อความ|ตอบ)|ช่วยตอบ|แช็[ทต]|พิมพ์?(?:ข้อความ|ตอบ)|คุยกับ|ตอบกลับ|ทัก(?:หา|สมาชิก)|ข้อความถึง|chat|reply|\bdm\b|send (?:a )?message|line กลุ่ม/i.test(
-      s,
+    /(?:เปิด|สรุป|อ่าน|ส่ง|เขียน|พิมพ์|ตอบ|ดู|ไปหน้า|เข้า|เข้าหน้า|ร่าง)(?:ข้อความ|ห้อง|หน้า|ใน|\s)*(?:แช็?[ทต]|บทสนทนา|chat)|ตอบแทน|ตอบสมาชิก|ส่งข้อความ|ร่าง(?:คำ)?ตอบ|ร่างข้อความ(?:ถึง|ให้|ตอบ)|เขียน(?:ข้อความ|ตอบ)|ช่วยตอบ|พิมพ์?(?:ข้อความ|ตอบ)|คุยกับ|ตอบกลับ|ทัก(?:หา|สมาชิก)|ข้อความถึง|(?:open|read|summari[sz]e|send|write) (?:the )?chat|reply|\bdm\b|send (?:a )?message|line กลุ่ม/i.test(
+      request,
     );
   const remove = /ลบ|เอาออก|เอา.*ออก|ยกเลิก|\b(?:delete|remove|cancel)\b/i.test(
-    s,
+    request,
   );
   const publish =
-    /เผยแพร่|เปิดรอบ|ประกาศ|เปิดเช็?[คก]ชื่อ|ส่งคำเชิญ|อนุมัติ|publish|approve/i.test(s);
+    /เผยแพร่|เปิดรอบ|ประกาศ|เปิดเช็?[คก]ชื่อ|ส่งคำเชิญ|อนุมัติ|publish|approve/i.test(
+      request,
+    );
   const prepare =
     /สร้าง|เตรียม|ร่าง|เพิ่ม|จัดงาน|จัดกิจกรรม|แก้ไข|แก้ร่าง|เปลี่ยนสถานที่|\b(?:create|draft|edit|schedule|plan)\b/i.test(
-      s,
+      request,
     );
   const matches = (name: string) =>
     !!name.trim() && s.toLowerCase().includes(name.toLowerCase());

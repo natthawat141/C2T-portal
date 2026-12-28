@@ -79,7 +79,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
           encodeURIComponent(first.context.grant),
       );
       await p.locator(".office-main").waitFor();
-      await button("Ask AI").click();
+      await button("C2T AI").click();
       await button("ทำอะไรได้บ้าง").waitFor();
       assert.equal(await button("สร้างร่าง").count(), 0);
     };
@@ -95,12 +95,21 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await shot("menu");
     await button("เปลี่ยนเป็นโหมดกลางคืน").click();
     await button("ปิดเมนู").click();
-    await button("Ask AI").click();
+    await button("C2T AI").click();
     await button("ทำอะไรได้บ้าง").waitFor();
     assert.equal(await button("สร้างร่าง").count(), 0);
     const exact = "สร้างหลักสูตร c2t รุ่นที่ 1 ให้หน่อย";
     const history = pane.locator(".ask-history");
-    const handle = pane.getByRole("separator", { name: "ปรับความกว้าง Ask AI" });
+    const turns = pane.locator(".helper-layout .ask-earlier");
+    const thread = (title) => history.getByTitle(title, { exact: true });
+    const checkHelp = async () => {
+      const answer = pane.locator(".ask-answer");
+      await answer.getByText(/ผมช่วย/).first().waitFor();
+      assert.equal(await answer.getByRole("button").count(), 0);
+      assert.equal(await pane.locator(".ask-work").count(), 0);
+      assert.doesNotMatch(await answer.innerText(), /ทะเบียนรอตรวจ/);
+    };
+    const handle = pane.getByRole("separator", { name: "ปรับความกว้าง C2T AI" });
     await shot("start");
     await button("ประวัติแชต").click();
     await history.getByText("ยังไม่มีประวัติแชต").waitFor();
@@ -113,14 +122,11 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     );
     assert.equal(await pane.getByText("เริ่มจากคำสั่งตัวอย่าง").count(), 0);
     await button("ทำอะไรได้บ้าง").click();
-    await pane.getByText("งานที่ช่วยได้ในรุ่น 1").waitFor();
-    await pane
-      .getByRole("button", { name: "ตั้งค่าหลักสูตรและรุ่น", exact: true })
-      .waitFor();
+    await checkHelp();
     await shot("guide");
     assert.equal(await button("ดูข้อมูล").count(), 0);
     assert.equal(await button("สร้างร่าง").count(), 0);
-    await ask("เริ่มเลย");
+    await ask("ร่าง ตั้งค่าหลักสูตรและรุ่น");
     await button("บันทึกร่าง").waitFor();
     assert.deepEqual(writes, []);
     await button("กลับไปถาม").click();
@@ -164,7 +170,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await button("กลับไปแถบด้านข้าง").click();
     assert.equal((await pane.boundingBox()).width, customWidth);
     await button("ประวัติแชต").click();
-    await history.getByText(exact).click();
+    await thread(exact).click();
     await history.getByText("เปลี่ยนเป็น 72 คน").waitFor();
     assert.equal(await history.locator("article").count(), 4);
     assert.equal(
@@ -195,7 +201,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await open(390);
     assert.equal(await handle.count(), 0);
     await button("ประวัติแชต").click();
-    await history.getByText(exact).waitFor();
+    await thread(exact).waitFor();
     await shot("history-phone");
     await button("กลับไปแชต").click();
     await ask("เผยแพร่");
@@ -229,11 +235,13 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await open(1280);
     assert.equal((await pane.boundingBox()).width, customWidth);
     await button("ประวัติแชต").click();
-    await history.getByText("เผยแพร่", { exact: true }).click();
-    await history.getByText("ยืนยันรายการแล้ว").waitFor();
-    await button("ทุกแชต").click();
-    await history.getByText(exact).click();
-    await button("ถามต่อในแชตนี้").click();
+    await thread("เผยแพร่").click();
+    await turns.getByText("ยืนยันรายการแล้ว").waitFor();
+    await button("ประวัติแชต").click();
+    await thread(exact).click();
+    await turns.getByText(exact).waitFor();
+    assert.equal(await turns.count(), 4);
+    assert.equal(await pane.locator(".ask-work").count(), 0);
     await ask("ภาระงานของทีม");
     await pane.locator(".ask-counts").waitFor();
     assert.equal(await button("ร่างเพิ่มสมาชิก").count(), 0);
@@ -243,17 +251,17 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await button("บันทึกร่าง").waitFor();
     await button("กลับไปถาม").click();
     await button("ประวัติแชต").click();
-    await history.getByText(exact).click();
-    await history.getByText("ร่าง เพิ่มสมาชิก", { exact: true }).waitFor();
-    assert.equal(await history.locator("article").count(), 6);
-    await button("กลับไปแชต").click();
+    await thread(exact).click();
+    await turns.getByText("ร่าง เพิ่มสมาชิก", { exact: true }).waitFor();
+    assert.equal(await turns.count(), 6);
+    assert.equal(await pane.locator(".ask-work").count(), 0);
     await button("แชตใหม่").click();
     await button("ทำอะไรได้บ้าง").waitFor();
     assert.equal(await button("สร้างร่าง").count(), 0);
     await shot("wide-start");
     await ask("คุณช่วยผมทำอะไรได้บ้างตอนนี้");
-    await pane.locator(".ask-guide").waitFor();
-    await button("เพิ่มสมาชิก").click();
+    await checkHelp();
+    await ask("ร่าง เพิ่มสมาชิก");
     await button("บันทึกร่าง").waitFor();
     await button("กลับไปถาม").click();
     await button("แชตใหม่").click();
@@ -288,7 +296,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     assert.equal(await button("บันทึกร่าง").count(), 0);
     assert.equal(writes.length, prior);
     await button("ประวัติแชต").click();
-    await history.getByText(exact).waitFor();
+    await thread(exact).waitFor();
     await shot("history-list");
     const amount = async () =>
       Number(

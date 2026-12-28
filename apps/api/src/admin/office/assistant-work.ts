@@ -1,3 +1,4 @@
+import { instruction } from "./assistant-dialogue.js";
 import {
   appointment,
   baht,
@@ -208,10 +209,12 @@ export function workRequest(
     !/ร่าง|แก้|บันทึก|เปลี่ยน|ปิดดีล/.test(s)
   )
     return;
-  const make = prepare.test(s) || /ดีลนี้.*(?:สำเร็จ|เจรจา|ชนะ|แพ้)/.test(s),
-    publish = publishIntent.test(s);
+  const request = instruction(s);
+  const make =
+      prepare.test(request) || /ดีลนี้.*(?:สำเร็จ|เจรจา|ชนะ|แพ้)/.test(request),
+    publish = publishIntent.test(request);
   const menu = workKinds.find((k) => s === "ร่าง " + workForms[k].title);
-  let kind = menu ?? intent(s);
+  let kind = menu ?? intent(request);
   if (!kind && focus.deal && here.test(s) && /ปิด|เจรจา|มูลค่า|สถานะ/.test(s))
     kind = "deal.work";
   if (!make && !publish && !menu && !/ร่างของฉัน|ดูร่าง/.test(s)) return;

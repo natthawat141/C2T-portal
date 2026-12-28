@@ -85,9 +85,9 @@ export async function checkPartner({
   await profile(root)
     .getByText(/ทีมออกแบบที่เชียงใหม่/)
     .waitFor();
-  await btn(profile(root), "เลือกจาก Ask AI");
+  await btn(profile(root), "เลือกจาก C2T AI");
   await profile(root)
-    .getByText(/ยังไม่มีประวัติ Ask AI/)
+    .getByText(/ยังไม่มีประวัติ C2T AI/)
     .waitFor();
   await expectNetworkPage(root);
   await btn(profile(root), "ปิดตัวเลือก");

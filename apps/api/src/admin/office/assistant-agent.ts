@@ -5,6 +5,7 @@ import type {
   OfficeContext,
 } from "@c2t/types/office";
 import { draftOptions, workForms } from "@c2t/types/office-plans";
+import { instruction } from "./assistant-dialogue.js";
 import { toolsFor, type Action, type Tool } from "./assistant-guide.js";
 import {
   complete,
@@ -82,7 +83,7 @@ type Choice = {
 
 function choicesFor(a: OfficeContext, state: string) {
   const choices: Choice[] = toolsFor(a)
-    .filter((t) => t.name === "my_scope" || providerReads.includes(t.name))
+    .filter((t) => providerReads.includes(t.name))
     .map(({ name, title }) => ({ name, title, read: name, schema: none }));
   const { plans, event: canEvent, attendance } = draftOptions(a, state);
   const schema = z.strictObject({
@@ -216,6 +217,14 @@ function safeText(text: string) {
   return text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/^#{1,6} +/gm, "");
 }
 
+// Diagnostics contain validated tool names only. Never copy arguments,
+// history or provider responses into a second log.
+export type AgentTrace = {
+  selected?: Model;
+  steps: number;
+  tools: string[];
+};
+
 export async function askOpenRouter(
   model: Model,
   question: string,
@@ -223,22 +232,30 @@ export async function askOpenRouter(
   instructions: string,
   a: OfficeContext,
   run: AgentRun,
+  trace: AgentTrace,
 ): Promise<AssistantResult> {
   const { result: local, context, totals } = initial;
   if (!context) return local;
-  const advising = advice(question);
+  const request = instruction(question);
+  const advising = advice(request);
+  const guidance = local.guidance;
   const contentRequest =
+    !guidance &&
     !advising &&
     (local.proposal?.kind === "event" ||
       local.plan?.kind === "poll.save" ||
       local.plan?.kind === "notice.send" ||
       /(?:ร่าง|เตรียม|สร้าง|draft|prepare).*(?:กิจกรรม|แบบสำรวจ|แบบสอบถาม|ประกาศ|event|survey|announcement)/i.test(
-        question,
+        request,
       ));
-  const choices = choicesFor(a, context.state)
-    // A resolved read or a greeting must never turn into a write proposal.
-    .filter((c) => !(advising || local.topic || local.conversation) || !!c.read)
-    .filter((c) => !contentRequest || c.name === "prepare_program");
+  const choices = guidance
+    ? []
+    : choicesFor(a, context.state)
+        // A resolved read or a greeting must never turn into a write proposal.
+        .filter(
+          (c) => !(advising || local.topic || local.conversation) || !!c.read,
+        )
+        .filter((c) => !contentRequest || c.name === "prepare_program");
   const options = new Map(choices.map((c) => [c.name, c]));
   const tools = choices.map(toolFor);
   const messages: AgentMessage[] = [
@@ -246,9 +263,14 @@ export async function askOpenRouter(
       role: "system",
       content:
         instructions +
+        "\nโมเดลที่เลือก " +
+        model +
+        (guidance ? "\nรอบนี้ตอบคำถามหรือแก้ความเข้าใจเท่านั้น หัวข้อ " + guidance : "") +
         "\nวันนี้ตามเวลาประเทศไทย " +
         context.today +
-        " เมื่อมีข้อมูล totals ในคำถามแล้วใช้เฉพาะตัวเลขที่ให้ เมื่อต้องอ้างชื่อแถวให้ใช้ [[1]] ตามเลขแถวเท่านั้น ห้ามเติมชื่อเอง หากเป็นคำสั่งหลายชิ้นให้รวมไว้ใน prepare_program ครั้งเดียว หากแก้ไขร่างใด ให้เตรียมเฉพาะร่างนั้นพร้อมเนื้อหาครบ ห้ามเปลี่ยนร่างอื่น",
+        (guidance
+          ? ""
+          : " ใช้ยอดจาก totals และอ้างชื่อแถวด้วย [[1]] ตามเลขแถวที่ให้ หากมีหลายร่างให้รวมไว้ใน prepare_program ครั้งเดียว เมื่อแก้ร่างให้ส่งเฉพาะร่างที่ขอแก้พร้อมเนื้อหาครบ"),
     },
     ...context.history,
     {
@@ -265,6 +287,7 @@ export async function askOpenRouter(
         step === 0 && contentRequest && options.has("prepare_program")
           ? "prepare_program"
           : undefined;
+      trace.steps++;
       const response = await complete(
         model,
         messages,
@@ -290,7 +313,14 @@ export async function askOpenRouter(
           !reads.length &&
           (local.clarify || local.conversation || advising)
         ) {
-          return { model, title: "", summary, items: [], conversation: true };
+          return {
+            model,
+            title: "",
+            summary,
+            items: [],
+            conversation: true,
+            guidance,
+          };
         }
         return {
           ...result,
@@ -325,6 +355,7 @@ export async function askOpenRouter(
         throw new ProviderError("แยกคำสั่งอ่านข้อมูลกับการเตรียมร่างแล้วลองอีกครั้ง");
       messages.push({ role: "assistant", content: null, tool_calls: calls });
       for (const { choice, args, id } of checked) {
+        trace.tools.push(choice.name);
         if (choice.read) {
           const { result, totals } = await run(choice.read, { question });
           if (result.topic !== choice.read || result.localOnly) return result;
