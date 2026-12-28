@@ -87,7 +87,7 @@
   margin-right: 6px;
 }
 .desk-rows strong svg {
-  color: #008859;
+  color: var(--success);
   margin-left: 6px;
 }
 .desk-rows button > svg {

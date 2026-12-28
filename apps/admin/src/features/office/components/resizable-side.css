@@ -1,0 +1,28 @@
+.office-nav-grip {
+  flex: 0 0 14px;
+  margin-inline: -7px;
+  position: relative;
+  z-index: 10;
+}
+.office-nav-grip,
+.helper-grip {
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.office-nav-grip::after,
+.helper-grip::after {
+  content: "";
+  width: 4px;
+  height: 46px;
+  border-radius: 4px;
+  background: var(--control-line);
+}
+.office-nav-grip:is(:hover, :focus-visible, [data-active])::after,
+.helper-grip:is(:hover, :focus-visible, :active)::after {
+  background: var(--ink);
+}
+.office-nav-grip:focus-visible {
+  outline-offset: -4px;
+}

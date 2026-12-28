@@ -90,7 +90,7 @@
   border-radius: 12px 12px 12px 2px;
 }
 .team-sent .team-note {
-  background: #e9f2fc;
+  background: var(--accent-soft);
   border-radius: 12px 12px 2px 12px;
 }
 .team-compose {

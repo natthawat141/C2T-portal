@@ -92,6 +92,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await button("เปิดเมนู").click();
     await button("ปิดเมนู").waitFor();
     await shot("menu");
+    await button("เปลี่ยนเป็นโหมดกลางคืน").click();
     await button("ปิดเมนู").click();
     await button("Ask AI").click();
     await button("สร้างร่าง").waitFor();
@@ -137,6 +138,13 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await ask("เผยแพร่");
     const confirm = button("เผยแพร่และเปิดรุ่น 1");
     await confirm.waitFor();
+    // Mantine's default filled button must use the same inverse colors as the rest of Workspace.
+    const [surface, label] = await confirm.evaluate((el) => [
+      getComputedStyle(el).backgroundColor,
+      getComputedStyle(el).color,
+    ]);
+    assert.match(surface, /^rgb\(2\d{2},/);
+    assert.match(label, /^rgb\(\d{1,2},/);
     await shot("publish");
     assert.deepEqual(writes, []);
     const startSize = (await pane.boundingBox()).width;

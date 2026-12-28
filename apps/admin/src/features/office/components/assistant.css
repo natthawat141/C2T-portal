@@ -34,21 +34,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 12px;
-  display: grid;
-  place-items: center;
   z-index: 20;
-  cursor: ew-resize;
-  touch-action: none;
-}
-.helper-grip::after {
-  content: "";
-  width: 4px;
-  height: 46px;
-  border-radius: 8px;
-  background: var(--border);
-}
-.helper-grip:is(:focus-visible, :hover, :active)::after {
-  background: var(--ink);
 }
 .helper-panel .helper-heading {
   flex: none;
@@ -305,7 +291,7 @@ button.helper-row:hover,
   font-variant-numeric: tabular-nums;
 }
 .ask-counts > div[data-attention="true"] strong {
-  color: var(--mantine-color-orange-9);
+  color: var(--warning);
 }
 .ask-course {
   border: 1px solid var(--border);
@@ -409,10 +395,10 @@ button.helper-row:hover,
 }
 .helper-scroll .helper-notice,
 .ask-error {
-  color: #8b4b12;
+  color: var(--warning);
   font-size: 14px;
   padding: 10px 12px;
-  background: #fff3e3;
+  background: var(--warning-soft);
   border-radius: 12px;
   margin-bottom: 10px;
 }

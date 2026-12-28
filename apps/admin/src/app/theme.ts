@@ -1,5 +1,6 @@
 import {
   createTheme,
+  defaultVariantColorsResolver,
   ActionIcon,
   Anchor,
   Button,
@@ -31,6 +32,17 @@ export const theme = createTheme({
   headings: { fontFamily: "var(--cuw-font-sans)", fontWeight: "600" },
   primaryColor: "ink",
   primaryShade: 8,
+  variantColorResolver: (input) => {
+    const colors = defaultVariantColorsResolver(input);
+    return input.color === "ink" && input.variant === "filled"
+      ? {
+          ...colors,
+          background: "var(--ink)",
+          hover: "var(--text)",
+          color: "var(--paper)",
+        }
+      : colors;
+  },
   radius: { xs: "4px", sm: "6px", md: "7px", lg: "10px", xl: "14px" },
   colors: {
     ink: [

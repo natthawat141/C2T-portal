@@ -24,6 +24,7 @@ import type {
 } from "@c2t/types/office";
 import { api } from "../services/http";
 import { type Query, fullDate, dateTime, label } from "../lib/context";
+import { AppearanceButton } from "./AppearanceButton";
 import { Badge } from "./Controls";
 import { Tour } from "@c2t/guide/tour";
 import "./desk.css";
@@ -122,6 +123,7 @@ export function Desk({
         <span className="space" />
         <span>{session.name}</span>
         <span data-tour-dock="desk" />
+        <AppearanceButton />
         <MantineActionIcon
           className="iconbtn"
           onClick={logout}

@@ -1,5 +1,9 @@
 import { createRoot } from "react-dom/client";
-import { MantineProvider } from "@mantine/core";
+import {
+  MantineProvider,
+  localStorageColorSchemeManager,
+  useComputedColorScheme,
+} from "@mantine/core";
 import { Toaster } from "sonner";
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
@@ -11,10 +15,13 @@ import "./operations.css";
 import "./pages/report.css";
 import "./pages/surveys.css";
 import App from "./App";
-createRoot(document.getElementById("root")!).render(
-  <MantineProvider theme={theme} forceColorScheme="light">
-    <App />
+const scheme = localStorageColorSchemeManager({ key: "office.appearance" });
+
+function Notifications() {
+  const current = useComputedColorScheme("light");
+  return (
     <Toaster
+      theme={current}
       position="bottom-center"
       mobileOffset={{ bottom: 82 }}
       offset={{ bottom: 80 }}
@@ -22,5 +29,12 @@ createRoot(document.getElementById("root")!).render(
       closeButton
       duration={3200}
     />
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <MantineProvider theme={theme} colorSchemeManager={scheme}>
+    <App />
+    <Notifications />
   </MantineProvider>,
 );

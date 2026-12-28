@@ -53,7 +53,7 @@ export function Transcript({
               {answer.summary.replace(/\*\*([^*\n]+)\*\*/g, "$1")}
             </Text>
             {answer.notice && (
-              <Text c="orange.9" size="sm">
+              <Text c="var(--warning)" size="sm">
                 {answer.notice}
               </Text>
             )}

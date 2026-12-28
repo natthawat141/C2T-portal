@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMediaQuery } from "@mantine/hooks";
+import { useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { toast } from "sonner";
 import type {
   OfficeData,
@@ -12,6 +12,7 @@ import { api, Problem } from "./services/http";
 import { Office, type Query, type Edit } from "./lib/context";
 import { links } from "./lib/navigation";
 import { SidePanel, SignIn, Palette } from "./components/Shell";
+import { ResizableSide } from "./components/ResizableSide";
 import { Editor, Button, Empty } from "./components/Controls";
 import { Desk } from "./components/Desk";
 import { Page } from "./pages/Page";
@@ -82,9 +83,14 @@ export default function App() {
   const [editor, edit] = useState<Edit>(),
     [menu, setMenu] = useState(false),
     [palette, search] = useState(false);
-  const [compact, toggle] = useState(
-    () => localStorage.getItem("office.nav") === "mini",
-  );
+  const [compact, toggle] = useLocalStorage<boolean>({
+    key: "office.nav",
+    defaultValue: false,
+    getInitialValueInEffect: false,
+    sync: false,
+    serialize: (mini) => (mini ? "mini" : "wide"),
+    deserialize: (value) => value === "mini",
+  });
   const narrow = !!useMediaQuery("(max-width: 880px)");
   const count = useRef(0),
     attempt = useRef<Record<string, string>>({}),
@@ -520,18 +526,18 @@ export default function App() {
         search: () => search(true),
         isMobile: narrow,
         compact,
-        toggle: () => {
-          localStorage.setItem("office.nav", compact ? "wide" : "mini");
-          toggle(!compact);
-        },
+        toggle: () => toggle(!compact),
       }}
     >
-      <div className={"office-app" + (compact ? " shrunk" : "")}>
-        <SidePanel
-          key={d.context.grant}
-          opened={menu}
-          close={() => setMenu(false)}
-        />
+      <ResizableSide
+        side={
+          <SidePanel
+            key={d.context.grant}
+            opened={menu}
+            close={() => setMenu(false)}
+          />
+        }
+      >
         <main className="office-main" aria-busy={busy}>
           {offline && (
             <div className="offline" role="status">
@@ -553,7 +559,7 @@ export default function App() {
             />
           )}
         </main>
-      </div>
+      </ResizableSide>
       {palette && <Palette close={() => search(false)} />}
       {editor && <Editor edit={editor} close={() => edit(undefined)} />}
     </Office.Provider>

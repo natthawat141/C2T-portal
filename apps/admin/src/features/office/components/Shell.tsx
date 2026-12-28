@@ -1,5 +1,12 @@
 import { api as loginApi } from "../services/http";
-import { useState, useEffect, lazy, Suspense } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  lazy,
+  Suspense,
+} from "react";
 import {
   TextInput,
   Stack,
@@ -16,6 +23,7 @@ import {
   Layers,
   ListTodo,
   PanelLeftClose,
+  PanelLeftOpen,
   ArrowLeftRight,
   Search,
   ChevronsUpDown,
@@ -28,6 +36,7 @@ import {
 import type { AccessProfile, PageKey } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
+import { AppearanceButton } from "./AppearanceButton";
 import { Avatar, Empty, SearchBox } from "./Controls";
 const OfficeTour = lazy(() => import("./OfficeTour"));
 const OfficeGuide = lazy(() => import("./OfficeGuide"));
@@ -80,6 +89,11 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
   const groups = [...new Set(main.map((k) => links[k][2]))];
   const many = session.contexts.length > 1 && d.context.role !== "M";
   const active = parent(q.view);
+  const current = useRef<HTMLButtonElement>(null);
+  const selected = short ? active : q.view;
+  useLayoutEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, [selected, short]);
   const entry = (k: PageKey, child = false) => {
     const [name, Icon] = links[k];
     const text = k === "chats" && d.context.role === "M" ? "แชตของฉัน" : name;
@@ -90,13 +104,15 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     return (
       <UnstyledButton
         key={k}
+        ref={selected === k ? current : undefined}
         data-tour-nav={k}
         className={
           "nav-row" +
           (child ? " nav-child" : "") +
-          (q.view === k ? " current" : "")
+          (selected === k ? " current" : "")
         }
         title={text}
+        aria-label={short ? text : undefined}
         aria-current={q.view === k ? "page" : undefined}
         onClick={() => {
           go({ view: k });
@@ -111,7 +127,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
   };
   const scope = session.contexts.filter((x) => x.cohort === d.context.cohort);
   return (
-    <aside className={"side" + (short ? " mini" : "")}>
+    <aside id="office-side" className={"side" + (short ? " mini" : "")}>
       <Menu
         opened={selecting}
         onChange={setSelecting}
@@ -246,17 +262,20 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         ))}
       </nav>
       <div className="side-footer">
-        <UnstyledButton
-          type="button"
-          className="nav-row"
-          title="คู่มือการใช้งาน"
-          aria-label="คู่มือการใช้งาน"
-          aria-haspopup="dialog"
-          onClick={guide}
-        >
-          <BookOpen size={16} />
-          <span>คู่มือการใช้งาน</span>
-        </UnstyledButton>
+        <div className="side-tools">
+          <UnstyledButton
+            type="button"
+            className="nav-row"
+            title="คู่มือการใช้งาน"
+            aria-label="คู่มือการใช้งาน"
+            aria-haspopup="dialog"
+            onClick={guide}
+          >
+            <BookOpen size={16} />
+            <span>คู่มือการใช้งาน</span>
+          </UnstyledButton>
+          <AppearanceButton />
+        </div>
         {many && !short && (
           <UnstyledButton
             className="nav-row nav-return"
@@ -269,6 +288,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         <UnstyledButton
           className="nav-row"
           title={session.review ? "เลือกบัญชีสาธิต" : "บัญชีและบทบาท"}
+          aria-label={short ? "บัญชีและบทบาท" : undefined}
           onClick={() => setSelecting(true)}
         >
           <Avatar name={d.context.name} size={23} />
@@ -279,9 +299,11 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           <UnstyledButton
             className="nav-row"
             title={short ? "ขยายเมนู" : "ย่อเมนู"}
+            aria-label={short ? "ขยายเมนู" : "ย่อเมนู"}
+            aria-expanded={!short}
             onClick={toggle}
           >
-            <PanelLeftClose size={16} />
+            {short ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             <span>ย่อเมนู</span>
             {session.review && <small>สาธิต</small>}
           </UnstyledButton>
@@ -470,6 +492,8 @@ export function SignIn({
             C<span>2</span>T
           </span>
           <h1>เลือกบัญชีสาธิต</h1>
+          <span className="space" />
+          <AppearanceButton />
         </div>
         <p>ข้อมูลสมมติบนเครื่องนี้ งานที่บันทึกจะส่งต่อถึงบัญชีที่เกี่ยวข้อง</p>
         {error && (
@@ -551,7 +575,11 @@ function PortalSignIn({ retry }: { retry: () => void }) {
         }}
       >
         <Stack>
-          <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
+          <div className="sign-title">
+            <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
+            <span className="space" />
+            <AppearanceButton />
+          </div>
           <TextInput
             required
             label="อีเมลเจ้าหน้าที่"

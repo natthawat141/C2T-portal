@@ -8,6 +8,18 @@
     />
     <meta name="robots" content="noindex,nofollow" />
     <link rel="icon" href="data:," />
+    <style>
+      html[data-mantine-color-scheme="dark"] {
+        color-scheme: dark;
+      }
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem("office.appearance") === "dark") {
+          document.documentElement.dataset.mantineColorScheme = "dark";
+        }
+      } catch {}
+    </script>
     <title>ทีมหลักสูตร · C2T</title>
   </head>
   <body>

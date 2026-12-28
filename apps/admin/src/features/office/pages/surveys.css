@@ -132,7 +132,7 @@
   color: var(--muted);
 }
 .survey-required {
-  color: var(--danger, #be3421);
+  color: var(--danger);
 }
 .survey-scale {
   display: flex;
@@ -158,10 +158,10 @@
 }
 .survey-scale label:has(:checked) > span {
   background: var(--ink);
-  color: white;
+  color: var(--paper);
 }
 .survey-scale label:has(:focus-visible) > span {
-  outline: 2px solid #386bc4;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .survey-choice label,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { checkAppearance } from "./office/appearance.mjs";
 
 export async function rehearse({ url, rootEmail }) {
   assert(["127.0.0.1", "localhost"].includes(new URL(url).hostname));
@@ -80,6 +81,7 @@ export async function rehearse({ url, rootEmail }) {
   let step = "Root setup";
   try {
     const root = await login(rootEmail);
+    await checkAppearance(root, shot);
     let m, rm, a, b;
     const input = (p, i) =>
       dlg(p).locator("input:visible,textarea:visible").nth(i);

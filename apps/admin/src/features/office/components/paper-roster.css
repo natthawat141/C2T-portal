@@ -5,8 +5,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   padding: 8px 20px;
-  color: #874415;
-  background: #fff7e8;
+  color: var(--warning);
+  background: var(--warning-soft);
   font-size: 13px;
 }
 .office-paper-roster {
@@ -18,6 +18,11 @@
   }
   html:has(.office-paper-roster),
   body:has(> .office-paper-roster) {
+    color-scheme: light;
+    --ink: #000;
+    --paper: #fff;
+    --mantine-color-text: #000;
+    background: white;
     overflow: visible !important;
     height: auto !important;
     position: static !important;

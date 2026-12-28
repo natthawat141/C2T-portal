@@ -103,7 +103,7 @@ function RecordLine({ row, comparison }: { row: Row; comparison: boolean }) {
         <Group mt={6} gap="sm" wrap="nowrap">
           <Progress
             flex={1}
-            color="ink.7"
+            color="var(--text)"
             value={ratio}
             aria-label={row.label}
             size={6}

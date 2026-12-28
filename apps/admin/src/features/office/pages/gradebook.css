@@ -59,7 +59,7 @@
   min-width: 154px;
   box-shadow: 1px 0 var(--line);
   z-index: 2;
-  background: white;
+  background: var(--paper);
   padding-left: 18px;
 }
 .grade-table .op-grid th:first-child {
@@ -77,18 +77,18 @@
   text-align: inherit;
 }
 .grade-table button:hover {
-  color: #1457ac;
+  color: var(--accent);
   text-decoration: underline;
 }
 .grade-table .op-grid .current,
 .grade-table .op-grid .picked td,
 .grade-table .op-grid tbody tr:hover td,
 .op-grid tr.picked {
-  background: #edf4fd;
+  background: var(--accent-soft);
 }
 .grade-table .op-grid th.current {
-  color: #174d83;
-  background: #e0ebf8;
+  color: var(--accent);
+  background: var(--accent-hover);
 }
 .grade-table .op-grid small,
 .grade-rules small {
@@ -97,17 +97,17 @@
   font-size: 12px;
 }
 .grade-table .pending {
-  color: #1d5a9d;
+  color: var(--accent);
 }
 .grade-area .warning,
 .grade-rules .warning {
-  color: #a64513;
+  color: var(--warning);
 }
 .grade-panel {
   width: min(100%, 335px);
   overflow: auto;
   max-height: 100%;
-  background: white;
+  background: var(--paper);
   z-index: 4;
   padding: 10px 18px 30px;
   border-left: 1px solid var(--line);

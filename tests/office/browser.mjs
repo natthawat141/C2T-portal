@@ -505,12 +505,20 @@ await sandbox(async (role) => {
       .click();
     const title = "ประเมินกิจกรรมสำหรับทดสอบ";
     await officer.getByLabel("ชื่อแบบสำรวจ").fill(title);
+    const grip = officer.getByRole("separator", {
+      name: "ปรับความกว้างเมนูด้านข้าง",
+    });
+    await grip.press("Home");
+    await click(officer, "เปลี่ยนเป็นโหมดกลางคืน");
+    await grip.press("Enter");
+    assert.equal(await officer.getByLabel("ชื่อแบบสำรวจ").inputValue(), title);
     await officer
       .getByRole("combobox", { name: "กิจกรรม", exact: true })
       .click();
     await officer.locator('[role=option]:visible[value="c1-s1"]').click();
     await officer.getByRole("spinbutton", { name: /คะแนนเสริม/ }).fill("1");
     await snap(officer, "new-survey");
+    await click(officer, "เปลี่ยนเป็นโหมดกลางวัน");
     await click(officer, "เก็บร่าง");
     await button(officer, "เปิดรับคำตอบ").waitFor();
     await click(officer, "เปิดรับคำตอบ");
