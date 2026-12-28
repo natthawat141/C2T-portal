@@ -296,6 +296,21 @@ const verifyAssistant = async (role, dir) => {
        ORDER BY seq DESC LIMIT 1`,
     );
     const trace = (prompt) => JSON.parse(savedTrace.get(prompt).entry).trace;
+    for (const kind of ["duplicate-id", "mixed", "unavailable"]) {
+      const prompt = "QA-intent-" + kind;
+      const blocked = await plan(root, prompt, models[0]);
+      assert(
+        blocked.notice &&
+          !blocked.model &&
+          !blocked.plan &&
+          !blocked.items.length,
+      );
+      assert.deepEqual(trace(prompt), {
+        selected: models[0],
+        steps: 1,
+        tools: [],
+      });
+    }
     assert.deepEqual(trace("คุณทำอะไรได้บ้าง"), {
       selected: models[0],
       steps: 1,
@@ -650,7 +665,10 @@ const verifyAssistant = async (role, dir) => {
           });
           assert.equal(await trigger.count(), 1);
           assert.equal(await trigger.innerText(), "C2T AI");
-          assert.equal(await trigger.locator("svg.lucide-orbit").count(), 1);
+          assert.equal(
+            await trigger.locator("svg.lucide-bot-message-square").count(),
+            1,
+          );
           const box = await trigger.boundingBox();
           assert(
             box &&
@@ -662,7 +680,9 @@ const verifyAssistant = async (role, dir) => {
           const panel = page.locator(".helper-panel");
           await page.locator(".helper-option").first().waitFor();
           assert.equal(
-            await panel.locator(".helper-name svg.lucide-orbit").count(),
+            await panel
+              .locator(".helper-name svg.lucide-bot-message-square")
+              .count(),
             1,
           );
           const picker = page.getByRole("combobox", {

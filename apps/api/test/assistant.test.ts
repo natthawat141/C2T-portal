@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ForbiddenException } from "@nestjs/common";
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
+import {
+  askOpenRouter,
+  type AgentTrace,
+} from "../src/admin/office/assistant-agent.js";
+import { models } from "../src/admin/office/openrouter.js";
 import { assist, assistantTotals } from "../src/admin/office/assistant.js";
 import { privateText } from "../src/admin/office/assistant-context.js";
 import {
@@ -248,4 +253,95 @@ test("C2T AI explains the mode and recovers from quoted replies without opening 
   assert.equal(privateText(d, "chat"), false);
   assert.equal(privateText(d, "chat กับสมาชิก"), true);
   assert.equal(privateText(d, "แชต 0812345678"), true);
+});
+
+test("SDK bounds the loop and never forwards a failed read or private rows", async (t) => {
+  const { d } = fixture();
+  const env = process.env;
+  process.env = {
+    ...env,
+    NODE_ENV: "development",
+    C2T_OFFICE_REVIEW: "local-only",
+    C2T_PUBLIC_ORIGIN: "",
+    C2T_POSTGRES_URL: "",
+    OPENROUTER_API_KEY: "test-only",
+  };
+  t.after(() => {
+    process.env = env;
+  });
+
+  const sequence = ["open_cases", "my_tasks", "active_deals"];
+  const requests: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, options: RequestInit) => {
+      const name = sequence[requests.length];
+      requests.push(String(options.body));
+      return Response.json({
+        choices: [
+          {
+            finish_reason: name ? "tool_calls" : "stop",
+            message: {
+              role: "assistant",
+              content: name ? null : "สรุปแล้วครับ",
+              tool_calls: name
+                ? [
+                    {
+                      id: name,
+                      type: "function",
+                      function: { name, arguments: "{}" },
+                    },
+                  ]
+                : undefined,
+            },
+          },
+        ],
+      });
+    },
+  );
+  const trace: AgentTrace = { steps: 0, tools: [] };
+  const ask = (fail: boolean) =>
+    askOpenRouter(
+      models[0],
+      "สรุปสิ่งที่ต้องทำ",
+      {
+        result: { items: [], title: "", summary: "local" },
+        totals: {},
+        context: { today: "2031-01-15", state: "active", history: [] },
+      },
+      "C2T AI",
+      d.context,
+      async (topic) => {
+        if (fail) throw new Error("private-exception");
+        return {
+          result: {
+            topic,
+            items: [],
+            title: "",
+            summary: "private-detailed-row",
+          },
+          totals: { count: "2" },
+        };
+      },
+      trace,
+    );
+  const failure = await ask(true);
+  assert.equal(requests.length, 1);
+  assert(failure.notice && !failure.model);
+  assert.doesNotMatch(JSON.stringify(failure), /private-exception/);
+  requests.length = 0;
+  trace.steps = 0;
+  trace.tools = [];
+  const result = await ask(false);
+  assert.equal(result.summary, "สรุปแล้วครับ");
+  assert.equal(requests.length, 4);
+  assert.equal(trace.steps, 4);
+  assert.deepEqual(trace.tools, sequence);
+  assert.doesNotMatch(
+    requests.join(""),
+    /private-detailed-row|private-exception/,
+  );
+  assert.equal(JSON.parse(requests[3]!).tools, undefined);
+  assert.equal(JSON.parse(requests[3]!).tool_choice, undefined);
 });

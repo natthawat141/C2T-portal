@@ -1,3 +1,10 @@
+import {
+  isStepCount,
+  tool,
+  ToolLoopAgent,
+  type ToolSet,
+  type StepResult,
+} from "ai";
 import { z } from "zod";
 import type {
   AssistantResult,
@@ -8,11 +15,10 @@ import { draftOptions, workForms } from "@c2t/types/office-plans";
 import { instruction } from "./assistant-dialogue.js";
 import { toolsFor, type Action, type Tool } from "./assistant-guide.js";
 import {
-  complete,
+  openRouterModel,
   ProviderError,
-  type AgentTool,
+  providerNotice,
   type Model,
-  type AgentMessage,
 } from "./openrouter.js";
 import {
   advice,
@@ -122,18 +128,6 @@ function choicesFor(a: OfficeContext, state: string) {
   return choices;
 }
 
-function toolFor(choice: Choice): AgentTool {
-  const parameters = z.toJSONSchema(choice.schema, {
-    target: "draft-7",
-    io: "input",
-  });
-  delete parameters.$schema;
-  return {
-    type: "function",
-    function: { name: choice.name, description: choice.title, parameters },
-  };
-}
-
 type Program = {
   events?: z.infer<typeof event>[];
   surveys?: z.infer<typeof survey>[];
@@ -225,6 +219,16 @@ export type AgentTrace = {
   tools: string[];
 };
 
+const maxSteps = 4;
+
+// The SDK represents execution failures as tool results. Stop here so the
+// next request can never include an exception or failed arguments.
+function failedStep(step: StepResult<ToolSet>) {
+  return step.content.some(
+    (p) => p.type === "tool-error" || (p.type === "tool-call" && p.invalid),
+  );
+}
+
 export async function askOpenRouter(
   model: Model,
   question: string,
@@ -257,11 +261,50 @@ export async function askOpenRouter(
         )
         .filter((c) => !contentRequest || c.name === "prepare_program");
   const options = new Map(choices.map((c) => [c.name, c]));
-  const tools = choices.map(toolFor);
-  const messages: AgentMessage[] = [
-    {
-      role: "system",
-      content:
+  const required = contentRequest && options.has("prepare_program");
+  const deadline = AbortSignal.timeout(35000);
+  const reads: AssistantResult[] = [];
+  const seen = new Set<string>();
+  let localResult: AssistantResult | undefined;
+  const tools: ToolSet = {};
+  for (const choice of choices) {
+    const { name, title: description, read } = choice;
+    // Only aggregate reads have an executor. Draft tools stop the SDK loop
+    // and are converted into local, reviewable forms below.
+    tools[name] = read
+      ? tool({
+          description,
+          inputSchema: none,
+          async execute() {
+            if (localResult) return {};
+            trace.tools.push(name);
+            const output = await run(read, { question });
+            if (output.result.topic !== read || output.result.localOnly) {
+              localResult = output.result;
+              return {};
+            }
+            reads.push(output.result);
+            return output.totals;
+          },
+        })
+      : tool({ description, inputSchema: choice.schema });
+  }
+
+  try {
+    const agent = new ToolLoopAgent({
+      model: openRouterModel(model, trace, (calls) => {
+        if (required && !calls.length)
+          throw new ProviderError("โมเดลยังเตรียมร่างไม่ครบ");
+        for (const call of calls) {
+          const choice = options.get(call.function.name);
+          if (!choice || seen.has(choice.name)) throw new Error();
+          if (!choice.read && calls.length > 1)
+            throw new ProviderError("แยกคำสั่งอ่านข้อมูลกับการเตรียมร่างแล้วลองอีกครั้ง");
+          choice.schema.parse(JSON.parse(call.function.arguments));
+          seen.add(choice.name);
+        }
+      }),
+      instructions:
         instructions +
         "\nโมเดลที่เลือก " +
         model +
@@ -271,132 +314,103 @@ export async function askOpenRouter(
         (guidance
           ? ""
           : " ใช้ยอดจาก totals และอ้างชื่อแถวด้วย [[1]] ตามเลขแถวที่ให้ หากมีหลายร่างให้รวมไว้ใน prepare_program ครั้งเดียว เมื่อแก้ร่างให้ส่งเฉพาะร่างที่ขอแก้พร้อมเนื้อหาครบ"),
-    },
-    ...context.history,
-    {
-      role: "user",
-      content: JSON.stringify({ question, totals: advising ? {} : totals }),
-    },
-  ];
-  const deadline = AbortSignal.timeout(35000);
-  const reads: AssistantResult[] = [];
-  const seen = new Set<string>();
-  try {
-    for (let step = 0; step < 4; step++) {
-      const required =
-        step === 0 && contentRequest && options.has("prepare_program")
-          ? "prepare_program"
-          : undefined;
-      trace.steps++;
-      const response = await complete(
-        model,
-        messages,
-        step === 3 ? [] : tools,
-        deadline,
-        required,
-      );
-      const calls = response.tool_calls;
-      if (!calls?.length) {
-        if (required) throw new ProviderError("โมเดลยังเตรียมร่างไม่ครบ");
-        const summary = safeText(response.content!);
-        if (reads.length > 1) {
-          return {
-            model,
-            title: "สรุปข้อมูล",
-            summary,
-            items: reads.flatMap((r) => r.items.slice(0, 4)),
-            sources: reads.flatMap((r) => (r.topic ? [r.topic] : [])),
-          };
-        }
-        const result = reads[0] ?? local;
-        if (
-          !reads.length &&
-          (local.clarify || local.conversation || advising)
-        ) {
-          return {
-            model,
-            title: "",
-            summary,
-            items: [],
-            conversation: true,
-            guidance,
-          };
-        }
+      tools,
+      maxRetries: 0,
+      maxOutputTokens: 2800,
+      telemetry: { isEnabled: false },
+      toolCallConcurrency: 1,
+      stopWhen: [
+        isStepCount(maxSteps),
+        ({ steps }) => !!localResult || failedStep(steps.at(-1)!),
+      ],
+      prepareStep({ stepNumber }) {
         return {
-          ...result,
-          model,
-          summary:
-            result.layout === "comparison"
-              ? summary.replace(
-                  /\[\[(\d+)\]\]|แถวที่\s*(\d+)/g,
-                  (token, ref, row) =>
-                    result.items[Number(ref ?? row) - 1]?.label ?? token,
-                )
-              : summary,
+          activeTools:
+            stepNumber >= maxSteps - 1
+              ? []
+              : Object.keys(tools).filter((name) => !seen.has(name)),
+          toolChoice:
+            required && stepNumber === 0
+              ? { type: "tool", toolName: "prepare_program" }
+              : "auto",
         };
-      }
-      // Validate the whole batch before doing any read. Never dispatch a name
-      // supplied by the provider directly into MCP or the command endpoint.
-      if (new Set(calls.map((c) => c.id)).size !== calls.length)
+      },
+    });
+    const answer = await agent.generate({
+      abortSignal: deadline,
+      messages: [
+        ...context.history,
+        {
+          role: "user",
+          content: JSON.stringify({ question, totals: advising ? {} : totals }),
+        },
+      ],
+    });
+    if (localResult) return localResult;
+    const last = answer.steps.at(-1)!;
+    if (failedStep(last)) throw new Error();
+    const call = last.toolCalls[0];
+    if (call) {
+      const choice = options.get(call.toolName);
+      if (!choice || choice.read || last.toolCalls.length !== 1)
         throw new Error();
-      const checked = calls.map((call) => {
-        const choice = options.get(call.function.name);
-        if (!choice || seen.has(choice.name) || step === 3) throw new Error();
-        seen.add(choice.name);
-        return {
-          choice,
-          args: choice.schema.parse(JSON.parse(call.function.arguments)),
-          id: call.id,
-        };
-      });
-      // A typed program covers all requested content in one batch. Do not
-      // silently drop a second unrelated draft or partial read instead.
-      if (checked.length > 1 && checked.some((c) => !c.choice.read))
-        throw new ProviderError("แยกคำสั่งอ่านข้อมูลกับการเตรียมร่างแล้วลองอีกครั้ง");
-      messages.push({ role: "assistant", content: null, tool_calls: calls });
-      for (const { choice, args, id } of checked) {
-        trace.tools.push(choice.name);
-        if (choice.read) {
-          const { result, totals } = await run(choice.read, { question });
-          if (result.topic !== choice.read || result.localOnly) return result;
-          reads.push(result);
-          messages.push({
-            role: "tool",
-            tool_call_id: id,
-            content: JSON.stringify(totals),
-          });
-        } else if (choice.name === "prepare_program") {
-          const preparations = await prepare(
-            args as Program,
-            run,
-            local,
-            question,
-          );
-          return {
-            title:
-              preparations.length === 1
-                ? "เตรียมร่างแล้ว"
-                : "เตรียมไว้ " + preparations.length + " ร่าง",
-            summary: "ตรวจและแก้ไขได้ทีละรายการ สมาชิกยังไม่เห็นจนกว่าคุณจะยืนยัน",
-            items: [],
-            preparations,
-            model,
-            conversation: true,
-          };
-        } else if (choice.draft) {
-          return (await run("ask_workspace", { question: choice.draft }))
-            .result;
-        }
-      }
+      trace.tools.push(choice.name);
+      if (choice.draft)
+        return (await run("ask_workspace", { question: choice.draft })).result;
+      if (choice.name !== "prepare_program") throw new Error();
+      const preparations = await prepare(
+        call.input as Program,
+        run,
+        local,
+        question,
+      );
+      return {
+        title:
+          preparations.length === 1
+            ? "เตรียมร่างแล้ว"
+            : "เตรียมไว้ " + preparations.length + " ร่าง",
+        summary: "ตรวจและแก้ไขได้ทีละรายการ สมาชิกยังไม่เห็นจนกว่าคุณจะยืนยัน",
+        items: [],
+        preparations,
+        model,
+        conversation: true,
+      };
     }
+    if (!last.text.trim() || required) throw new Error();
+    const summary = safeText(last.text.trim());
+    if (reads.length > 1) {
+      return {
+        model,
+        title: "สรุปข้อมูล",
+        summary,
+        items: reads.flatMap((r) => r.items.slice(0, 4)),
+        sources: reads.flatMap((r) => (r.topic ? [r.topic] : [])),
+      };
+    }
+    const result = reads[0] ?? local;
+    if (!reads.length && (local.clarify || local.conversation || advising)) {
+      return {
+        model,
+        title: "",
+        summary,
+        items: [],
+        conversation: true,
+        guidance,
+      };
+    }
+    return {
+      ...result,
+      model,
+      summary:
+        result.layout === "comparison"
+          ? summary.replace(
+              /\[\[(\d+)\]\]|แถวที่\s*(\d+)/g,
+              (token, ref, row) =>
+                result.items[Number(ref ?? row) - 1]?.label ?? token,
+            )
+          : summary,
+    };
   } catch (error) {
-    const notice =
-      error instanceof ProviderError
-        ? error.message
-        : deadline.aborted
-          ? "โมเดลใช้เวลานานเกินไป ลองอีกครั้งได้"
-          : "ไม่ได้รับคำตอบที่ใช้ได้จาก OpenRouter ลองอีกครั้งได้";
-    return { ...(reads[0] ?? local), notice };
+    return { ...(reads[0] ?? local), notice: providerNotice(error, deadline) };
   }
-  return local;
 }

@@ -7,13 +7,28 @@ globalThis.fetch = async (url, options) => {
   assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
   assert.equal(options.method, "POST");
   assert.equal(options.redirect, "error");
-  assert.equal(options.headers.Authorization, "Bearer qa-placeholder");
+  const headers = new Headers(options.headers);
+  assert.equal(headers.get("authorization"), "Bearer qa-placeholder");
+  assert.match(headers.get("user-agent"), /ai-sdk-agent\/tool-loop/);
+  assert.equal(JSON.parse(options.body).max_tokens, 2800);
   const { model, messages, tools } = JSON.parse(options.body);
   assert(messages.length >= 2);
   assert.doesNotMatch(
     options.body,
     /QA-STAFF-PRIVATE|QA-private-event|QA Network note|๐๘๑-๒๓๔|qa＠example|internal note งบประมาณ/i,
   );
+  // The SDK sends system instructions as content parts. Keep checking the
+  // complete request above, then normalize only text for the semantic checks.
+  for (const message of messages) {
+    if (Array.isArray(message.content)) {
+      assert(
+        message.content.every(
+          (part) => part.type === "text" && typeof part.text === "string",
+        ),
+      );
+      message.content = message.content.map((part) => part.text).join("");
+    }
+  }
   const { question, totals } = JSON.parse(
     messages.findLast((m) => m.role === "user").content,
   );
@@ -23,7 +38,16 @@ globalThis.fetch = async (url, options) => {
     function: { name, arguments: JSON.stringify(args) },
   });
   const response = (content, tool_calls) =>
-    Response.json({ choices: [{ message: { content, tool_calls } }] });
+    Response.json({
+      model,
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content, tool_calls },
+          finish_reason: tool_calls?.length ? "tool_calls" : "stop",
+        },
+      ],
+    });
   assert(
     !/QA-ROOM|QA-Network|ดาวสามแฉก|อยากซื้อรถ Benz|เคยช่วยเรื่องไหนสำเร็จ|rm\.c1|qa-placeholder|Chen Wei|c1-e|@|grant|token/i.test(
       JSON.stringify(messages),
@@ -171,16 +195,13 @@ globalThis.fetch = async (url, options) => {
           : "{}",
       },
     };
-    return Response.json({
-      choices: [
-        {
-          message: {
-            content: null,
-            tool_calls: question.endsWith("many") ? [call, call] : [call],
-          },
-        },
-      ],
-    });
+    if (question.endsWith("-duplicate-id"))
+      return response(null, [call, { ...tool("open_cases"), id: call.id }]);
+    if (question.endsWith("-mixed"))
+      return response(null, [call, tool("prepare_member_add")]);
+    if (question.endsWith("-unavailable"))
+      return response(null, [call, tool("event.publish")]);
+    return response(null, question.endsWith("many") ? [call, call] : [call]);
   }
   if (question === "ทดสอบจำกัดคำขอ")
     return Response.json(
@@ -204,17 +225,10 @@ globalThis.fetch = async (url, options) => {
     return response(null, [tool("prepare_program", { events: [fields] })]);
   }
   const team = Object.hasOwn(totals, "ภาระงานของทีม");
-  return Response.json({
-    choices: [
-      {
-        message: {
-          content:
-            "ทดสอบ · " +
-            model +
-            " · " +
-            (team ? "มีสิทธิ์ดูยอดรวมของทีม" : "ไม่มีสิทธิ์ดูยอดรวมของทีม"),
-        },
-      },
-    ],
-  });
+  return response(
+    "ทดสอบ · " +
+      model +
+      " · " +
+      (team ? "มีสิทธิ์ดูยอดรวมของทีม" : "ไม่มีสิทธิ์ดูยอดรวมของทีม"),
+  );
 };
