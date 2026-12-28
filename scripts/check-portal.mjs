@@ -57,19 +57,18 @@ const localOTP =
   !production &&
   env.NODE_ENV === "development" &&
   env.C2T_OTP_DELIVERY === "local";
-if (!localOTP) {
+let managed;
+try {
+  const { loginConfig } =
+    await import("../apps/api/dist/src/access/login-config.js");
+  managed = loginConfig(env);
+  if (production && !managed) throw Error();
+} catch {
   check(
-    env.C2T_OTP_DELIVERY === "resend" &&
-      env.C2T_RESEND_API_KEY?.trim() &&
-      env.C2T_OTP_FROM?.trim(),
-    "ตรวจผู้ให้บริการยืนยันตัวตนและค่าผู้ส่ง สำหรับตัวเชื่อมอีเมลปัจจุบันต้องตั้ง C2T_OTP_DELIVERY, C2T_RESEND_API_KEY และ C2T_OTP_FROM",
+    false,
+    "ตรวจ C2T_AUTH_PROVIDER=supabase, URL, publishable key, C2T_AUTH_STATE_KEY และค่า Root เริ่มต้น ปิด OTP เดิมและแยกคีย์ provision",
   );
 }
-if (production || env.C2T_OTP_SECRET)
-  check(
-    Buffer.byteLength(env.C2T_OTP_SECRET?.trim() || "") >= 32,
-    "ตั้ง C2T_OTP_SECRET อย่างน้อย 32 ไบต์",
-  );
 
 async function verifyDatabase() {
   let modules;
@@ -103,23 +102,37 @@ async function verifyDatabase() {
       if (account.empty) {
         const first = contactSchema.safeParse(env.C2T_FIRST_ROOT);
         check(
-          first.success && (localOTP || first.data.includes("@")),
+          first.success &&
+            (localOTP ||
+              (managed &&
+                first.data.includes("@") &&
+                env.C2T_FIRST_ROOT_SUBJECT &&
+                Date.parse(env.C2T_FIRST_ROOT_ENROLL_UNTIL) > Date.now() &&
+                Date.parse(env.C2T_FIRST_ROOT_ENROLL_UNTIL) <=
+                  Date.now() + 900000)),
           "กำหนด C2T_FIRST_ROOT ที่รับรหัสได้สำหรับฐานว่าง",
         );
       } else check(account.active, "ตรวจบัญชี Root ที่ยังเปิดใช้งานและมีสิทธิ์อยู่");
-      if (env.C2T_OTP_DELIVERY === "resend") {
-        const [n] = await tx.$queryRaw`
-          SELECT (SELECT count(*)::int FROM c2t."Administrator" WHERE enabled AND position('@' in contact)=0) AS staff,
-            (SELECT count(*)::int FROM c2t."Member" m WHERE position('@' in m.contact)=0 AND EXISTS
-              (SELECT FROM c2t."Enrollment" e WHERE e."memberId"=m.id AND e.status='approved')) AS members`;
+      if (managed && !account.empty) {
+        const issuer = managed.url + "/auth/v1";
+        const [status] = await tx.$queryRaw`
+         SELECT (SELECT count(*)::int FROM c2t."Administrator" a WHERE enabled AND NOT EXISTS
+          (SELECT FROM c2t."StaffIdentity" i WHERE i."administratorId"=a.id AND i.issuer=${issuer} AND i.login IS NOT NULL)) AS staff,
+          (SELECT count(*)::int FROM c2t."Member" m WHERE EXISTS
+            (SELECT FROM c2t."Enrollment" e WHERE e."memberId"=m.id AND e.status='approved')
+            AND NOT EXISTS (SELECT FROM c2t."MemberIdentity" i WHERE i."memberId"=m.id AND i.issuer=${issuer}
+              AND (i.login IS NOT NULL OR (${managed.flags.sms} AND i.phone IS NOT NULL)))) AS members,
+          (SELECT count(*)::int FROM c2t."AdminSession" WHERE "expiresAt">now() AND (assurance IS DISTINCT FROM 2 OR "authSubject" IS NULL OR "authIssuer" IS DISTINCT FROM ${issuer}))
+          + (SELECT count(*)::int FROM c2t."LoginSession" WHERE "expiresAt">now() AND (assurance IS NULL OR assurance NOT IN (1,2) OR "authSubject" IS NULL OR "authIssuer" IS DISTINCT FROM ${issuer})) AS stale`;
         check(
-          !n.staff && !n.members,
-          "มีบัญชีที่ไม่มีอีเมลสำหรับรับรหัส เจ้าหน้าที่ " +
-            n.staff +
+          !status.staff && !status.members,
+          "ยังไม่มีช่องทางที่ผูกไว้ เจ้าหน้าที่ " +
+            status.staff +
             " คน สมาชิกที่อนุมัติแล้ว " +
-            n.members +
+            status.members +
             " คน",
         );
+        check(!status.stale, "ต้องยกเลิกเซสชันเก่าก่อนเปลี่ยนระบบ");
       }
       console.log(
         "อ่านประวัติฐานข้อมูลตรงกับแอป · " + (account.empty ? "ฐานว่าง" : "มีข้อมูลแล้ว"),

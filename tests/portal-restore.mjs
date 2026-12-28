@@ -39,6 +39,8 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
       "Cohort",
       "StaffGrant",
       "Member",
+      "StaffIdentity",
+      "MemberIdentity",
       "Enrollment",
       "MemberNeed",
       "DealOutcome",

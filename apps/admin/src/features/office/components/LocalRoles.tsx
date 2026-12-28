@@ -40,6 +40,7 @@ async function enter(p: Profile) {
   const { localCode } = await api.requestCode("admin", p.contact);
   if (!localCode) throw new Error();
   const me = await api.verifyCode("admin", p.contact, localCode);
+  if (!("contexts" in me)) throw new Error();
   const ctx = me.contexts.find((x) =>
     p.grant
       ? me.user === p.id && x.grant === p.grant && x.cohort === p.cohort

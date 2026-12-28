@@ -2621,3 +2621,31 @@ button.compact-primary:hover {
     flex-wrap: wrap;
   }
 }
+
+.login:has(.portal-signin) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.portal-signin {
+  max-width: 422px;
+  padding: clamp(18px, 4vw, 30px);
+}
+.portal-signin .sign-title {
+  gap: 12px;
+}
+.portal-signin p {
+  margin-top: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.totp-enrollment {
+  align-self: center;
+  padding: 8px;
+  background: white;
+  border-radius: 8px;
+}
+.totp-key {
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}

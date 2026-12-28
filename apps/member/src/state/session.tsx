@@ -262,7 +262,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const seedDemoAccess = useCallback<SessionContextValue["seedDemoAccess"]>(
     async (status = "approved", opts) => {
-      if (!isLocalDemo) {
+      if (import.meta.env.MODE === "portal" || !isLocalDemo) {
         throw new Error("Demo access is unavailable");
       }
       const fallbackContact = {

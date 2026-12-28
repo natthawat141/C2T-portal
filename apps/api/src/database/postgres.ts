@@ -57,11 +57,24 @@ export class PostgresDatabase extends PrismaClient {
       const [meta] = await tx.$queryRaw<{ ready: boolean }[]>`
         SELECT current_schema()='c2t'
           AND to_regclass('c2t."DealOutcome"') IS NOT NULL
+          AND to_regclass('c2t."IdentityTrust"') IS NOT NULL
+          AND has_table_privilege('c2t."MemberIdentity"','SELECT')
+          AND has_table_privilege('c2t."StaffIdentity"','SELECT')
+          AND has_table_privilege('c2t."StaffIdentity"','INSERT')
+          AND has_column_privilege('c2t."StaffIdentity"', 'enrollUntil','UPDATE')
+          AND NOT EXISTS (
+            SELECT FROM (VALUES ('c2t."AdminSession"'),('c2t."LoginSession"')) AS sessions(rel)
+            CROSS JOIN (VALUES ('authIssuer'),('authSubject'),('assurance')) AS cols(field)
+            CROSS JOIN (VALUES ('SELECT'),('INSERT')) AS operations(needed)
+            WHERE has_column_privilege(rel,field,needed) IS NOT TRUE
+          )
           AND has_table_privilege('c2t."AssistantTurn"','SELECT')
           AND has_table_privilege('c2t."AssistantTurn"','INSERT')
           AND has_sequence_privilege(pg_get_serial_sequence('c2t."AssistantTurn"', 'seq'), 'USAGE') AS ready`;
       if (!meta?.ready)
-        throw Error("C2T schema or assistant history permissions not ready");
+        throw Error(
+          "C2T schema, identity or assistant history permissions not ready",
+        );
     });
   }
   async onModuleDestroy() {

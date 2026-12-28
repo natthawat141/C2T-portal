@@ -32,13 +32,16 @@ const OfficeLearning = lazy(
 );
 const QrPage = lazy(() => import("@/features/qr/pages/QrPage"));
 const LoginPage = lazy(() =>
-  officeMode
+  import.meta.env.MODE === "portal" || officeMode
     ? import("@/features/access/pages/OfficeLogin")
     : import.meta.env.MODE === "worker-preview"
       ? import("@/features/access/pages/PreviewEntry")
       : import("@/features/access/pages/LoginPage"),
 );
-const VerifyPage = lazy(() => import("@/features/access/pages/VerifyPage"));
+const VerifyPage =
+  import.meta.env.MODE === "portal" || officeMode
+    ? LoginPage
+    : lazy(() => import("@/features/access/pages/VerifyPage"));
 const MemberPortalLayout = lazy(() => import("./layout/MemberPortalLayout"));
 const MemberChatWorkspace = lazy(async () => ({
   default: officeMode

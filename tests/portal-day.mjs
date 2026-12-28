@@ -1,3 +1,4 @@
+import { signInOnLoopback } from "./portal-login.mjs";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
@@ -65,10 +66,7 @@ export async function rehearse({ url, rootEmail }) {
         writes.push([contact, s.pathname.split("/").at(-1), r.status()]);
     });
     await p.goto(url + (member ? "/login" : "/admin/"));
-    await p.locator("input[type=email]").fill(contact);
-    await p.locator("button[type=submit]").click();
-    await p.locator("input[type=password]").waitFor();
-    await p.locator("button[type=submit]").click();
+    await signInOnLoopback(p, contact);
     if (member) await p.waitForURL("**/home");
     else {
       await p.locator(".work-home").waitFor();

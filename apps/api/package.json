@@ -33,6 +33,7 @@
     "@prisma/adapter-better-sqlite3": "7.10.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@supabase/supabase-js": "2.121.0",
     "ai": "7.1.21",
     "cookie": "1.1.1",
     "dotenv": "17.4.2",

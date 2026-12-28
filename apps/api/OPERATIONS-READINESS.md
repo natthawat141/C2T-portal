@@ -2,7 +2,7 @@
 
 ## OTP delivery
 
-`C2T_OTP_DELIVERY=local` works only with `NODE_ENV=development` and returns the test code in the response. Never use that profile with real people or expose it externally. For email delivery configure `C2T_OTP_DELIVERY=resend`, `C2T_RESEND_API_KEY`, and `C2T_OTP_FROM` with a verified sender. Missing configuration returns 503. Delivery failure invalidates the challenge and returns the same generic response as a successful request; an operational error without contact or code is logged. Provider errors and codes are not logged. Response timing may still disclose whether delivery was attempted, so this is not complete enumeration protection. Configure secrets through the deployment secret manager. No provider request was sent during development or testing. Provider account, sender verification, deliverability, throttling, monitoring, and incident procedures remain to be validated before production.
+The production PostgreSQL Portal uses [Supabase Auth and a dedicated SMTP sender](../../docs/AUTH.md). The rest of this document describes the isolated SQLite app. Local delivery returns a test code with `NODE_ENV=development` and `C2T_OTP_DELIVERY=local`. Keep that profile on loopback with synthetic records only.
 
 The OTP digest secret is process-local: outstanding codes stop working after restart and are not shared across instances. Run a single instance until shared challenge key management and multi-instance behavior are designed and verified. The API currently listens on loopback; external access requires an explicitly configured and secured proxy. Email OTP alone is not an assurance of high-assurance identity or phishing resistance.
 

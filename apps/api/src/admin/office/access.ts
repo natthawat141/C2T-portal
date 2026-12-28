@@ -217,13 +217,48 @@ export async function resolveIdentity(tx: Tx, hash: string): Promise<Identity> {
     where: { tokenHash: hash },
     include: { administrator: true },
   });
-  if (s && s.expiresAt > new Date() && s.administrator.enabled)
+  const managed = !!process.env.C2T_AUTH_PROVIDER;
+  if (
+    s &&
+    s.expiresAt > new Date() &&
+    s.administrator.enabled &&
+    (!managed
+      ? !s.authIssuer
+      : s.assurance === 2 &&
+        s.authIssuer &&
+        s.authSubject &&
+        (await tx.staffIdentity.findFirst({
+          where: {
+            issuer: s.authIssuer,
+            subject: s.authSubject,
+            administratorId: s.administratorId,
+          },
+          select: { subject: true },
+        })))
+  )
     return { staff: s.administratorId };
   const m = await tx.loginSession.findUnique({
     where: { tokenHash: hash },
     include: { enrollment: true },
   });
-  if (m && m.expiresAt > new Date() && m.enrollment.status === "approved")
+  if (
+    m &&
+    m.expiresAt > new Date() &&
+    m.enrollment.status === "approved" &&
+    (!managed
+      ? !m.authIssuer
+      : (m.assurance === 1 || m.assurance === 2) &&
+        m.authIssuer &&
+        m.authSubject &&
+        (await tx.memberIdentity.findFirst({
+          where: {
+            issuer: m.authIssuer,
+            subject: m.authSubject,
+            memberId: m.enrollment.memberId,
+          },
+          select: { subject: true },
+        })))
+  )
     return { enrollment: m.enrollmentId };
   throw new UnauthorizedException("เซสชันหมดอายุ กรุณาเลือกบัญชีอีกครั้ง");
 }

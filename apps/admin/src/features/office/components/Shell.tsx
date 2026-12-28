@@ -1,4 +1,5 @@
-import { api as loginApi } from "../services/http";
+import type { LoginConfig } from "@c2t/api-client/office";
+import { PortalSignIn } from "./PortalSignIn";
 import {
   useState,
   useRef,
@@ -8,8 +9,6 @@ import {
   Suspense,
 } from "react";
 import {
-  TextInput,
-  Stack,
   Drawer,
   Menu,
   Modal,
@@ -176,26 +175,29 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           {import.meta.env.C2T_LOCAL_PICKER && selecting && (
             <LocalRoles inMenu current={d.context} busy={busy || editing} />
           )}
-          {profiles.length > 0 && <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>}
+          {import.meta.env.MODE !== "portal" && profiles.length > 0 && (
+            <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>
+          )}
           <ScrollArea.Autosize mah="min(63dvh,560px)" type="auto">
-            {profiles.map((p) => (
-              <Menu.Item
-                key={p.id}
-                leftSection={<Avatar name={p.name} />}
-                rightSection={
-                  p.id === d.context.id ? <Check size={16} /> : undefined
-                }
-                onClick={() => {
-                  hide();
-                  switchProfile(p.id);
-                }}
-              >
-                <span className="profile-option">
-                  {p.title}
-                  <small>{p.name}</small>
-                </span>
-              </Menu.Item>
-            ))}
+            {import.meta.env.MODE !== "portal" &&
+              profiles.map((p) => (
+                <Menu.Item
+                  key={p.id}
+                  leftSection={<Avatar name={p.name} />}
+                  rightSection={
+                    p.id === d.context.id ? <Check size={16} /> : undefined
+                  }
+                  onClick={() => {
+                    hide();
+                    switchProfile(p.id);
+                  }}
+                >
+                  <span className="profile-option">
+                    {p.title}
+                    <small>{p.name}</small>
+                  </span>
+                </Menu.Item>
+              ))}
           </ScrollArea.Autosize>
           <Menu.Divider />
           <Menu.Item
@@ -300,7 +302,11 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         ) : (
           <UnstyledButton
             className="nav-row"
-            title={session.review ? "เลือกบัญชีสาธิต" : "บัญชีและบทบาท"}
+            title={
+              import.meta.env.MODE !== "portal" && session.review
+                ? "เลือกบัญชีสาธิต"
+                : "บัญชีและบทบาท"
+            }
             aria-label={short ? "บัญชีและบทบาท" : undefined}
             onClick={() => setSelecting(true)}
           >
@@ -319,7 +325,9 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           >
             {short ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             <span>ย่อเมนู</span>
-            {session.review && <small>สาธิต</small>}
+            {import.meta.env.MODE !== "portal" && session.review && (
+              <small>สาธิต</small>
+            )}
           </UnstyledButton>
         )}
       </div>
@@ -463,14 +471,14 @@ export function Palette({ close }: { close: () => void }) {
   );
 }
 export function SignIn({
-  review,
+  config,
   profiles,
   login,
   pending,
   error,
   retry,
 }: {
-  review: boolean;
+  config?: LoginConfig;
   profiles: AccessProfile[];
   login: (id: string) => void;
   pending: boolean;
@@ -479,11 +487,14 @@ export function SignIn({
 }) {
   const [search, set] = useState("");
   useEffect(() => {
-    document.title = "เลือกบัญชี · C2T Workspace";
+    document.title =
+      import.meta.env.MODE === "portal"
+        ? "เข้าสู่ระบบ · C2T Workspace"
+        : "เลือกบัญชี · C2T Workspace";
   }, []);
-  if (!review && import.meta.env.MODE === "portal")
-    return <PortalSignIn retry={retry} />;
-  if (!review)
+  if (import.meta.env.MODE === "portal")
+    return <PortalSignIn config={config} error={error} retry={retry} />;
+  if (!config?.review)
     return (
       <main className="login">
         <div className="signin">
@@ -550,93 +561,6 @@ export function SignIn({
           <ShieldCheck size={14} /> บัญชีสำหรับพรีวิวในเครื่องเท่านั้น
         </small>
       </div>
-    </main>
-  );
-}
-
-function PortalSignIn({ retry }: { retry: () => void }) {
-  const [contact, setContact] = useState(""),
-    [code, setCode] = useState(""),
-    [issued, setIssued] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <main className="login">
-      <form
-        className="signin"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError("");
-          try {
-            if (!issued) {
-              const challenge = await loginApi.requestCode(
-                "admin",
-                contact.trim(),
-              );
-              setIssued(true);
-              setCode(challenge.localCode ?? "");
-            } else {
-              await loginApi.verifyCode("admin", contact.trim(), code);
-              retry();
-            }
-          } catch {
-            setError("ตรวจอีเมลและรหัสอีกครั้ง หากเพิ่งขอรหัส โปรดรอ 30 วินาที");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <Stack>
-          <div className="sign-title">
-            <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
-            <span className="space" />
-            <AppearanceButton />
-          </div>
-          {import.meta.env.C2T_LOCAL_PICKER && !issued && (
-            <LocalRoles login busy={busy} />
-          )}
-          <TextInput
-            required
-            label="อีเมลเจ้าหน้าที่"
-            autoComplete="email"
-            type="email"
-            readOnly={issued}
-            value={contact}
-            onChange={(e) => setContact(e.currentTarget.value)}
-          />
-          {issued && (
-            <TextInput
-              required
-              label="รหัสยืนยัน 6 หลัก"
-              type="password"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
-              pattern="[0-9]{6}"
-              value={code}
-              onChange={(e) => setCode(e.currentTarget.value)}
-            />
-          )}
-          {error && <p role="alert">{error}</p>}
-          <MantineButton type="submit" loading={busy}>
-            {issued ? "เข้าสู่ระบบ" : "ขอรหัสยืนยัน"}
-          </MantineButton>
-          {issued && (
-            <MantineButton
-              variant="subtle"
-              disabled={busy}
-              onClick={() => {
-                setIssued(false);
-                setCode("");
-              }}
-            >
-              เปลี่ยนอีเมลหรือขอรหัสใหม่
-            </MantineButton>
-          )}
-        </Stack>
-      </form>
     </main>
   );
 }

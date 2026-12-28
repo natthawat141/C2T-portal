@@ -11,6 +11,12 @@
 | API และฐาน | [main](apps/api/src/main.ts) → [application](apps/api/src/application.ts) → [PortalModule](apps/api/src/portal.module.ts) | [OfficeController](apps/api/src/admin/office/office.controller.ts) รับคำสั่ง ตรวจสิทธิ์ รุ่นข้อมูลและการส่งซ้ำ [snapshot](apps/api/src/admin/office/snapshot.ts) เลือกข้อมูลที่ผู้ใช้เห็นได้ |
 | ชุดซ้อม | [office-review](scripts/office-review.mjs) → [office-main](apps/api/src/office-main.ts) | SQLite ในเครื่องเท่านั้น แยกจากเว็บที่ build เพื่อใช้กับ PostgreSQL ดู [ขั้นตอนตรวจค่าจริง](PORTAL-LAUNCH.md#ตรวจค่าก่อนเปิด) |
 
+## การยืนยันตัวตนและสิทธิ์เข้าใช้ Portal
+
+เลือก [Supabase Auth แบบ Managed](https://supabase.com/docs/guides/auth) เพื่อลดงานดูแลเซิร์ฟเวอร์ยืนยันตัวตนของทีม การทดลอง Better Auth จบแล้ว PostgreSQL Portal ใช้ [ตัวเชื่อมฝั่ง NestJS](apps/api/src/access/supabase-provider.ts) ทดสอบด้วยผู้ให้บริการจำลองแล้ว ยังต้องตรวจบัญชีและการส่งรหัสบน staging
+
+[PortalLogin](apps/api/src/admin/office/portal-login.ts) ตรวจหลักฐานผ่าน IdentityProvider และบังคับ TOTP สำหรับเจ้าหน้าที่ [ตัวตรวจบัญชี](apps/api/src/admin/office/identity.ts) ผูก issuer และ subject กับ Member หรือ Administrator ที่อนุมัติแยกกัน [การออกคุกกี้](apps/api/src/admin/office/office-session.ts) และ [สิทธิ์รายรุ่นและงาน](apps/api/src/admin/office/access.ts) อยู่ที่ C2T ช่อง StaffVerifier เดิมปิดในโหมดนี้ ดู [การตัดสินใจและวิธีย้าย](docs/AUTH.md) และ [เกณฑ์ตรวจรับก่อนเปิด](PORTAL-LAUNCH.md#ก่อนรับสมาชิกจริง)
+
 ## ผลตรวจโค้ดก่อนเปิดรุ่น 28 ธันวาคม 2026
 
 **ใช้ซ้อมบนข้อมูลสมมติได้ ยังไม่อนุมัติเปิดรับข้อมูลจริง** ประเมินจากโค้ดบนฐาน `047d603` และการแก้รอบนี้ ตรวจจุดเชื่อมต่อและเส้นทางเสี่ยงด้วยข้อมูลสังเคราะห์ การเลือกผู้ให้บริการเข้าสู่ระบบอยู่คนละรอบ การทดสอบยังบังคับสิทธิ์ทุกบัญชี

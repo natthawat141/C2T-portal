@@ -20,10 +20,17 @@ function write<T>(path: string, method: "POST" | "PUT", body: unknown) {
 // Do not put development codes into the session store or browser history.
 let testChallenge: { contact: string; code: string } | undefined;
 export const authApi = {
-  localCode(contact: string) {
-    return testChallenge?.contact === contact ? testChallenge.code : undefined;
-  },
+  ...(import.meta.env.MODE === "portal"
+    ? {}
+    : {
+        localCode(contact: string) {
+          return testChallenge?.contact === contact
+            ? testChallenge.code
+            : undefined;
+        },
+      }),
   async requestOtp(contact: string) {
+    if (import.meta.env.MODE === "portal") throw new PortalApiError(403);
     const { localCode, ...result } = await write<
       RequestOtpResponse & { localCode?: string }
     >("/auth/otp/request", "POST", { contact });

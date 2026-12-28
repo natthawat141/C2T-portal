@@ -2,7 +2,8 @@ import { commandRevision } from "./command-revision.js";
 import { confirmedInput, consume, storePlan } from "./work-plans.js";
 import { OtpService } from "../../access/otp.service.js";
 import { portalDb } from "../../database/postgres.js";
-import { portalAccount } from "./first-run.js";
+import { startSession, token, logout } from "./office-session.js";
+import { PortalLogin } from "./portal-login.js";
 import { publishKnowledge } from "./knowledge.js";
 import { networkCommand } from "./network.js";
 import { teamCommand } from "./team.js";
@@ -37,9 +38,9 @@ import {
   ConflictException,
   UnauthorizedException,
 } from "@nestjs/common";
-import { randomBytes, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
-import { parseCookie } from "cookie";
+
 import { Database } from "../../database/database.module.js";
 import type { Tx } from "../policy.js";
 import type {
@@ -51,7 +52,6 @@ import {
   STAFF_VERIFIER,
   requireReview,
   reviewEnabled,
-  staffAccount,
   verifyStaff,
   type StaffVerifier,
 } from "./staff-auth.js";
@@ -72,7 +72,6 @@ import { Input } from "./input.js";
 import {
   Facts,
   meta,
-  now,
   type Ctx,
   assert,
   check,
@@ -105,24 +104,7 @@ import {
 import { readCaseFile, withFileUpload } from "./attachments.js";
 import { governance } from "./governance.js";
 
-const cookie = (req: Request) => {
-  if (portalDb() && process.env.NODE_ENV !== "production")
-    return "c2t-development";
-  if (!reviewEnabled()) return "__Secure-c2t-office";
-  const suffix = req.get("x-office-review-tab");
-  assert(!suffix || /^[a-f0-9]{20}$/.test(suffix), "เปิดหน้าสาธิตใหม่เพื่อตรวจบัญชี");
-  return "c2t-office-review" + (suffix ? "-" + suffix : "");
-};
-const options = {
-  httpOnly: true,
-  secure:
-    !reviewEnabled() && (!portalDb() || process.env.NODE_ENV === "production"),
-  path: "/api/v1/office",
-  sameSite: "strict" as const,
-};
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
-const token = (r: Request) =>
-  digest(parseCookie(r.headers.cookie ?? "")[cookie(r)] ?? "");
 const txOptions = { timeout: 30000, maxWait: 8000 };
 
 async function write(c: Ctx, action: string, p: Input) {
@@ -213,11 +195,6 @@ export async function context(
     contexts: me.contexts,
   };
 }
-async function expire(tx: Tx, r: Request) {
-  const tokenHash = token(r);
-  await tx.adminSession.deleteMany({ where: { tokenHash } });
-  await tx.loginSession.deleteMany({ where: { tokenHash } });
-}
 async function auditDenied(db: Database, actor: OfficeContext | undefined) {
   if (!actor || actor.role === "M") return;
   await db.staffAction
@@ -241,6 +218,7 @@ export class OfficeController {
     @Inject(STAFF_VERIFIER)
     private readonly verifier?: StaffVerifier,
     @Optional() private readonly otp?: OtpService,
+    @Optional() private readonly login?: PortalLogin,
   ) {}
   private async tourOwner(
     tx: Tx,
@@ -378,22 +356,27 @@ export class OfficeController {
       (await this.examples()).find((x) => x.id === id),
       "ไม่พบบัญชีสาธิต",
     );
-    return this.startSession(req, res, { review: which });
+    return startSession(this.db, req, res, { review: which });
   }
   @Get("auth/config")
   authConfig() {
     return {
       review: reviewEnabled(),
-      staffProviderConfigured: !reviewEnabled() && !!this.verifier,
+      staffProviderConfigured:
+        !reviewEnabled() && !!(this.verifier || this.login),
+      ...this.login?.flags,
     };
   }
   @Post("auth/:scope/request")
   begin(
+    @Req() req: Request,
     @Param("scope") scope: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    check(portalDb() && this.otp && (scope === "admin" || scope === "member"));
+    check(portalDb() && (scope === "admin" || scope === "member"));
+    if (this.login) return this.login.request(scope, body, req, res);
+    check(this.otp);
     return this.otp.request(scope, body, res);
   }
   @Post("auth/:scope/verify")
@@ -403,10 +386,17 @@ export class OfficeController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    check(portalDb() && this.otp && (scope === "admin" || scope === "member"));
+    check(portalDb() && (scope === "admin" || scope === "member"));
+    if (this.login) {
+      const result = await this.login.verify(scope, body, req, res);
+      return "identity" in result
+        ? startSession(this.db, req, res, { exchange: result })
+        : result;
+    }
+    check(this.otp);
     const contact = await this.otp.verify(scope, body);
     if (!contact) throw new UnauthorizedException();
-    return this.startSession(req, res, { contact, scope });
+    return startSession(this.db, req, res, { contact, scope });
   }
   @Post("auth/staff/session")
   async signIn(
@@ -415,83 +405,10 @@ export class OfficeController {
     @Body() raw: unknown,
   ) {
     const verified = await verifyStaff(
-      reviewEnabled() ? undefined : this.verifier,
+      reviewEnabled() || this.login ? undefined : this.verifier,
       raw,
     );
-    return this.startSession(req, res, { verified });
-  }
-  private async startSession(
-    req: Request,
-    res: Response,
-    entry:
-      | { contact: string; scope: "admin" | "member" }
-      | { review: { id: string; role: string } }
-      | { verified: Awaited<ReturnType<typeof verifyStaff>> },
-  ) {
-    const value = randomBytes(32).toString("base64url");
-    const limit = 8 * 60 * 60 * 1000;
-    const maxAge =
-      "verified" in entry
-        ? Math.min(limit, entry.verified.expiresAt.getTime() - Date.now())
-        : limit;
-    if (maxAge <= 0) throw new UnauthorizedException();
-    const session = {
-      tokenHash: digest(value),
-      expiresAt: new Date(Date.now() + maxAge),
-    };
-    const data = await this.db.$transaction(async (tx) => {
-      await lockOfficeWrites(tx);
-      const portal =
-        "contact" in entry
-          ? await portalAccount(tx, entry.contact, entry.scope)
-          : undefined;
-      await expire(tx, req);
-      const sys = await Facts.load(tx, "system");
-      const member =
-        portal?.member ?? ("review" in entry && entry.review.role === "M");
-      const id =
-        "review" in entry
-          ? entry.review.id
-          : "verified" in entry
-            ? await staffAccount(tx, entry.verified)
-            : portal!.id;
-      if (member) {
-        const e = found(
-          await tx.enrollment.findFirst({ where: { id, status: "approved" } }),
-        );
-        await tx.loginSession.create({
-          data: { ...session, enrollmentId: e.id },
-        });
-        const f = await Facts.load(tx, e.cohortId);
-        f.set("person", e.id, {
-          ...f.get<object>("person", e.id),
-          activated: true,
-          lastSeen: now(),
-        });
-        await f.save(tx, false);
-      } else
-        await tx.adminSession.create({
-          data: { ...session, administratorId: id },
-        });
-      const login = await workSession(
-        tx,
-        sys,
-        member ? { enrollment: id } : { staff: id },
-      );
-      if (!member)
-        await tx.staffAction.create({
-          data: {
-            administratorId: id,
-            cohortId: login.contexts[0]!.cohort,
-            action: "staff.enter",
-            entityId: id,
-            permission: login.contexts[0]!.role,
-          },
-        });
-      return { ...login, review: "review" in entry };
-    }, txOptions);
-    res.cookie(cookie(req), value, { ...options, maxAge });
-    return data;
+    return startSession(this.db, req, res, { verified });
   }
   @Get("session")
   async me(@Req() req: Request) {
@@ -583,9 +500,8 @@ export class OfficeController {
   }
   @Post("logout")
   async exit(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await expire(this.db, req);
-    res.clearCookie(cookie(req), options);
-    return { ok: true };
+    await this.login?.abandon(req, res);
+    return logout(this.db, req, res);
   }
   @Post("cohorts/:cohort/roll/:mode")
   async roll(

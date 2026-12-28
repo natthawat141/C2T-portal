@@ -19,18 +19,22 @@ import type {
 // switching each other out of a conversation. No token is exposed to scripts.
 const reviewSlot = "c2t.office.tab";
 const freshSlot = () => crypto.randomUUID().replaceAll("-", "").slice(0, 20);
-const tabId = new URL(location.href).searchParams.has("as")
-  ? freshSlot()
-  : sessionStorage.getItem(reviewSlot) || freshSlot();
-sessionStorage.setItem(reviewSlot, tabId);
+function reviewTab() {
+  const tabId = new URL(location.href).searchParams.has("as")
+    ? freshSlot()
+    : sessionStorage.getItem(reviewSlot) || freshSlot();
+  sessionStorage.setItem(reviewSlot, tabId);
+  return { "x-office-review-tab": tabId };
+}
 export const reviewHeaders = {
   "x-office-window": crypto.randomUUID(),
-  "x-office-review-tab": tabId,
+  ...(import.meta.env.MODE === "portal" ? {} : reviewTab()),
 };
 export class Problem extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -74,6 +78,7 @@ async function request<T>(
       r.status >= 500
         ? "ระบบบันทึกข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง"
         : data?.message || "ไม่พบข้อมูล กรุณาโหลดใหม่",
+      Number(r.headers.get("Retry-After")) || undefined,
     );
   return data as T;
 }
@@ -111,19 +116,70 @@ export function sameScope(a: OfficeContext, b: OfficeContext) {
   );
 }
 
+export type LoginConfig = {
+  review: boolean;
+  staffProviderConfigured: boolean;
+  managed?: boolean;
+  sms?: boolean;
+  google?: boolean;
+  apple?: boolean;
+  passkey?: boolean;
+  cooldownSeconds?: number;
+};
+export type StaffChallenge = {
+  mfaRequired: true;
+  enrollment?: { qrCode: string; secret: string };
+};
+type PublicKeyCredentialJSON = ReturnType<PublicKeyCredential["toJSON"]>;
+type PasskeyEnrollment = {
+  registerPasskey: true;
+  options: PublicKeyCredentialCreationOptionsJSON;
+};
+
 export const api = {
   requestCode: (scope: "admin" | "member", contact: string) =>
-    request<{ localCode?: string }>(`auth/${scope}/request`, undefined, {
-      contact,
-    }),
-  verifyCode: (scope: "admin" | "member", contact: string, code: string) =>
-    request<WorkSession>(`auth/${scope}/verify`, undefined, { contact, code }),
-  authConfig: () =>
-    request<{ review: boolean; staffProviderConfigured: boolean }>(
-      "auth/config",
+    request<{ localCode?: string; resendCooldownSeconds?: number }>(
+      `auth/${scope}/request`,
+      undefined,
+      {
+        contact,
+      },
     ),
-  staffSession: (credential: string) =>
-    request<WorkSession>("auth/staff/session", undefined, { credential }),
+  verifyCode: (
+    scope: "admin" | "member",
+    contact: string,
+    code: string,
+    registerPasskey = false,
+  ) =>
+    request<WorkSession | StaffChallenge | PasskeyEnrollment>(
+      `auth/${scope}/verify`,
+      undefined,
+      {
+        contact,
+        code,
+        ...(scope === "member" && registerPasskey
+          ? { registerPasskey: true }
+          : {}),
+      },
+    ),
+  verifyMfa: (code: string) =>
+    request<WorkSession>("auth/admin/mfa", undefined, { code }),
+  beginOAuth: (provider: "google" | "apple") =>
+    request<{ url: string }>("auth/member/oauth", undefined, { provider }),
+  requestPasskey: () =>
+    request<{ options: PublicKeyCredentialRequestOptionsJSON }>(
+      "auth/member/passkey/request",
+      undefined,
+      {},
+    ),
+  verifyPasskey: (credential: PublicKeyCredentialJSON) =>
+    request<WorkSession>("auth/member/passkey/verify", undefined, {
+      credential,
+    }),
+  registerPasskey: (
+    payload: { credential: PublicKeyCredentialJSON } | { skip: true },
+  ) => request<WorkSession>("auth/member/passkey/register", undefined, payload),
+  authConfig: () => request<LoginConfig>("auth/config"),
   async assistantTools(c: OfficeContext) {
     const hello = await rpc<{ protocolVersion: string }>(c, "initialize", {
       protocolVersion: protocol,
@@ -245,9 +301,15 @@ export const api = {
       "cohorts/" + encodeURIComponent(c.cohort) + "/personal",
       c.grant,
     ),
-  accounts: () => request<AccessProfile[]>("accounts"),
+  accounts: () =>
+    import.meta.env.MODE === "portal"
+      ? Promise.reject(new Problem(403, "Forbidden"))
+      : request<AccessProfile[]>("accounts"),
   me: () => request<WorkSession>("session"),
-  login: (id: string) => request<WorkSession>("session", undefined, { id }),
+  login: (id: string) =>
+    import.meta.env.MODE === "portal"
+      ? Promise.reject(new Problem(403, "Forbidden"))
+      : request<WorkSession>("session", undefined, { id }),
   logout: () => request("logout", undefined, {}),
   audience: (c: OfficeContext, event: string, cohorts: string[]) =>
     request<PublicationPreview>("cohorts/" + c.cohort + "/audience", c.grant, {

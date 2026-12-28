@@ -7,6 +7,7 @@ import type {
   WorkSession,
   AccessProfile,
 } from "@c2t/types/office";
+import type { LoginConfig } from "@c2t/api-client/office";
 import { api, Problem, sameScope } from "./services/http";
 import { Office, type Query, type Edit } from "./lib/context";
 import {
@@ -25,7 +26,7 @@ import { Page } from "./pages/Page";
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "ยังเปิดข้อมูลไม่ได้";
 export default function App() {
-  const [review, setReview] = useState(false);
+  const [authConfig, setAuthConfig] = useState<LoginConfig>();
   const [desk, showDesk] = useState<"pick" | "personal" | "invalid">();
   const [profiles, setProfiles] = useState<AccessProfile[]>([]),
     [session, setSession] = useState<WorkSession>(),
@@ -106,13 +107,15 @@ export default function App() {
     try {
       const config = await api.authConfig();
       if (requestVersion.current !== generation) return;
-      setReview(config.review);
-      const choices = config.review ? await api.accounts() : [];
+      const review = import.meta.env.MODE !== "portal" && config.review;
+      setAuthConfig({ ...config, review });
+      const choices = review ? await api.accounts() : [];
       if (requestVersion.current !== generation) return;
       setProfiles(choices);
-      const login = config.review ? (id ?? routeParams().get("as")) : undefined;
+      const login = review ? (id ?? routeParams().get("as")) : undefined;
       const me = login ? await api.login(login) : await api.me();
       if (requestVersion.current !== generation) return;
+      if (me.review !== review) throw new Error("ตรวจสอบประเภทเซสชันไม่ได้");
       if (id) history.replaceState({}, "", location.pathname);
       const context = chooseContext(me);
       if (!context) {
@@ -224,7 +227,11 @@ export default function App() {
         ) {
           const fresh = await api.me();
           setSession(fresh);
-          setProfiles(fresh.review ? await api.accounts() : []);
+          setProfiles(
+            import.meta.env.MODE !== "portal" && fresh.review
+              ? await api.accounts()
+              : [],
+          );
           const renewed = fresh.contexts.find((next) =>
             sameScope(next, workspace.context),
           );
@@ -413,7 +420,7 @@ export default function App() {
   if (!workspace || !session)
     return (
       <SignIn
-        review={review}
+        config={authConfig}
         profiles={profiles}
         login={open}
         error={error}

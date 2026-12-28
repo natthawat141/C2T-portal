@@ -31,7 +31,7 @@ export default function VerifyPage() {
   const { hydrateDraft } = useOnboarding();
   const navigate = useNavigate();
 
-  const localCode = authApi.localCode(session.contact);
+  const localCode = authApi.localCode?.(session.contact);
   const otpInput = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
   const [hasOtpError, setHasOtpError] = useState(false);

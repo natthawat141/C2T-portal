@@ -1,9 +1,11 @@
 import {
   Injectable,
+  Optional,
   Logger,
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
+import { PortalLogin } from "./portal-login.js";
 import { Database } from "../../database/database.module.js";
 import type { Tx } from "../policy.js";
 import { Facts, lockOfficeWrites } from "./facts.js";
@@ -42,7 +44,10 @@ export class OfficeScheduler implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private current?: Promise<void>;
 
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    @Optional() private readonly login?: PortalLogin,
+  ) {}
 
   onModuleInit() {
     this.timer = setInterval(() => void this.tick(), 30000);
@@ -73,6 +78,9 @@ export class OfficeScheduler implements OnModuleInit, OnModuleDestroy {
     } catch {
       this.logger.warn({ event: "cohort.list_unavailable" });
     }
+    await this.login
+      ?.sweep()
+      .catch(() => this.logger.warn({ event: "login.cleanup_deferred" }));
   }
 
   async onModuleDestroy() {

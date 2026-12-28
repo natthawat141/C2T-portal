@@ -7,6 +7,7 @@ const qa = process.env.C2T_OFFICE_TEST === "disposable";
 export default defineConfig(({ mode }) => ({
   cacheDir: "node_modules/.vite-office" + (qa ? "-qa" : ""),
   define: {
+    "import.meta.env.C2T_LOCAL_PICKER": "false",
     "import.meta.env.VITE_ENABLE_MOCK_API": JSON.stringify("false"),
   },
   plugins: [react(), tailwindcss()],

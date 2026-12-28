@@ -1,3 +1,4 @@
+import { loginConfig } from "./access/login-config.js";
 import { resolve } from "node:path";
 import { static as serve } from "express";
 import { portalDb } from "./database/postgres.js";
@@ -102,15 +103,7 @@ export async function createApp() {
   const allowedOrigin = publicOrigin();
   if (process.env.NODE_ENV === "production" && !portalDb())
     throw Error("PostgreSQL is required in production");
-  if (
-    portalDb() &&
-    (process.env.C2T_OFFICE_REVIEW ||
-      (process.env.NODE_ENV === "production" &&
-        (process.env.C2T_OTP_DELIVERY !== "resend" ||
-          !process.env.C2T_RESEND_API_KEY ||
-          !process.env.C2T_OTP_FROM)))
-  )
-    throw Error("Configure a real portal identity provider before launch");
+  loginConfig();
   validateStorage();
   const app = await NestFactory.create<NestExpressApplication>(
     portalDb() ? PortalModule : (await import("./app.module.js")).AppModule,
@@ -125,6 +118,22 @@ export function configureApp(
   app: NestExpressApplication,
   allowedOrigin = publicOrigin(),
 ) {
+  if (process.env.C2T_AUTH_PROVIDER && allowedOrigin) {
+    // The trusted local reverse proxy overwrites client-supplied X-Forwarded-For.
+    if (process.env.C2T_TRUST_LOOPBACK_PROXY === "1")
+      app.set("trust proxy", "loopback");
+    app.use(
+      "/api/v1/office",
+      (req: Request, res: Response, next: NextFunction) => {
+        if (
+          !["GET", "HEAD"].includes(req.method) &&
+          req.get("origin") !== allowedOrigin
+        )
+          return res.status(403).end();
+        next();
+      },
+    );
+  }
   app.useBodyParser("json", { limit: portalDb() ? "3mb" : "256kb" });
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");

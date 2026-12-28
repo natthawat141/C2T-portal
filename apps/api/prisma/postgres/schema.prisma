@@ -10,8 +10,9 @@ datasource db {
 }
 
 model Member {
-  id             String       @id @default(uuid())
-  contact        String?      @unique
+  identities     MemberIdentity[]
+  id             String           @id @default(uuid())
+  contact        String?          @unique
   registeredName String?
   profile        Json?
   displayName    String
@@ -78,6 +79,9 @@ model Enrollment {
 }
 
 model LoginSession {
+  authIssuer   String?
+  authSubject  String?
+  assurance    Int?
   tokenHash    String     @id
   enrollmentId String
   expiresAt    DateTime
@@ -186,13 +190,30 @@ model SupportMessage {
   @@index([requestId, createdAt])
 }
 
+model MemberIdentity {
+  issuer   String
+  subject  String
+  memberId String
+  login    String?
+  phone    String?
+  member   Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([issuer, subject])
+  @@unique([issuer, login])
+  @@unique([issuer, phone])
+  @@index([memberId])
+}
+
 model StaffIdentity {
+  login           String?
+  enrollUntil     DateTime?
   issuer          String
   subject         String
   administratorId String
   administrator   Administrator @relation(fields: [administratorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([issuer, subject])
+  @@unique([issuer, login])
   @@index([administratorId])
 }
 
@@ -207,6 +228,9 @@ model Administrator {
 }
 
 model AdminSession {
+  authIssuer      String?
+  authSubject     String?
+  assurance       Int?
   tokenHash       String        @id
   administratorId String
   expiresAt       DateTime

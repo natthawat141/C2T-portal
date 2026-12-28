@@ -37,8 +37,8 @@ function compareSource(sql) {
         .sort();
       assert(target.has(name), name + " missing in PostgreSQL");
       assert.deepEqual(
-        [...target.get(name).matchAll(/^    "([^"]+)"/gm)]
-          .map((m) => m[1])
+        [...target.get(name).matchAll(/^ +(?:"([^"]+)"|([a-z_]+)) /gm)]
+          .map((m) => m[1] ?? m[2])
           .sort(),
         columns,
         name + " column mismatch",
@@ -61,10 +61,18 @@ function compareSource(sql) {
     }
     for (const { name, type } of objects) {
       if (type === "index")
-        assert(sql.includes('INDEX "' + name + '"'), "Missing index " + name);
+        assert(
+          sql.includes('INDEX "' + name + '"') ||
+            sql.includes("INDEX " + name + " "),
+          "Missing index " + name,
+        );
       if (type === "trigger")
         assert(
-          sql.includes("CREATE TRIGGER " + name + " "),
+          name.startsWith("assistant_history_no_")
+            ? sql.includes(
+                'BEFORE UPDATE OR DELETE OR TRUNCATE ON "AssistantTurn"',
+              )
+            : sql.includes("CREATE TRIGGER " + name + " "),
           "Missing trigger " + name,
         );
     }
@@ -81,7 +89,16 @@ const load = createRequire(
   new URL("../../../../.local/pg-verify/check.cjs", import.meta.url),
 );
 
-export async function verify(sql) {
+export async function verify(snapshot) {
+  // AssistantTurn is hand-written in both engines, outside Prisma's projection.
+  const history = readFileSync(
+    new URL(
+      "./migrations/0004_assistant_history/migration.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const sql = snapshot.replace(/COMMIT;\s*$/, () => history + "\nCOMMIT;\n");
   compareSource(sql);
   const { PGlite } = load("@electric-sql/pglite");
   const db = await PGlite.create("memory://");
@@ -104,6 +121,10 @@ export async function verify(sql) {
     );
     await db.exec(sql);
     assert.equal(await countTables(), expected);
+    await assert.rejects(
+      db.query('DELETE FROM "AssistantTurn"'),
+      /append-only/,
+    );
     await db.exec(`
    INSERT INTO "Cohort" ("id","label") VALUES ('a','A'),('b','B');
    INSERT INTO "Member" ("id","displayName") VALUES ('m','M'),('n','N');

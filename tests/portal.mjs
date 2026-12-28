@@ -23,7 +23,8 @@ const db = new pg.Client({ connectionString: uri.href });
 const rootEmail = "root@c2t.test";
 const objectDirectory = mkdtempSync(resolve(tmpdir(), "c2t-file-test-"));
 for (const key of Object.keys(process.env))
-  if (key.startsWith("C2T_R2_")) delete process.env[key];
+  if (/^C2T_(R2_|SUPABASE_|AUTH_|FIRST_ROOT_|PROVISION_)/.test(key))
+    delete process.env[key];
 Object.assign(process.env, {
   C2T_STORAGE: "local",
   C2T_OBJECT_DIR: objectDirectory,
@@ -276,7 +277,18 @@ async function run() {
       C2T_RESEND_API_KEY: "simulated",
       C2T_OTP_FROM: "demo@c2t.test",
     });
-    assert.match(result, /สมาชิกที่อนุมัติแล้ว 1 คน/);
+    assert.match(result, /C2T_AUTH_PROVIDER=supabase/);
+    const missing = preflight(1, [], {
+      C2T_FIRST_ROOT: "",
+      C2T_AUTH_PROVIDER: "supabase",
+      C2T_PUBLIC_ORIGIN: "https://portal.c2t.test",
+      C2T_OTP_DELIVERY: "",
+      C2T_SUPABASE_URL: "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+      C2T_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_" + randomUUID(),
+      C2T_AUTH_STATE_KEY: randomUUID().replaceAll("-", "").repeat(2),
+    });
+    assert.match(missing, /สมาชิกที่อนุมัติแล้ว 1 คน/);
+    assert(!missing.includes("0812345678"));
     assert(!result.includes("0812345678"));
     await db.query(
       `UPDATE c2t."Member" SET contact='member@c2t.test' WHERE contact='0812345678'`,

@@ -1,3 +1,4 @@
+import { signInOnLoopback } from "./portal-login.mjs";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -131,18 +132,12 @@ export async function verify({ url, root, member, one, rm, empty = false }) {
     const login = await open(null, "/admin/", 390);
     await login.getByLabel("อีเมลเจ้าหน้าที่").waitFor();
     await capture(login, "signin");
-    await login.locator("input[type=email]").fill("webstaff@c2t.test");
-    await login.locator("button[type=submit]").click();
-    await login.locator("input[type=password]").waitFor();
-    await login.locator("button[type=submit]").click();
+    await signInOnLoopback(login, "webstaff@c2t.test");
     await login.locator(".work-home").waitFor();
     const signin = await open(null, "/login", 320);
     await signin.locator("input[type=email]").waitFor();
     await capture(signin, "member-login");
-    await signin.locator("input[type=email]").fill("webmember@c2t.test");
-    await signin.locator("button[type=submit]").click();
-    await signin.locator("input[type=password]").waitFor();
-    await signin.locator("button[type=submit]").click();
+    await signInOnLoopback(signin, "webmember@c2t.test");
     await signin.waitForURL("**/home");
     await signin.locator("main").first().waitFor();
     assert.deepEqual(errors, []);

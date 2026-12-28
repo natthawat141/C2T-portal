@@ -17,10 +17,14 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const api = join(root, "apps/api");
 const base = join(api, ".local/pg-prisma");
 const schema = join(api, "prisma/postgres/schema.prisma");
-const sql = readFileSync(
-  join(api, "prisma/postgres/migrations/0001_baseline/migration.sql"),
-  "utf8",
-);
+const sql = ["0001_baseline", "0006_portal_identity"]
+  .map((name) =>
+    readFileSync(
+      join(api, "prisma/postgres/migrations", name, "migration.sql"),
+      "utf8",
+    ),
+  )
+  .join("\n");
 const load = createRequire(join(base, "check.cjs"));
 const { PrismaPg } = load("@prisma/adapter-pg");
 const { Client } = load("pg");
@@ -119,7 +123,7 @@ try {
     console.log(
       "PostgreSQL",
       checks.rows[0].version,
-      "baseline loaded on private socket",
+      "baseline and identity projection loaded on private socket",
     );
   } finally {
     await bootstrap.end();

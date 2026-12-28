@@ -1,3 +1,4 @@
+import { signInOnLoopback } from "./portal-login.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -64,10 +65,7 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     );
   try {
     await p.goto(url + "/admin/");
-    await p.locator("input[type=email]").fill(rootEmail);
-    await p.locator("button[type=submit]").click();
-    await p.locator("input[type=password]").waitFor();
-    await p.locator("button[type=submit]").click();
+    await signInOnLoopback(p, rootEmail);
     await p.locator(".office-main").waitFor();
     const open = async (width) => {
       await p.setViewportSize({ width, height: 850 });

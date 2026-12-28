@@ -1,6 +1,6 @@
 # C2T Portal
 
-**[เริ่มซ้อมเปิดรุ่นบน PostgreSQL](PORTAL-LAUNCH.md)** ครอบคลุม Portal สมาชิกและ Workspace ของ Root, RM และ BD ใช้ `npm run build:portal` และ `npm run start:portal` ตามคู่มือ การเปิดรับข้อมูลจริงยังรอระบบยืนยันตัวตนและการซ้อมกับทีม
+**[เริ่มซ้อมเปิดรุ่นบน PostgreSQL](PORTAL-LAUNCH.md)** ครอบคลุม Portal สมาชิกและ Workspace ของ Root, RM และ BD ใช้ `npm run build:portal` และ `npm run start:portal` ตามคู่มือ อ่าน [การตั้งค่าและย้ายไป Supabase Auth](docs/AUTH.md) ก่อนทดสอบผู้ให้บริการบน staging
 
 ## เลือกคู่มือตามงาน
 
@@ -76,7 +76,7 @@ Build the member app, staff workspace and API with `npm run build`, then run `np
 
 Run `npm run test:service-regressions` on the same builds for cross-tab writes, interrupted ticket and follow-up submissions, RM reassignment and deal queues. It starts a fresh Nest server with disposable SQLite data and separate member and staff browsers. Set `SHOT_DIR` to a private local folder for screenshots. The test interrupts the response after verifying a committed write and separately drops a request before delivery. This checks the local SQLite flow only.
 
-For a production process, set `C2T_PUBLIC_ORIGIN` to the exact public HTTPS origin without a path or trailing slash. Serve both apps and the API behind that origin. Provision `C2T_OTP_SECRET` with at least 32 random bytes from a secrets manager, shared across API processes. Rotation invalidates outstanding codes. Set the delivery provider and sender in the API environment. Do not use local OTP, a demo role picker or review credentials in production. The isolated PostgreSQL rehearsal can run these same built browser scenarios via a Nest test provider. For current PostgreSQL startup, authentication and deployment checks, use the [launch guide](PORTAL-LAUNCH.md).
+For production, serve both apps and the API behind one HTTPS origin. Follow the [Supabase Auth runbook](docs/AUTH.md) for approved identities, TOTP for all staff, session revocation and rollback, and the [launch guide](PORTAL-LAUNCH.md) for PostgreSQL and R2. The SQLite demo and local OTP stay on loopback.
 
 ## Member care acceptance scenarios
 
