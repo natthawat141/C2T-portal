@@ -94,7 +94,11 @@ export async function checkPartner({
   await tab(root, "ข้อมูล");
   await btn(profile(root), "แก้ไขข้อมูลกลาง");
   const via = dlg(root).getByRole("combobox", { name: "รู้จักผ่านใคร" });
+  // Click the field after the drawer opens, as a user would. Filling during
+  // mount races the initial keyboard focus on the person's name.
+  await via.click();
   await via.fill("Mercedes");
+  assert.equal(await dlg(root).getByLabel("ชื่อบุคคล").inputValue(), "คุณบี");
   await root.getByRole("option", { name: company }).waitFor();
   await via.press("Escape");
   await via.fill("พี่ป้อม");
