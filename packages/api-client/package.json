@@ -1,7 +1,7 @@
 {
   "name": "@c2t/api-client",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "imports": {
     "#c2t-transport": "./src/transport.ts"
