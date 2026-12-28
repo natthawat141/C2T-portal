@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Month } from "@mantine/dates";
-import { UnstyledButton } from "@mantine/core";
+import { UnstyledButton, VisuallyHidden } from "@mantine/core";
 import {
   ChevronDown,
   ChevronLeft,
@@ -16,6 +16,7 @@ import {
   type CalendarKind,
 } from "../lib/workCalendar";
 import { Button, IconButton } from "./Controls";
+import { CalendarJump, type Jump } from "./CalendarJump";
 import "./work-calendar.css";
 
 const kinds = Object.keys(calendarLabels) as CalendarKind[];
@@ -27,6 +28,18 @@ const moves: Record<string, number> = {
 };
 const shortList = 3;
 
+function keyboardDate(value: string, key: string) {
+  const date = dayjs(value);
+  if (moves[key]) return date.add(moves[key], "day");
+  if (key === "PageUp" || key === "PageDown")
+    return date.add(key === "PageUp" ? -1 : 1, "month");
+  // The work week starts on Monday, including when it spans two months.
+  if (key === "Home" || key === "End") {
+    const weekday = (date.day() + 6) % 7;
+    return date.add((key === "Home" ? 0 : 6) - weekday, "day");
+  }
+}
+
 export function WorkCalendar() {
   const { d, go } = useOffice();
   const today = workDate(d.now);
@@ -35,7 +48,9 @@ export function WorkCalendar() {
   const current = dayjs(selected).locale("th");
   const [fullMonth, setFullMonth] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [jump, setJump] = useState<Jump>();
   const table = useRef<HTMLTableElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const refocus = useRef(false);
   const entries = useMemo(() => calendarEntries(d), [d]);
   const onDate = (value: string) =>
@@ -43,7 +58,13 @@ export function WorkCalendar() {
   const agenda = onDate(selected);
   const next = entries.find((e) => e.first > selected);
   const month = current.format("MMMM YYYY");
-  function pick(value: string) {
+  const year = jump?.year ?? current.year();
+  const yearLabel =
+    jump?.view === "years" ? year - 5 + "–" + (year + 6) : String(year);
+
+  function pick(value: string, focus = false) {
+    refocus.current = (focus && selected !== value) || !!jump;
+    setJump(undefined);
     setDate(value === today ? undefined : value);
     setShowAll(false);
   }
@@ -53,108 +74,182 @@ export function WorkCalendar() {
         ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
         ?.focus();
     refocus.current = false;
-  }, [selected]);
+  }, [selected, jump]);
 
-  function arrows(unit: "month" | "week") {
-    const label = unit === "month" ? "เดือน" : "สัปดาห์";
+  function periodButton(direction: 1 | -1) {
+    const suffix = direction === 1 ? "ถัดไป" : "ก่อนหน้า";
+    const icon = direction === 1 ? ChevronRight : ChevronLeft;
+    if (jump) {
+      const years = jump.view === "years";
+      return (
+        <IconButton
+          title={(years ? "ช่วงปี" : "ปี") + suffix}
+          icon={icon}
+          onClick={() =>
+            setJump({ ...jump, year: year + direction * (years ? 12 : 1) })
+          }
+        />
+      );
+    }
     return (
-      <div className={"work-calendar-" + unit}>
+      <>
         <IconButton
-          title={label + "ก่อนหน้า"}
-          icon={ChevronLeft}
-          onClick={() => pick(current.subtract(1, unit).format("YYYY-MM-DD"))}
+          className="iconbtn work-calendar-month"
+          title={"เดือน" + suffix}
+          icon={icon}
+          onClick={() =>
+            pick(current.add(direction, "month").format("YYYY-MM-DD"))
+          }
         />
         <IconButton
-          title={label + "ถัดไป"}
-          icon={ChevronRight}
-          onClick={() => pick(current.add(1, unit).format("YYYY-MM-DD"))}
+          className="iconbtn work-calendar-week"
+          title={"สัปดาห์" + suffix}
+          icon={icon}
+          onClick={() =>
+            pick(current.add(direction, "week").format("YYYY-MM-DD"))
+          }
         />
-      </div>
+      </>
     );
   }
+
+  function jumpButton(view: Jump["view"], label: string) {
+    const open = jump?.view === view;
+    const title = view === "months" ? "เลือกเดือน" : "เลือกปี";
+    return (
+      <UnstyledButton
+        aria-label={title}
+        aria-description={label}
+        aria-expanded={open}
+        title={title}
+        onClick={(event) => {
+          opener.current = event.currentTarget;
+          setJump(open ? undefined : { view, year });
+        }}
+      >
+        {label}
+      </UnstyledButton>
+    );
+  }
+
   return (
     <section
       aria-label="ปฏิทินงานและกิจกรรม"
       className={"work-calendar" + (fullMonth ? "" : " is-week")}
+      onKeyDown={(event) => {
+        if (jump && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setJump(undefined);
+          opener.current?.focus();
+        }
+      }}
     >
-      <div className="work-calendar-header">
-        <strong>{month}</strong>
-        <UnstyledButton
-          className="work-calendar-toggle"
-          aria-expanded={fullMonth}
-          aria-label={fullMonth ? "ดูสัปดาห์" : "ดูทั้งเดือน"}
-          onClick={() => setFullMonth(!fullMonth)}
-        >
-          {month}
-          {fullMonth ? (
-            <ChevronUp size={16} aria-hidden />
-          ) : (
-            <ChevronDown size={16} aria-hidden />
-          )}
-        </UnstyledButton>
-        <Button kind="quiet" aria-label="กลับมาวันนี้" onClick={() => pick(today)}>
-          วันนี้
-        </Button>
-        {arrows("month")}
-        {arrows("week")}
-      </div>
-      <Month
-        ref={table}
-        month={selected}
-        locale="th"
-        firstDayOfWeek={1}
-        fullWidth
-        withCellSpacing={false}
-        aria-label={month}
-        getDayAriaLabel={(value) => {
-          const items = onDate(value);
-          const counts = kinds.map((k) => {
-            const count = items.filter((e) => e.kind === k).length;
-            return count ? calendarLabels[k] + " " + count : "";
-          });
-          return [dayjs(value).locale("th").format("D MMMM YYYY"), ...counts]
-            .filter(Boolean)
-            .join(" · ");
-        }}
-        getDayProps={(value) => ({
-          selected: value === selected,
-          "aria-pressed": value === selected,
-          "aria-current": value === today ? "date" : undefined,
-          "data-calendar-date": value,
-          onClick: () => pick(value),
-          onKeyDown: (event) => {
-            if (!moves[event.key]) return;
-            event.preventDefault();
-            refocus.current = true;
-            pick(
-              dayjs(value).add(moves[event.key], "day").format("YYYY-MM-DD"),
-            );
-          },
-        })}
-        renderDay={(value) => {
-          const items = onDate(value);
-          return (
-            <>
-              {Number(value.slice(-2))}
-              <span aria-hidden className="work-calendar-dots">
-                {kinds.map(
-                  (k) =>
-                    items.some((e) => e.kind === k) && (
-                      <i key={k} data-kind={k} />
-                    ),
-                )}
-              </span>
-            </>
-          );
-        }}
-      />
-      <div className="work-calendar-legend">
-        {kinds.map((k) => (
-          <span key={k}>
-            <i data-kind={k} aria-hidden />
-            {calendarLabels[k]}
-          </span>
-        ))}
+      <div className="work-calendar-panel">
+        <div className="work-calendar-header">
+          {periodButton(-1)}
+          <div className="work-calendar-period">
+            {jumpButton("months", current.format("MMMM"))}
+            <span aria-hidden />
+            {jumpButton("years", yearLabel)}
+          </div>
+          {periodButton(1)}
+        </div>
+        <VisuallyHidden aria-live="polite" aria-atomic="true">
+          {jump ? yearLabel : month}
+        </VisuallyHidden>
+        {jump ? (
+          <CalendarJump
+            current={current}
+            jump={jump}
+            onYear={(year) => setJump({ view: "months", year })}
+            onMonth={(target) => {
+              setFullMonth(true);
+              pick(
+                target
+                  .date(Math.min(current.date(), target.daysInMonth()))
+                  .format("YYYY-MM-DD"),
+              );
+            }}
+          />
+        ) : (
+          <Month
+            key={month}
+            ref={table}
+            month={selected}
+            locale="th"
+            firstDayOfWeek={1}
+            fullWidth
+            withCellSpacing={false}
+            aria-label={month}
+            getDayAriaLabel={(value) => {
+              const items = onDate(value);
+              const counts = kinds.map((k) => {
+                const count = items.filter((e) => e.kind === k).length;
+                return count ? calendarLabels[k] + " " + count : "";
+              });
+              return [
+                dayjs(value).locale("th").format("D MMMM YYYY"),
+                ...counts,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+            }}
+            getDayProps={(value) => ({
+              selected: value === selected,
+              "aria-pressed": value === selected,
+              "aria-current": value === today ? "date" : undefined,
+              "data-calendar-date": value,
+              onClick: () => pick(value, true),
+              onKeyDown: (event) => {
+                const target = keyboardDate(value, event.key);
+                if (!target) return;
+                event.preventDefault();
+                pick(target.format("YYYY-MM-DD"), true);
+              },
+            })}
+            renderDay={(value) => {
+              const items = onDate(value);
+              return (
+                <>
+                  {Number(value.slice(-2))}
+                  <span aria-hidden className="work-calendar-dots">
+                    {kinds.map(
+                      (k) =>
+                        items.some((e) => e.kind === k) && (
+                          <i key={k} data-kind={k} />
+                        ),
+                    )}
+                  </span>
+                </>
+              );
+            }}
+          />
+        )}
+        {!jump && (
+          <div className="work-calendar-footer">
+            <div className="work-calendar-legend">
+              {kinds.map((k) => (
+                <span key={k}>
+                  <i data-kind={k} aria-hidden />
+                  {calendarLabels[k]}
+                </span>
+              ))}
+            </div>
+            <UnstyledButton
+              className="work-calendar-toggle"
+              aria-expanded={fullMonth}
+              onClick={() => setFullMonth(!fullMonth)}
+            >
+              {fullMonth ? "ดูสัปดาห์" : "ดูทั้งเดือน"}
+              {fullMonth ? (
+                <ChevronUp size={14} aria-hidden />
+              ) : (
+                <ChevronDown size={14} aria-hidden />
+              )}
+            </UnstyledButton>
+          </div>
+        )}
       </div>
       <div className="work-calendar-agenda" aria-live="polite">
         <div className="work-calendar-day">
@@ -163,6 +258,15 @@ export function WorkCalendar() {
             {current.format("dddd D MMM")}
           </strong>
           {agenda.length > 0 && <span>{agenda.length} รายการ</span>}
+          {selected !== today && (
+            <Button
+              kind="quiet"
+              aria-label="กลับมาวันนี้"
+              onClick={() => pick(today, true)}
+            >
+              วันนี้
+            </Button>
+          )}
         </div>
         {!agenda.length && (
           <div className="work-calendar-empty">
@@ -172,7 +276,7 @@ export function WorkCalendar() {
             {next && (
               <UnstyledButton
                 className="work-calendar-jump"
-                onClick={() => pick(next.first)}
+                onClick={() => pick(next.first, true)}
               >
                 <span>
                   ถัดไป · {day(next.starts)} {time(next.starts)} น. ·{" "}

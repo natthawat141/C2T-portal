@@ -117,9 +117,49 @@ await sandbox(async (role) => {
       .getByRole("group", { name: text })
       .waitFor();
   };
+  const focused = async (locator) =>
+    assert(await locator.evaluate((node) => node === document.activeElement));
+  const checkQuickNav = async (page) => {
+    const yearButton = button(page, "เลือกปี");
+    await yearButton.click();
+    await focused(button(page, String(year)));
+    await button(page, "ช่วงปีถัดไป").click();
+    await button(page, String(year + 12)).waitFor();
+    await button(page, "ช่วงปีก่อนหน้า").click();
+    await button(page, String(year)).press("ArrowDown");
+    await focused(button(page, String(year + 3)));
+    await page.keyboard.press("Enter");
+    await button(page, "มกราคม " + (year + 3)).waitFor();
+    await page.keyboard.press("Escape");
+    await focused(yearButton);
+    assert.equal(await day(page, today).getAttribute("aria-pressed"), "true");
+
+    // Travel from Jan 31 to the last day of February without rolling into March.
+    const target = year + 1;
+    const jan = target + "-01-31";
+    const feb = new Date(Date.UTC(target, 2, 0)).toISOString().slice(0, 10);
+    await button(page, "เลือกเดือน").click();
+    await button(page, "ปีถัดไป").click();
+    await button(page, "มกราคม " + target).click();
+    await day(page, jan).click();
+    await page.keyboard.press("PageDown");
+    await focused(day(page, feb));
+    await page.keyboard.press("ArrowRight");
+    await focused(day(page, target + "-03-01"));
+    await page.keyboard.press("Home");
+    const monday = new Date(Date.UTC(target, 2, 1));
+    monday.setUTCDate(1 - ((monday.getUTCDay() + 6) % 7));
+    await focused(day(page, monday.toISOString().slice(0, 10)));
+    await page.keyboard.press("End");
+    monday.setUTCDate(monday.getUTCDate() + 6);
+    await focused(day(page, monday.toISOString().slice(0, 10)));
+    await button(page, "กลับมาวันนี้").click();
+    await focused(day(page, today));
+  };
 
   try {
     const sender = await open(lead);
+    await checkQuickNav(sender);
     await selectDate(sender);
     for (const kind of ["task", "lesson", "event"])
       await day(sender, date).locator(`i[data-kind="${kind}"]`).waitFor();
@@ -156,6 +196,18 @@ await sandbox(async (role) => {
       "[data-calendar-date]:visible",
     );
     assert.equal(await visibleDays.count(), 7);
+    await button(receiver, "เลือกเดือน").click();
+    assert.equal(
+      await calendar(receiver)
+        .getByRole("group", { name: "เดือน" })
+        .getByRole("button")
+        .count(),
+      12,
+    );
+    await shot(receiver, "receiver-quick-nav");
+    await receiver.keyboard.press("Escape");
+    await focused(button(receiver, "เลือกเดือน"));
+    assert.equal(await visibleDays.count(), 7);
     await button(receiver, "สัปดาห์ถัดไป").click();
     assert.equal(await day(receiver, today).isVisible(), false);
     await button(receiver, "กลับมาวันนี้").click();
@@ -176,6 +228,7 @@ await sandbox(async (role) => {
     await shot(receiver, "receiver-month");
     await button(receiver, "ดูสัปดาห์").click();
     assert.equal(await visibleDays.count(), 7);
+    await shot(receiver, "receiver-week");
     await checkBoard(receiver, "mine");
 
     const unrelated = await open(other);
