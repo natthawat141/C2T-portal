@@ -8,6 +8,8 @@ export {
   unavailable as OfficeChatPage,
   unavailable as OfficeNotices,
   unavailable as officeRequest,
+  unavailable as loadOfficeMember,
+  unavailable as postOfficeMember,
   unavailable as subscribeOfficeNotices,
   unavailable as memberGuide,
 };

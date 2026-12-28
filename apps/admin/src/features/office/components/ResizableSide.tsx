@@ -11,6 +11,8 @@ import "./resizable-side.css";
 const rail = 55;
 const minWidth = 202;
 const collapseBelow = (rail + minWidth) / 2;
+const maximumWidth = (screen: number) =>
+  Math.max(minWidth, Math.min(360, screen - 680, Math.floor(screen * 0.29)));
 
 export function ResizableSide({
   side,
@@ -23,10 +25,7 @@ export function ResizableSide({
   const { width: viewport } = useViewportSize();
   const screen = viewport || window.innerWidth;
   const defaultWidth = screen <= 1180 ? 202 : screen >= 1500 ? 238 : 222;
-  const maxWidth = Math.max(
-    minWidth,
-    Math.min(360, screen - 680, Math.floor(screen * 0.29)),
-  );
+  const maxWidth = maximumWidth(screen);
   const [saved, save, clear] = useLocalStorage<number>({
     key: "office.nav.width",
     getInitialValueInEffect: false,
@@ -106,7 +105,13 @@ export function ResizableSide({
           onDoubleClick={reset}
           onKeyDown={(event) => {
             if (event.ctrlKey || event.metaKey || event.altKey) return;
-            if (event.key === "0") {
+            if (event.key === "End") {
+              // A resize can precede the viewport hook's next render. Persist
+              // the current limit instead of the previous screen's width.
+              event.preventDefault();
+              save(maximumWidth(window.innerWidth));
+              if (compact) toggle();
+            } else if (event.key === "0") {
               event.preventDefault();
               reset();
             } else if (

@@ -79,6 +79,9 @@ export async function checkAppearance(page, shot) {
   await setWidth(973);
   await grip.press("End");
   await checkWidth(282);
+  await page.waitForFunction(
+    () => localStorage.getItem("office.nav.width") === "282",
+  );
   await shot(page, "tablet");
   await setWidth(390);
   await button("เปิดเมนู").click();
