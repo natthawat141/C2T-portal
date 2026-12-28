@@ -1,3 +1,4 @@
+import { dealSlice, unownedCallbacks } from "../lib/business";
 import { BriefSummary, DealBriefFields } from "@/components/ui/DealBriefFields";
 import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { useAssignment } from "../lib/assign";
@@ -72,9 +73,11 @@ export function Needs() {
       <>
         <Header
           back={
-            q.from === "report"
-              ? { view: "report", tab: "business" }
-              : undefined
+            q.from === "overview"
+              ? { view: "report", tab: "overview" }
+              : q.from === "report"
+                ? { view: "report", tab: "business" }
+                : undefined
           }
         >
           {can("need.create") && (
@@ -167,6 +170,7 @@ export function Needs() {
           ]}
           filters={[
             ...focus,
+            ...(q.filter === unownedCallbacks.id ? [unownedCallbacks] : []),
             {
               id: "callback",
               name: "ขอติดต่อกลับ",
@@ -719,6 +723,9 @@ export function Deals() {
           ]}
           filters={[
             ...focus,
+            ...(q.filter?.startsWith("business-")
+              ? [dealSlice(d, q.filter)]
+              : []),
             {
               id: "overdue",
               name: "เกินนัดติดตาม",
@@ -943,7 +950,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             {req?.status === "consent" ? "รอสมาชิกยืนยัน" : "เปิดคำขอที่หมดอายุ"}
           </Button>
         )}
-        {t.stage === "won" && can("deal.income") && (
+        {!t.paused && t.stage === "won" && can("deal.income") && (
           <Button
             kind="primary"
             onClick={() =>

@@ -634,10 +634,37 @@ export async function rehearse({ url, rootEmail }) {
         .first()
         .evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight),
     );
+    assert.equal(await B(root, "รอยืนยันรายรับ").count(), 0);
+    const estimate = B(root, "ยังไม่ประเมินมูลค่า");
+    await estimate.focus();
+    await root.keyboard.press("Enter");
+    await root.waitForURL(/filter=business-estimate/);
+    const match = root.locator("main tbody tr");
+    await match.first().waitFor();
+    assert.equal(await match.count(), 1);
+    assert((await match.first().innerText()).includes(survey));
+    await match.first().click();
+    await root.waitForURL(/id=/);
+    await root.locator(".crumb").click();
+    await match.first().waitFor();
+    assert.equal(await match.count(), 1);
+    await root.locator(".crumb").click();
+    await waitText(root, "25,000");
     await btn(root, /ดูรายละเอียดตามเดือน/);
     await txt(root, "ช่องทางที่มา");
     await root.getByRole("table", { name: "ผลคำขอ" }).waitFor();
+    await btn(root, "ดูทุกขั้นตอน");
+    assert.equal(
+      await root
+        .getByRole("table", { name: "ผลคำขอ" })
+        .getByRole("columnheader")
+        .count(),
+      11,
+    );
     await shot(root, "business-sources");
+    console.log(
+      "Business report opens the exact unpriced deal and preserves the report on return",
+    );
     step = "BD asks for details and RM answers via Today";
     await txt(b, survey);
     await btn(b, "จัดการดีล");

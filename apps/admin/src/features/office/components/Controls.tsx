@@ -419,12 +419,20 @@ export function Tabs({
   useLayoutEffect(() => {
     const area = strip.current,
       item = area?.querySelector<HTMLButtonElement>(".selected");
-    if (!area || !item || area.scrollWidth <= area.clientWidth) return;
-    const box = area.getBoundingClientRect(),
-      target = item.getBoundingClientRect();
-    if (target.right > box.right - 8 || target.left < box.left + 8)
-      area.scrollLeft +=
-        target.left - box.left + (target.width - box.width) / 2;
+    if (!area || !item) return;
+    const reveal = () => {
+      if (area.scrollWidth <= area.clientWidth) return;
+      const box = area.getBoundingClientRect();
+      const target = item.getBoundingClientRect();
+      if (target.right > box.right - 8 || target.left < box.left + 8)
+        area.scrollLeft +=
+          target.left - box.left + (target.width - box.width) / 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(area);
+    observer.observe(item);
+    return () => observer.disconnect();
   }, [active]);
   return (
     <MantineTabs

@@ -1,3 +1,4 @@
+import { missingReceipt } from "../lib/business";
 import { UnstyledButton } from "@mantine/core";
 import {
   ChevronRight,
@@ -241,7 +242,10 @@ function workItems(d: OfficeData) {
   }
   if (can("deal.transfer")) {
     const back = d.deals.filter(
-      (t) => !t.owner && !["won", "lost", "withdrawn"].includes(t.stage),
+      (t) =>
+        !t.paused &&
+        !t.owner &&
+        !["won", "lost", "withdrawn"].includes(t.stage),
     );
     if (back.length)
       add(
@@ -255,9 +259,7 @@ function workItems(d: OfficeData) {
       );
   }
   if (can("deal.income")) {
-    const waiting = d.deals.filter(
-      (t) => t.stage === "won" && t.income === undefined,
-    );
+    const waiting = d.deals.filter(missingReceipt);
     if (waiting.length)
       add(
         1,

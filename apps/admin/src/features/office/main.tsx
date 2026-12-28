@@ -1,10 +1,6 @@
 import { createRoot } from "react-dom/client";
-import {
-  MantineProvider,
-  localStorageColorSchemeManager,
-  useComputedColorScheme,
-} from "@mantine/core";
-import { Toaster } from "sonner";
+import { MantineProvider, localStorageColorSchemeManager } from "@mantine/core";
+import { Notifications } from "./components/Notifications";
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import { theme } from "@/app/theme";
@@ -17,22 +13,11 @@ import "./pages/surveys.css";
 import App from "./App";
 const scheme = localStorageColorSchemeManager({ key: "office.appearance" });
 
-function Notifications() {
-  const current = useComputedColorScheme("light");
-  return (
-    <Toaster
-      theme={current}
-      position="bottom-center"
-      mobileOffset={{ bottom: 82 }}
-      offset={{ bottom: 80 }}
-      visibleToasts={2}
-      closeButton
-      duration={3200}
-    />
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
+// Keep a single live React tree when a shared control triggers a dev reload.
+const root =
+  import.meta.hot?.data.root ?? createRoot(document.getElementById("root")!);
+if (import.meta.hot) import.meta.hot.data.root = root;
+root.render(
   <MantineProvider theme={theme} colorSchemeManager={scheme}>
     <App />
     <Notifications />

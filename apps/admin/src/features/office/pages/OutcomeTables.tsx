@@ -1,8 +1,8 @@
-import { Table as MantineTable, Anchor as MantineAnchor } from "@mantine/core";
-import { useOffice } from "../lib/context";
+import { Table as MantineTable } from "@mantine/core";
+
 import { useState } from "react";
 import type { Journey, Pulse } from "@c2t/types/office";
-import { Tabs } from "../components/Controls";
+import { Tabs, Button } from "../components/Controls";
 
 import {
   names,
@@ -13,6 +13,8 @@ import {
 } from "../lib/outcomes";
 export function Outcomes({ data }: { data: Journey }) {
   const [view, select] = useState("months");
+  const [full, setFull] = useState(false);
+  const visible = (i: number) => full || [0, 1, 5, 7].includes(i);
   const months = view === "months";
   const rows = months ? data.months : data.channels;
   return (
@@ -29,28 +31,48 @@ export function Outcomes({ data }: { data: Journey }) {
         />
       </div>
       {rows.length > 0 && (
-        <div className="op-tablewrap">
-          <MantineTable className="op-grid" aria-label="ผลคำขอ">
-            <MantineTable.Thead>
-              <MantineTable.Tr>
-                <MantineTable.Th>{months ? "เปิดเรื่อง" : "ที่มา"}</MantineTable.Th>
-                {names.map((n) => (
-                  <MantineTable.Th key={n}>{n}</MantineTable.Th>
-                ))}
-              </MantineTable.Tr>
-            </MantineTable.Thead>
-            <MantineTable.Tbody>
-              {rows.map((r) => (
-                <MantineTable.Tr key={r.name}>
-                  <MantineTable.Td>{r.name}</MantineTable.Td>
-                  {measures(r).map((v, i) => (
-                    <MantineTable.Td key={names[i]}>{v}</MantineTable.Td>
-                  ))}
+        <>
+          <div className="op-outcome-mode">
+            <Button aria-pressed={full} onClick={() => setFull(!full)}>
+              {full ? "แสดงเฉพาะสรุป" : "ดูทุกขั้นตอน"}
+            </Button>
+          </div>
+          <div
+            className="op-tablewrap"
+            role="region"
+            aria-label="เส้นทางคำขอ"
+            tabIndex={0}
+          >
+            <MantineTable className="op-grid" aria-label="ผลคำขอ">
+              <MantineTable.Thead>
+                <MantineTable.Tr>
+                  <MantineTable.Th>
+                    {months ? "เปิดเรื่อง" : "ที่มา"}
+                  </MantineTable.Th>
+                  {names.map(
+                    (n, i) =>
+                      visible(i) && (
+                        <MantineTable.Th key={n}>{n}</MantineTable.Th>
+                      ),
+                  )}
                 </MantineTable.Tr>
-              ))}
-            </MantineTable.Tbody>
-          </MantineTable>
-        </div>
+              </MantineTable.Thead>
+              <MantineTable.Tbody>
+                {rows.map((r) => (
+                  <MantineTable.Tr key={r.name}>
+                    <MantineTable.Td>{r.name}</MantineTable.Td>
+                    {measures(r).map(
+                      (v, i) =>
+                        visible(i) && (
+                          <MantineTable.Td key={names[i]}>{v}</MantineTable.Td>
+                        ),
+                    )}
+                  </MantineTable.Tr>
+                ))}
+              </MantineTable.Tbody>
+            </MantineTable>
+          </div>
+        </>
       )}
       {data.limited && <p className="op-note">ซ่อนแถวที่มีสมาชิกน้อยกว่า 5 คน</p>}
       {!rows.length && !data.limited && (
@@ -67,7 +89,6 @@ export function Outcomes({ data }: { data: Journey }) {
 }
 
 export function Waiting({ data }: { data: Journey }) {
-  const { go } = useOffice();
   if (!data.waiting.length) return null;
   return (
     <>
@@ -85,26 +106,7 @@ export function Waiting({ data }: { data: Journey }) {
             {data.waiting.map((entry) => (
               <MantineTable.Tr key={entry.name}>
                 {waitCells(entry).map((v, i) => (
-                  <MantineTable.Td key={waitHeading[i]}>
-                    {!i && entry.records?.length === entry.count ? (
-                      <MantineAnchor
-                        component="button"
-                        type="button"
-                        className="op-link"
-                        onClick={() =>
-                          go({
-                            view: entry.key === "pickup" ? "deals" : "needs",
-                            filter: "journey-" + entry.key,
-                            from: "report",
-                          })
-                        }
-                      >
-                        {v}
-                      </MantineAnchor>
-                    ) : (
-                      v
-                    )}
-                  </MantineTable.Td>
+                  <MantineTable.Td key={waitHeading[i]}>{v}</MantineTable.Td>
                 ))}
               </MantineTable.Tr>
             ))}

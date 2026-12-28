@@ -55,6 +55,8 @@ async function enter(p: Profile) {
     url.searchParams.set("view", page);
     if (page === "network" && before.get("tab") === "requests")
       url.searchParams.set("tab", "requests");
+    if (page === "report" && before.get("tab") === "business")
+      url.searchParams.set("tab", "business");
   }
   // Drop the previous account's view state. Its per-account drafts stay private.
   location.replace(url.href);

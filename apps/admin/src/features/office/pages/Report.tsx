@@ -8,7 +8,10 @@ import {
   Progress,
   Anchor as MantineAnchor,
 } from "@mantine/core";
-import { Outcomes, Ratings, Waiting } from "./OutcomeTables";
+import { Ratings } from "./OutcomeTables";
+import { Numbers } from "./Numbers";
+import { BusinessReport } from "./BusinessReport";
+import { reportTarget, unownedCallbacks } from "../lib/business";
 import { ratingsCsv, journeyCsv } from "../lib/outcomes";
 import { useState } from "react";
 import {
@@ -24,7 +27,6 @@ import {
   X,
 } from "lucide-react";
 import type {
-  Dimension,
   Insight,
   LessonResult,
   Person,
@@ -63,45 +65,6 @@ const workName = (v: string) =>
     v
   ] || label(v);
 const fmt = (n: number) => n.toLocaleString("th-TH");
-function Numbers({
-  rows,
-  onOpen,
-}: {
-  rows: Dimension[];
-  onOpen?: (r: Dimension) => void;
-}) {
-  return (
-    <div className="op-numbers">
-      {rows.map((r) => (
-        <div className="op-measure" key={r.id}>
-          <span>
-            {r.name}
-            {r.note && <small>{r.note}</small>}
-          </span>
-          <strong>
-            {r.total === 0 ? "—" : fmt(r.value)}
-            {r.total !== undefined && r.total > 0 && (
-              <small> / {fmt(r.total)}</small>
-            )}
-          </strong>
-          <span>
-            {r.total === 0 ? "ยังไม่มีฐาน" : r.unit}
-            {r.total ? " · " + percent(r.value, r.total) : ""}
-          </span>
-          {onOpen && (
-            <Button
-              kind="flat"
-              onClick={() => onOpen(r)}
-              aria-label={"เปิด " + r.name}
-            >
-              <ChevronRight size={16} />
-            </Button>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
 function Bar({ value, total }: { value: number; total: number }) {
   return (
     <Progress
@@ -370,6 +333,11 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
   const narrow = !!(q.kind || q.start || q.end);
   const chats = a.service?.rows.find((r) => r.id === "pendingChats");
   const callbacks = a.business.find((v) => v.id === "noRm");
+  const callbackList = reportTarget(
+    d,
+    unownedCallbacks.id,
+    callbacks?.value ?? 0,
+  );
   const overdue = a.tasks.find((v) => v.id === "overdue");
   const open = b.responses.filter((r) => r.state === "open");
   const noLeader = a.community.find((v) => v.id === "noLeader");
@@ -433,9 +401,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
             name: "คำขอติดต่อที่ไม่มีเจ้าของ",
             n: callbacks?.value || 0,
             unit: "เรื่อง",
-            do: d.context.pages.includes("needs")
-              ? () => go({ view: "needs", filter: "unassigned" })
-              : undefined,
+            do: callbackList ? () => go(callbackList) : undefined,
           },
           {
             name: "ห้องที่ยังไม่มีผู้ดูแล",
@@ -466,7 +432,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
           </span>
           <strong>
             {b.eligible ? fmt(b.attended) : "—"}
-            <small> / {fmt(b.eligible)} ครั้ง</small>
+            {!!b.eligible && <small> / {fmt(b.eligible)} ครั้ง</small>}
           </strong>
           <div>
             {percent(b.attended, b.eligible)} · {b.sample.length} รอบที่ตรวจครบ
@@ -479,7 +445,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
           </span>
           <strong>
             {b.received ? fmt(b.submitted) : "—"}
-            <small> / {fmt(b.received)} สิทธิ์</small>
+            {!!b.received && <small> / {fmt(b.received)} สิทธิ์</small>}
           </strong>
           <div>
             {b.received
@@ -500,7 +466,7 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
             </span>
             <strong>
               {due.total ? due.value : "—"}
-              <small> / {due.total || 0} งาน</small>
+              {!!due.total && <small> / {due.total} งาน</small>}
             </strong>
             <div>
               {due.total
@@ -523,6 +489,21 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
         )}
       </div>
       <div className="op-reportline">
+        <h2>เรื่องที่ต้องติดตาม</h2>
+      </div>
+      <div className="op-watch">
+        {tasks.map((t) => (
+          <UnstyledButton key={t.name} disabled={!t.do} onClick={t.do}>
+            <span>{t.name}</span>
+            <strong>
+              {fmt(t.n)} {t.unit}
+            </strong>
+            {t.do && <ChevronRight size={15} />}
+          </UnstyledButton>
+        ))}
+        {!tasks.length && <p>ไม่มีเรื่องค้างในช่วงที่เลือก</p>}
+      </div>
+      <div className="op-reportline">
         <h2>การเข้าร่วมแต่ละครั้ง</h2>
         <Button kind="flat" onClick={() => goTab("events")}>
           ดูกิจกรรมทั้งหมด <ArrowRight size={14} />
@@ -540,21 +521,6 @@ function Overview({ b, a }: { b: Breakdown; a: Insight }) {
         </p>
       )}
       <LessonTable b={b} summary />
-      <div className="op-reportline">
-        <h2>เรื่องที่ต้องติดตาม</h2>
-      </div>
-      <div className="op-watch">
-        {tasks.map((t) => (
-          <UnstyledButton key={t.name} disabled={!t.do} onClick={t.do}>
-            <span>{t.name}</span>
-            <strong>
-              {fmt(t.n)} {t.unit}
-            </strong>
-            {t.do && <ChevronRight size={15} />}
-          </UnstyledButton>
-        ))}
-        {!tasks.length && <p>ยังไม่มีงานที่ตรงเงื่อนไข</p>}
-      </div>
       <Disclosure className="op-method" summary={<> วิธีนับและขอบเขตข้อมูล </>}>
         <p>
           นับผู้เรียนหนึ่งคนต่อคาบที่ได้รับสิทธิ์ รวมตรงเวลาและสาย วันลายังอยู่ในฐานการมาจริง
@@ -1238,73 +1204,6 @@ function csv(d: OfficeData, b: Breakdown, tab: string): (string | number)[][] {
       rows.push([label(t.label), t.count, "", "ดีล", ""]);
   return rows;
 }
-function BusinessResults({ a }: { a: Insight }) {
-  // The API supplies only the figures visible to this role. Missing income is not zero.
-  const follow = new Set([
-    "noRm",
-    "permission",
-    "new",
-    "missing",
-    "overdue",
-    "age",
-  ]);
-  const pending: Dimension[] = [];
-  const summary: Dimension[] = [];
-  const detail: Dimension[] = [];
-  for (const row of a.business) {
-    if (follow.has(row.id)) {
-      if (row.value > 0) pending.push(row);
-    } else if (row.id === "sources" || row.id === "cycle") detail.push(row);
-    else summary.push(row);
-  }
-  detail.push(...(a.journey?.speed || []));
-  return (
-    <>
-      <div className="op-compare">
-        <div>
-          <Numbers rows={summary} />
-        </div>
-        <div>
-          {pending.length > 0 && (
-            <>
-              <h3>งานที่ต้องติดตาม</h3>
-              <Numbers rows={pending} />
-            </>
-          )}
-          <h3>ดีลตามสถานะปัจจุบัน</h3>
-          {a.stages.map((s) => (
-            <div className="op-stage" key={s.label}>
-              <span>{label(s.label)}</span>
-              <Bar value={s.count} total={totals(a.stages, (g) => g.count)} />
-              <b>{s.count}</b>
-            </div>
-          ))}
-          {a.losses.length > 0 && <h3>เหตุผลที่ปิดไม่สำเร็จ</h3>}
-          {a.losses.map((s) => (
-            <div className="op-stage" key={s.label}>
-              <span>{s.label}</span>
-              <Bar value={s.count} total={totals(a.losses, (g) => g.count)} />
-              <b>{s.count}</b>
-            </div>
-          ))}
-        </div>
-      </div>
-      {a.journey && <Waiting data={a.journey} />}
-      {(a.journey || detail.length > 0) && (
-        <Disclosure
-          className="op-method"
-          summary={
-            a.journey ? "ดูรายละเอียดตามเดือน ช่องทาง และระยะเวลา" : "ดูระยะเวลาปิดดีล"
-          }
-        >
-          {a.journey && <Outcomes data={a.journey} />}
-          <Numbers rows={detail} />
-        </Disclosure>
-      )}
-    </>
-  );
-}
-
 export function Report() {
   const { q, d, go, edit, run, can } = useOffice();
   const a = d.insights;
@@ -1664,19 +1563,7 @@ export function Report() {
               </p>
             </>
           )}
-          {tab === "business" && (
-            <>
-              <div className="op-reportline">
-                <h2>คำขอและผลดีล</h2>
-                {d.context.pages.includes("deals") && (
-                  <Button onClick={() => go({ view: "deals" })}>
-                    เปิดดีลธุรกิจ
-                  </Button>
-                )}
-              </div>
-              <BusinessResults a={a} />
-            </>
-          )}
+          {tab === "business" && <BusinessReport a={a} />}
           {compare && <Compare a={a} />}
           {tab === "other" &&
             [...new Set(d.metrics.map((m) => m.category))].map((g) => (

@@ -383,3 +383,35 @@
 .op-report h3.op-wait-title {
   margin-top: 24px;
 }
+.op-outcome-mode {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.op-report .op-watch button {
+  font-size: 14px;
+  text-align: start;
+}
+.op-watch strong {
+  white-space: nowrap;
+  font-weight: 580;
+}
+.op-report .op-measure {
+  font-size: 14px;
+  gap: 6px 12px;
+}
+.op-measure :is(span, strong) {
+  overflow-wrap: anywhere;
+}
+.op-report .op-method .mantine-Accordion-panel {
+  color: var(--text);
+}
+@container (max-width:580px) {
+  .op-report .op-method .mantine-Accordion-content {
+    padding-inline: 0;
+  }
+  .op-report .op-measure {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+    gap: 4px 6px;
+  }
+}
