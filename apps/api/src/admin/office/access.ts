@@ -43,6 +43,8 @@ const care =
   "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
 const manage =
   "task.remind task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
+const network =
+  "network.save network.archive network.restore network.request network.reply";
 const scores =
   "score.policy score.lesson score.prepare team.propose team.confirm score.save score.publish score.revise grade.certify review.decide team.save team.release";
 const auth =
@@ -53,9 +55,10 @@ export const policies: Record<OfficeRole, Policy> = {
   X: definition(
     "Root Admin",
     "ตรวจอ่านแชต RM รายห้องพร้อมประวัติ อนุมัติสิทธิ์และรับช่วงงานข้ามรุ่น มีประวัติทุกการแก้ไข ห้ามอนุมัติให้ตนเอง",
-    "work tasks members queue chats cases history needs deals cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
+    "work tasks members queue chats cases history needs deals network cohorts schedule invitations attendance groups surveys scores reviews notices community cards alumni report staff permissions audit",
     [
       programme,
+      network,
       room,
       roomAdmin,
       direct,
@@ -125,8 +128,8 @@ export const policies: Record<OfficeRole, Policy> = {
   B: definition(
     "Business Development",
     "เปิดเฉพาะข้อมูลที่สมาชิกให้ส่งต่อ รับดีล นัดครั้งต่อไป คืนเรื่อง หรือปิดผล",
-    "deals report",
-    "deal.work",
+    "deals network report",
+    "deal.work " + network,
   ),
   E: definition(
     "Evaluator",

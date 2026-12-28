@@ -8,6 +8,7 @@ import {
   PhoneCall,
   History,
   BriefcaseBusiness,
+  Network,
   MessagesSquare,
   CalendarDays,
   MailCheck,
@@ -39,6 +40,7 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
   history: ["ประวัติการติดต่อ", History, "ดูแลสมาชิก"],
   needs: ["เรื่องขอให้ติดต่อ", MessagesSquare, "ดูแลสมาชิก"],
   deals: ["ดีลธุรกิจ", BriefcaseBusiness, "ดูแลสมาชิก"],
+  network: ["เครือข่ายธุรกิจ", Network, "ดูแลสมาชิก"],
   alumni: ["ดูแลหลังจบ", Handshake, "ดูแลสมาชิก"],
   cohorts: ["หลักสูตรและรุ่น", Layers, "จัดการหลักสูตร"],
   schedule: ["ตารางกิจกรรม", CalendarDays, "จัดการหลักสูตร"],
@@ -59,6 +61,9 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
 };
 export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
   return {
+    network: d.network?.requests.filter(
+      (r) => r.incoming && r.status === "pending",
+    ).length,
     team: (d.team?.unread ?? 0) + (d.team?.waiting ?? 0),
     chats: d.chat?.threads.reduce(
       (n, r) => n + r.unread + Number(!!r.invited),
@@ -93,6 +98,7 @@ export const actionLabels: Record<string, string> = {
   "assistant.open_cases": "ตรวจเคสค้างผ่านผู้ช่วย",
   "assistant.next_events": "ดูกิจกรรมผ่านผู้ช่วย",
   "assistant.attendance": "ตรวจยอดเข้าเรียนผ่านผู้ช่วย",
+  "assistant.network_lookup": "ค้นเครือข่ายผ่านผู้ช่วย",
   "assistant.active_deals": "ดูดีลผ่านผู้ช่วย",
   "assistant.grades": "ดูสรุปคะแนนผ่านผู้ช่วย",
   "assistant.staff": "ตรวจจำนวนบัญชีผ่านผู้ช่วย",
@@ -208,6 +214,11 @@ export const actionLabels: Record<string, string> = {
   "grant.revoke": "ถอนสิทธิ์",
   "grant.request": "ขอสิทธิ์",
   "grant.review": "อนุมัติสิทธิ์",
+  "network.save": "บันทึกเครือข่ายธุรกิจ",
+  "network.restore": "คืนรายชื่อส่วนตัวจากคลัง",
+  "network.archive": "เก็บรายชื่อออกจากเครือข่าย",
+  "network.request": "ขอให้ช่วยแนะนำ",
+  "network.reply": "ตอบคำขอแนะนำ",
   "deal.work": "รับและปรับดีล",
   "deal.transfer": "โอนดีล",
   "deal.partner": "ส่งงานให้คู่ค้า",

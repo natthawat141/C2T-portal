@@ -407,6 +407,7 @@ export default function App() {
         "invitations",
         "needs",
         "deals",
+        "network",
       ].includes(q.view);
       if (
         latest.current.desk ||

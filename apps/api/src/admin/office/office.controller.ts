@@ -2,6 +2,7 @@ import { confirmedInput, consume, storePlan } from "./work-plans.js";
 import { OtpService } from "../../access/otp.service.js";
 import { portalDb } from "../../database/postgres.js";
 import { portalAccount } from "./first-run.js";
+import { networkCommand } from "./network.js";
 import { teamCommand } from "./team.js";
 import {
   draftCommand,
@@ -819,6 +820,12 @@ export class OfficeController {
             "task.move",
             "task.cancel",
             "task.reopen",
+            // Network writes check the visible node version or pending introduction under the same lock.
+            "network.save",
+            "network.archive",
+            "network.restore",
+            "network.request",
+            "network.reply",
             // deal.work and deal.income both require the current deal version.
             // Recheck ownership and permission inside this transaction.
             "deal.work",
@@ -837,7 +844,9 @@ export class OfficeController {
           : data;
         const result: CommandResponse = saving
           ? storePlan(c, await project(c, contexts), action, data)
-          : await write(c, action, execute);
+          : action.startsWith("network.")
+            ? networkCommand(c, await project(c, contexts), action, execute)
+            : await write(c, action, execute);
         if (confirming) {
           if (action === "poll.save") {
             allow(c.a, "poll.state");
@@ -886,6 +895,7 @@ export class OfficeController {
               permission: c.a.role,
               reason:
                 !action.startsWith("internal.") &&
+                !action.startsWith("network.") &&
                 typeof execute.raw.reason === "string"
                   ? execute.raw.reason.substring(0, 500)
                   : null,
@@ -895,6 +905,7 @@ export class OfficeController {
         await c.f.save(
           tx,
           !saving &&
+            !action.startsWith("network.") &&
             ![
               "call.begin",
               "call.end",

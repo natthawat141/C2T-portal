@@ -459,6 +459,7 @@ function MemberProfile({ person: m }: { person: Person }) {
   const { d, can, q, go, patch } = useOffice();
   const { note, personActions, assign, createCase, need, approve } =
     useActions();
+  const network = d.network?.nodes.find((n) => n.enrollment === m.id);
   const active = m.status === "approved";
   const extra = [
     { id: "activity", label: "ความเคลื่อนไหว", icon: History },
@@ -720,6 +721,11 @@ function MemberProfile({ person: m }: { person: Person }) {
               value={m.activated ? "เข้าใช้แล้ว" : "ยังไม่เปิดใช้งาน"}
             />
             {m.reason && <DetailLine name="หมายเหตุ" value={m.reason} />}
+            {network && (
+              <Button onClick={() => go({ view: "network", id: network.id })}>
+                ดูเครือข่ายธุรกิจ
+              </Button>
+            )}
           </section>
           {d.context.role !== "D" && (
             <section>

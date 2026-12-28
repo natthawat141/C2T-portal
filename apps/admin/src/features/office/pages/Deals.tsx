@@ -757,6 +757,8 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         row.stage === t.stage &&
         !row.paused,
     );
+  const connections =
+    d.network?.nodes.filter((n) => n.deals?.includes(t.id)) ?? [];
   const req = byId(d.needs, t.need);
   const blocked =
     t.paused ||
@@ -1061,6 +1063,26 @@ function DealDetail({ deal: t }: { deal: Deal }) {
                 </div>
               )}
               <BriefSummary value={t.brief} />
+              {connections.length > 0 && (
+                <>
+                  <div className="section-head spaced">
+                    <h3>เครือข่ายที่เกี่ยวข้อง</h3>
+                  </div>
+                  <div className="inline-actions">
+                    {connections.map((n) => (
+                      <Button
+                        key={n.id}
+                        icon={ArrowRight}
+                        onClick={() =>
+                          go({ view: "network", id: n.id, event: t.id })
+                        }
+                      >
+                        {n.kind === "referral" ? "ดูเส้นทางแนะนำ" : n.name}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div className="section-head spaced">
                 <h2>ประวัติดีล</h2>
               </div>

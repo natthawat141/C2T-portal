@@ -1,4 +1,5 @@
 import { workForms } from "@c2t/types/office-plans";
+import { networkMatches } from "./network-search.js";
 import { officialTopics } from "./rooms.js";
 import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
@@ -34,6 +35,12 @@ function match(text: string): Action | undefined {
     return "open_cases";
   if (/แบบสำรวจ|แบบสอบถาม|ประเมินกิจกรรม|survey|feedback/i.test(text))
     return "survey_responses";
+  if (
+    /เครือข่าย|ใครรู้จัก|ใครช่วยแนะนำ|ใครพอจะแนะนำ|คอนเน[กค]ชั่?น|ศิษย์เก่า|\b(?:bd network|network|connections?)\b/i.test(
+      text,
+    )
+  )
+    return "network_lookup";
   if (/ดีล|ธุรกิจ|ข้อตกลง|\bbd\b|deals?/i.test(text)) return "active_deals";
   if (/คะแนน|เกรด|ผลการเรียน|grades?|scores?/i.test(text)) return "grades";
   if (
@@ -299,6 +306,38 @@ export async function assist(
   const sameDay = (iso: string) =>
     day === undefined || bangkokDay(iso) === bangkokDay(d.now, day);
   switch (action) {
+    case "network_lookup": {
+      const matches = networkMatches(d.network?.nodes ?? [], question);
+      const line = matches.length
+        ? "พบ " +
+          matches.length +
+          " รายการที่คุณเปิดดูได้" +
+          (matches.length > 6 ? " แสดง 6 รายการแรก" : "") +
+          " เลือกดูเส้นทางแนะนำได้เลย"
+        : "ยังไม่พบในขอบเขตที่คุณดูได้ ลองค้นด้วยหัวข้อสั้น ๆ หรือชื่อเมือง";
+      return {
+        ...summary(
+          line,
+          matches.slice(0, 6).map((n) => ({
+            label: n.name || n.topic,
+            detail: [
+              n.name ? n.topic : "",
+              n.place,
+              n.kind === "shared"
+                ? "ผ่าน " + n.owner
+                : n.kind === "member"
+                  ? "ทะเบียนสมาชิก"
+                  : "รายชื่อส่วนตัว",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            view: "network" as const,
+            id: n.id,
+          })),
+        ),
+        localOnly: true,
+      };
+    }
     case "my_tasks":
     case "team_workload": {
       const open = d.tasks

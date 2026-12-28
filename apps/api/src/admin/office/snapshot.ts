@@ -1,4 +1,5 @@
 import { readBrief } from "../deal-record.js";
+import { projectNetwork } from "./network.js";
 import { projectTeam } from "./team.js";
 import { visiblePlans } from "./work-plans.js";
 import { assistantDrafts } from "./assistant-drafts.js";
@@ -270,11 +271,14 @@ export async function project(
   const can = (key: OfficeContext["pages"][number]) => a.pages.includes(key);
   const course = await describe(tx, f);
   const courses: Course[] = [];
+  const alumni = new Map<string, Facts>();
   for (const id of new Set(
     contexts.filter((x) => x.role === a.role).map((ctx) => ctx.cohort),
   )) {
-    const row =
-      id === cohort ? course : await describe(tx, await Facts.load(tx, id));
+    const facts = id === cohort ? f : await Facts.load(tx, id);
+    const row = id === cohort ? course : await describe(tx, facts);
+    if (is("X") && row.state === "alumni" && id !== cohort)
+      alumni.set(id, facts);
     if (
       is("M") &&
       (row.scoreMode === "hidden" ||
@@ -1300,6 +1304,8 @@ export async function project(
     if (data.insights && is("X", "D", "P", "L", "V"))
       data.insights.community = roomMetrics(c, dir);
   }
+  if (can("network"))
+    data.network = await projectNetwork(c, data, alumni, enrolled);
   data.workDrafts = visiblePlans(c, data);
   return data;
 }

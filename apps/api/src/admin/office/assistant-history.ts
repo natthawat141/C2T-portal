@@ -89,6 +89,8 @@ function permitted(d: OfficeData, { tool, room, answer }: Entry) {
     if (event && !d.meetings.some((x) => x.id === event)) return false;
     if (!id) return true;
     switch (view) {
+      case "network":
+        return d.network?.nodes.some((n) => n.id === id) ?? false;
       case "deals":
         return d.deals.some((x) => x.id === id);
       case "chats":

@@ -21,6 +21,7 @@ export const catalog = {
   survey_responses: "ผลตอบแบบสำรวจ",
   chat_waiting: "แชตที่รอทีมตอบ",
   active_deals: "ดีลที่ต้องติดตาม",
+  network_lookup: "ค้นเครือข่ายธุรกิจ",
   grades: "สรุปผลคะแนน",
   staff: "บัญชีเจ้าหน้าที่",
   chat_summary: "สรุปแชตที่เลือก",
@@ -46,6 +47,7 @@ export function toolsFor(a: OfficeContext) {
     names.push("chat_waiting");
   if (can("deals") && ["X", "B", "Y"].includes(a.role))
     names.push("active_deals");
+  if (can("network")) names.push("network_lookup");
   if (can("scores")) names.push("grades");
   if (can("staff")) names.push("staff");
   if (

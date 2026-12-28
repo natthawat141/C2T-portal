@@ -9,6 +9,8 @@ import type { TeamData } from "./office-team.js";
 import type { AssistantDraft } from "./office-drafts.js";
 export type * from "./office-team.js";
 export type * from "./office-drafts.js";
+import type { NetworkData } from "./office-network.js";
+export type * from "./office-network.js";
 export type PageKey =
   | "team"
   | "chats"
@@ -19,6 +21,7 @@ export type PageKey =
   | "cases"
   | "history"
   | "deals"
+  | "network"
   | "needs"
   | "schedule"
   | "invitations"
@@ -474,6 +477,7 @@ export type TeamLoad = {
 };
 export type * from "./gradebook.js";
 export type OfficeData = {
+  network?: NetworkData;
   team?: TeamData;
   assistantDrafts: AssistantDraft[];
   workDrafts: import("./office-plans.js").SavedWork[];

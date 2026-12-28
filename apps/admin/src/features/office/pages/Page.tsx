@@ -50,6 +50,9 @@ const Attendance = lazy(() =>
 const Groups = lazy(() =>
   import("./Groups").then((module) => ({ default: module.Groups })),
 );
+const Network = lazy(() =>
+  import("./Network").then((module) => ({ default: module.Network })),
+);
 const Deals = lazy(() =>
   import("./Deals").then((module) => ({ default: module.Deals })),
 );
@@ -133,6 +136,8 @@ function CurrentPage() {
       return <Cases />;
     case "history":
       return <ContactHistory />;
+    case "network":
+      return <Network />;
     case "deals":
       return <Deals />;
     case "needs":

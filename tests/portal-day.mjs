@@ -647,6 +647,24 @@ export async function rehearse({ url, rootEmail }) {
     await fill(b, 1, "คุยค่าระวาง นัดติดตามอีกครั้งพรุ่งนี้");
     await ok(b, "บันทึกขั้นตอนถัดไป");
     await dlg(b).waitFor({ state: "hidden" });
+    let afterWithdrawal;
+    if (process.env.C2T_PORTAL_NETWORK === "1") {
+      step = "BD network and introduction";
+      const { checkNetwork } = await import("./portal-network.mjs");
+      afterWithdrawal = await checkNetwork({
+        root,
+        rm,
+        a,
+        b,
+        survey,
+        btn,
+        nav,
+        dlg,
+        txt,
+        shot,
+      });
+      step = "Withdrawal after introduction";
+    }
     await m.reload();
     await waitText(m, "ถอนการอนุญาต");
     assert.equal(await B(m, "ถอนการอนุญาต").count(), 1);
@@ -666,6 +684,12 @@ export async function rehearse({ url, rootEmail }) {
       writes.slice(0, -1).filter((w) => w[2] >= 400),
       [],
     );
+    if (afterWithdrawal) {
+      step = "Deal withdrawal and alumni network";
+      const before = writes.length;
+      await afterWithdrawal();
+      assert(writes.slice(before).every((w) => w[2] < 400));
+    }
     assert.deepEqual(errors, []);
     assert(!external.some((host) => host.includes("openrouter")));
     console.log(

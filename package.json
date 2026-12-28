@@ -22,6 +22,7 @@
     "test:portal":"node tests/portal.mjs",
     "test:portal:roster": "C2T_PORTAL_ROSTER=1 C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",
     "test:portal:assistant": "C2T_PORTAL_ASSISTANT=1 node tests/portal.mjs",
+    "test:portal:network": "C2T_PORTAL_NETWORK=1 C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",
     "test:portal:day": "C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",
     "test:connected": "node tests/office/member-connected.mjs && node tests/office/member-schedule.mjs && node tests/office/ai-utility.mjs",
     "test:assistant": "node tests/office/assistant.mjs && node tests/office/draft-browser.mjs",
