@@ -782,11 +782,10 @@ const verifyAssistant = async (role) => {
             await page.goto(address + "?as=root&cohort=c1&view=report");
             await trigger.waitFor();
             await page.keyboard.press("Control+i");
-            await page
-              .getByRole("button", { name: "การเข้าเรียนแต่ละครั้ง", exact: true })
-              .waitFor();
+            await prompt.waitFor();
+            await pick("ค้นในระบบเท่านั้น");
             await shot("report");
-            await click("การเข้าเรียนแต่ละครั้ง");
+            await enter("การเข้าเรียนแต่ละครั้ง");
             await page.locator(".helper-row").first().waitFor();
             const comparison = panel.locator('[data-openui="comparison"]');
             const bars = comparison.getByRole("progressbar");
