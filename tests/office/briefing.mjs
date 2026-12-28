@@ -270,24 +270,106 @@ await sandbox(
       await shot(p, "progress");
       await btn(p, "ปิดผู้ช่วย").click();
       await btn(p.locator("nav"), "แนวทางทีม").click();
-      await btn(p, "แก้ไขแนวทาง").waitFor();
+      const editable = (page) =>
+        page.locator('.knowledge-article [contenteditable="true"]');
+      const readOnly = async (page) => {
+        assert.equal(await editable(page).count(), 0);
+        assert.equal(await btn(page, "แก้ไขแนวทาง").count(), 0);
+        assert.equal(await btn(page, "ตรวจฉบับก่อนเผยแพร่").count(), 0);
+      };
+      const replaceText = async (page, value) => {
+        await editable(page).click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.insertText(value);
+      };
+      const field = editable(p);
+      const lines = field.locator("p");
+      const preview = btn(p, "ตรวจฉบับก่อนเผยแพร่");
+      const review = p.getByRole("heading", {
+        name: "ตรวจแนวทางก่อนเผยแพร่",
+        exact: true,
+      });
+      await field.waitFor();
+      assert.equal(await btn(p, "แก้ไขแนวทาง").count(), 0);
       await shot(p, "knowledge");
       await tab(p, "ขั้นตอนการทำงาน").click();
+      await field.waitFor();
       await shot(p, "process");
-      await btn(p, "แก้ไขแนวทาง").click();
-      const editor = p.getByRole("dialog");
-      await tab(editor, "ทิศทางและเป้าหมาย").click();
-      const field = editor.getByRole("textbox");
+      await tab(p, "ทิศทางและเป้าหมาย").click();
+
+      // A direct click in paragraph two must place the caret at the clicked text,
+      // without redirecting to a separate field or the start of the document.
+      const original = example.knowledge.sections.direction.split("\n");
+      const secondParagraph = lines.nth(1);
+      await secondParagraph.click({ position: { x: 92, y: 14 } });
+      assert.equal(await p.getByRole("dialog").count(), 0);
+      const offset = await secondParagraph.evaluate((paragraph) => {
+        const selection = window.getSelection();
+        if (
+          !selection?.isCollapsed ||
+          !paragraph.contains(selection.anchorNode)
+        )
+          return -1;
+        const prefix = document.createRange();
+        prefix.selectNodeContents(paragraph);
+        prefix.setEnd(selection.anchorNode, selection.anchorOffset);
+        return prefix.toString().length;
+      });
+      assert(offset > 0 && offset < original[1].length);
+      await p.keyboard.insertText("ทดสอบ");
+      assert.deepEqual(await lines.allTextContents(), [
+        original[0],
+        original[1].slice(0, offset) + "ทดสอบ" + original[1].slice(offset),
+      ]);
+      await p.keyboard.press("ControlOrMeta+z");
+      assert.deepEqual(await lines.allTextContents(), original);
+
+      await secondParagraph.hover();
+      await btn(p, "จัดการย่อหน้า").click();
+      await p.getByRole("menuitem", { name: "เลื่อนขึ้น", exact: true }).click();
+      assert.deepEqual(await lines.allTextContents(), [
+        original[1],
+        original[0],
+      ]);
+      await btn(p, "เลิกทำ").click();
+      assert.deepEqual(await lines.allTextContents(), original);
+
       const newText = "ให้สมาชิกทุกคนมีผู้ดูแลและรู้ผลหลังส่งต่อ QA-STAFF-PRIVATE";
-      await field.fill(newText);
-      await btn(editor, "ตรวจฉบับก่อนเผยแพร่").click();
-      await btn(editor, "กลับไปแก้").click();
-      assert.equal(await field.inputValue(), newText);
+      const secondLine = "ข้อความร่างที่ยังไม่ได้ประกาศ";
+      await replaceText(p, newText);
+      await p.keyboard.press("Enter");
+      await p.keyboard.insertText(secondLine);
+      assert.deepEqual(await lines.allTextContents(), [newText, secondLine]);
+      await shot(p, "knowledge-edit");
+      await tab(p, "กติกาการทำงาน").click();
+      await tab(p, "ทิศทางและเป้าหมาย").click();
+      await lines.nth(1).waitFor();
+      assert.deepEqual(await lines.allTextContents(), [newText, secondLine]);
+      await p.reload();
+      await lines.nth(1).waitFor();
+      assert.deepEqual(await lines.allTextContents(), [newText, secondLine]);
+      assert.deepEqual((await rm.get()).knowledge, example.knowledge);
+      assert(!(await ask(rm, "ทิศทางทีมคืออะไร")).summary.includes(newText));
+      await replaceText(p, newText);
+      await preview.click();
+      await review.waitFor();
+      assert.equal(await p.getByRole("dialog").count(), 0);
+      await p.getByText(newText, { exact: true }).waitFor();
+      await shot(p, "knowledge-review");
+      await btn(p, "กลับไปแก้").click();
+      await field.waitFor();
+      assert.deepEqual(await lines.allTextContents(), [newText]);
       assert.equal((await rm.get()).knowledge.revision, 0);
-      await btn(editor, "ตรวจฉบับก่อนเผยแพร่").click();
-      await btn(editor, "เผยแพร่ให้ทุกทีม").click();
-      await editor.waitFor({ state: "hidden" });
-      assert.equal((await rm.get()).knowledge.revision, 1);
+      await preview.click();
+      await btn(p, "เผยแพร่ให้ทุกทีม").click();
+      await review.waitFor({ state: "hidden" });
+      await field.waitFor();
+      const published = (await rm.get()).knowledge;
+      assert.equal(published.revision, 1);
+      assert.deepEqual(published.sections, {
+        ...example.knowledge.sections,
+        direction: newText,
+      });
       assert((await ask(rm, "ทิศทางทีมคืออะไร")).summary.includes(newText));
       const protectedQuote = await ask(rm, newText);
       assert(!protectedQuote.model);
@@ -297,17 +379,28 @@ await sandbox(
         .first()
         .waitFor({ state: "hidden" });
       await shot(p, "root-phone");
-      await btn(p, "แก้ไขแนวทาง").click();
-      await tab(editor, "ทิศทางและเป้าหมาย").click();
-      await field.fill("ข้อความที่ยังไม่ได้ยืนยัน");
+      const mobileDraft = "ข้อความที่ยังไม่ได้ยืนยัน";
+      await replaceText(p, mobileDraft);
       await p.keyboard.press("Escape");
-      await btn(editor, "แก้ไขต่อ").click();
-      assert.equal(await field.inputValue(), "ข้อความที่ยังไม่ได้ยืนยัน");
+      assert(
+        await field.evaluate((el) => !el.contains(document.activeElement)),
+      );
+      assert.equal(await p.getByRole("dialog").count(), 0);
+      assert.deepEqual(await lines.allTextContents(), [mobileDraft]);
       await shot(p, "edit-phone");
-      await btn(editor, "ยกเลิก").click();
-      await btn(editor, "ทิ้งการแก้ไข").click();
-      await editor.waitFor({ state: "hidden" });
-      assert.equal((await rm.get()).knowledge.revision, 1);
+      const discard = p.getByRole("dialog");
+      await btn(p, "ทิ้งร่าง").click();
+      await btn(discard, "แก้ไขต่อ").click();
+      await discard.waitFor({ state: "hidden" });
+      assert.deepEqual(await lines.allTextContents(), [mobileDraft]);
+      await btn(p, "ทิ้งร่าง").click();
+      await btn(discard, "ทิ้งการแก้ไข").click();
+      await discard.waitFor({ state: "hidden" });
+      assert.deepEqual(await lines.allTextContents(), [newText]);
+      await p.reload();
+      await field.waitFor();
+      assert.deepEqual(await lines.allTextContents(), [newText]);
+      assert.deepEqual((await rm.get()).knowledge, published);
       await p.context().close();
       p = await open("rm", "work", 390, 844);
       await bell(p).waitFor();
@@ -321,7 +414,7 @@ await sandbox(
         .click();
       await tab(p, "ทิศทางและเป้าหมาย").click();
       await p.getByText(newText, { exact: true }).waitFor();
-      assert.equal(await btn(p, "แก้ไขแนวทาง").count(), 0);
+      await readOnly(p);
       await p.setViewportSize({ width: 320, height: 640 });
       await shot(p, "knowledge-phone");
       await btn(p, "Ask AI").click();
@@ -350,11 +443,33 @@ await sandbox(
       await p.context().close();
       p = await open("manager", "knowledge&tab=roles", 973, 760);
       await p.locator(".chapter-row[data-current]").waitFor();
-      assert.equal(await btn(p, "แก้ไขแนวทาง").count(), 0);
+      await readOnly(p);
       await shot(p, "roles");
+      await p.context().close();
+
+      // A newer publication must block stale edits but leave the author's copy available.
+      p = await open("root", "knowledge&tab=direction");
+      await replaceText(p, mobileDraft);
+      const latest = { ...published.sections, direction: "ฉบับล่าสุดจากอีกหน้าต่าง" };
+      await root.cmd("knowledge.publish", {
+        revision: published.revision,
+        sections: latest,
+      });
+      await p.reload();
+      await p
+        .getByText(/มีฉบับใหม่/)
+        .first()
+        .waitFor();
+      await editable(p).waitFor();
+      assert.deepEqual(await editable(p).locator("p").allTextContents(), [
+        mobileDraft,
+      ]);
+      assert(await btn(p, "ตรวจฉบับก่อนเผยแพร่").isDisabled());
+      assert.deepEqual((await rm.get()).knowledge.sections, latest);
+      await shot(p, "knowledge-conflict");
       assert.deepEqual(errors, []);
       console.log(
-        "PASS · shared publication after preview, alerts and local read state, read-only access, mobile and role boundaries",
+        "PASS · inline paragraphs, undo, reload, review, mobile discard, stale draft, staff alerts and read-only access",
       );
     } catch (e) {
       if (p && !p.isClosed()) {

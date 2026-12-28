@@ -1,7 +1,10 @@
-import { useState } from "react";
-import { Alert, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Alert, Group, Modal, Stack, Text } from "@mantine/core";
 import {
-  FilePenLine,
+  PencilLine,
+  Check,
+  Info,
+  ArrowLeft,
   History,
   BookOpenText,
   LockKeyhole,
@@ -16,7 +19,19 @@ import {
 } from "@c2t/types/office-knowledge";
 import { Button, Empty, Header, Tabs } from "../components/Controls";
 import { dateTime, useOffice } from "../lib/context";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { useDraft } from "../lib/drafts";
 import "./knowledge.css";
+
+const ChapterEditor = lazy(() =>
+  import("../components/ChapterEditor").then(({ ChapterEditor }) => ({
+    default: ChapterEditor,
+  })),
+);
+
+function focusHeading(node: HTMLHeadingElement | null) {
+  node?.focus({ preventScroll: true });
+}
 
 const tabs = chapterKeys.map((id) => ({ id, label: chapters[id] }));
 function Chapter({
@@ -55,171 +70,309 @@ function Chapter({
   );
 }
 
-function KnowledgeEditor({
+function Reference() {
+  const { d, can } = useOffice();
+  const stats = courseProgress(d);
+  const owner = can("knowledge.publish");
+  return (
+    <Disclosure
+      className="knowledge-info"
+      summary={
+        <Group gap={8}>
+          <Info size={16} />
+          ข้อมูลรุ่นและสิทธิ์ของฉัน
+        </Group>
+      }
+    >
+      <aside className="knowledge-aside">
+        <section>
+          <h3>สถานะในรุ่นที่คุณดูได้</h3>
+          <div className="knowledge-stats">
+            {[
+              [stats.active.length, "กำลังเปิด"],
+              [stats.finished.length, "จบแล้ว"],
+              [stats.planned.length, "เตรียมเปิด"],
+            ].map(([n, t]) => (
+              <div key={t}>
+                <strong>{n}</strong>
+                {t}
+              </div>
+            ))}
+          </div>
+          <p>{stats.scope}</p>
+          {d.overall && (
+            <>
+              <div className="guide-count">
+                <span>อนุมัติในรุ่นนี้</span>
+                <strong>{d.cohort.count.toLocaleString("th-TH")} คน</strong>
+              </div>
+              <div className="guide-count">
+                <span>สมาชิกไม่ซ้ำทุกรุ่นที่เห็น</span>
+                <strong>{d.overall.people.toLocaleString("th-TH")} คน</strong>
+              </div>
+            </>
+          )}
+          <Text c="dimmed" size="xs" mt={8}>
+            อัปเดต {dateTime(d.now)} น. เวลาไทย
+          </Text>
+        </section>
+        <section>
+          <h3>{d.context.title}</h3>
+          <p>{d.context.description}</p>
+          <Group wrap="nowrap" gap={6}>
+            <LockKeyhole size={14} />
+            <span>
+              {owner
+                ? "คุณเผยแพร่แนวทางให้ทุกรุ่นได้"
+                : "คุณอ่านแนวทางได้ · Root Admin แก้ไขได้"}
+            </span>
+          </Group>
+        </section>
+      </aside>
+    </Disclosure>
+  );
+}
+type PageProps = { book: OfficeKnowledge; section: KnowledgeSection };
+
+function Article({
   book,
-  initial,
-  close,
-}: {
-  book: OfficeKnowledge;
-  initial: KnowledgeSection;
-  close: () => void;
-}) {
-  const { run, busy, isMobile } = useOffice();
-  const [base] = useState(book);
-  const [draft, change] = useState(base.sections);
-  const [section, select] = useState(initial);
-  const [review, show] = useState(false);
-  const [discard, warn] = useState(false);
+  section,
+  children,
+  status,
+}: PageProps & { children: ReactNode; status?: ReactNode }) {
+  const { d, go, patch } = useOffice();
+  return (
+    <>
+      <Tabs tabs={tabs} active={section} onChange={(tab) => patch({ tab })} />
+      <div className="scroll-page">
+        <article className="knowledge-article">
+          <h2>{chapters[section]}</h2>
+          <Group gap={8} className="knowledge-version">
+            {book.revision ? (
+              <>
+                <History size={15} />
+                ฉบับที่ {book.revision} · {book.updatedBy} ·{" "}
+                {book.updatedAt && dateTime(book.updatedAt)} น.
+              </>
+            ) : (
+              <>
+                <BookOpenText size={15} />
+                ฉบับตัวอย่าง
+              </>
+            )}
+            {status}
+          </Group>
+          {children}
+          <Reference />
+          {section === "about" && (
+            <Button
+              kind="quiet"
+              icon={ArrowUpRight}
+              onClick={() => patch({ tab: "direction" })}
+            >
+              อ่านทิศทางและเป้าหมาย
+            </Button>
+          )}
+          {section === "process" && d.context.pages.includes("work") && (
+            <Button
+              kind="quiet"
+              icon={ArrowUpRight}
+              onClick={() => go({ view: "work" })}
+            >
+              ดูงานวันนี้
+            </Button>
+          )}
+        </article>
+      </div>
+    </>
+  );
+}
+
+type Draft = { base?: OfficeKnowledge; sections?: OfficeKnowledge["sections"] };
+
+function validation(body: string) {
+  if (!body.trim()) return "ใส่เนื้อหาอย่างน้อยหนึ่งย่อหน้า";
+  if (body.trim().length > 6000) return "ลดเนื้อหาให้เหลือไม่เกิน 6,000 ตัวอักษร";
+  if (
+    /<\/?[a-z][^>]*>/i.test(body) ||
+    /\p{Cc}/u.test(body.replace(/[\t\r\n]/g, ""))
+  )
+    return "ใช้ข้อความธรรมดา กรุณาเอาแท็ก HTML หรืออักขระควบคุมออก";
+}
+
+function Author({ book, section }: PageProps) {
+  const { d, run, busy, patch } = useOffice();
+  const draft = useDraft<Draft>("knowledge", "current", {});
+  const [review, setReview] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [reset, setReset] = useState(0);
+  const base = draft.value.base ?? book;
+  const sections = draft.value.sections ?? book.sections;
   const changed = chapterKeys.filter(
-    (k) => draft[k].trim() !== base.sections[k],
+    (k) => sections[k].trim() !== base.sections[k],
   );
   const stale = base.revision !== book.revision;
-  const invalid = chapterKeys.find(
-    (k) =>
-      !draft[k].trim() ||
-      draft[k].length > 6000 ||
-      /<\/?[a-z][^>]*>/i.test(draft[k]),
-  );
-  const cancel = () => {
-    if (!busy) {
-      if (changed.length) warn(true);
-      else close();
-    }
-  };
-  const publish = async () => {
-    if (stale || busy || invalid) return;
+  const invalid = chapterKeys.find((k) => validation(sections[k]));
+  const disabled =
+    busy || stale || !!invalid || (!changed.length && book.revision > 0);
+
+  function update(text: string) {
+    const next = { ...sections, [section]: text };
+    if (chapterKeys.every((k) => next[k] === base.sections[k])) draft.reset();
+    else draft.update({ base, sections: next });
+  }
+  function clear() {
+    draft.reset();
+    setReview(false);
+    setDiscard(false);
+    setReset((n) => n + 1);
+  }
+  async function publish() {
+    if (!review || disabled) return;
     const result = await run("knowledge.publish", {
       revision: base.revision,
-      sections: draft,
+      sections,
     });
-    if (result) close();
-  };
+    if (result) clear();
+  }
+  const conflict = stale && (
+    <Alert color="orange" role="alert" mb="md">
+      มีฉบับใหม่กว่าแล้ว ร่างนี้ยังอยู่ในแท็บของคุณ คัดลอกส่วนที่ต้องการเก็บก่อนทิ้งร่างเพื่อเปิดฉบับล่าสุด
+    </Alert>
+  );
+  if (review)
+    return (
+      <>
+        <Header global>
+          <Button
+            icon={ArrowLeft}
+            disabled={busy}
+            onClick={() => setReview(false)}
+          >
+            กลับไปแก้
+          </Button>
+          <Button kind="primary" disabled={disabled} onClick={publish}>
+            {busy ? "กำลังเผยแพร่…" : "เผยแพร่ให้ทุกทีม"}
+          </Button>
+        </Header>
+        <div className="scroll-page" key="review">
+          <article className="knowledge-article knowledge-review">
+            <h2 tabIndex={-1} ref={focusHeading}>
+              ตรวจแนวทางก่อนเผยแพร่
+            </h2>
+            <p className="review-audience">
+              เจ้าหน้าที่ทุกรุ่นรวมถึง BD จะอ่านทั้ง 5 หัวข้อและถาม Ask AI ได้
+              ตรวจว่าไม่มีข้อมูลส่วนตัวหรือความลับก่อนเผยแพร่
+            </p>
+            {conflict}
+            {chapterKeys.map((k) => (
+              <section key={k}>
+                <Group gap="sm">
+                  <h3>{chapters[k]}</h3>
+                  {changed.includes(k) && (
+                    <Text size="sm" c="teal">
+                      แก้ไขแล้ว
+                    </Text>
+                  )}
+                </Group>
+                <Chapter section={k} body={sections[k].trim()} />
+              </section>
+            ))}
+          </article>
+        </div>
+      </>
+    );
   return (
-    <Modal
-      opened
-      title={
-        discard
-          ? "ทิ้งสิ่งที่แก้ไขหรือไม่"
-          : review
-            ? "ตรวจแนวทางก่อนเผยแพร่"
-            : "แก้ไขแนวทางทีม"
-      }
-      onClose={discard ? () => warn(false) : cancel}
-      fullScreen={isMobile}
-      size={730}
-      centered
-      closeOnClickOutside={false}
-      closeButtonProps={{ "aria-label": "ปิดการแก้ไข" }}
-    >
-      {discard ? (
+    <>
+      <Header global>
+        {draft.value.base && (
+          <Button kind="quiet" disabled={busy} onClick={() => setDiscard(true)}>
+            ทิ้งร่าง
+          </Button>
+        )}
+        <Button
+          kind="primary"
+          disabled={disabled}
+          onClick={() => setReview(true)}
+        >
+          ตรวจฉบับก่อนเผยแพร่
+        </Button>
+      </Header>
+      <Article
+        section={section}
+        book={base}
+        status={
+          draft.value.base ? (
+            <Group
+              component="span"
+              gap={5}
+              className="draft-state"
+              role="status"
+            >
+              {draft.saved && <Check size={15} />}
+              {draft.saved ? "เก็บร่างในแท็บนี้แล้ว" : "ร่างยังไม่ได้เก็บในเบราว์เซอร์"}
+              {changed.length > 1 && " · " + changed.length + " หัวข้อ"}
+            </Group>
+          ) : (
+            <Group component="span" gap={6}>
+              <PencilLine size={14} />
+              คลิกที่ข้อความเพื่อแก้ไข
+            </Group>
+          )
+        }
+      >
+        {conflict}
+        {invalid && (
+          <Alert color="orange" role="alert" mb="md">
+            {chapters[invalid]} · {validation(sections[invalid])}
+            {invalid !== section && (
+              <Button onClick={() => patch({ tab: invalid })}>ไปยังหัวข้อนี้</Button>
+            )}
+          </Alert>
+        )}
+        <div className={"chapter-" + section}>
+          <Suspense
+            fallback={<Chapter section={section} body={sections[section]} />}
+          >
+            <ChapterEditor
+              key={[section, base.revision, reset].join(":")}
+              section={section}
+              role={d.context.title}
+              value={sections[section]}
+              onChange={update}
+            />
+          </Suspense>
+        </div>
+        {sections[section].length > 5500 && (
+          <Text size="sm" c="dimmed" ta="right">
+            {sections[section].length.toLocaleString("th-TH")} / 6,000
+          </Text>
+        )}
+      </Article>
+      <Modal
+        opened={discard}
+        onClose={() => setDiscard(false)}
+        centered
+        title="ทิ้งร่างแนวทางทีม"
+      >
         <Stack>
-          <Text>การเปลี่ยนแปลงครั้งนี้ยังไม่ได้เผยแพร่</Text>
+          <Text>การแก้ไขทุกหัวข้อในร่างนี้จะหายไป ฉบับที่ทีมอ่านอยู่จะคงเดิม</Text>
           <Group justify="end">
-            <Button onClick={() => warn(false)}>แก้ไขต่อ</Button>
-            <Button kind="danger" onClick={close}>
+            <Button data-autofocus onClick={() => setDiscard(false)}>
+              แก้ไขต่อ
+            </Button>
+            <Button kind="danger" onClick={clear}>
               ทิ้งการแก้ไข
             </Button>
           </Group>
         </Stack>
-      ) : (
-        <Stack gap="md">
-          {stale && (
-            <Alert color="orange" role="alert">
-              มีฉบับใหม่กว่าที่คุณเปิดไว้ คัดลอกส่วนที่ต้องการเก็บก่อนปิด แล้วแก้จากฉบับล่าสุด
-            </Alert>
-          )}
-          <Text size="sm">
-            เจ้าหน้าที่ทุกรุ่นรวมถึง BD จะอ่านทั้ง 5 หัวข้อและถาม Ask AI ได้หลังเผยแพร่
-            โปรดเว้นข้อมูลส่วนบุคคล ข้อมูลลับ และรายละเอียดงานรายคน
-          </Text>
-          {review ? (
-            <div className="knowledge-review">
-              {chapterKeys.map((k) => (
-                <section key={k}>
-                  <Group justify="space-between">
-                    <h3>{chapters[k]}</h3>
-                    {changed.includes(k) && (
-                      <Text size="sm" c="teal">
-                        แก้ไขแล้ว
-                      </Text>
-                    )}
-                  </Group>
-                  <Chapter section={k} body={draft[k]} />
-                </section>
-              ))}
-            </div>
-          ) : (
-            <>
-              <Tabs
-                active={section}
-                tabs={tabs}
-                onChange={(v) => select(v as KnowledgeSection)}
-              />
-              <Textarea
-                key={section}
-                label={chapters[section]}
-                description={
-                  section === "roles" || section === "process"
-                    ? "แยกบรรทัดตามหัวข้อ ใช้เครื่องหมาย — คั่นหัวข้อกับรายละเอียด"
-                    : undefined
-                }
-                maxLength={6000}
-                rows={isMobile ? 7 : 12}
-                value={draft[section]}
-                onChange={(e) =>
-                  change({ ...draft, [section]: e.currentTarget.value })
-                }
-                error={
-                  invalid === section
-                    ? "ใช้ข้อความธรรมดา 1–6,000 ตัวอักษร"
-                    : undefined
-                }
-              />
-              <Group justify="space-between">
-                <Text size="sm" c="dimmed">
-                  {invalid
-                    ? "ตรวจหัวข้อ " + chapters[invalid]
-                    : "แก้ไขแล้ว " + changed.length + " หัวข้อ"}
-                </Text>
-                <Text size="sm" c="dimmed">
-                  {draft[section].length.toLocaleString("th-TH")} / 6,000
-                </Text>
-              </Group>
-            </>
-          )}
-          <Group justify="end">
-            <Button
-              disabled={busy}
-              onClick={review ? () => show(false) : cancel}
-            >
-              {review ? "กลับไปแก้" : "ยกเลิก"}
-            </Button>
-            <Button
-              kind="primary"
-              disabled={
-                busy ||
-                stale ||
-                !!invalid ||
-                (!changed.length && base.revision > 0)
-              }
-              onClick={review ? publish : () => show(true)}
-            >
-              {busy
-                ? "กำลังเผยแพร่…"
-                : review
-                  ? "เผยแพร่ให้ทุกทีม"
-                  : "ตรวจฉบับก่อนเผยแพร่"}
-            </Button>
-          </Group>
-        </Stack>
-      )}
-    </Modal>
+      </Modal>
+    </>
   );
 }
 
 export default function Knowledge() {
-  const { d, q, go, patch, can, busy } = useOffice();
-  const [editing, setEditing] = useState(false);
+  const { d, q, can } = useOffice();
   const book = d.knowledge;
   if (!book)
     return (
@@ -229,112 +382,24 @@ export default function Knowledge() {
       </>
     );
   const section = chapterKeys.find((k) => k === q.tab) ?? "about";
-  const stats = courseProgress(d);
-  const owner = can("knowledge.publish");
+  if (can("knowledge.publish"))
+    return (
+      <Author
+        key={[d.context.id, d.context.grant, d.context.cohort].join(":")}
+        book={book}
+        section={section}
+      />
+    );
   return (
     <>
-      <Header global>
-        {owner && (
-          <Button
-            icon={FilePenLine}
-            onClick={() => setEditing(true)}
-            disabled={busy}
-          >
-            แก้ไขแนวทาง
-          </Button>
-        )}
-      </Header>
-      <Tabs tabs={tabs} active={section} onChange={(tab) => patch({ tab })} />
-      <div key={section} className="scroll-page">
-        <div className="knowledge-layout">
-          <article className="knowledge-article">
-            <h2>{chapters[section]}</h2>
-            <Group gap={7} className="knowledge-version">
-              {book.revision ? (
-                <>
-                  <History size={15} />
-                  ฉบับที่ {book.revision} · {book.updatedBy} ·{" "}
-                  {book.updatedAt && dateTime(book.updatedAt)} น.
-                </>
-              ) : (
-                <>
-                  <BookOpenText size={15} />
-                  ฉบับตัวอย่าง · รอ Root Admin เผยแพร่
-                </>
-              )}
-            </Group>
-            <Chapter section={section} body={book.sections[section]} />
-            {section === "about" && (
-              <Button
-                icon={ArrowUpRight}
-                onClick={() => patch({ tab: "direction" })}
-              >
-                อ่านทิศทางและเป้าหมาย
-              </Button>
-            )}
-            {section === "process" && d.context.pages.includes("work") && (
-              <Button icon={ArrowUpRight} onClick={() => go({ view: "work" })}>
-                ดูงานวันนี้
-              </Button>
-            )}
-          </article>
-          <aside className="knowledge-aside">
-            <section>
-              <h3>สถานะในรุ่นที่คุณดูได้</h3>
-              <div className="knowledge-stats">
-                {[
-                  [stats.active.length, "กำลังเปิด"],
-                  [stats.finished.length, "จบแล้ว"],
-                  [stats.planned.length, "เตรียมเปิด"],
-                ].map(([n, t]) => (
-                  <div key={t}>
-                    <strong>{n}</strong>
-                    {t}
-                  </div>
-                ))}
-              </div>
-              <p>{stats.scope}</p>
-              {d.overall && (
-                <>
-                  <div className="guide-count">
-                    <span>อนุมัติในรุ่นนี้</span>
-                    <strong>{d.cohort.count.toLocaleString("th-TH")} คน</strong>
-                  </div>
-                  <div className="guide-count">
-                    <span>สมาชิกไม่ซ้ำทุกรุ่นที่เห็น</span>
-                    <strong>
-                      {d.overall.people.toLocaleString("th-TH")} คน
-                    </strong>
-                  </div>
-                </>
-              )}
-              <Text c="dimmed" size="xs" mt={8}>
-                อัปเดต {dateTime(d.now)} น. เวลาไทย
-              </Text>
-            </section>
-            <section>
-              <h3>{d.context.title}</h3>
-              <p>{d.context.description}</p>
-              <Group wrap="nowrap" gap={6}>
-                <LockKeyhole size={14} />
-                <span>
-                  {owner
-                    ? "คุณเผยแพร่แนวทางให้ทุกรุ่นได้"
-                    : "คุณอ่านแนวทางได้ · Root Admin แก้ไขได้"}
-                </span>
-              </Group>
-            </section>
-          </aside>
-        </div>
-      </div>
-      {editing && owner && (
-        <KnowledgeEditor
-          key={d.context.grant}
-          initial={section}
-          book={book}
-          close={() => setEditing(false)}
-        />
-      )}
+      <Header global />
+      <Article
+        book={book}
+        section={section}
+        status={!book.revision && "· รอ Root Admin เผยแพร่"}
+      >
+        <Chapter section={section} body={book.sections[section]} />
+      </Article>
     </>
   );
 }
