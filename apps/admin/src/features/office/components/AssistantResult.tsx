@@ -13,15 +13,12 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import { canPlan, workForms, type WorkKind } from "@c2t/types/office-plans";
 import { ChevronRight, ArrowDownWideNarrow } from "lucide-react";
 import type { AssistantResult } from "@c2t/types/office";
-import { planFields } from "../lib/planFields";
 import { useOffice } from "../lib/context";
 
 type Row = AssistantResult["items"][number];
 type Binding = {
-  draft: (prompt: string) => void;
   answer: AssistantResult;
   model?: string;
   close: () => void;
@@ -122,7 +119,13 @@ function RecordLine({ row, comparison }: { row: Row; comparison: boolean }) {
       className="helper-row"
       onClick={() => {
         close();
-        go({ view, id: row.id, tab: row.tab, event: row.event });
+        go({
+          view,
+          id: row.id,
+          tab: row.tab,
+          event: row.event,
+          filter: row.filter,
+        });
       }}
     >
       {content}
@@ -191,91 +194,16 @@ const records = defineComponent({
   }),
   component: ({ props }) => <Records layout={props.layout} />,
 });
-const nextDrafts: Record<string, WorkKind[]> = {
-  my_tasks: ["task.assign", "task.progress"],
-  open_cases: ["case.create"],
-  team_workload: ["task.assign", "task.remind"],
-  attendance: ["attendance.mark", "poll.save"],
-  survey_responses: ["poll.remind", "poll.save"],
-  chat_summary: ["member.note", "task.assign"],
-  chat_waiting: ["member.note"],
-  active_deals: ["deal.work", "deal.income"],
-  crm_summary: ["member.note", "need.create"],
-  staff: ["staff.create"],
-  grades: ["score.save"],
-};
-function NextSteps() {
-  const { answer, draft } = useResult();
-  const { d, can } = useOffice();
-  const topic = answer.topic;
-  if (
-    !topic ||
-    topic === "my_scope" ||
-    (answer.overdueOnly && !answer.items.length)
-  )
-    return null;
-  const event =
-    topic === "next_events" &&
-    can("draft.save") &&
-    can("event.save") &&
-    d.cohort.state !== "alumni";
-  const suggestedKinds: WorkKind[] = answer.overdueOnly
-    ? [topic === "team_workload" ? "task.remind" : "task.progress"]
-    : (nextDrafts[topic] ?? []);
-  const kinds = suggestedKinds.filter(
-    (kind) =>
-      canPlan(d.context, kind) &&
-      !planFields(d, { kind, values: {} }).some(
-        (field) => field.options && !field.options.length && !field.optional,
-      ),
-  );
-  if (
-    !answer.overdueOnly &&
-    topic === "team_workload" &&
-    !kinds.length &&
-    !d.people.some((x) => x.status === "approved")
-  ) {
-    const next = d.people.some((x) => x.status === "pending")
-      ? "member.review"
-      : "member.add";
-    if (canPlan(d.context, next)) kinds.push(next);
-  }
-  const prompts = event
-    ? ["ร่างกิจกรรม"]
-    : kinds.map((k) => "ร่าง" + workForms[k].title);
-  if (!prompts.length) return null;
-  return (
-    <Group mt="md" gap="xs" className="ask-actions">
-      {prompts.map((label, i) => (
-        <Button
-          key={label}
-          variant="default"
-          onClick={() =>
-            draft(event ? label : "ร่าง " + workForms[kinds[i]!].title)
-          }
-        >
-          {label}
-        </Button>
-      ))}
-    </Group>
-  );
-}
-const actions = defineComponent({
-  name: "NextSteps",
-  description: "Permission-checked draft suggestions for this result",
-  props: z.object({}),
-  component: NextSteps,
-});
 const result = defineComponent({
   name: "Result",
   description: "One workspace answer",
   props: z.object({
-    blocks: z.array(z.union([summary.ref, records.ref, actions.ref])),
+    blocks: z.array(z.union([summary.ref, records.ref])),
   }),
   component: ({ props, renderNode }) => <>{renderNode(props.blocks)}</>,
 });
 const library = createLibrary({
-  components: [result, summary, records, actions],
+  components: [result, summary, records],
   root: "Result",
 });
 
@@ -289,11 +217,12 @@ export default function AssistantResponse(binding: Binding) {
     answer.layout === "schedule"
       ? answer.layout
       : "notes";
-  const response = answer.items.length
-    ? 'root = Result([intro, list, steps])\nintro = Summary()\nlist = Records("' +
-      layout +
-      '")\nsteps = NextSteps()'
-    : "root = Result([intro, steps])\nintro = Summary()\nsteps = NextSteps()";
+  const response =
+    !answer.conversation && answer.items.length
+      ? 'root = Result([intro, list])\nintro = Summary()\nlist = Records("' +
+        layout +
+        '")'
+      : "root = Result([intro])\nintro = Summary()";
   return (
     <Data.Provider value={binding}>
       <div data-openui={layout}>

@@ -590,6 +590,7 @@ export type AssistantResult = {
     event?: string;
     id?: string;
     tab?: string;
+    filter?: string;
   }[];
   localOnly?: boolean;
   plan?: import("./office-plans.js").WorkPlan;

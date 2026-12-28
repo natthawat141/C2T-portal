@@ -1,3 +1,4 @@
+import { current, here, type Screen } from "./assistant-screen.js";
 import { workRequest } from "./assistant-work.js";
 import type { OfficeData, AssistantResult, PageKey } from "@c2t/types/office";
 
@@ -56,6 +57,7 @@ export function waitingChatQuestion(text: string) {
 export function staffRequest(
   text: string,
   d: OfficeData,
+  screen?: Screen,
 ): AssistantResult | undefined {
   const s = text.trim();
   const { pages, actions } = d.context;
@@ -94,7 +96,7 @@ export function staffRequest(
     /ส่งต่อ.*BD/i.test(s) &&
     !/เขียน|ร่างข้อความ|พิมพ์?|ตอบ|ส่งข้อความ|ทัก|reply|chat/i.test(s);
   if ((!chat || existingConsent) && !remove) {
-    const plan = workRequest(s, d);
+    const plan = workRequest(s, d, screen);
     if (plan) return plan;
   }
   if (requested.some((r) => Number(r[1]) !== Number(d.cohort.number)))
@@ -202,7 +204,8 @@ export function staffRequest(
         e.checkin === "waiting" &&
         !e.shared &&
         !e.mirror &&
-        matches(e.title),
+        (matches(e.title) ||
+          (here.test(s) && e.id === current(d, screen).event?.id)),
     );
     return result("ร่างรอบเช็กชื่อ", "ตรวจนัดก่อนบันทึก", [], {
       kind,

@@ -2,6 +2,16 @@ import { advice, providerReads } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
 import { networkResponse, networkFollowUp } from "./network-search.js";
 import { networkQuestion } from "@c2t/types/network-search";
+import {
+  businessSummary,
+  dailyQuestion,
+  dealDetail,
+  selectedDeal,
+  here,
+  invitations,
+  invitationQuestion,
+  type Screen,
+} from "./assistant-screen.js";
 import { officialTopics } from "./rooms.js";
 import { staffRequest, waitingChatQuestion } from "./assistant-requests.js";
 import type { AssistantResult, OfficeData } from "@c2t/types/office";
@@ -31,6 +41,7 @@ const compact = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 220);
 // common Thai syllables can silently fetch a completely unrelated dataset.
 function match(text: string): Action | undefined {
   if (/ห้องทางการ|หัวข้อแชต|official topics/i.test(text)) return "official_topics";
+  if (invitationQuestion(text)) return "next_events";
   if (/CRM|สรุปงานดูแล|สรุปคำขอ/i.test(text)) return "crm_summary";
   if (waitingChatQuestion(text)) return "chat_waiting";
   if (/เคส|คำขอบริการ|รอความช่วยเหลือ|helpdesk|tickets?|\bcases?\b/i.test(text))
@@ -86,6 +97,7 @@ export async function assist(
   tool: Tool,
   input: {
     question?: string;
+    screen?: Screen;
     room?: string;
     previous?: Pick<AssistantResult, "topic" | "suggestDraft"> & {
       networkIds?: string[];
@@ -110,13 +122,24 @@ export async function assist(
     };
   if (
     tool === "ask_workspace" &&
-    /^(?:แล้ว|ช่วย|ดู|บอก|ขอ|สรุป|หน่อย|ตอนนี้|\s)*(?:วันนี้|พรุ่งนี้|today|tomorrow)(?:มี|เรา|ต้อง|ทำ|อะไร|งาน|บ้าง|ไหม|มั้ย|หรือเปล่า|ครับ|คะ|ค่ะ|ล่ะ|นะ|หน่อย|[?？\s])*$/i.test(
+    /^(?:โอเค|ขอบคุณ(?:มาก)?|เยี่ยม|ได้เลย|ขอบใจ|รับทราบ|thanks?|ok)(?:นะ|ครับ|ค่ะ|มาก|จ้า|[.!?\s])*$/i.test(
       question,
-    ) &&
-    !input.previous?.topic
+    )
+  )
+    return {
+      title: "",
+      summary: "ยินดีครับ",
+      items: [],
+      conversation: true,
+      localOnly: true,
+    };
+  if (
+    tool === "ask_workspace" &&
+    dailyQuestion(question) &&
+    !(input.previous?.topic && followable(question))
   ) {
     const scope = (
-      ["next_events", "my_tasks", "open_cases", "active_deals"] as const
+      ["my_tasks", "open_cases", "active_deals", "next_events"] as const
     ).filter(
       (name) =>
         available.some((t) => t.name === name) &&
@@ -124,16 +147,32 @@ export async function assist(
     );
     const results: AssistantResult[] = [];
     for (const name of scope)
-      results.push(await assist(c, d, name, { question }));
+      results.push(
+        await assist(c, d, name, {
+          question: /พรุ่งนี้|tomorrow/i.test(question) ? "พรุ่งนี้" : "วันนี้",
+        }),
+      );
     const day = /พรุ่งนี้|tomorrow/i.test(question) ? "พรุ่งนี้" : "วันนี้";
+    const relevant = results.filter((r) => r.items.length);
     return {
       title: "ภาพรวม" + day,
       sources: scope,
-      summary: results.length
-        ? results.map((r) => r.summary).join("\n")
-        : "ยังไม่มีตารางหรืองานที่เปิดดูได้ในสิทธิ์นี้",
-      items: results.flatMap((r) => r.items.slice(0, 3)),
-      layout: "queue",
+      summary: !results.length
+        ? "สิทธิ์นี้ยังไม่มีตารางหรืองานส่วนตัวให้ตรวจครับ"
+        : relevant.length
+          ? relevant
+              .map((r) =>
+                [
+                  r.summary,
+                  ...r.items
+                    .slice(0, 3)
+                    .map((i) => "• " + i.label + " · " + i.detail),
+                ].join("\n"),
+              )
+              .join("\n\n")
+          : day + "ยังไม่มีรายการถึงกำหนดในงานที่คุณดูได้ครับ",
+      items: relevant.flatMap((r) => r.items.slice(0, 3)),
+      conversation: true,
       localOnly: true,
     };
   }
@@ -171,8 +210,50 @@ export async function assist(
     ) {
       return staffRequest("ร่าง " + workForms[suggested].title, d)!;
     }
-    const request = staffRequest(question, d);
+    const request = staffRequest(question, d, input.screen);
     if (request) return request;
+    if (
+      /^(?:ช่วย|ขอ|รบกวน|\s)*(?:เปิดหน้า|เปิดดู|ไปหน้า|เปิด)\s*ดีล/.test(question) &&
+      available.some((t) => t.name === "active_deals")
+    ) {
+      const deal = selectedDeal(question, d, input.screen);
+      if (
+        deal ||
+        /^(?:ช่วย|ขอ|รบกวน|\s)*(?:เปิดหน้า|เปิดดู|ไปหน้า|เปิด)\s*ดีล(?:ธุรกิจ|ทั้งหมด|ให้หน่อย|หน่อย|ที|ครับ|ค่ะ|\s)*$/.test(
+          question,
+        )
+      )
+        return {
+          localOnly: true,
+          title: "",
+          summary: "เลือกเปิดรายการได้เลยครับ",
+          items: [
+            {
+              view: "deals",
+              id: deal?.id,
+              label: deal?.topic ?? "ดีลธุรกิจ",
+              detail: deal?.name ?? "รายการที่คุณมีสิทธิ์ดู",
+            },
+          ],
+        };
+      return {
+        localOnly: true,
+        title: "",
+        summary: "ยังระบุดีลเดียวไม่ได้ครับ ลองบอกชื่อดีลหรือชื่อสมาชิกอีกครั้ง",
+        items: [],
+        conversation: true,
+      };
+    }
+    const business = businessSummary(d, question);
+    if (business) return business;
+    if (
+      available.some((t) => t.name === "active_deals") &&
+      (/ดีล|deal/i.test(question) ||
+        (here.test(question) && input.screen?.view === "deals"))
+    ) {
+      const detail = dealDetail(question, d, input.screen);
+      if (detail) return detail;
+    }
   }
   const last = previous?.topic;
   const repeat =
@@ -418,6 +499,21 @@ export async function assist(
       ];
       const selected = lateOnly ? overdue : open;
       if (action === "team_workload") {
+        if (overdue.length)
+          return summary(
+            text,
+            selected.map((t) => ({
+              label: (t.assignee || "รอมอบหมาย") + " · " + t.subject,
+              detail:
+                t.name +
+                " · " +
+                date(t.due) +
+                (t.due < d.now ? " · เกินนัด" : ""),
+              view: "tasks",
+              id: t.id,
+            })),
+            counts,
+          );
         const totals = new Map<
           string,
           { label: string; count: number; late: number }
@@ -494,6 +590,11 @@ export async function assist(
           (t) => t.state === "published" && t.ends > d.now && sameDay(t.starts),
         )
         .sort((x, y) => x.starts.localeCompare(y.starts));
+      if (
+        invitationQuestion(question) &&
+        d.context.pages.includes("invitations")
+      )
+        return invitations(d, rows, question, input.screen);
       return summary(
         when +
           "กำลังจัดและกำลังจะมาถึง " +
@@ -640,6 +741,7 @@ export async function assist(
     case "active_deals": {
       const rows = d.deals.filter(
         (t) =>
+          !t.paused &&
           !["won", "lost", "withdrawn", "closed"].includes(t.stage) &&
           (day === undefined || (!!t.due && sameDay(t.due))),
       );
@@ -650,7 +752,9 @@ export async function assist(
           (day === undefined ? " ดีลที่ยังเปิดอยู่" : " ดีลที่ถึงกำหนดติดตาม"),
         rows.map((t) => ({
           label: t.topic,
-          detail: t.next || "รอระบุขั้นตอนต่อไป",
+          detail: [t.name, t.next || "รอระบุขั้นตอนต่อไป", t.due && date(t.due)]
+            .filter(Boolean)
+            .join(" · "),
           view: "deals",
           id: t.id,
         })),

@@ -1,3 +1,5 @@
+import { defaultDealNote } from "@c2t/types/office-language";
+import { createPortal } from "react-dom";
 import { useState } from "react";
 import {
   Checkbox,
@@ -10,7 +12,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { ArrowLeft, Ellipsis } from "lucide-react";
+import { ArrowLeft, Ellipsis, Check, ArrowRight } from "lucide-react";
 import {
   workForms,
   recordedConsent,
@@ -19,7 +21,7 @@ import {
   type WorkPlan,
 } from "@c2t/types/office-plans";
 import type { AssistantTurn } from "@c2t/types/office";
-import { useOffice } from "../lib/context";
+import { useOffice, label as statusLabel } from "../lib/context";
 import { describeField, planFields, validatePlan } from "../lib/planFields";
 import { FieldControl } from "./Controls";
 
@@ -29,12 +31,14 @@ export type ActivePlan = WorkPlan & {
   version: number;
 };
 export function WorkEditor({
+  actions,
   plan,
   thread,
   change,
   done,
   back,
 }: {
+  actions: HTMLElement | null;
   plan: ActivePlan;
   thread?: string;
   change: (v: ActivePlan) => void;
@@ -69,38 +73,64 @@ export function WorkEditor({
         ? "เผยแพร่การแก้ไขรุ่น "
         : form.verb + " ") + (v.number || d.cohort.number)
     : form.verb;
+  const deal = d.deals.find((r) => r.id === v.deal);
+  const closing = ["won", "lost"].includes(String(v.stage));
+  const member = d.people.find((r) => r.id === v.person);
   const summary =
-    kind === "course.update"
-      ? "ปรับรุ่นเดิมโดยเก็บรายชื่อและประวัติไว้ครบ"
-      : kind === "event.change"
-        ? "ผู้ได้รับเชิญจะเห็นกำหนดการใหม่ แบบสำรวจที่เปิดอยู่ของกิจกรรมนี้จะพักรับคำตอบ"
-        : kind === "member.edit"
-          ? "ชื่อและข้อมูลติดต่อของสมาชิกจะเปลี่ยนในทุกรุ่น"
-          : kind === "score.save"
-            ? "บันทึกคะแนนตามที่ผู้บริหารกำหนด สมาชิกจะเห็นหลังประกาศตามนโยบายของรุ่น"
-            : kind === "course.create"
-              ? "เปิดเป็นรุ่นใหม่แยกจากรุ่นปัจจุบัน ไม่คัดลอกสมาชิกหรือกิจกรรม"
-              : kind === "member.access"
-                ? "บันทึกว่าเจ้าหน้าที่แจ้งแล้ว ระบบไม่ส่งข้อความ"
-                : kind === "deal.income"
-                  ? "ใช้หลักฐานเงินเข้าจริงของ C2T ตรวจยอดเดิมก่อนยืนยัน"
-                  : kind === "need.refer"
-                    ? "ส่งเฉพาะขอบเขตและผู้รับที่สมาชิกอนุญาต"
-                    : kind === "group.publish"
-                      ? "ประกาศกลุ่มปัจจุบันให้ผู้เรียนที่จัดกลุ่มแล้ว " +
-                        d.people.filter((m) => m.status === "approved").length +
-                        " คน"
-                      : kind === "score.release"
-                        ? "ผู้เรียนจะเห็นคะแนนที่ประกาศแล้วของตัวเอง"
-                        : kind === "staff.create"
-                          ? "ตรวจบัญชีและสิทธิ์ก่อนเปิดให้เข้าถึงข้อมูล"
-                          : "ตรวจรายละเอียดก่อนยืนยัน ระบบยังไม่ได้ทำรายการ";
+    kind === "deal.work"
+      ? !deal
+        ? "ยังระบุดีลไม่ได้ครับ พิมพ์ชื่อสมาชิกหรือเลือกดีลด้านล่าง"
+        : !v.stage
+          ? "เลือกผลการติดตามก่อนตรวจร่างครับ"
+          : !review
+            ? deal.name + " · สถานะปัจจุบัน " + statusLabel(deal.stage)
+            : closing
+              ? "เมื่อยืนยัน ระบบจะปิดคำขอ แจ้งสมาชิกใน Portal และให้ RM เห็นผลการติดตาม มูลค่าดีลจะไม่ถูกนับเป็นรายรับจริง"
+              : "RM จะเห็นผลการติดตาม ดีลยังเปิดอยู่"
+      : kind === "course.update"
+        ? "ปรับรุ่นเดิมโดยเก็บรายชื่อและประวัติไว้ครบ"
+        : kind === "event.change"
+          ? "ผู้ได้รับเชิญจะเห็นกำหนดการใหม่ แบบสำรวจที่เปิดอยู่ของกิจกรรมนี้จะพักรับคำตอบ"
+          : kind === "member.edit"
+            ? "ชื่อและข้อมูลติดต่อของสมาชิกจะเปลี่ยนในทุกรุ่น"
+            : kind === "score.save"
+              ? "บันทึกคะแนนตามที่ผู้บริหารกำหนด สมาชิกจะเห็นหลังประกาศตามนโยบายของรุ่น"
+              : kind === "course.create"
+                ? "เปิดเป็นรุ่นใหม่แยกจากรุ่นปัจจุบัน ไม่คัดลอกสมาชิกหรือกิจกรรม"
+                : kind === "member.access"
+                  ? "บันทึกว่าเจ้าหน้าที่แจ้งแล้ว ระบบไม่ส่งข้อความ"
+                  : kind === "deal.income"
+                    ? "ใช้หลักฐานเงินเข้าจริงของ C2T ตรวจยอดเดิมก่อนยืนยัน"
+                    : kind === "need.refer"
+                      ? "ส่งเฉพาะขอบเขตและผู้รับที่สมาชิกอนุญาต"
+                      : kind === "group.publish"
+                        ? "ประกาศกลุ่มปัจจุบันให้ผู้เรียนที่จัดกลุ่มแล้ว " +
+                          d.people.filter((m) => m.status === "approved")
+                            .length +
+                          " คน"
+                        : kind === "score.release"
+                          ? "ผู้เรียนจะเห็นคะแนนที่ประกาศแล้วของตัวเอง"
+                          : kind === "staff.create"
+                            ? "ตรวจบัญชีและสิทธิ์ก่อนเปิดให้เข้าถึงข้อมูล"
+                            : "ตรวจรายละเอียดก่อนยืนยัน ระบบยังไม่ได้ทำรายการ";
   const set = (key: string, value: unknown) => {
     fail("");
     const values = {
       ...v,
       [key]: Array.isArray(value) ? value.map(String) : String(value ?? ""),
     };
+    if (key === "deal" && v.deal && v.deal !== value) {
+      for (const key of [
+        "value",
+        "due",
+        "loss",
+        "stage",
+        "text",
+        "income",
+        "evidence",
+      ])
+        delete values[key];
+    }
     if (key === "via" && kind === "need.refer") {
       attest(false);
       delete values.need;
@@ -128,6 +158,12 @@ export function WorkEditor({
     }
     if (key === "event" && fields.some((f) => f.key === "ids")) values.ids = [];
     if (key === "event" && kind === "score.save") values.person = "";
+    if (
+      key === "stage" &&
+      value !== v.stage &&
+      (!v.text || v.text === defaultDealNote(String(v.stage)))
+    )
+      values.text = defaultDealNote(String(value));
     if (key === "stage" && ["won", "lost"].includes(String(value)))
       delete values.due;
     if (key === "stage" && value !== "lost") delete values.loss;
@@ -169,7 +205,18 @@ export function WorkEditor({
         version,
       );
       if (!result) return fail("ยังยืนยันไม่ได้ ตรวจข้อมูลล่าสุดและสิทธิ์ก่อนลองใหม่");
-      done(result.message, result.assistantTurn);
+      done(
+        kind === "deal.work" && deal
+          ? result.message +
+              " · " +
+              deal.name +
+              " · " +
+              show("stage") +
+              (v.value ? " · " + show("value") + " บาท" : "") +
+              (closing ? "\nบันทึกการแจ้งเตือนสมาชิกใน Portal แล้ว" : "")
+          : result.message,
+        result.assistantTurn,
+      );
     }
   }
   function editField(key: string) {
@@ -178,7 +225,7 @@ export function WorkEditor({
       const input = document.querySelector<HTMLElement>(
         '.ask-work [data-ask-field="' +
           key +
-          '"] :is(input:not([type=hidden]),button)',
+          '"] :is(input:not([type=hidden]),textarea,button)',
       );
       input?.focus();
       input?.scrollIntoView({ block: "nearest" });
@@ -188,6 +235,16 @@ export function WorkEditor({
     const f = fields.find((field) => field.key === key);
     return f ? describeField(f, v) : "—";
   };
+  const changes: Record<string, string | undefined> =
+    kind === "member.edit" && member
+      ? {
+          name: member.name,
+          company: member.company,
+          contact: member.contact,
+          hours: member.hours,
+          language: member.language,
+        }
+      : {};
   const courseNumber = v.number || d.cohort.number;
   return (
     <Stack gap="sm" className="proposal-form">
@@ -230,7 +287,7 @@ export function WorkEditor({
           : form.title}
         {course ? " " + (v.number || d.cohort.number) : ""}
       </h3>
-      {!course || !review ? (
+      {(!course || !review) && !(review && kind === "deal.work" && deal) ? (
         <Text size="sm" c="dimmed">
           {summary}
         </Text>
@@ -248,7 +305,52 @@ export function WorkEditor({
         <>
           {review ? (
             <Stack gap="xs">
-              {course ? (
+              {kind === "deal.work" && deal ? (
+                <div className="ask-deal">
+                  <strong>{deal.name}</strong>
+                  <Text size="sm" c="dimmed">
+                    {deal.topic}
+                  </Text>
+                  <Group gap="xs" className="ask-transition">
+                    <span>{statusLabel(deal.stage)}</span>
+                    <ArrowRight size={16} aria-label="เปลี่ยนเป็น" />
+                    <strong data-stage={v.stage}>{show("stage")}</strong>
+                  </Group>
+                  <dl>
+                    <div>
+                      <dt>มูลค่าดีล</dt>
+                      <dd>
+                        {deal.value !== undefined &&
+                          String(deal.value) !== v.value && (
+                            <span>{deal.value.toLocaleString("th-TH")} → </span>
+                          )}
+                        {v.value
+                          ? show("value") + " บาท"
+                          : v.stage !== "won" && deal.value !== undefined
+                            ? deal.value.toLocaleString("th-TH") + " บาท"
+                            : "ไม่ระบุ"}
+                      </dd>
+                    </div>
+                    {v.stage === "lost" && (
+                      <div>
+                        <dt>เหตุผล</dt>
+                        <dd>{show("loss")}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>ผลการคุย</dt>
+                      <dd>{show("text")}</dd>
+                    </div>
+                    {!closing && (
+                      <div>
+                        <dt>นัดติดตาม</dt>
+                        <dd>{show("due")}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <Text size="sm">{summary}</Text>
+                </div>
+              ) : course ? (
                 <div className="ask-course">
                   <div className="ask-course-name">
                     <div>
@@ -283,26 +385,40 @@ export function WorkEditor({
                 </div>
               ) : (
                 <div className="ask-fields">
-                  {fields.map((f) => (
-                    <div key={f.key} data-half={!!f.half}>
-                      <Text size="sm" c="dimmed">
-                        {f.label}
-                        {Array.isArray(v[f.key])
-                          ? " · " + v[f.key].length + " รายการ"
-                          : ""}
-                      </Text>
-                      <Text
-                        size="sm"
-                        fw={500}
-                        style={{
-                          whiteSpace: "pre-wrap",
-                          overflowWrap: "anywhere",
-                        }}
-                      >
-                        {describeField(f, v)}
-                      </Text>
-                    </div>
-                  ))}
+                  {fields
+                    .filter(
+                      (f) =>
+                        !(f.key in changes) ||
+                        (changes[f.key] ?? "") !== v[f.key],
+                    )
+                    .map((f) => (
+                      <div key={f.key} data-half={!!f.half}>
+                        <Text size="sm" c="dimmed">
+                          {f.label}
+                          {Array.isArray(v[f.key])
+                            ? " · " + v[f.key].length + " รายการ"
+                            : ""}
+                        </Text>
+                        <Text
+                          size="sm"
+                          fw={500}
+                          style={{
+                            whiteSpace: "pre-wrap",
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {f.key in changes && (
+                            <>
+                              {describeField(f, {
+                                [f.key]: changes[f.key] ?? "",
+                              })}{" "}
+                              →{" "}
+                            </>
+                          )}
+                          {describeField(f, v)}
+                        </Text>
+                      </div>
+                    ))}
                 </div>
               )}
               {offline && (
@@ -369,58 +485,66 @@ export function WorkEditor({
               {error}
             </Text>
           )}
-          {discarding ? (
-            <Group justify="flex-end" className="proposal-footer">
-              <Text size="sm" w="100%">
-                ทิ้งร่างนี้หรือไม่ ประวัติแชตจะยังอยู่
-              </Text>
-              <Button variant="default" onClick={() => drop(false)}>
-                เก็บไว้
-              </Button>
-              <Button
-                color="red"
-                loading={busy}
-                onClick={async () => {
-                  if (await run("plan.discard", ref)) back();
-                }}
-              >
-                ยืนยันทิ้งร่าง
-              </Button>
-            </Group>
-          ) : (
-            <Group gap="xs" justify="flex-end" className="proposal-footer">
-              {changed ? (
-                <Button onClick={edit}>ตรวจข้อมูลล่าสุด</Button>
-              ) : review ? (
-                <>
-                  <Button variant="default" onClick={edit} disabled={busy}>
-                    แก้ไขร่าง
+          {actions &&
+            createPortal(
+              discarding ? (
+                <Group justify="flex-end" className="proposal-footer">
+                  <Text size="sm" w="100%">
+                    ทิ้งร่างนี้หรือไม่ ประวัติแชตจะยังอยู่
+                  </Text>
+                  <Button variant="default" onClick={() => drop(false)}>
+                    เก็บไว้
                   </Button>
                   <Button
-                    disabled={!!missing || (offline && !allowed)}
+                    color="red"
                     loading={busy}
-                    onClick={() => void save(true)}
+                    onClick={async () => {
+                      if (await run("plan.discard", ref)) back();
+                    }}
                   >
-                    {label}
+                    ยืนยันทิ้งร่าง
                   </Button>
-                </>
+                </Group>
               ) : (
-                <>
-                  <Button
-                    variant="default"
-
-                    disabled={busy}
-                    onClick={() => change({ ...plan, review: true })}
-                  >
-                    ตรวจร่าง
-                  </Button>
-                  <Button loading={busy} onClick={() => void save()}>
-                    บันทึกร่าง
-                  </Button>
-                </>
-              )}
-            </Group>
-          )}
+                <Group gap="xs" justify="flex-end" className="proposal-footer">
+                  {changed ? (
+                    <Button onClick={edit}>ตรวจข้อมูลล่าสุด</Button>
+                  ) : review ? (
+                    <>
+                      <Button variant="default" onClick={edit} disabled={busy}>
+                        แก้ไขร่าง
+                      </Button>
+                      <Button
+                        className={course ? undefined : "ask-confirm"}
+                        leftSection={<Check size={16} aria-hidden />}
+                        disabled={!!missing || (offline && !allowed)}
+                        loading={busy}
+                        onClick={() => void save(true)}
+                      >
+                        {label}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="default"
+                        loading={busy}
+                        onClick={() => void save()}
+                      >
+                        บันทึกร่าง
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        onClick={() => change({ ...plan, review: true })}
+                      >
+                        ตรวจร่าง
+                      </Button>
+                    </>
+                  )}
+                </Group>
+              ),
+              actions,
+            )}
         </>
       )}
     </Stack>
@@ -434,6 +558,7 @@ export function WorkList({
   rows: SavedWork[];
   open: (r: SavedWork) => void;
 }) {
+  const { d } = useOffice();
   return (
     <>
       {rows.map((r) => (
@@ -442,7 +567,10 @@ export function WorkList({
             {workForms[r.kind].title} · ร่างส่วนตัว
           </Text>
           <Text fw={500}>
-            {r.values.course ||
+            {d.deals
+              .filter((t) => t.id === r.values.deal)
+              .map((t) => t.name + " · " + t.topic)[0] ||
+              r.values.course ||
               r.values.title ||
               r.values.name ||
               r.values.subject ||

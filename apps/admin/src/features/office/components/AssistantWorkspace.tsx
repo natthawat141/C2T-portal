@@ -1,3 +1,4 @@
+import { requestsReview } from "@c2t/types/office-language";
 import {
   canPlan,
   draftOptions,
@@ -11,13 +12,14 @@ import { AdminSelect } from "@/components/ui/AdminSelect";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import {
   Group,
+  Popover,
   Text,
   Button as MantineButton,
   ActionIcon as MantineActionIcon,
   Textarea,
 } from "@mantine/core";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Info } from "lucide-react";
 import { DraftList, ProposalEditor, type Proposal } from "./AssistantDrafts";
 import { HistoryPanel, Transcript, Question } from "./AssistantHistory";
 import type {
@@ -78,6 +80,10 @@ export default function Workspace({
   const [turns, transcribe] = useState<AssistantTurn[]>([]);
   const last = turns.at(-1);
   const thread = last?.thread;
+  const [actions, mountActions] = useState<HTMLDivElement | null>(null);
+  const editEvent = useRef<
+    ((prompt: string) => (() => void) | undefined) | null
+  >(null);
   const latest = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const [plan, setPlan] = useState<ActivePlan>();
@@ -143,6 +149,14 @@ export default function Workspace({
     };
   }, [attempt]);
   useEffect(() => {
+    if (!tools.length || history) return;
+    const frame = requestAnimationFrame(() =>
+      composerInput.current?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [tools.length, history]);
+  const planKind = plan?.kind;
+  useEffect(() => {
     const box = scroll.current,
       target = latest.current;
     if (!box || !target || history) return;
@@ -150,6 +164,7 @@ export default function Workspace({
       box.scrollTop = target.offsetTop - 14;
     };
     position();
+    if (planKind || proposal) return;
     const observer = new ResizeObserver(position);
     observer.observe(target);
     return () => observer.disconnect();
@@ -158,8 +173,9 @@ export default function Workspace({
     error,
     list,
     proposal,
-    plan?.kind,
+    planKind,
     plan?.review,
+    publishing,
     filter,
     last,
     history,
@@ -203,12 +219,11 @@ export default function Workspace({
           }),
       });
       transcribe((prev) => [...prev, turn]);
+      ask("");
       if (apply) {
-        ask("");
         apply();
       } else {
         fail(turn.answer.summary);
-        if (step === "chat" || step === "help") ask("");
       }
     } catch (e) {
       fail(e instanceof Error ? e.message : "ยังไม่ได้บันทึกประวัติ ลองอีกครั้ง");
@@ -302,11 +317,7 @@ export default function Workspace({
         return follow("help", prompt);
       const chat = /แช็?[ตท]|chat|ตอบแทน|พิมพ์|ส่งข้อความ|reply|ทักหา/i.test(prompt);
       if (chat) return follow("chat", prompt);
-      if (
-        /^(?:ช่วย|ขอ|กรุณา|กด|ตกลง|โอเค|\s)*(?:เผยแพร่|เผยแผร่|เปิดรุ่น|เปิดรอบ|ยืนยัน|อนุมัติ|publish|approve|ตรวจร่าง|ประกาศเลย|ส่งเลย)/i.test(
-          prompt,
-        )
-      ) {
+      if (requestsReview(prompt)) {
         const cohortNo = prompt.match(/รุ่น\s*(?:ที่)?\s*(\d+)/)?.[1];
         if (
           cohortNo &&
@@ -319,7 +330,21 @@ export default function Workspace({
           else publishReview(true);
         });
       }
-      if (proposal) return follow("proposal", prompt);
+      if (
+        proposal &&
+        publishing &&
+        /^(?:กลับไป)?(?:แก้ไข|แก้|ปรับ)(?:ร่าง)?$/.test(prompt)
+      )
+        return follow("edit", prompt, () => publishReview(false));
+      if (proposal) {
+        const apply = editEvent.current?.(prompt);
+        if (apply)
+          return follow("revise", prompt, () => {
+            apply();
+            publishReview(false);
+          });
+        return follow("proposal", prompt);
+      }
     }
     if (plan) {
       if (
@@ -329,7 +354,7 @@ export default function Workspace({
           setPlan({ ...plan, review: false }),
         );
       }
-      const values = revisePlan(plan, prompt);
+      const values = revisePlan(plan, prompt, d);
       if (values) {
         return follow(
           "revise",
@@ -351,6 +376,16 @@ export default function Workspace({
         prompt,
       );
     const chat = name === "chat_summary" || selectedChat;
+    const previousEvent =
+      last?.answer.topic === "next_events" && last.answer.items.length === 1
+        ? (last.answer.items[0]?.event ?? last.answer.items[0]?.id)
+        : undefined;
+    const screen =
+      q.id && ["deals", "members", "tasks", "schedule"].includes(q.view)
+        ? { view: q.view, id: q.id }
+        : previousEvent && /ตอบรับ|ยังไม่ตอบ|ส่งไม่ถึง/.test(prompt)
+          ? { view: "schedule", id: previousEvent }
+          : undefined;
     sendPrompt(name === "ask_workspace" ? prompt : title);
     wait(name === "ask_workspace" ? title : "กำลังตรวจข้อมูล…");
     fail("");
@@ -362,7 +397,7 @@ export default function Workspace({
         chat
           ? { room: room?.id, ...(selectedChat && { question: prompt }) }
           : name === "ask_workspace"
-            ? { question: prompt, model: model || undefined }
+            ? { question: prompt, model: model || undefined, screen }
             : {},
         thread,
       );
@@ -400,7 +435,7 @@ export default function Workspace({
             ? result.notice + " · ใช้ข้อมูลที่แยกได้ในเครื่อง"
             : result.model
               ? "ร่างโดย " + modelLabels[result.model] + " · กรุณาตรวจความถูกต้อง"
-              : "เตรียมข้อมูลในระบบ",
+              : "",
         );
         prepare(result.proposal);
       } else update(result);
@@ -417,27 +452,17 @@ export default function Workspace({
       sendPrompt("");
     }
   }
-  const choices = tools.filter(
-    (t) => t.name !== "ask_workspace" && (t.name !== "chat_summary" || room),
-  );
-  const contextTool = room
-    ? "chat_summary"
-    : (
-        {
-          schedule: "next_events",
-          chats: "chat_waiting",
-          surveys: "survey_responses",
-          deals: "active_deals",
-          cases: "open_cases",
-          report: "attendance",
-          tasks: "my_tasks",
-          scores: "grades",
-          team: "team_workload",
-          staff: "staff",
-        } as Record<string, string>
-      )[q.view];
-  const pageTool = choices.find((t) => t.name === contextTool);
-  const chatTool = pageTool?.name === "chat_summary" ? pageTool : undefined;
+  const chatTool = room && tools.find((t) => t.name === "chat_summary");
+  const currentRecord =
+    q.view === "deals"
+      ? d.deals.find((t) => t.id === q.id)?.topic
+      : q.view === "members"
+        ? d.people.find((t) => t.id === q.id)?.name
+        : q.view === "schedule"
+          ? d.meetings.find((t) => t.id === q.id)?.title
+          : q.view === "tasks"
+            ? d.tasks.find((t) => t.id === q.id)?.subject
+            : undefined;
   const newThread =
     !turns.length &&
     !error &&
@@ -454,12 +479,12 @@ export default function Workspace({
     void run("ask_workspace", "กำลังเตรียมร่าง…", prompt);
   const shortcuts = (
     <Group gap="xs" justify="center" className="ask-tools">
-      {pageTool && (
+      {chatTool && (
         <MantineButton
           variant="default"
-          onClick={() => void run(pageTool.name, pageTool.title)}
+          onClick={() => void run(chatTool.name, chatTool.title)}
         >
-          {pageTool.title}
+          {chatTool.title}
         </MantineButton>
       )}
       {!!total && (
@@ -511,7 +536,7 @@ export default function Workspace({
           className="helper-prompt"
           data-autofocus
           autosize
-          minRows={newThread ? 2 : 1}
+          minRows={1}
           maxRows={4}
           readOnly={!tools.length || busy || !!pending}
           value={question}
@@ -522,9 +547,13 @@ export default function Workspace({
             !tools.length
               ? pending || error || "ยังไม่มีคำสั่งที่ใช้ได้"
               : plan
-                ? "ระบุสิ่งที่อยากแก้ในร่าง…"
+                ? plan.review
+                  ? "อยากแก้ข้อมูลส่วนไหน…"
+                  : "แก้ข้อมูล หรือพิมพ์ “บันทึกเลย”…"
                 : proposal
-                  ? "พิมพ์ “เผยแพร่” เพื่อตรวจร่าง…"
+                  ? publishing
+                    ? "ขอแก้ชื่อ เวลา หรือสถานที่…"
+                    : "ขอแก้รายละเอียด หรือพิมพ์ “ตรวจร่าง”…"
                   : list
                     ? "ระบุชื่อร่างที่ต้องการตรวจ…"
                     : newThread
@@ -545,29 +574,51 @@ export default function Workspace({
           }}
         />
         {!proposal && !plan && models?.length ? (
-          <AdminSelect
-            aria-label="โมเดลสำหรับคำถาม"
-            value={model}
-            disabled={!!pending}
-            onChange={(nextValue) => {
-              select(nextValue);
-              sessionStorage.setItem(preference, nextValue);
-            }}
-            data={[
-              ...models.map((id) => ({
-                value: id,
-                label: modelLabels[id] ?? id,
-              })),
-              { value: "", label: "ค้นในระบบเท่านั้น" },
-            ]}
-            className="compact-select helper-picker"
-            comboboxProps={{
-              position: "top-start",
-              width: 210,
-              offset: 6,
-              zIndex: 1200,
-            }}
-          />
+          <Group wrap="nowrap" gap={2} className="helper-model">
+            <AdminSelect
+              aria-label="โมเดลสำหรับคำถาม"
+              value={model}
+              disabled={!!pending}
+              onChange={(nextValue) => {
+                select(nextValue);
+                sessionStorage.setItem(preference, nextValue);
+              }}
+              data={[
+                ...models.map((id) => ({
+                  value: id,
+                  label: modelLabels[id] ?? id,
+                })),
+                { value: "", label: "ค้นในระบบเท่านั้น" },
+              ]}
+              className="compact-select helper-picker"
+              comboboxProps={{
+                position: "top-start",
+                width: 210,
+                offset: 6,
+                zIndex: 1200,
+              }}
+            />
+            {model && (
+              <Popover width={248} position="top" zIndex={1200} withArrow>
+                <Popover.Target>
+                  <MantineActionIcon
+                    variant="subtle"
+                    type="button"
+                    size={32}
+                    aria-label="ข้อมูลที่อาจส่งให้ OpenRouter"
+                  >
+                    <Info size={17} />
+                  </MantineActionIcon>
+                </Popover.Target>
+                <Popover.Dropdown>
+                  <Text size="sm">
+                    OpenRouter อาจได้รับคำถาม ประวัติที่ผ่านการกรอง และยอดรวม เลือก
+                    “ค้นในระบบเท่านั้น” เมื่อต้องใช้ข้อมูลติดต่อหรือบันทึกภายใน
+                  </Text>
+                </Popover.Dropdown>
+              </Popover>
+            )}
+          </Group>
         ) : null}
         <MantineActionIcon
           variant="filled"
@@ -579,14 +630,6 @@ export default function Workspace({
           <ArrowUp size={17} />
         </MantineActionIcon>
       </div>
-      {newThread && shortcuts}
-      <small>
-        {networkPage
-          ? "ค้นในระบบเท่านั้น · บันทึกประวัติและลบไม่ได้"
-          : !proposal && !plan && model
-            ? "OpenRouter อาจได้รับคำถาม ประวัติที่ผ่านการกรอง และยอดรวม กรุณาเว้นข้อมูลติดต่อและบันทึกภายใน"
-            : "บันทึกประวัติอัตโนมัติและลบไม่ได้"}
-      </small>
     </form>
   );
   const editing = !!(proposal || plan || list);
@@ -617,7 +660,6 @@ export default function Workspace({
               size="compact-sm"
               variant="subtle"
               disabled={!!pending || busy}
-
               onClick={() => freshChat()}
             >
               แชตใหม่
@@ -632,6 +674,12 @@ export default function Workspace({
         {newThread && (
           <div className="ask-intro">
             <h3>ให้ช่วยเรื่องไหนครับ</h3>
+            {currentRecord && (
+              <Text size="sm" c="dimmed">
+                กำลังดู {currentRecord}
+              </Text>
+            )}
+            {shortcuts}
             {chatTool && (
               <Text size="sm" c="dimmed">
                 สรุปห้องนี้ได้โดยไม่ตอบแทนคุณ
@@ -683,6 +731,7 @@ export default function Workspace({
                 <div inert={!!pending} className="ask-work">
                   {plan ? (
                     <WorkEditor
+                      actions={actions}
                       key={plan.kind}
                       thread={thread}
                       plan={plan}
@@ -709,14 +758,18 @@ export default function Workspace({
                         fail("");
                         ask("");
                         const view = workForms[plan.kind].view;
+                        const deal = d.deals.find(
+                          (r) => r.id === plan.values.deal,
+                        );
                         update({
                           title: "ยืนยันรายการแล้ว",
                           summary: message,
                           items: [
                             {
                               view,
-                              label: "เปิด" + links[view][0],
-                              detail: workForms[plan.kind].title,
+                              id: deal?.id,
+                              label: deal?.topic ?? "เปิด" + links[view][0],
+                              detail: deal?.name ?? workForms[plan.kind].title,
                             },
                           ],
                         });
@@ -725,8 +778,11 @@ export default function Workspace({
                   ) : proposal ? (
                     <ProposalEditor
                       key={candidate ?? proposal.id ?? proposal.kind}
+                      actions={actions}
+                      editEvent={editEvent}
                       preparationKey={candidate}
                       publishing={publishing}
+                      edit={() => publishReview(false)}
                       source={source}
                       proposal={proposal}
                       back={() => {
@@ -773,7 +829,6 @@ export default function Workspace({
                         answer.model ? modelLabels[answer.model] : undefined
                       }
                       close={close}
-                      draft={startDraft}
                     />
                   </Suspense>
                   {guide && suggestedTitle && (
@@ -799,6 +854,7 @@ export default function Workspace({
             </div>
           </div>
         </div>
+        <div ref={mountActions} className="ask-buttons" inert={!!pending} />
         {composer}
       </div>
     </>

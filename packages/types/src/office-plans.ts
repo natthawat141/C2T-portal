@@ -1,4 +1,4 @@
-import type { OfficeContext, PageKey } from "./office.js";
+import type { Deal, OfficeContext, PageKey } from "./office.js";
 
 // This is an allow-list of editable proposals, never an API supplied by a model.
 // Adding a command also requires an explicit payload builder in Workspace.
@@ -255,4 +255,17 @@ export function draftOptions(a: OfficeContext, state?: string) {
       (k) => canPlan(a, k) && (k !== "course.update" || state !== "alumni"),
     ),
   };
+}
+// Scope has already been projected by the server. Only assigned BD or
+// Root can update a live deal. Income and RM replies use separate grants.
+export function editableDeal(row: Deal, kind: WorkKind, actor: OfficeContext) {
+  if (row.paused || !canPlan(actor, kind)) return false;
+  if (kind === "deal.income") return row.stage === "won";
+  if (kind === "deal.more") return row.stage === "returned";
+  return (
+    kind === "deal.work" &&
+    !!row.owner &&
+    (actor.role === "X" || row.owner === actor.id) &&
+    !["won", "lost", "withdrawn", "returned", "closed"].includes(row.stage)
+  );
 }

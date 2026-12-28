@@ -637,6 +637,9 @@ export function FieldControl({
       <NumberInput
         {...props}
         role="spinbutton"
+        thousandSeparator={
+          ["value", "income"].includes(f.key) ? "," : undefined
+        }
         value={value}
         min={f.min}
         max={f.max}

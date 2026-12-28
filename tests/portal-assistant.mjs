@@ -236,10 +236,10 @@ export async function checkAssistant({ url, rootEmail, root, db }) {
     await button("ถามต่อในแชตนี้").click();
     await ask("ภาระงานของทีม");
     await pane.locator(".ask-counts").waitFor();
-    await button("ร่างเพิ่มสมาชิก").waitFor();
+    assert.equal(await button("ร่างเพิ่มสมาชิก").count(), 0);
     assert.equal(await button("ร่างขอความคืบหน้างาน").count(), 0);
     await shot("next-actions");
-    await button("ร่างเพิ่มสมาชิก").click();
+    await ask("ร่าง เพิ่มสมาชิก");
     await button("บันทึกร่าง").waitFor();
     await button("กลับไปถาม").click();
     await button("ประวัติแชต").click();

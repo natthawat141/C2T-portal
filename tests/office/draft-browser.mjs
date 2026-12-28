@@ -45,6 +45,28 @@ await sandbox(
       const footer = await button("บันทึกร่าง").boundingBox();
       assert(footer && footer.y + footer.height <= page.viewportSize().height);
       await shot("draft-event");
+      await panel.getByRole("combobox", { name: "ประเภท" }).click();
+      await page.getByRole("option", { name: "Networking" }).click();
+      await ask("เปลี่ยนสถานที่เป็น River Room A");
+      await page.waitForFunction(
+        () => document.querySelector(".helper-ask textarea")?.value === "",
+      );
+      assert.equal(
+        await panel.getByLabel("สถานที่และห้อง").inputValue(),
+        "River Room A",
+      );
+      await ask("เลื่อนเวลาเป็น 18:30–20:30");
+      await page.waitForFunction(
+        () => document.querySelector(".helper-ask textarea")?.value === "",
+      );
+      await ask("ตรวจร่าง");
+      const preview = panel.locator(".ask-event");
+      await preview.getByText("River Room A").waitFor();
+      await preview.getByText("Networking").waitFor();
+      await preview.getByText(/18:30.*20:30/).waitFor();
+      await shot("draft-event-review");
+      await click("แก้ไขร่าง");
+      await button("บันทึกร่าง").waitFor();
       await ask("เผยแพร่");
       await button("บันทึกร่างเพื่อตรวจผู้รับ").waitFor();
       assert(

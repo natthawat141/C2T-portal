@@ -576,6 +576,16 @@ const verifyAssistant = async (role) => {
             name: "โมเดลสำหรับคำถาม",
           });
           assert.equal(await picker.inputValue(), "Claude Haiku 5.5");
+          assert.equal(await panel.locator(".helper-ask small").count(), 0);
+          const info = panel.getByRole("button", {
+            name: "ข้อมูลที่อาจส่งให้ OpenRouter",
+          });
+          await info.click();
+          await page.getByText(/OpenRouter อาจได้รับคำถาม/).waitFor();
+          await info.click();
+          await page
+            .getByText(/OpenRouter อาจได้รับคำถาม/)
+            .waitFor({ state: "hidden" });
           const pick = async (label) => {
             await picker.click();
             await page
@@ -723,7 +733,8 @@ const verifyAssistant = async (role) => {
                   document.querySelector(".helper-ask textarea")?.value === "",
               );
             };
-            await panel.getByText(/ค้นในระบบเท่านั้น · บันทึกประวัติ/).waitFor();
+            await panel.locator(".helper-option").waitFor();
+            assert.equal(await panel.locator(".helper-ask small").count(), 0);
             assert.equal(await picker.count(), 0);
             const sent = page.waitForRequest(
               (request) =>

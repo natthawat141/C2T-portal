@@ -1,4 +1,12 @@
 import {
+  appointment,
+  baht,
+  dealStage,
+  digits,
+  defaultDealNote,
+} from "@c2t/types/office-language";
+import {
+  editableDeal,
   recordedConsent,
   teamTask,
   workForms,
@@ -75,15 +83,7 @@ export function planFields(d: OfficeData, plan: WorkPlan): Field[] {
             ? e.checkin === "closed"
             : e.state !== "draft"),
   );
-  const dealRows = d.deals.filter(
-    (r) =>
-      !r.paused &&
-      (kind === "deal.income"
-        ? r.stage === "won"
-        : kind === "deal.more"
-          ? r.stage === "returned"
-          : !["won", "lost", "withdrawn", "returned"].includes(r.stage)),
-  );
+  const dealRows = d.deals.filter((r) => editableDeal(r, kind, d.context));
   const tasks = d.tasks.filter((t) =>
     teamTask(kind)
       ? kind === "task.reopen"
@@ -311,6 +311,7 @@ export function planFields(d: OfficeData, plan: WorkPlan): Field[] {
       })),
     },
     stage: {
+      half: true,
       label: "ผลการติดตาม",
       type: "select",
       options: toOptions([
@@ -322,6 +323,7 @@ export function planFields(d: OfficeData, plan: WorkPlan): Field[] {
       ]),
     },
     value: {
+      half: true,
       label: "มูลค่าดีล (บาท)",
       type: "number",
       min: 0,
@@ -399,7 +401,11 @@ export function planFields(d: OfficeData, plan: WorkPlan): Field[] {
       ]),
     },
   };
-  return workForms[kind].keys
+  const order =
+    kind === "deal.work"
+      ? ["deal", "stage", "value", "loss", "text", "due"]
+      : workForms[kind].keys;
+  return order
     .filter(
       (k) =>
         !(
@@ -424,6 +430,8 @@ export function describeField(f: Field, v: WorkPlan["values"]) {
   if (!val || !val.length) return "—";
   if (Array.isArray(val))
     return val.map((x) => display(x, f.options)).join(", ");
+  if (f.key === "value" || f.key === "income")
+    return Number(val).toLocaleString("th-TH");
   if (f.type === "date") return fullDate(val);
   if (f.type === "time") return dateTime(val);
   return display(val, f.options);
@@ -481,15 +489,59 @@ export function validatePlan(plan: WorkPlan, fields: Field[], d: OfficeData) {
     return "ตรวจรุ่นที่ปิดแล้วในหน้าหลักสูตร";
 }
 
-// Only change editable fields. Recipients, permissions and target IDs must
-// be selected from the scoped controls, even after a follow-up question.
-export function revisePlan(plan: WorkPlan, prompt: string) {
+// Fill an empty deal only for a single editable match. Never change an
+// existing target, recipient or permission in a follow-up message.
+export function revisePlan(plan: WorkPlan, prompt: string, d: OfficeData) {
   const keys = workForms[plan.kind].keys;
-  const clean = prompt
+  const clean = digits(prompt)
     .trim()
     .replace(/(?:ให้หน่อย|หน่อย|ด้วยครับ|ครับ|ค่ะ|ด้วยค่ะ)$/, "")
     .trim();
   const edit = clean.replace(/^(?:ช่วย|กรุณา|แก้ไข|ปรับ|เปลี่ยน|กำหนด|แก้|\s)+/, "");
+  if (!/ไหม|หรือเปล่า|เท่าไร|เท่าไหร่|อย่า|ไม่ต้อง|ไม่เอา|[?？]/.test(clean)) {
+    const revised = { ...plan.values };
+    if (keys.includes("deal") && !revised.deal) {
+      const matches = d.deals.filter(
+        (t) =>
+          editableDeal(t, plan.kind, d.context) &&
+          [t.name, t.topic].some(
+            (label) =>
+              label && edit.toLowerCase().includes(label.toLowerCase()),
+          ),
+      );
+      if (matches.length === 1) revised.deal = matches[0]!.id;
+    }
+    const amount = baht(edit);
+    if (
+      amount !== undefined &&
+      (keys.includes("value") || keys.includes("income"))
+    ) {
+      if (!amount) return;
+      revised[keys.includes("income") ? "income" : "value"] = amount;
+    }
+    if (plan.kind === "deal.work" && !/^(?:รายละเอียด|บันทึก|ข้อความ)/.test(edit)) {
+      const stage = dealStage(edit);
+      if (stage !== undefined) {
+        revised.stage = stage;
+        if (["won", "lost"].includes(stage)) delete revised.due;
+        if (stage !== "lost") delete revised.loss;
+        if (
+          !revised.text ||
+          revised.text === defaultDealNote(String(plan.values.stage))
+        )
+          revised.text = defaultDealNote(stage);
+      }
+    }
+    if (
+      keys.includes("due") &&
+      !["won", "lost"].includes(String(revised.stage)) &&
+      /นัด|เลื่อน|กำหนด|พรุ่งนี้|มะรืน|วันนี้|เวลา|โมง|\d+:\d+/.test(edit)
+    ) {
+      const due = appointment(edit, d.now, String(revised.due || ""));
+      if (due) revised.due = due;
+    }
+    if (JSON.stringify(revised) !== JSON.stringify(plan.values)) return revised;
+  } else return;
   const count = /^(?:จำนวนรับ|รับ|ความจุ|จำนวน)?\s*(?:เป็น)?\s*(\d+)\s*คน$/.exec(
     edit,
   );

@@ -83,6 +83,12 @@ export async function serveMcp(
       name === "ask_workspace"
         ? z.strictObject({
             question: z.string().trim().min(1).max(2000),
+            screen: z
+              .strictObject({
+                view: z.enum(["deals", "members", "schedule", "tasks"]),
+                id: z.string().regex(/^[\w.:-]{1,100}$/),
+              })
+              .optional(),
             ...(remote ? { model: z.enum(models).optional() } : {}),
           })
         : name === "chat_summary"

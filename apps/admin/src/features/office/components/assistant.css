@@ -150,12 +150,11 @@
   flex: none;
 }
 .helper-layout[data-welcome] .helper-ask {
-  margin-bottom: auto;
   max-width: 690px;
   padding-top: 0;
 }
 .ask-intro {
-  margin: auto auto 20px;
+  margin: auto;
   padding: 18px var(--gutter) 0;
   color: var(--ink);
   text-align: center;
@@ -167,7 +166,7 @@
   margin: 0;
 }
 .ask-tools {
-  margin-block: 16px;
+  margin-block: 20px 12px;
 }
 .ask-history-row,
 .helper-row {
@@ -211,7 +210,8 @@ button.helper-row:hover,
   margin: 0 0 20px auto;
   border-radius: 18px;
   background: var(--wash);
-  line-height: 1.55;
+  color: var(--text);
+  line-height: 1.6;
   white-space: pre-wrap;
 }
 .ask-reply {
@@ -339,22 +339,27 @@ button.helper-row:hover,
   text-underline-offset: 4px;
 }
 .ask-course-note {
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 14px;
-  padding-top: 12px;
+  color: var(--text);
+  padding-top: 6px;
 }
-.proposal-form .proposal-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+.ask-buttons {
+  flex: none;
+  width: 100%;
+  max-width: var(--reading-width);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.ask-buttons:empty {
+  display: none;
+}
+.ask-buttons .proposal-footer {
   background: var(--paper);
   border-top: 1px solid var(--line);
-  padding-block: 13px max(14px, env(safe-area-inset-bottom));
+  padding-block: 11px 4px;
   flex-wrap: wrap;
 }
 .helper-scroll:has(.proposal-form) {
-  scroll-padding-bottom: 100px;
+  scroll-padding-block: 16px;
 }
 .helper-ask {
   padding-block: 8px max(12px, env(safe-area-inset-bottom));
@@ -363,11 +368,11 @@ button.helper-row:hover,
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 10px 11px 10px 16px;
+  padding: 8px 9px 8px 18px;
   border: 1px solid var(--border);
   background: var(--paper);
-  border-radius: 19px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
+  border-radius: 26px;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 6%);
 }
 .helper-ask > .ask-input:focus-within {
   border-color: var(--quiet);
@@ -390,8 +395,12 @@ button.helper-row:hover,
 .helper-ask > div:has(.helper-picker) .helper-prompt {
   flex: 1 0 100%;
 }
+.helper-model {
+  max-width: calc(100% - 48px);
+}
 .helper-picker {
-  width: min(180px, calc(100% - 48px));
+  min-width: 0;
+  width: 180px;
 }
 .helper-scroll .helper-notice,
 .ask-error {
@@ -411,17 +420,12 @@ button.helper-row:hover,
   font: inherit;
   resize: none;
 }
-.helper-ask small {
-  margin: 9px 2px 0;
-  font-size: 12px;
-  text-align: center;
-}
 .ask-pending {
   color: var(--muted);
   font-size: 14px;
 }
 .helper-layout
-  :is(.proposal-footer, .ask-tools, .ask-guide, .ask-actions)
+  :is(.proposal-footer, .ask-tools, .ask-guide)
   .mantine-Button-root {
   max-width: 100%;
   height: auto;
@@ -429,7 +433,7 @@ button.helper-row:hover,
   padding-block: 6px;
 }
 .helper-layout
-  :is(.proposal-footer, .ask-tools, .ask-guide, .ask-actions)
+  :is(.proposal-footer, .ask-tools, .ask-guide)
   .mantine-Button-label {
   white-space: normal;
   line-height: 1.5;
@@ -473,17 +477,16 @@ button.helper-row:hover,
   }
 }
 @container ai (max-width: 445px) {
-  .helper-layout .ask-guide,
-  .helper-layout .ask-actions {
+  .helper-layout .ask-guide {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .helper-layout :is(.ask-guide, .ask-actions) .mantine-Button-root {
+  .helper-layout .ask-guide .mantine-Button-root {
     padding-inline: 8px;
     min-height: 44px;
   }
-  :is(.ask-guide, .ask-actions) > button:only-of-type,
+  .ask-guide > button:only-of-type,
   .ask-guide:has(> button:nth-of-type(3)) > button:first-of-type {
     grid-column: 1 / -1;
   }
@@ -528,15 +531,11 @@ button.helper-row:hover,
   .helper-ask {
     padding-block: 4px max(6px, env(safe-area-inset-bottom));
   }
-  .helper-ask small {
-    margin-top: 5px;
-  }
   .ask-question {
     margin-bottom: 12px;
     padding-block: 7px;
   }
-  .proposal-form .proposal-footer {
-    position: static;
+  .ask-buttons .proposal-footer {
     padding-block: 10px;
   }
 }
@@ -581,4 +580,87 @@ button.helper-row:hover,
   .helper-panel .helper-resize {
     display: none;
   }
+}
+
+.helper-scope > div {
+  max-width: 100%;
+}
+.ask-intro {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ask-intro h3 + p {
+  margin-top: 8px;
+}
+.ask-answer p,
+.ask-earlier .ask-reply p {
+  font-size: 15px;
+  line-height: 1.75;
+}
+.ask-buttons .ask-confirm:not(:disabled):not([data-disabled]) {
+  --button-bg: var(--success);
+  --button-hover: color-mix(in srgb, var(--success) 90%, var(--ink));
+  --button-color: var(--paper);
+}
+.ask-work .proposal-form,
+.ask-deal {
+  padding: clamp(12px, 3.5cqi, 20px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.ask-work .proposal-form {
+  gap: 12px;
+}
+.ask-work .proposal-form:has(.ask-deal) {
+  padding: 0;
+  border: 0;
+}
+:is(.ask-deal, .ask-event) > strong {
+  font-size: 19px;
+  color: var(--ink);
+}
+.ask-transition {
+  margin-block: 16px;
+  font-size: 16px;
+}
+.ask-transition strong {
+  color: var(--ink);
+}
+.ask-transition [data-stage="won"] {
+  color: var(--success);
+}
+.ask-transition [data-stage="lost"] {
+  color: var(--danger);
+}
+:is(.ask-deal, .ask-event) dl {
+  margin-block: 0 14px;
+}
+:is(.ask-deal, .ask-event) dl div {
+  display: grid;
+  grid-template-columns: minmax(75px, 30%) 1fr;
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+:is(.ask-deal, .ask-event) dt,
+:is(.ask-deal, .ask-event) dd span {
+  color: var(--muted);
+}
+:is(.ask-deal, .ask-event) dd {
+  margin: 0;
+  white-space: pre-wrap;
+  font-weight: 530;
+}
+:is(.ask-deal, .ask-event) dd span {
+  font-weight: 400;
+}
+.ask-deal > p:last-child {
+  background: var(--wash);
+  padding: 12px;
+  border-radius: 12px;
+  line-height: 1.65;
+}
+.ask-current .ask-error {
+  background: var(--danger-soft);
+  color: var(--danger);
 }

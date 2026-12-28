@@ -172,7 +172,12 @@ export const api = {
   async assist(
     c: OfficeContext,
     name: string,
-    args: { question?: string; room?: string; model?: string },
+    args: {
+      question?: string;
+      room?: string;
+      model?: string;
+      screen?: { view: string; id: string };
+    },
     thread?: string,
   ) {
     const r = await rpc<{

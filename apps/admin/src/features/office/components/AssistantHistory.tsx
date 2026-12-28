@@ -57,7 +57,7 @@ export function Transcript({
                 {answer.notice}
               </Text>
             )}
-            {answer.items.length > 0 && (
+            {!answer.conversation && answer.items.length > 0 && (
               <Spoiler
                 maxHeight={0}
                 showLabel={"ดูรายละเอียด " + answer.items.length + " รายการ"}

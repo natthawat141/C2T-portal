@@ -1,4 +1,18 @@
 import {
+  appointment,
+  baht,
+  dealStage,
+  defaultDealNote,
+} from "@c2t/types/office-language";
+import {
+  current,
+  here,
+  selectedDeal,
+  dealQuestion,
+  type Screen,
+} from "./assistant-screen.js";
+import {
+  editableDeal,
   canPlan,
   workForms,
   workKinds,
@@ -26,13 +40,6 @@ const named = (s: string, rows: { id: string; name: string }[]) => {
   );
   return hits.length === 1 ? hits[0]!.id : "";
 };
-const amount = (s: string) =>
-  s
-    .match(
-      /(?:มูลค่า|จำนวนเงิน|ยอด(?:เงิน)?|รับเงิน|รับจริง|รายรับ|ราคา)\s*([\d,]+)/,
-    )?.[1]
-    ?.replaceAll(",", "") ??
-  s.match(/([\d,]+)\s*บาท/)?.[1]?.replaceAll(",", "");
 function dates(text: string) {
   return Array.from(
     text.matchAll(/\b(\d{4})-(\d\d?)-(\d\d?)\b|\b(\d\d?)\/(\d\d?)\/(\d{4})\b/g),
@@ -54,7 +61,14 @@ const later = (now: string, days: number) =>
   new Date(Date.parse(now) + days * 86400000).toISOString();
 function intent(s: string): WorkKind | undefined {
   if (
-    /(?:แก้ไข|แก้|เปลี่ยน|ปรับ)(?:ข้อมูล|ชื่อ|เบอร์|อีเมล|ทะเบียน)(?:สมาชิก|ผู้เรียน)/.test(s)
+    /ปิดดีล|ดีลนี้|สถานะดีล/.test(s) &&
+    !/รับเงินจริง|รายรับ|ส่งต่อ|ส่งให้|ข้อมูลเพิ่ม.*BD/i.test(s)
+  )
+    return "deal.work";
+  if (
+    /(?:แก้ไข|แก้|เปลี่ยน|ปรับ)(?:ข้อมูล|ชื่อ|เบอร์|อีเมล|ทะเบียน)(?:สมาชิก|ผู้เรียน|ของ)/.test(
+      s,
+    )
   )
     return "member.edit";
   if (/(?:เตือน|ทวง).*?(?:แบบสำรวจ|แบบสอบถาม|คนที่ยังไม่ตอบ)/.test(s))
@@ -158,6 +172,7 @@ const noAccess = () =>
 export function workRequest(
   raw: string,
   d: OfficeData,
+  screen?: Screen,
 ): AssistantResult | undefined {
   const s = clean(
     clean(
@@ -167,7 +182,8 @@ export function workRequest(
         .replace(/^(?:ช่วย|ขอ)?\s*ทำ\s*(?:คอร์ส|รุ่น)/, "สร้างรุ่น"),
     ),
   );
-  const current = d.cohort;
+  const focus = current(d, screen);
+  const cohort = d.cohort;
   const numbers = Array.from(
     s.matchAll(/(?:รุ่น\s*(?:ที่)?|cohort)\s*#?\s*(\d+)/gi),
     (m) => Number(m[1]),
@@ -183,16 +199,27 @@ export function workRequest(
     )
   )
     return;
-  const make = prepare.test(s),
+  if (dealQuestion(s) || /(?:กี่ดีล|จำนวนดีล|กี่บาท|ปิดไปกี่|ยังเปิดอยู่ไหม)/.test(s))
+    return;
+  if (
+    /^(?:ช่วย|ขอ|รบกวน|\s)*(?:เปิด(?:หน้า|ดู|รายการ)?|ไป(?:ที่)?หน้า|ดู|หา|ค้นหา)\s*ดีล/.test(
+      s,
+    ) &&
+    !/ร่าง|แก้|บันทึก|เปลี่ยน|ปิดดีล/.test(s)
+  )
+    return;
+  const make = prepare.test(s) || /ดีลนี้.*(?:สำเร็จ|เจรจา|ชนะ|แพ้)/.test(s),
     publish = publishIntent.test(s);
   const menu = workKinds.find((k) => s === "ร่าง " + workForms[k].title);
   let kind = menu ?? intent(s);
+  if (!kind && focus.deal && here.test(s) && /ปิด|เจรจา|มูลค่า|สถานะ/.test(s))
+    kind = "deal.work";
   if (!make && !publish && !menu && !/ร่างของฉัน|ดูร่าง/.test(s)) return;
   if (new Set(numbers).size > 1)
     return reply("เลือกรุ่นเดียว", "เตรียมทีละรุ่นเพื่อให้ตรวจรายชื่อและกำหนดการได้ถูกต้อง");
   const drafts = d.workDrafts ?? [];
   const courseKind = kind === "course.update" || kind === "course.create";
-  const foreign = requested !== undefined && requested !== current.number;
+  const foreign = requested !== undefined && requested !== cohort.number;
   if (
     foreign &&
     !courseKind &&
@@ -225,7 +252,7 @@ export function workRequest(
         (/รุ่นใหม่|รุ่นถัดไป|new cohort/i.test(s) || menu === "course.create"))
         ? "course.create"
         : "course.update";
-    if (kind === "course.update" && current.state === "alumni")
+    if (kind === "course.update" && cohort.state === "alumni")
       return reply("รุ่นนี้จบแล้ว", "ตรวจสถานะที่หน้าหลักสูตร หรือระบุเลขรุ่นใหม่ที่ต้องการสร้าง");
   }
   const review = /ดูร่าง|ร่างของฉัน|ร่างรอตรวจ/.test(s);
@@ -240,7 +267,7 @@ export function workRequest(
     .filter(
       (r) =>
         requested === undefined ||
-        Number(r.values.number ?? current.number) === requested,
+        Number(r.values.number ?? cohort.number) === requested,
     );
   const namedDrafts = matching.filter((r) =>
     ["course", "label", "title", "subject", "name"].some(
@@ -292,20 +319,26 @@ export function workRequest(
     requested ??
     (kind === "course.create"
       ? Math.max(...d.courses.map((c) => c.number), 0) + 1
-      : current.number);
+      : cohort.number);
   const supplied = dates(s);
   const quotes = Array.from(s.matchAll(/["“]([^"”]+)["”]/g), (m) => m[1]!);
   const main =
     quotes[0] ??
     s
-      .split(/[:：]\s*/)
+      .split(/(?<!\d)[:：]\s*/)
       .at(1)
       ?.trim() ??
     "";
   const people = d.people.filter(
     (m) => m.status === (kind === "member.review" ? "pending" : "approved"),
   );
-  const target = named(s, people);
+  const target =
+    named(s, people) ||
+    (here.test(s) &&
+    !people.some((m) => s.includes(m.name)) &&
+    !/(?:คุณ|นาย|ของ|Mr\.)\s*[A-Za-zก-ฮ]/i.test(s)
+      ? (focus.member?.id ?? "")
+      : "");
   const all = /ทั้งรุ่น|ทั้งหมด|ทุกคน/.test(s);
   const selected = all ? people.map((x) => x.id) : target ? [target] : [];
   const who = named(
@@ -316,6 +349,8 @@ export function workRequest(
     s,
     d.meetings.map((m) => ({ id: m.id, name: m.title })),
   );
+  const selectedEvent =
+    event || (here.test(s) ? focus.event?.id : undefined) || "";
   const email = s.match(/[^\s"“”]+@[^\s"“”]+\.[^\s"“”]+/)?.[0] ?? "";
   const remaining = menu
     ? ""
@@ -340,10 +375,10 @@ export function workRequest(
     quotes[1] ??
     s.match(/(?:เนื้อหา|รายละเอียด|ข้อความ|สรุปว่า|ว่า)\s*[:：]?\s*(.+)/)?.[1] ??
     main;
-  const due = later(d.now, 1);
+  const due = appointment(s, d.now);
   if (workForms[kind].keys.includes("ids")) v.ids = selected;
   if (workForms[kind].keys.includes("person")) v.person = target;
-  if (workForms[kind].keys.includes("event")) v.event = event;
+  if (workForms[kind].keys.includes("event")) v.event = selectedEvent;
   if (workForms[kind].keys.includes("reason")) v.reason = note;
   if (workForms[kind].keys.includes("text")) v.text = note;
   if (workForms[kind].keys.includes("poll"))
@@ -352,15 +387,24 @@ export function workRequest(
       d.surveys.map((p) => ({ id: p.id, name: p.title })),
     );
   if (workForms[kind].keys.includes("task"))
-    v.task = named(
-      s,
-      d.tasks.map((t) => ({ id: t.id, name: t.subject })),
-    );
-  if (workForms[kind].keys.includes("deal"))
-    v.deal = named(
-      s,
-      d.deals.map((t) => ({ id: t.id, name: t.topic })),
-    );
+    v.task =
+      named(
+        s,
+        d.tasks.map((t) => ({ id: t.id, name: t.subject })),
+      ) ||
+      (here.test(s) ? focus.task?.id : undefined) ||
+      "";
+  const deal = kind.startsWith("deal.")
+    ? selectedDeal(s, d, screen)
+    : undefined;
+  if (workForms[kind].keys.includes("deal")) {
+    if (deal && !editableDeal(deal, kind, d.context))
+      return reply(
+        "ตรวจดีลอีกครั้ง",
+        "ดีลนี้ยังทำรายการที่ขอไม่ได้ ตรวจสถานะและผู้รับผิดชอบก่อนครับ",
+      );
+    v.deal = deal?.id ?? "";
+  }
   if (workForms[kind].keys.includes("need"))
     v.need = named(
       s,
@@ -389,30 +433,30 @@ export function workRequest(
         supplied[0] ??
         (offset !== undefined
           ? later(d.now, offset)
-          : same && current.starts
-            ? current.starts
+          : same && cohort.starts
+            ? cohort.starts
             : later(d.now, 7));
       const end =
         supplied[1] ??
-        (same && current.ends ? current.ends : start ? later(start, 112) : "");
+        (same && cohort.ends ? cohort.ends : start ? later(start, 112) : "");
       Object.assign(v, {
         course:
           name && !/^(และ|รุ่น|รุ่นใหม่)$/.test(name)
             ? /^c2t$/i.test(name)
               ? "C2T"
               : name
-            : current.course || "C2T",
+            : cohort.course || "C2T",
         label:
           s.match(
             /ชื่อรุ่น\s*[:：]?\s*([^,]+?)(?=\s*(?:เริ่ม|วันที่|รับ\s*\d|$))/,
           )?.[1] ??
-          (same ? current.label : name && !/^c2t$/i.test(name) ? name : "C2T"),
+          (same ? cohort.label : name && !/^c2t$/i.test(name) ? name : "C2T"),
         starts: start,
         ends: end,
         capacity:
           s.match(/(?:รับ|ความจุ|จำนวน)\s*(\d+)/)?.[1] ??
           s.match(/(\d+)\s*คน/)?.[1] ??
-          String(current.capacity || 100),
+          String(cohort.capacity || 100),
       });
       if (!same) v.number = String(number);
       break;
@@ -422,7 +466,7 @@ export function workRequest(
         ? "hidden"
         : /จบ|ครั้งเดียว/.test(s)
           ? "end"
-          : current.scoreMode || "during";
+          : cohort.scoreMode || "during";
       break;
     case "member.add":
     case "staff.create": {
@@ -457,16 +501,33 @@ export function workRequest(
       const m = people.find((x) => x.id === target);
       if (m)
         Object.assign(v, {
-          name: m.name,
-          contact: email || m.contact,
-          company: m.company,
+          name:
+            s
+              .match(
+                /(?:เปลี่ยนชื่อ|แก้ชื่อ|ชื่อใหม่)\s*(?:เป็น|คือ|[:：])\s*(.+?)(?=\s+(?:บริษัท|อีเมล|เบอร์)|$)/,
+              )?.[1]
+              ?.trim() || m.name,
+          contact:
+            email ||
+            s
+              .match(
+                /(?:โทร|เบอร์)(?:ศัพท์|ใหม่)?\s*(?:เป็น|คือ|[:：])?\s*(\+?\d[\d ()-]{7,})/,
+              )?.[1]
+              ?.trim() ||
+            m.contact,
+          company:
+            s
+              .match(
+                /บริษัท\s*(?:เป็น|ใหม่|คือ|[:：])\s*(.+?)(?=\s+(?:อีเมล|เบอร์)|$)/,
+              )?.[1]
+              ?.trim() || m.company,
           language: m.language,
           hours: m.hours,
         });
       break;
     }
     case "event.change": {
-      const e = d.meetings.find((t) => t.id === event);
+      const e = d.meetings.find((t) => t.id === selectedEvent);
       if (e)
         Object.assign(v, {
           starts: e.starts,
@@ -492,10 +553,10 @@ export function workRequest(
       break;
     case "task.move":
       v.owner = who;
-      v.due = due;
+      v.due = due ?? "";
       break;
     case "task.reopen":
-      v.due = due;
+      v.due = due ?? "";
       break;
     case "member.assign":
       v.owner = who;
@@ -511,11 +572,13 @@ export function workRequest(
       break;
     case "task.assign":
       v.owners = who ? [who] : [];
-      v.due = due;
-      v.subject = title;
+      v.due = due ?? "";
+      v.subject = title
+        .replace(/^(?:มอบหมายงานติดตาม|ให้)\s*(?:ให้)?\s*(?:RM\s*)?/i, "")
+        .trim();
       break;
     case "task.defer":
-      v.due = due;
+      v.due = due ?? "";
       v.waitingFor = "call";
       break;
     case "need.refer":
@@ -538,20 +601,26 @@ export function workRequest(
           .map((x) => ({ id: x.account, name: x.name })),
       );
       break;
-    case "deal.work":
-      v.stage = /ชนะ|ปิดสำเร็จ|ปิดได้|won/i.test(s)
-        ? "won"
-        : /แพ้|ไม่สำเร็จ|lost/i.test(s)
-          ? "lost"
-          : /เจรจา/.test(s)
-            ? "negotiating"
-            : /ข้อมูลเพิ่ม/.test(s)
-              ? "returned"
-              : "contacted";
-      v.value = amount(s) ?? "";
+    case "deal.work": {
+      const value = baht(s);
+      if (value === "")
+        return reply(
+          "ตรวจมูลค่าดีล",
+          "ระบุยอดเดียวเป็นจำนวนเต็มบาท เช่น 1,500,000 บาท หรือ 1.5 ล้านบาท แล้วลองสั่งอีกครั้งครับ",
+        );
+      v.stage = dealStage(s) ?? "";
+      v.value =
+        value ??
+        (deal?.value !== undefined && v.stage !== "won"
+          ? String(deal.value)
+          : "");
+      if (!["won", "lost"].includes(String(v.stage)))
+        v.due = due ?? deal?.due ?? "";
+      if (!note && v.stage) v.text = defaultDealNote(String(v.stage));
       break;
+    }
     case "deal.income":
-      v.income = amount(s) ?? "";
+      v.income = baht(s) ?? "";
       v.evidence = note;
       break;
     case "poll.save": {
@@ -578,7 +647,7 @@ export function workRequest(
       v.count = s.match(/(\d+)\s*กลุ่ม/)?.[1] || "1";
       v.limit =
         s.match(/(?:ละ|รับ)\s*(\d+)/)?.[1] ||
-        String(Math.ceil(current.capacity / Number(v.count)));
+        String(Math.ceil(cohort.capacity / Number(v.count)));
       break;
     case "group.place":
       v.group = named(s, d.teams);

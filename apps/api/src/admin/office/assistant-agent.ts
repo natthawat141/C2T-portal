@@ -231,7 +231,8 @@ export async function askOpenRouter(
         question,
       ));
   const choices = choicesFor(a, context.state)
-    .filter((c) => !advising || !!c.read)
+    // A resolved read or a greeting must never turn into a write proposal.
+    .filter((c) => !(advising || local.topic || local.conversation) || !!c.read)
     .filter((c) => !contentRequest || c.name === "prepare_program");
   const options = new Map(choices.map((c) => [c.name, c]));
   const tools = choices.map(toolFor);
