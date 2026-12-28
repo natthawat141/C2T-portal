@@ -923,7 +923,6 @@ export class OfficeController {
                   : null,
             },
           });
-        c.f.set("receipt", receiptKey, { hash: bodyKey, result });
         await c.f.save(
           tx,
           reconciled ||
@@ -944,6 +943,7 @@ export class OfficeController {
                 "room.read",
                 "room.mute",
               ].includes(action)),
+          { key: receiptKey, hash: bodyKey, result },
         );
         await c.sys.save(tx, false);
         return { ...result, version: c.f.version };

@@ -481,8 +481,25 @@ async function run() {
   };
   await one.post("deal.income", pay, 403);
   const token = randomUUID();
-  await root.post("deal.income", pay, undefined, token);
+  // Retries can arrive before the first response. All callers must observe
+  // the same commit even though their workspace version becomes stale.
+  const submittedVersion = (await root.load()).version;
+  const retries = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      root.post("deal.income", pay, undefined, token, submittedVersion),
+    ),
+  );
+  assert.equal(retries.filter((r) => r.duplicate).length, 5);
+  for (const reply of retries)
+    assert.equal(reply.version, submittedVersion + 1);
   assert((await root.post("deal.income", pay, undefined, token)).duplicate);
+  await root.post("deal.income", { ...pay, income: 1 }, 409, token);
+  const savedDeal = (await root.load()).deals.find((t) => t.id === deal);
+  assert.equal(savedDeal.receipts.length, 1);
+  assert.equal(savedDeal.income, pay.income);
+  console.log(
+    "Six simultaneous income submissions produced one receipt and five replays",
+  );
   await root.post("deal.income", pay, 409);
   await root.post("deal.income", {
     ...pay,
@@ -490,6 +507,9 @@ async function run() {
     income: 25000,
     evidence: "ยอดแก้ไขทดสอบ",
   });
+  const lateReplay = await root.post("deal.income", pay, undefined, token);
+  assert(lateReplay.duplicate);
+  assert.equal(lateReplay.version, retries[0].version);
   const report = await root.load();
   assert.equal(report.deals.find((t) => t.id === deal).receipts.length, 2);
   assert.equal(

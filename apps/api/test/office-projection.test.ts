@@ -90,6 +90,7 @@ test("a snapshot reconciles stale callbacks without writing or invalidating a co
   assert.equal((await write()).version, 2);
   const duplicate = await write();
   assert("duplicate" in duplicate && duplicate.duplicate);
+  assert.equal(duplicate.version, 2);
   const result = await Facts.load(db, "c1");
   assert.equal(result.version, 2);
   assert.equal(

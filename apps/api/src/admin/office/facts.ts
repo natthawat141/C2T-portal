@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { validGrant, type Tx } from "../policy.js";
 import type {
   Course,
+  CommandResponse,
   Invite,
   Meeting,
   Need,
@@ -167,8 +168,19 @@ export class Facts {
   get version() {
     return this.get<number>("counter", "rev") ?? 0;
   }
-  async save(tx: Tx, bump = true) {
+  async save(
+    tx: Tx,
+    bump = true,
+    receipt?: { key: string; hash: string; result: CommandResponse },
+  ) {
     if (bump) this.set("counter", "rev", this.version + 1);
+    // A retried command must report the revision it actually committed,
+    // even after subsequent writes have advanced the workspace.
+    if (receipt)
+      this.set("receipt", receipt.key, {
+        hash: receipt.hash,
+        result: { ...receipt.result, version: this.version },
+      });
     if (portalDb()) {
       const batch = [];
       for (const { kind, item, value } of this.dirty.values()) {
