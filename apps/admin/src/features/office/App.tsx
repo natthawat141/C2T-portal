@@ -487,6 +487,14 @@ export default function App() {
         retry={() => void open()}
       />
     );
+  // Switching evidence inside the gradebook must keep filters, scroll and focus.
+  const matrix =
+    q.view === "scores" &&
+    d.gradebook &&
+    (q.tab === "matrix" || (!q.tab && !q.event));
+  const pageKey = matrix
+    ? [d.context.grant, q.view, "matrix"]
+    : [d.context.grant, q.view, q.event, q.tab];
   return (
     <Office.Provider
       value={{
@@ -553,7 +561,7 @@ export default function App() {
           )}
           {busy && <div className="saving" aria-label="กำลังบันทึก" />}
           {d.context.pages.includes(q.view) ? (
-            <Page key={[d.context.grant, q.view, q.event, q.tab].join(":")} />
+            <Page key={pageKey.join(":")} />
           ) : (
             <Empty
               title="ไม่มีสิทธิ์เปิดหน้านี้"

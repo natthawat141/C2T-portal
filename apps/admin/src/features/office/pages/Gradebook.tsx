@@ -1,13 +1,16 @@
 import { AdminSelect } from "@/components/ui/AdminSelect";
 import { Disclosure } from "@/components/ui/Disclosure";
 import {
-  TextInput,
+  Group,
+  Drawer,
+  Divider,
   Table as MantineTable,
   UnstyledButton,
   NumberInput,
   Anchor as MantineAnchor,
 } from "@mantine/core";
-import { useState } from "react";
+import { useElementSize } from "@mantine/hooks";
+import { useRef, useState } from "react";
 import {
   ClipboardCheck,
   Trophy,
@@ -16,7 +19,9 @@ import {
   Users,
   UsersRound,
   ChevronRight,
-  X,
+  FilePenLine,
+  Check,
+  TriangleAlert,
 } from "lucide-react";
 import type {
   Decision,
@@ -35,7 +40,8 @@ import {
   Header,
   Tabs,
   Empty,
-  IconButton,
+  Name,
+  SearchBox,
   DetailLine,
   PeopleList,
 } from "../components/Controls";
@@ -76,15 +82,53 @@ function score(x?: Decision) {
     ? Math.min(100, x.base + x.conduct + (x.evidence?.extra || 0))
     : undefined;
 }
-function cell(x: LessonGrade) {
-  if (x.issue === "ลา · ไม่นับ") return "ลา";
-  if (x.issue && x.issue !== "รอปิดเช็กชื่อ") return "ตรวจ";
-  if (x.proposal) return (score(x.proposal) ?? "—") + " *";
-  return x.release
-    ? score(x.release)
-    : x.evidence
-      ? "แนะ " + x.evidence.recommended
-      : "—";
+const marks = {
+  suggested: { label: "คะแนนแนะนำ", icon: null },
+  draft: { label: "รอประกาศ", icon: FilePenLine },
+  released: { label: "ประกาศแล้ว", icon: Check },
+  review: { label: "ต้องตรวจ", icon: TriangleAlert },
+};
+function needsReview(x?: LessonGrade) {
+  return !!x?.issue && !["รอปิดเช็กชื่อ", "ลา · ไม่นับ"].includes(x.issue);
+}
+function canPrepare(x?: LessonGrade) {
+  return !held(x) && ((!x?.proposal && !x?.release) || !!x?.issue);
+}
+function canPublish(x?: LessonGrade) {
+  return !!x?.proposal && !x.issue;
+}
+function lessonMark(x: LessonGrade): {
+  kind?: keyof typeof marks;
+  value: string | number;
+  description: string;
+} {
+  if (x.issue === "ลา · ไม่นับ") return { value: "ลา", description: x.issue };
+  if (needsReview(x))
+    return { kind: "review", value: "ตรวจ", description: x.issue! };
+  const kind = x.proposal ? "draft" : x.release ? "released" : "suggested";
+  const value = score(x.proposal || x.release) ?? x.evidence?.recommended;
+  if (value == null)
+    return { value: "—", description: x.issue || "ยังไม่มีคะแนน" };
+  return { kind, value, description: marks[kind].label + " " + value };
+}
+function Mark({
+  kind,
+  value,
+}: {
+  kind?: keyof typeof marks;
+  value?: string | number;
+}) {
+  if (!kind) return <span className="muted">{value}</span>;
+  const { icon: Icon, label } = marks[kind];
+  return (
+    <span className={"grade-mark " + kind}>
+      {Icon && <Icon size={13} aria-hidden />}
+      {value ?? label}
+    </span>
+  );
+}
+function certification(t: Transcript) {
+  return t.certified ? "รับรองแล้ว" : t.hold[0] || "พร้อมรับรอง";
 }
 
 export function GradeHome({ sheet }: { sheet: Gradebook }) {
@@ -124,40 +168,87 @@ export function GradeHome({ sheet }: { sheet: Gradebook }) {
 }
 
 function Matrix({ sheet }: { sheet: Gradebook }) {
-  const { d, q, go, patch, can } = useOffice();
+  const { d, q, go, patch, can, editing } = useOffice();
   const { simple } = useActions();
   const [search, find] = useState("");
   const [filter, set] = useState("all");
-  const rows = sheet.transcripts.filter(
-    (r) =>
-      personName(d, r.person).toLowerCase().includes(search.toLowerCase()) &&
-      (filter === "all" ||
-        (filter === "hold" && r.hold.length > 0) ||
-        (filter === "eligible" && !r.hold.length && !r.certified) ||
-        (filter === "ready" && r.certified)),
-  );
+  const { ref, width } = useElementSize();
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const [origin, setOrigin] = useState<string>();
   const events = sheet.programme.filter((s) => s.weight > 0);
-  const current =
-    events.find((x) => x.event === q.event) ??
-    events
-      .filter((s) => byId(d.meetings, s.event)?.checkin === "closed")
-      .at(-1) ??
-    events[0];
+  // Inspecting another cell must not change the batch or lose the filtered row.
+  const selected = q.id && origin ? origin : q.event;
+  const current = selected
+    ? events.find((x) => x.event === selected)
+    : (events
+        .filter((s) => byId(d.meetings, s.event)?.checkin === "closed")
+        .at(-1) ?? events[0]);
   const event = current?.event;
   const meeting = byId(d.meetings, event);
   const get = (t: Transcript, key = event) =>
     t.lessons.find((x) => x.event === key);
-  const create = rows.filter((t) => {
-    const x = get(t);
-    return !held(x) && ((!x?.proposal && !x?.release) || !!x?.issue);
+  const needle = search.trim().toLowerCase();
+  const rows = sheet.transcripts.filter((r) => {
+    const student = byId(d.people, r.person)?.student || "";
+    if (
+      !personName(d, r.person).toLowerCase().includes(needle) &&
+      !student.toLowerCase().includes(needle)
+    )
+      return false;
+    if (filter === "review") return needsReview(get(r));
+    if (filter === "draft") return canPublish(get(r));
+    if (filter === "hold") return r.hold.length > 0;
+    if (filter === "eligible") return !r.hold.length && !r.certified;
+    if (filter === "ready") return r.certified;
+    return true;
   });
-  const publish = rows.filter((t) => {
-    const x = get(t);
-    return !!x?.proposal && !x.issue;
-  });
+  const create = rows.filter((t) => canPrepare(get(t)));
+  const publish = rows.filter((t) => canPublish(get(t)));
   const approve = rows.filter((t) => !t.hold.length && !t.certified);
-  const track = sheet.transcripts.find((t) => t.person === q.id);
-  function prepare(batch: Transcript[]) {
+  const track = current && rows.find((t) => t.person === q.id);
+  const detailEvent = q.event ?? event;
+  const item = track && get(track, detailEvent);
+  // Keep the learner and total in view. Other lessons remain in the picker.
+  const available = width || 900;
+  const compact = available < 660;
+  const personWidth = compact
+    ? 182
+    : Math.max(170, Math.min(295, available * 0.23));
+  const totalWidth = compact ? 66 : 76;
+  const attendanceWidth = compact ? 0 : 78;
+  const statusWidth = compact ? 0 : 146;
+  const lessonSpace =
+    available - personWidth - totalWidth - attendanceWidth - statusWidth;
+  const count = Math.max(1, Math.floor(lessonSpace / (compact ? 68 : 58)));
+  const index = current ? events.indexOf(current) : 0;
+  const start = Math.max(
+    0,
+    Math.min(index - Math.floor(count / 2), events.length - count),
+  );
+  const visible = events.slice(start, start + count);
+  const choices = events.map((x, i) => {
+    const m = byId(d.meetings, x.event);
+    return {
+      value: x.event,
+      label:
+        "คาบ " +
+        (i + 1) +
+        " · " +
+        day(m?.starts) +
+        " · " +
+        (m?.title || "ไม่พบกิจกรรม"),
+    };
+  });
+  function select(key: string) {
+    setOrigin(undefined);
+    patch({ event: key, tab: "matrix", id: undefined });
+  }
+  function inspect(t: Transcript, from: HTMLButtonElement, key = event) {
+    opener.current = from;
+    setOrigin(event);
+    patch({ tab: "matrix", id: t.person, event: key });
+  }
+  function prepare(batch: Transcript[], key = event) {
     simple(
       "score.prepare",
       {
@@ -165,13 +256,13 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
         note: (
           <>
             <p>
-              {meeting?.title} · {batch.length} คน · เกณฑ์รุ่นที่{" "}
+              {byId(d.meetings, key)?.title} · {batch.length} คน · เกณฑ์รุ่นที่{" "}
               {sheet.policy.version || "ทดลอง"}
             </p>
             <p>เก็บเป็นร่างให้ตรวจ ระบบคงผลเดิมที่ประกาศไว้จนกว่าจะประกาศใหม่</p>
             <PeopleList
               names={batch.map((t) => {
-                const x = get(t)!;
+                const x = get(t, key)!;
                 const e = x.evidence!;
                 return (
                   personName(d, t.person) +
@@ -192,16 +283,16 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
             ...reason,
             label: "เหตุผลการปรับร่าง",
             optional: !batch.some(
-              (t) => !!get(t)?.release || get(t)?.proposal?.conduct,
+              (t) => !!get(t, key)?.release || get(t, key)?.proposal?.conduct,
             ),
           },
         ],
         submit: "เตรียมร่าง " + batch.length + " คน",
       },
-      { event, rows: batch.map((t) => ({ person: t.person })) },
+      { event: key, rows: batch.map((t) => ({ person: t.person })) },
     );
   }
-  function release(batch: Transcript[]) {
+  function release(batch: Transcript[], key = event) {
     simple(
       "score.publish",
       {
@@ -209,14 +300,15 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
         note: (
           <>
             <p>
-              {meeting?.title} · เกณฑ์รุ่นที่ {sheet.policy.version || "ทดลอง"}
+              {byId(d.meetings, key)?.title} · เกณฑ์รุ่นที่{" "}
+              {sheet.policy.version || "ทดลอง"}
             </p>
             <PeopleList
               names={batch.map(
                 (t) =>
                   personName(d, t.person) +
                   " · " +
-                  score(get(t)?.proposal) +
+                  score(get(t, key)?.proposal) +
                   " คะแนน",
               )}
             />
@@ -224,7 +316,7 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
         ),
         submit: "ประกาศ " + batch.length + " คน",
       },
-      { event, rows: batch.map((t) => ({ person: t.person })) },
+      { event: key, rows: batch.map((t) => ({ person: t.person })) },
     );
   }
   function certify(batch: Transcript[]) {
@@ -247,247 +339,374 @@ function Matrix({ sheet }: { sheet: Gradebook }) {
       { ids: batch.map((t) => t.person) },
     );
   }
-  return (
-    <>
-      <div className="grade-bar">
-        <TextInput
-          type="search"
-          aria-label="ค้นหาผู้เรียน"
-          placeholder="ค้นหาผู้เรียน"
-          value={search}
-          onChange={(e) => find(e.target.value)}
-        />
-        <AdminSelect
-          aria-label="กรองผลสะสม"
-          value={filter}
-          onChange={(nextValue) => set(nextValue)}
-          data={[
-            { value: "all", label: "ทุกสถานะ" },
-            { value: "hold", label: "ยังไม่พร้อมรับรอง" },
-            { value: "eligible", label: "รอรับรอง" },
-            { value: "ready", label: "รับรองแล้ว" },
-          ]}
-        />
-        <AdminSelect
-          aria-label="คาบที่จัดการ"
-          value={event || ""}
-          onChange={(nextValue) =>
-            patch({ event: nextValue, tab: "matrix", id: undefined })
-          }
-          data={events.map((x) => {
-            const m = byId(d.meetings, x.event);
-            return { value: x.event, label: day(m?.starts) + " · " + m?.title };
-          })}
-        />
-        {can("score.prepare") && create.length > 0 && (
-          <Button kind="primary" onClick={() => prepare(create)}>
-            เตรียมร่าง {create.length} คน
-          </Button>
-        )}
-        {can("score.publish") && publish.length > 0 && (
-          <Button kind="primary" icon={Send} onClick={() => release(publish)}>
-            ประกาศ {publish.length} คน
-          </Button>
-        )}
-        {can("grade.certify") && approve.length > 0 && (
-          <Button onClick={() => certify(approve)}>
-            รับรอง {approve.length} คน
-          </Button>
-        )}
-      </div>
-      {!events.length ? (
-        <Empty
-          title="ยังไม่มีคาบที่นับคะแนน"
-          action={
+  if (!events.length)
+    return (
+      <Empty
+        title="ยังไม่มีคาบที่นับคะแนน"
+        action={
+          can("score.policy") && (
             <Button onClick={() => go({ view: "scores", tab: "policy" })}>
               กำหนดคาบที่นับผล
             </Button>
-          }
-        />
+          )
+        }
+      />
+    );
+  return (
+    <div className="grade-area" ref={ref}>
+      <div className="grade-toolbar">
+        <div className="grade-filters">
+          <SearchBox placeholder="ค้นหาผู้เรียน" value={search} onChange={find} />
+          <AdminSelect
+            aria-label="กรองผลสะสม"
+            comboboxProps={{ position: "bottom-end", width: 184 }}
+            value={filter}
+            onChange={set}
+            data={[
+              { value: "all", label: "ทุกสถานะ" },
+              { value: "review", label: "ต้องตรวจในคาบนี้" },
+              { value: "draft", label: "รอประกาศในคาบนี้" },
+              { value: "hold", label: "ยังไม่พร้อมรับรอง" },
+              { value: "eligible", label: "รอรับรอง" },
+              { value: "ready", label: "รับรองแล้ว" },
+            ]}
+          />
+        </div>
+        <div className="grade-batch">
+          <AdminSelect
+            aria-label="คาบที่จัดการ"
+            comboboxProps={{
+              position: "bottom-start",
+              width: "min(344px, calc(100vw - 24px))",
+            }}
+            placeholder="เลือกคาบ"
+            value={event || ""}
+            onChange={select}
+            data={choices}
+            title={meeting?.title}
+          />
+          {event && can("score.prepare") && create.length > 0 && (
+            <Button kind="primary" onClick={() => prepare(create)}>
+              เตรียมร่าง {create.length} คน
+            </Button>
+          )}
+          {event && can("score.publish") && publish.length > 0 && (
+            <Button kind="primary" icon={Send} onClick={() => release(publish)}>
+              ประกาศ {publish.length} คน
+            </Button>
+          )}
+          {event && can("grade.certify") && approve.length > 0 && (
+            <Button onClick={() => certify(approve)}>
+              รับรอง {approve.length} คน
+            </Button>
+          )}
+        </div>
+      </div>
+      {!event ? (
+        <Empty title="ไม่พบคาบที่เลือก กรุณาเลือกคาบที่นับคะแนน" />
       ) : (
         <>
-          <div className="grade-caption">
-            ผลสะสมจากคาบที่ประกาศแล้ว · แนะ = คะแนนจากหลักฐาน · * รอประกาศ · —
-            ยังไม่มีผล · เลือกช่องเพื่อตรวจหลักฐาน
-            {meeting &&
-              meeting.checkin !== "closed" &&
-              " · คาบที่เลือกยังไม่ปิดเช็กชื่อ"}
+          <div className="grade-legend">
+            <Mark kind="suggested" />
+            <Mark kind="draft" />
+            <Mark kind="released" />
+            <Mark kind="review" />
+            <span
+              className={
+                meeting?.checkin !== "closed"
+                  ? "grade-note grade-notice"
+                  : "grade-note"
+              }
+            >
+              {meeting?.checkin !== "closed"
+                ? "คาบนี้ยังไม่ปิดเช็กชื่อ"
+                : "รวมเฉพาะคาบที่ประกาศแล้ว"}
+            </span>
           </div>
-          <div className="grade-area">
-            <div className="grade-table">
-              <MantineTable className="op-grid">
-                <MantineTable.Thead>
-                  <MantineTable.Tr>
-                    <MantineTable.Th>ผู้เรียน ({rows.length})</MantineTable.Th>
-                    {events.map((r, i) => {
-                      const m = byId(d.meetings, r.event);
-                      return (
-                        <MantineTable.Th
-                          className={r.event === event ? "current" : ""}
-                          key={r.event}
+          <div className="grade-table">
+            <MantineTable
+              aria-label="ผลสะสมรายคน"
+              className="grade-grid"
+              layout="fixed"
+            >
+              <colgroup>
+                <col style={{ width: compact ? undefined : personWidth }} />
+                {!compact && <col style={{ width: attendanceWidth }} />}
+                {visible.map((r) => (
+                  <col
+                    key={r.event}
+                    style={{ width: compact ? 68 : undefined }}
+                  />
+                ))}
+                <col style={{ width: totalWidth }} />
+                {!compact && <col style={{ width: statusWidth }} />}
+              </colgroup>
+              <MantineTable.Thead>
+                <MantineTable.Tr>
+                  <MantineTable.Th scope="col">
+                    ผู้เรียน <span>({rows.length})</span>
+                  </MantineTable.Th>
+                  {!compact && (
+                    <MantineTable.Th scope="col">เข้าเรียน</MantineTable.Th>
+                  )}
+                  {visible.map((r, i) => {
+                    const m = byId(d.meetings, r.event);
+                    return (
+                      <MantineTable.Th
+                        scope="col"
+                        className={r.event === event ? "current" : ""}
+                        key={r.event}
+                      >
+                        <UnstyledButton
+                          title={m?.title}
+                          aria-pressed={r.event === event}
+                          onClick={() => select(r.event)}
                         >
-                          <UnstyledButton
-                            title={m?.title}
-                            onClick={() =>
-                              patch({
-                                event: r.event,
-                                tab: "matrix",
-                                id: undefined,
-                              })
-                            }
-                          >
-                            ครั้ง {i + 1}
-                            <small>{day(m?.starts)}</small>
-                          </UnstyledButton>
-                        </MantineTable.Th>
-                      );
-                    })}
-                    <MantineTable.Th>มาเรียน</MantineTable.Th>
-                    <MantineTable.Th>หลัก</MantineTable.Th>
-                    <MantineTable.Th>สำรวจ</MantineTable.Th>
-                    <MantineTable.Th>จิตพิสัย</MantineTable.Th>
-                    <MantineTable.Th>รวม</MantineTable.Th>
-                    <MantineTable.Th>ใบรับรอง</MantineTable.Th>
-                  </MantineTable.Tr>
-                </MantineTable.Thead>
-                <MantineTable.Tbody>
-                  {rows.map((t) => (
+                          คาบ {start + i + 1}
+                          <small>{day(m?.starts)}</small>
+                        </UnstyledButton>
+                      </MantineTable.Th>
+                    );
+                  })}
+                  <MantineTable.Th
+                    scope="col"
+                    className="grade-total"
+                    title="รวมเฉพาะคะแนนที่ประกาศแล้ว"
+                  >
+                    รวม
+                  </MantineTable.Th>
+                  {!compact && (
+                    <MantineTable.Th scope="col" className="grade-status">
+                      สถานะรับรอง
+                    </MantineTable.Th>
+                  )}
+                </MantineTable.Tr>
+              </MantineTable.Thead>
+              <MantineTable.Tbody>
+                {rows.map((t) => {
+                  const name = personName(d, t.person);
+                  const status = certification(t);
+                  return (
                     <MantineTable.Tr
                       key={t.person}
-                      className={q.id === t.person ? "picked" : ""}
+                      className={t.person === track?.person ? "picked" : ""}
                     >
                       <MantineTable.Td>
                         <UnstyledButton
-                          onClick={() =>
-                            patch({ tab: "matrix", id: t.person, event })
-                          }
+                          title={name}
+                          onClick={(e) => inspect(t, e.currentTarget)}
                         >
-                          {personName(d, t.person)}
+                          <Name
+                            value={name}
+                            secondary={
+                              compact
+                                ? status +
+                                  " · " +
+                                  t.attended +
+                                  "/" +
+                                  t.sessions +
+                                  " คาบ"
+                                : undefined
+                            }
+                          />
                         </UnstyledButton>
                       </MantineTable.Td>
-                      {events.map((r) => {
-                        const x = get(t, r.event);
+                      {!compact && (
+                        <MantineTable.Td>
+                          {t.attended}
+                          <span className="muted"> / {t.sessions}</span>
+                        </MantineTable.Td>
+                      )}
+                      {visible.map((r, i) => {
+                        const lesson = get(t, r.event);
+                        const mark = lesson && lessonMark(lesson);
+                        const info =
+                          choices[start + i].label + " · " + mark?.description;
                         return (
                           <MantineTable.Td
                             key={r.event}
                             className={r.event === event ? "current" : ""}
                           >
-                            {!x ? (
-                              <span className="muted" title="ไม่ได้อยู่ในรายชื่อคาบนี้">
-                                ไม่เกี่ยวข้อง
-                              </span>
-                            ) : (
+                            {mark ? (
                               <UnstyledButton
-                                onClick={() =>
-                                  patch({
-                                    tab: "matrix",
-                                    id: t.person,
-                                    event: r.event,
-                                  })
+                                onClick={(e) =>
+                                  inspect(t, e.currentTarget, r.event)
                                 }
-                                aria-label={
-                                  personName(d, t.person) +
-                                  " " +
-                                  byId(d.meetings, r.event)?.title
-                                }
-                                className={
-                                  x.issue && x.issue !== "รอปิดเช็กชื่อ"
-                                    ? "warning"
-                                    : x.proposal || !x.release
-                                      ? "pending"
-                                      : ""
-                                }
+                                title={info}
+                                aria-label={name + " · " + info}
                               >
-                                {cell(x)}
+                                <Mark {...mark} />
                               </UnstyledButton>
+                            ) : (
+                              <span className="muted" title="ไม่ได้อยู่ในรายชื่อคาบนี้">
+                                ไม่นับ
+                              </span>
                             )}
                           </MantineTable.Td>
                         );
                       })}
-                      <MantineTable.Td>
-                        {t.attended} / {t.sessions}
-                      </MantineTable.Td>
-                      <MantineTable.Td>{t.base ?? "—"}</MantineTable.Td>
-                      <MantineTable.Td>
-                        {t.base == null ? "—" : "+" + t.survey}
-                      </MantineTable.Td>
-                      <MantineTable.Td>
-                        {t.base == null ? "—" : "+" + t.conduct}
-                      </MantineTable.Td>
-                      <MantineTable.Td>
-                        <strong>{t.total ?? "—"}</strong>
-                      </MantineTable.Td>
-                      <MantineTable.Td>
+                      <MantineTable.Td className="grade-total">
                         <UnstyledButton
-                          title={t.hold.join(" · ")}
-                          onClick={() =>
-                            patch({ tab: "matrix", id: t.person, event })
+                          onClick={(e) => inspect(t, e.currentTarget)}
+                          aria-label={
+                            name + " · ผลสะสม " + (t.total ?? "ยังไม่มีผล")
                           }
                         >
-                          {t.certified ? "รับรองแล้ว" : t.hold[0] || "พร้อมรับรอง"}
+                          {t.total ?? <span className="muted">—</span>}
+                          {compact && <ChevronRight size={14} aria-hidden />}
                         </UnstyledButton>
                       </MantineTable.Td>
+                      {!compact && (
+                        <MantineTable.Td className="grade-status">
+                          <UnstyledButton
+                            title={t.hold.join(" · ") || status}
+                            onClick={(e) => inspect(t, e.currentTarget)}
+                          >
+                            <span
+                              className={
+                                t.certified
+                                  ? "certified"
+                                  : !t.hold.length
+                                    ? "eligible"
+                                    : ""
+                              }
+                            >
+                              {status}
+                            </span>
+                            <ChevronRight size={14} aria-hidden />
+                          </UnstyledButton>
+                        </MantineTable.Td>
+                      )}
                     </MantineTable.Tr>
-                  ))}
-                </MantineTable.Tbody>
-              </MantineTable>
-              {!rows.length && <Empty title="ไม่พบผู้เรียนตามตัวกรอง" />}
-            </div>
+                  );
+                })}
+              </MantineTable.Tbody>
+            </MantineTable>
+            {!rows.length && (
+              <Empty
+                title="ไม่พบผู้เรียนตามตัวกรอง"
+                action={
+                  <Button
+                    onClick={() => {
+                      find("");
+                      set("all");
+                    }}
+                  >
+                    ล้างตัวกรอง
+                  </Button>
+                }
+              />
+            )}
+          </div>
+          <Drawer
+            opened={!!track}
+            closeOnEscape={!editing}
+            trapFocus={!editing}
+            returnFocus={false}
+            onExitTransitionEnd={() => {
+              opener.current?.focus({ preventScroll: true });
+              opener.current = null;
+            }}
+            overlayProps={{ backgroundOpacity: 0.17 }}
+            onClose={() => select(event)}
+            closeButtonProps={{ "aria-label": "ปิดหลักฐาน" }}
+            title={
+              track && (
+                <Name
+                  value={personName(d, track.person)}
+                  size={34}
+                  secondary={byId(d.people, track.person)?.student}
+                />
+              )
+            }
+          >
             {track && (
-              <aside className="grade-panel" aria-label="หลักฐานคะแนน">
-                <div className="survey-line">
-                  <h2>{personName(d, track.person)}</h2>
-                  <IconButton
-                    title="ปิดหลักฐาน"
-                    icon={X}
-                    onClick={() => patch({ id: undefined })}
-                  />
-                </div>
-                <h3>{meeting?.title}</h3>
-                <Proof item={get(track)} />
-                <div className="op-actions">
-                  {can("score.prepare") && create.includes(track) && (
-                    <Button onClick={() => prepare([track])}>
+              <div className="grade-detail">
+                <Group justify="space-between">
+                  <h2>ผลสะสม</h2>
+                  <strong>
+                    {track.total ?? "—"} <small>/ 100</small>
+                  </strong>
+                </Group>
+                <p>{track.hold.join(" · ") || certification(track)}</p>
+                <DetailLine
+                  name="เข้าเรียน"
+                  value={track.attended + " / " + track.sessions + " คาบ"}
+                />
+                <DetailLine name="คะแนนหลัก" value={track.base} />
+                <DetailLine
+                  name="แบบสำรวจ"
+                  value={track.base == null ? null : "+" + track.survey}
+                />
+                <DetailLine
+                  name="จิตพิสัย"
+                  value={track.base == null ? null : "+" + track.conduct}
+                />
+                {track.base != null &&
+                  track.bonus < track.survey + track.conduct && (
+                    <DetailLine name="โบนัสที่ใช้จริง" value={"+" + track.bonus} />
+                  )}
+                {can("grade.certify") && approve.includes(track) && (
+                  <Button onClick={() => certify([track])}>รับรองผล</Button>
+                )}
+                {(track.hold.includes("รอทบทวน") ||
+                  track.hold.includes("มีเรื่องรอพิจารณา")) &&
+                  d.context.pages.includes("reviews") && (
+                    <Button onClick={() => go({ view: "reviews" })}>
+                      ไปที่เรื่องรอตรวจ
+                    </Button>
+                  )}
+                <Divider my="md" />
+                <h2>หลักฐานรายคาบ</h2>
+                <AdminSelect
+                  aria-label="ดูหลักฐานของคาบ"
+                  value={detailEvent}
+                  data={choices}
+                  onChange={(key) => {
+                    setOrigin(event);
+                    patch({ event: key, tab: "matrix" }, true);
+                  }}
+                  mb="sm"
+                />
+                <Proof item={item} />
+                <Group gap="xs" mt="md">
+                  {can("score.prepare") && canPrepare(item) && (
+                    <Button
+                      kind="primary"
+                      onClick={() => prepare([track], detailEvent)}
+                    >
                       เตรียมร่างรายคน
                     </Button>
                   )}
-                  {can("score.publish") && publish.includes(track) && (
-                    <Button kind="primary" onClick={() => release([track])}>
+                  {can("score.publish") && canPublish(item) && (
+                    <Button
+                      kind="primary"
+                      onClick={() => release([track], detailEvent)}
+                    >
                       ประกาศผลรายคน
                     </Button>
                   )}
-                  <Button
-                    onClick={() =>
-                      go({
-                        view: "scores",
-                        tab: "individual",
-                        event,
-                        query: personName(d, track.person),
-                      })
-                    }
-                  >
-                    แก้คะแนนรายคาบ
-                  </Button>
-                </div>
-                <h3>ผลสะสม · {track.total ?? "—"}</h3>
-                <p>
-                  {track.hold.join(" · ") ||
-                    (track.certified ? "รับรองแล้ว" : "พร้อมรับรอง")}
-                </p>
-                {approve.includes(track) && (
-                  <Button onClick={() => certify([track])}>รับรองผล</Button>
-                )}
-                {track.hold.includes("รอทบทวน") && (
-                  <Button onClick={() => go({ view: "reviews" })}>
-                    ไปที่เรื่องรอตรวจ
-                  </Button>
-                )}
-              </aside>
+                  {can("score.save") && item && (
+                    <Button
+                      onClick={() =>
+                        go({
+                          view: "scores",
+                          tab: "individual",
+                          event: detailEvent,
+                          query: personName(d, track.person),
+                        })
+                      }
+                    >
+                      แก้คะแนนรายคาบ
+                    </Button>
+                  )}
+                </Group>
+              </div>
             )}
-          </div>
+          </Drawer>
         </>
       )}
-    </>
+    </div>
   );
 }
 function Proof({ item }: { item?: LessonGrade }) {
@@ -506,7 +725,7 @@ function Proof({ item }: { item?: LessonGrade }) {
               label(e.status) + (e.checked ? " · " + dateTime(e.checked) : "")
             }
           />
-          <DetailLine name="แนะนำ" value={e.recommended + " / 100"} />
+          <DetailLine name="คะแนนแนะนำ" value={e.recommended + " / 100"} />
           <DetailLine name="น้ำหนัก" value={e.weight + " เท่า"} />
           <DetailLine name="แบบสำรวจ" value={"+" + e.extra} />
           {e.credited.map((x) => (
@@ -536,7 +755,21 @@ function Proof({ item }: { item?: LessonGrade }) {
           <p>{decision.reason}</p>
         </>
       )}
-      {item.release && <p>ผลที่สมาชิกเห็น · {score(item.release)}</p>}
+      {item.proposal && (
+        <DetailLine
+          name={item.issue ? "ร่างที่ต้องตรวจ" : "รอประกาศ"}
+          value={score(item.proposal)}
+        />
+      )}
+      {item.release && (
+        <DetailLine name="ผลที่ประกาศแล้ว" value={score(item.release)} />
+      )}
+      {item.release && d.cohort.scoreMode === "hidden" && (
+        <p>รุ่นนี้ซ่อนคะแนนจากสมาชิก</p>
+      )}
+      {item.release &&
+        d.cohort.scoreMode === "end" &&
+        !d.cohort.scoreReleased && <p>รอเปิดผลให้สมาชิกเมื่อจบรุ่น</p>}
       {!!item.history?.length && (
         <Disclosure summary={<> ประวัติการประกาศ ({item.history.length}) </>}>
           {item.history.map((x, i) => (

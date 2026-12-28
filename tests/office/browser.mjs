@@ -670,6 +670,89 @@ await sandbox(async (role) => {
     await director.locator("main table").first().waitFor();
     assert.equal(await button(director, /^แชตสมาชิก/).count(), 0);
     await snap(director, "director-gradebook");
+    const gradeTable = director.locator(".grade-table");
+    const gradeRows = gradeTable.locator("tbody tr");
+    const grades = await (await role("director")).get();
+    const { transcripts } = grades.gradebook;
+    const opening = grades.meetings.find((m) => m.title === "Opening Forum");
+    for (const width of [1106, 973, 390, 320]) {
+      await director.setViewportSize({
+        width,
+        height: width === 320 ? 640 : 844,
+      });
+      await snap(director, "director-gradebook-" + width);
+      const total = gradeTable.getByRole("columnheader", {
+        name: "รวม",
+        exact: true,
+      });
+      await total.waitFor();
+      assert(
+        await total.evaluate((th) => {
+          const table = th.closest(".grade-table");
+          return (
+            table.scrollWidth <= table.clientWidth + 1 &&
+            th.getBoundingClientRect().right <=
+              table.getBoundingClientRect().right + 1
+          );
+        }),
+        "gradebook must show totals without horizontal scrolling at " + width,
+      );
+    }
+    await director
+      .getByRole("combobox", { name: "คาบที่จัดการ", exact: true })
+      .click();
+    await director.getByRole("option", { name: /Opening Forum/ }).click();
+    await director.waitForURL(
+      (url) => url.searchParams.get("event") === opening.id,
+    );
+    const gradeFilter = director.getByRole("combobox", {
+      name: "กรองผลสะสม",
+      exact: true,
+    });
+    await gradeFilter.click();
+    await director
+      .getByRole("option", { name: "รับรองแล้ว", exact: true })
+      .click();
+    assert.equal(
+      await gradeRows.count(),
+      transcripts.filter((t) => t.certified).length,
+    );
+    await gradeFilter.click();
+    await director
+      .getByRole("option", { name: "ทุกสถานะ", exact: true })
+      .click();
+    await director.getByLabel("ค้นหาผู้เรียน", { exact: true }).fill("C2T-01-0001");
+    await gradeRows.getByText("Chen Wei", { exact: true }).waitFor();
+    assert.equal(await gradeRows.count(), 1);
+    const learner = gradeRows.first().locator("td:first-child button");
+    await learner.press("Enter");
+    const proof = director
+      .getByRole("dialog")
+      .filter({ has: button(director, "ปิดหลักฐาน") });
+    await proof
+      .getByText(/Chen Wei/)
+      .first()
+      .waitFor();
+    assert.equal(new URL(director.url()).searchParams.get("event"), opening.id);
+    const lessonPicker = proof.getByRole("combobox", { name: "ดูหลักฐานของคาบ" });
+    assert.match(await lessonPicker.inputValue(), /Opening Forum/);
+    await lessonPicker.click();
+    await director.getByRole("option", { name: /China Market Lab/ }).click();
+    assert.match(await lessonPicker.inputValue(), /China Market Lab/);
+    await snap(director, "director-gradebook-proof");
+    await director.keyboard.press("Escape");
+    await proof.waitFor({ state: "hidden" });
+    await learner.and(director.locator(":focus")).waitFor();
+    assert.equal(await gradeRows.count(), 1);
+    assert.equal(new URL(director.url()).searchParams.get("event"), opening.id);
+    await click(director, "ล้างคำค้น");
+    assert.equal(await gradeRows.count(), transcripts.length);
+    await director.setViewportSize({ width: 1366, height: 850 });
+    await director.goto(location("", "scores"));
+    await gradeTable.waitFor();
+    console.log(
+      "OK · gradebook totals fit 320–1106 px, lesson, filter, student ID and focus after evidence",
+    );
     const exec = await open("exec", "report&cohort=c1");
     await visible(exec, "รุ่น 1 · Founding Edition");
     await visible(exec, "ยืนยันแล้วลา 5");

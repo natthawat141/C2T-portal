@@ -19,98 +19,293 @@
 .grade-area {
   flex: 1;
   display: flex;
-  position: relative;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
+  container-type: inline-size;
+}
+.grade-toolbar,
+.grade-filters,
+.grade-batch,
+.grade-legend,
+.grade-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grade-toolbar,
+.grade-legend {
+  padding: 12px 18px 0;
+  flex-wrap: wrap;
+}
+.grade-filters {
+  min-width: 0;
+  flex: 1 1 304px;
+}
+.grade-toolbar .searchbox {
+  flex: 1;
+  max-width: 218px;
+}
+.grade-filters .mantine-Select-root {
+  width: 152px;
+}
+.grade-batch {
+  min-width: 0;
+  flex: 1 1 374px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.grade-batch .mantine-Select-root {
+  flex: 1 1 220px;
+  max-width: 338px;
+  min-width: 0;
+}
+.grade-toolbar .mantine-Input-input {
+  height: 32px;
+  min-height: 32px;
+}
+.grade-legend {
+  padding-block: 10px;
+  gap: 5px 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.grade-note {
+  margin-left: auto;
+}
+.grade-mark {
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.grade-mark.suggested {
+  text-decoration: underline dotted var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.grade-mark.draft {
+  color: var(--accent);
+}
+.grade-mark.released svg {
+  color: var(--success);
+  stroke-width: 2.5;
+}
+.grade-mark.review,
+.grade-proof .warning,
+.grade-rules .warning {
+  color: var(--warning);
 }
 .grade-table {
   flex: 1;
   overflow: auto;
-  min-width: 0;
+  min-height: 0;
+  scroll-padding-block-start: 50px;
 }
-.grade-table .op-grid {
+.grade-grid {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.grade-table .op-grid :is(td, th) {
-  padding: 0 10px;
-  min-width: 70px;
-  white-space: nowrap;
-  vertical-align: middle;
+.grade-grid :is(td, th) {
   text-align: center;
+  vertical-align: middle;
+  padding: 0;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
 }
-.grade-table .op-grid th {
-  height: 50px;
-  background: var(--side);
+.grade-grid th {
   position: sticky;
   top: 0;
   z-index: 1;
-}
-.grade-table .op-grid td {
-  height: 42px;
-  border-bottom: 1px solid var(--line);
-}
-.grade-table .op-grid :is(th, td):first-child {
-  text-align: left;
-  position: sticky;
-  left: 0;
-  min-width: 154px;
-  box-shadow: 1px 0 var(--line);
-  z-index: 2;
-  background: var(--paper);
-  padding-left: 18px;
-}
-.grade-table .op-grid th:first-child {
-  z-index: 3;
+  height: 50px;
   background: var(--side);
-}
-.grade-table button {
+  color: var(--muted);
+  font-size: 13px;
   font-weight: 500;
-  min-height: 37px;
-  max-width: 230px;
-  text-overflow: ellipsis;
-  overflow: hidden;
+}
+.grade-grid th span,
+.grade-grid small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.grade-grid th small {
   display: block;
+  font-size: 12px;
+}
+.grade-grid :is(th, td):first-child {
+  padding-left: 18px;
+  text-align: left;
+  padding-right: 6px;
+}
+.grade-grid td {
+  height: 43px;
+}
+.grade-grid button {
   width: 100%;
+  min-height: 42px;
+  font: inherit;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   text-align: inherit;
 }
-.grade-table button:hover {
-  color: var(--accent);
-  text-decoration: underline;
+.grade-grid th button {
+  display: block;
+  min-height: 49px;
+  line-height: 1.45;
 }
-.grade-table .op-grid .current,
-.grade-table .op-grid .picked td,
-.grade-table .op-grid tbody tr:hover td,
+.grade-grid :is(td, th).current {
+  background: var(--selected);
+}
+.grade-grid th.current {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.grade-grid td:first-child,
+.grade-grid .released {
+  font-weight: 500;
+}
+.grade-grid .suggested {
+  color: var(--muted);
+}
+.grade-grid .review {
+  font-size: 13px;
+}
+.grade-grid .grade-total {
+  color: var(--ink);
+  font-weight: 650;
+  border-left: 1px solid var(--line);
+}
+.grade-grid .grade-status {
+  text-align: left;
+  padding: 0 14px 0 10px;
+}
+.grade-status button,
+.grade-total button {
+  gap: 6px;
+}
+.grade-grid .grade-status button {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grade-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grade-status svg,
+.grade-total svg {
+  flex: none;
+  color: var(--quiet);
+}
+.grade-status .certified {
+  color: var(--success);
+}
+.grade-status .eligible {
+  color: var(--accent);
+}
+.grade-grid .picked td,
+.grade-grid tbody tr:hover td,
+.grade-grid tbody tr:focus-within td,
 .op-grid tr.picked {
   background: var(--accent-soft);
 }
-.grade-table .op-grid th.current {
+.grade-grid button:hover {
   color: var(--accent);
-  background: var(--accent-hover);
 }
-.grade-table .op-grid small,
+.grade-grid button:focus-visible {
+  outline-offset: -2px;
+}
+.grade-detail {
+  line-height: 1.6;
+  font-size: 14px;
+}
+.grade-detail h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.grade-detail strong {
+  font-size: 22px;
+}
+.grade-detail strong small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.grade-detail > p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.grade-detail .detail-line > div {
+  text-align: right;
+}
 .grade-rules small {
   display: block;
   color: var(--muted);
   font-size: 12px;
 }
-.grade-table .pending {
-  color: var(--accent);
+@container (max-width: 727px) {
+  .grade-toolbar,
+  .grade-legend {
+    padding-inline: 12px;
+  }
+  .grade-filters,
+  .grade-batch {
+    flex-basis: 100%;
+  }
+  .grade-filters .searchbox,
+  .grade-batch .mantine-Select-root {
+    max-width: none;
+  }
+  .grade-filters .mantine-Select-root {
+    width: clamp(118px, 40%, 170px);
+  }
+  .grade-batch .mantine-Select-root {
+    flex-basis: 155px;
+  }
+  .grade-legend {
+    gap: 4px 12px;
+    font-size: 12px;
+  }
+  .grade-grid :is(td, th):first-child {
+    padding-left: 12px;
+  }
 }
-.grade-area .warning,
-.grade-rules .warning {
-  color: var(--warning);
+@container (max-width:659px) {
+  .grade-grid td button {
+    min-height: 54px;
+  }
+  .grade-grid .name-lines small {
+    font-size: 12px;
+  }
+  .grade-grid .grade-total button {
+    gap: 3px;
+  }
+  .grade-legend .grade-note:not(.grade-notice) {
+    display: none;
+  }
 }
-.grade-panel {
-  width: min(100%, 335px);
-  overflow: auto;
-  max-height: 100%;
-  background: var(--paper);
-  z-index: 4;
-  padding: 10px 18px 30px;
-  border-left: 1px solid var(--line);
+@container (max-width: 360px) {
+  .grade-grid .avatar {
+    display: none;
+  }
+  .grade-legend {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 8px;
+  }
+  .grade-legend .grade-notice {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .grade-legend .grade-mark {
+    justify-content: flex-start;
+    gap: 4px;
+  }
 }
 .grade-proof,
 .grade-rules {
@@ -166,15 +361,6 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
-@media (max-width: 1140px) {
-  .grade-panel {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    box-shadow: -8px 0 18px #1318200a;
-  }
-}
 @media (max-width: 660px) {
   .grade-bar {
     padding: 8px 10px;
@@ -183,17 +369,6 @@
   .grade-bar .mantine-InputWrapper-root {
     flex: 1 1 112px;
     min-width: 0;
-  }
-  .grade-panel {
-    width: 100%;
-  }
-  .grade-table .op-grid td:first-child,
-  .grade-table .op-grid th:first-child {
-    min-width: 115px;
-    padding-left: 10px;
-  }
-  .grade-table button {
-    max-width: 130px;
   }
   .grade-caption {
     font-size: 12px;
