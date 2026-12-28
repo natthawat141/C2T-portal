@@ -391,6 +391,33 @@ const verifyAssistant = async (role) => {
   console.log(
     "PASS · local network search, scoped history under same record id, evidence, no provider access",
   );
+  // An ordinary conversation can become private later, e.g. when the
+  // plan is copied into a network event. Re-check it on every model call.
+  const previous = await discuss("QA-ordinary-project");
+  assert.equal(previous.structuredContent.model, models[0]);
+  await root.cmd("network.log", {
+    id: partner,
+    version: 2,
+    text: "QA-ordinary-project\nข้อมูลที่จดไว้ QA-private-event-excerpt เพื่อใช้ภายในบริษัท",
+    date: "2025-01-01",
+  });
+  for (const question of [
+    "ช่วยคิดแผน QA-private-event-excerpt ให้ที",
+    "ช่วยคิดแผน QA Network note ให้ที",
+    "ขอไอเดีย QA-Network-cont\u200bact",
+    "ปรึกษาเรื่อง ๐๘๑-๒๓๔-๕๖๗๘",
+    "ช่วยคิดแผน qa＠example.test",
+    "ช่วยคิดแผน internal note งบประมาณ",
+  ]) {
+    const privateTurn = await plan(root, question, models[0]);
+    assert(!privateTurn.model && !privateTurn.notice, question);
+  }
+  const followUp = await discuss("QA-recheck-history", previous._meta.thread);
+  assert.equal(followUp.structuredContent.model, models[0]);
+  assert.equal(followUp.structuredContent.summary, "ตรวจประวัติแล้ว");
+  console.log(
+    "PASS · private excerpts, formatted contact data and previously public history stay local",
+  );
   let rmHistory;
   const rootOther = await role("root", "c2");
   for (const actor of [root, rm]) {

@@ -10,6 +10,10 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.headers.Authorization, "Bearer qa-placeholder");
   const { model, messages, tools } = JSON.parse(options.body);
   assert(messages.length >= 2);
+  assert.doesNotMatch(
+    options.body,
+    /QA-private-event|QA Network note|๐๘๑-๒๓๔|qa＠example|internal note งบประมาณ/i,
+  );
   const { question, totals } = JSON.parse(
     messages.findLast((m) => m.role === "user").content,
   );
@@ -25,9 +29,43 @@ globalThis.fetch = async (url, options) => {
       JSON.stringify(messages),
     ),
   );
+  const checkTotals = (totals) => {
+    for (const [key, value] of Object.entries(totals)) {
+      assert.match(
+        key,
+        /^(?:งานที่ต้องทำก่อน|ภาระงานของทีม|กิจกรรมถัดไป|ผลตอบแบบสำรวจ|เคสบริการที่ยังเปิด|ดีลที่ต้องติดตาม|การเข้าเรียนแต่ละครั้ง|สรุปผลคะแนน|แถวที่ \d+)$/,
+      );
+      assert.match(
+        value,
+        /^(?:งานเปิด \d+ งาน · เกินนัด \d+ งาน|\d+ รายการ|\d+ จาก \d+)$/,
+      );
+    }
+  };
+  checkTotals(totals);
+  messages
+    .filter((m) => m.role === "tool")
+    .forEach((m) => checkTotals(JSON.parse(m.content)));
+  assert(
+    !tools?.some((t) =>
+      [
+        "network_lookup",
+        "crm_summary",
+        "official_topics",
+        "chat_summary",
+      ].includes(t.function.name),
+    ),
+  );
+  assert.doesNotMatch(
+    messages[0].content,
+    /network_lookup|crm_summary|official_topics|chat_summary/,
+  );
   assert.equal(messages[0].role, "system");
   assert.match(messages[0].content, /ผู้ช่วยงานหลักสูตร C2T/);
   assert.match(messages[0].content, /ห้ามเขียนหรือตอบแชต/);
+  if (question === "QA-recheck-history") {
+    assert(!options.body.includes("QA-ordinary-project"));
+    return response("ตรวจประวัติแล้ว");
+  }
   if (question === "สวัสดี") return response("สวัสดีครับ มีอะไรให้ช่วยครับ");
   if (question.includes("QA-brief"))
     return response("ลองจัดช่วงจับคู่เรื่องการส่งออก 20 นาที");
@@ -36,6 +74,10 @@ globalThis.fetch = async (url, options) => {
       assert.deepEqual(
         messages.slice(-2).map((x) => x.tool_call_id),
         ["call-team_workload", "call-open_cases"],
+      );
+      assert.deepEqual(
+        messages.slice(-2).map((m) => Object.keys(JSON.parse(m.content))),
+        [["ภาระงานของทีม"], ["เคสบริการที่ยังเปิด"]],
       );
       assert(
         !/name|member|account|id|label/.test(

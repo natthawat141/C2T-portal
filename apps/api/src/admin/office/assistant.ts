@@ -1,4 +1,4 @@
-import { advice } from "./assistant-context.js";
+import { advice, providerReads } from "./assistant-context.js";
 import { workForms } from "@c2t/types/office-plans";
 import { networkResponse, networkFollowUp } from "./network-search.js";
 import { networkQuestion } from "@c2t/types/network-search";
@@ -75,6 +75,10 @@ function bangkokDay(iso: string, offset = 0) {
 function rate(count: number, base: number) {
   return base ? " (" + ((count * 100) / base).toFixed(1) + "%)" : "";
 }
+
+// The UI displays at most six queue rows. Keep the full count on this
+// server-side object only so the provider never has to parse display text.
+const resultSize = new WeakMap<AssistantResult, number>();
 
 export async function assist(
   c: Ctx,
@@ -227,31 +231,39 @@ export async function assist(
     text: string,
     items: AssistantResult["items"] = [],
     counts?: AssistantResult["counts"],
-  ): AssistantResult => ({
-    title,
-    topic: action,
-    ...(counts && lateOnly && { overdueOnly: true }),
-    counts,
-    layout:
-      action === "attendance" || action === "survey_responses"
-        ? "comparison"
-        : action === "next_events"
-          ? "schedule"
-          : [
-                "chat_waiting",
-                "open_cases",
-                "my_tasks",
-                "team_workload",
-                "active_deals",
-              ].includes(action)
-            ? "queue"
-            : "notes",
-    summary: text,
-    items:
-      action === "attendance" || action === "survey_responses"
-        ? items
-        : items.slice(0, 6),
-  });
+  ): AssistantResult => {
+    const result: AssistantResult = {
+      title,
+      topic: action,
+      ...(counts && lateOnly && { overdueOnly: true }),
+      counts,
+      layout:
+        action === "attendance" || action === "survey_responses"
+          ? "comparison"
+          : action === "next_events"
+            ? "schedule"
+            : [
+                  "chat_waiting",
+                  "open_cases",
+                  "my_tasks",
+                  "team_workload",
+                  "active_deals",
+                ].includes(action)
+              ? "queue"
+              : "notes",
+      summary: text,
+      items:
+        action === "attendance" || action === "survey_responses"
+          ? items
+          : items.slice(0, 6),
+    };
+    if (providerReads.includes(action))
+      resultSize.set(
+        result,
+        action === "grades" ? d.marks.length : items.length,
+      );
+    return result;
+  };
   if (action === "official_topics" || action === "crm_summary")
     await c.tx.staffAction.create({
       data: {
@@ -661,23 +673,35 @@ export async function assist(
   }
 }
 
-// Only the aggregate generated for this question may leave the workspace.
-// Do not run other tools, log extra reads, or include row details and identifiers.
+// Rebuild from numbers and fixed labels, never from summary, item detail,
+// user-entered titles, record ids or tool output text.
 export function assistantTotals(
   result: AssistantResult,
 ): Record<string, string> {
-  if (
-    result.localOnly ||
-    result.title === catalog.my_scope ||
-    result.title === catalog.chat_summary ||
-    !Object.values(catalog).some((t) => t === result.title)
-  )
-    return {};
-  const totals: Record<string, string> = { [result.title]: result.summary };
-  if (result.layout === "comparison")
-    result.items.slice(0, 24).forEach(({ metric, detail }, index) => {
-      // These two tools build detail from fixed status labels and numbers only.
-      if (metric) totals["แถวที่ " + (index + 1)] = detail;
+  const topic = providerReads.find((key) => key === result.topic);
+  const size = resultSize.get(result);
+  if (!topic || result.localOnly || size === undefined) return {};
+  const title = catalog[topic];
+  if (topic === "my_tasks" || topic === "team_workload") {
+    const [open, late] = result.counts ?? [];
+    if (
+      !open ||
+      !late ||
+      !Number.isSafeInteger(open.value) ||
+      !Number.isSafeInteger(late.value)
+    )
+      return {};
+    return { [title]: `งานเปิด ${open.value} งาน · เกินนัด ${late.value} งาน` };
+  }
+  const totals: Record<string, string> = { [title]: size + " รายการ" };
+  if (topic === "attendance" || topic === "survey_responses")
+    result.items.slice(0, 24).forEach(({ metric }, index) => {
+      if (
+        metric &&
+        Number.isSafeInteger(metric.value) &&
+        Number.isSafeInteger(metric.total)
+      )
+        totals["แถวที่ " + (index + 1)] = `${metric.value} จาก ${metric.total}`;
     });
   return totals;
 }

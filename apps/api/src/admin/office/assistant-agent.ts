@@ -13,7 +13,11 @@ import {
   type Model,
   type AgentMessage,
 } from "./openrouter.js";
-import { advice, type AgentContext } from "./assistant-context.js";
+import {
+  advice,
+  providerReads,
+  type AgentContext,
+} from "./assistant-context.js";
 
 // Model arguments describe content only. The local form owns defaults, links,
 // event ids, recipients, deadlines, scores and all actual execution.
@@ -73,19 +77,7 @@ type Choice = {
 
 function choicesFor(a: OfficeContext, state: string) {
   const choices: Choice[] = toolsFor(a)
-    .filter((t) =>
-      [
-        "my_tasks",
-        "team_workload",
-        "next_events",
-        "survey_responses",
-        "open_cases",
-        "active_deals",
-        "attendance",
-        "grades",
-        "my_scope",
-      ].includes(t.name),
-    )
+    .filter((t) => t.name === "my_scope" || providerReads.includes(t.name))
     .map(({ name, title }) => ({ name, title, read: name, schema: none }));
   const { plans, event: canEvent, attendance } = draftOptions(a, state);
   const schema = z.strictObject({

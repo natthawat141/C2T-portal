@@ -274,6 +274,7 @@ export async function agentContext(
       }
       if (
         !a.model ||
+        a.localOnly ||
         !a.conversation ||
         a.items.length ||
         a.topic ||
@@ -300,12 +301,11 @@ export async function agentContext(
       );
       const content = [a.summary, notes && JSON.stringify(notes)]
         .filter(Boolean)
-        .join("\n")
-        .slice(0, 2800);
+        .join("\n");
       if (privateText(d, entry.prompt + " " + content)) continue;
       history.push(
         { role: "user", content: entry.prompt.slice(0, 1600) },
-        { role: "assistant", content },
+        { role: "assistant", content: content.slice(0, 2800) },
       );
     }
   }

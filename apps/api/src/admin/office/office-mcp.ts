@@ -10,6 +10,7 @@ import type {
 } from "@c2t/types/office";
 
 import { systemPrompt, toolsFor, type Tool } from "./assistant-guide.js";
+import { providerReads } from "./assistant-context.js";
 import { routerKey, models } from "./openrouter.js";
 import { askOpenRouter, type AgentRun } from "./assistant-agent.js";
 
@@ -118,7 +119,7 @@ export async function serveMcp(
                   args.model,
                   args.question,
                   local,
-                  instructions,
+                  systemPrompt(a, providerReads),
                   a,
                   run,
                 )
