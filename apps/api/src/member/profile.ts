@@ -49,7 +49,7 @@ export const draftSchema = z.strictObject({
 export const profileSchema = z.strictObject({
   ...fields,
   contactDetails: contactDetailsSchema.optional(),
-  displayName: z.string().trim().min(1).max(100),
+  displayName: z.string().trim().min(1).max(120),
   birthDate: date.nullable(),
   career: fields.career.optional(),
   gender: fields.gender.optional(),

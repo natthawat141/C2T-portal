@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { Test } from "@nestjs/testing";
 import pg from "pg";
 import { install } from "../scripts/portal-schema.mjs";
+import { checkInvitations } from "./portal-invitations.mjs";
 import { FakeIdentityProvider } from "./portal-fake-provider.mjs";
 
 const base = new URL(process.env.C2T_TEST_POSTGRES_URL || "about:blank");
@@ -88,11 +89,13 @@ function client(endpoint = api) {
     body,
     status = body ? 201 : 200,
     origin = process.env.C2T_PUBLIC_ORIGIN,
+    grant,
   ) {
     const response = await fetch(endpoint + path, {
       method: body ? "POST" : "GET",
       headers: {
         "content-type": "application/json",
+        ...(grant ? { "x-office-grant": grant } : {}),
         origin,
         cookie: Array.from(jar, ([k, v]) => k + "=" + v).join("; "),
       },
@@ -161,6 +164,7 @@ async function run() {
   await install(db, { newOnly: true });
   for (const disabled of [
     { C2T_AUTH_PROVIDER: "other" },
+    { C2T_AUTH_INVITE_SIGNUP: "unexpected" },
     { C2T_SUPABASE_PUBLISHABLE_KEY: "" },
     { C2T_AUTH_STATE_KEY: "" },
     { C2T_FIRST_ROOT_SUBJECT: "invalid" },
@@ -547,6 +551,34 @@ async function run() {
   console.log(
     "Synthetic mail sink, 150 distinct invites in batches of 15, immediate duplicate requests throttled",
   );
+  // End the alternate provider scenario before checking readiness for the original issuer.
+  await prisma.loginSession.deleteMany({
+    where: { authIssuer: alternate.issuer },
+  });
+  const batchMembers = participants.map((p) => p.id);
+  await prisma.enrollment.deleteMany({
+    where: { memberId: { in: batchMembers } },
+  });
+  await prisma.member.deleteMany({ where: { id: { in: batchMembers } } });
+  await advanceCooldown();
+  await service(provider);
+  await checkInvitations({
+    client,
+    provider,
+    staff,
+    db,
+    prisma,
+    c1,
+    c2,
+    email,
+    earlier,
+    advanceCooldown,
+    enable: async () => {
+      process.env.C2T_AUTH_INVITE_SIGNUP = "1";
+      await service(provider);
+      return prisma;
+    },
+  });
 }
 await admin.connect();
 await admin.query("CREATE DATABASE " + name);

@@ -32,7 +32,7 @@ export function AdaptivePortalLayout({
   footer,
   children,
 }: {
-  variant: "access" | "onboarding";
+  variant: "access" | "welcome" | "onboarding";
   navTitle: string;
   mobileArtwork?: string;
   onBack?: () => void;
@@ -49,8 +49,9 @@ export function AdaptivePortalLayout({
   const [params] = useSearchParams();
   const current = activeStepperKey ? steps.indexOf(activeStepperKey) + 1 : 0;
   const progress = (current / steps.length) * 100;
-  const access = variant === "access";
-  const showArtwork = useAppearance() === "classic";
+  const welcome = variant === "welcome";
+  const access = variant !== "onboarding";
+  const showArtwork = useAppearance() === "classic" || welcome;
   const showDemo =
     import.meta.env.DEV && isLocalDemo && params.get("demo") === "1";
 
@@ -94,6 +95,7 @@ export function AdaptivePortalLayout({
         </span>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+        {welcome && showLanguage && <EntryLanguageSwitcher />}
         {showDemo && <DemoNavigator variant="compact" />}
         {activeStepperKey && (
           <span className="pe-2 text-base font-medium tabular-nums text-cuw-blue">
@@ -106,7 +108,12 @@ export function AdaptivePortalLayout({
 
   if (access)
     return (
-      <div className="c2t-access min-h-dvh bg-white md:grid md:grid-cols-[46%_minmax(0,1fr)] lg:grid-cols-2">
+      <div
+        className={cn(
+          "c2t-access min-h-dvh bg-white md:grid md:grid-cols-[46%_minmax(0,1fr)] lg:grid-cols-2",
+          welcome && "c2t-welcome",
+        )}
+      >
         {showArtwork && (
           <aside className="relative hidden h-dvh bg-cuw-blue-soft md:sticky md:top-0 md:block">
             <img
@@ -144,7 +151,7 @@ export function AdaptivePortalLayout({
             )}
           >
             <RouteTransition>{children}</RouteTransition>
-            {showLanguage && (
+            {showLanguage && !welcome && (
               <div className="mt-3 flex justify-center">
                 <EntryLanguageSwitcher />
               </div>

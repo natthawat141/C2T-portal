@@ -17,6 +17,7 @@ import {
   QrCode,
   MapPin,
   Pencil,
+  Phone,
   Settings,
   Bell,
   LockKeyhole,
@@ -94,11 +95,7 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           >
             <Link to="/account/edit">
               <Pencil />
-              {officeMode
-                ? { th: "การติดต่อจาก RM", en: "RM contact", zh: "联系偏好" }[
-                    language
-                  ]
-                : account.edit}
+              {account.edit}
             </Link>
           </Button>
         </div>
@@ -168,6 +165,15 @@ export function ProfileOverview({ profile }: { profile: AccountProfile }) {
           <LuxuryLanguageSwitcher rowLabel={copy.language} />
           <AppearanceShortcut />
           {[
+            ...(officeMode
+              ? [
+                  {
+                    href: "/account/contact",
+                    label: account.rmContact,
+                    Icon: Phone,
+                  },
+                ]
+              : []),
             {
               href: "/account/settings#alerts",
               label: alertLabels[language].settings,

@@ -43,6 +43,7 @@ export type Field = {
     | "custom";
   hint?: string;
   placeholder?: string;
+  autoFocus?: boolean;
   options?: Option[];
   optional?: boolean;
   min?: number;
@@ -56,6 +57,8 @@ export type Field = {
   ) => ReactNode;
 };
 export type Edit = {
+  scope?: "account";
+  returnFocusTo?: HTMLElement | null;
   sameRecord?: (d: OfficeData) => boolean;
   title: string;
   note?: ReactNode;
@@ -87,6 +90,7 @@ export type Env = {
   reload: () => void;
   refreshQuietly: () => void;
   edit: (e: Edit) => void;
+  saveStaffProfile: (name: string) => Promise<void>;
   switchContext: (c: OfficeContext, to?: Query) => void;
   chooseDesk: (personal?: boolean) => void;
   switchProfile: (id: string) => void;

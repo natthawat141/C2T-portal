@@ -1,6 +1,7 @@
 import { UnstyledButton, Anchor as MantineAnchor } from "@mantine/core";
 import type { Person } from "@c2t/types/office";
 import { useOffice, byId, dateTime, label } from "../lib/context";
+import { useMemberInvitation } from "../hooks/useMemberInvitation";
 import { useAssignment } from "../lib/assign";
 import { useActions } from "../lib/work";
 import { Button, Activity, Badge } from "../components/Controls";
@@ -14,6 +15,7 @@ export function MemberOverview({
 }) {
   const { d, go, can, session, switchContext } = useOffice();
   const assignTask = useAssignment();
+  const invitations = useMemberInvitation();
   const { assign, approve, note } = useActions();
   const others = d.courses.filter(
     (c) => c.id !== d.cohort.id && m.enrolledCohorts?.includes(c.id),
@@ -169,6 +171,13 @@ export function MemberOverview({
             <Button onClick={() => assign([m])}>เลือก RM</Button>
           )}
         </div>
+        {invitations.allowed && (
+          <div className="line-row">
+            <span>เข้าใช้งาน Portal</span>
+            {invitations.trigger(m)}
+          </div>
+        )}
+        {invitations.dialog}
         {!m.activated && can("member.access") && (
           <UnstyledButton
             className="line-row"
@@ -176,7 +185,7 @@ export function MemberOverview({
               go({ view: "members", tab: "access", query: m.name })
             }
           >
-            <span>ยังไม่เข้าใช้งาน</span>ตรวจคำเชิญ →
+            <span>ยังไม่เข้าใช้งาน</span>ดูบันทึกการแจ้ง →
           </UnstyledButton>
         )}
         {d.context.pages.includes("tasks") && (

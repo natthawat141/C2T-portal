@@ -23,7 +23,6 @@ import {
   ListTodo,
   PanelLeftClose,
   PanelLeftOpen,
-  ArrowLeftRight,
   Search,
   ChevronsUpDown,
   LogOut,
@@ -31,13 +30,14 @@ import {
   ChevronRight,
   LoaderCircle,
   ShieldCheck,
+  UserRoundPen,
 } from "lucide-react";
 import type { AccessProfile, PageKey } from "@c2t/types/office";
 import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
 import { LocalRoles } from "./LocalRoles";
 import { AppearanceButton } from "./AppearanceButton";
-import { Avatar, Empty, SearchBox } from "./Controls";
+import { Avatar, Empty, Name, SearchBox } from "./Controls";
 const OfficeTour = lazy(() => import("./OfficeTour"));
 const OfficeGuide = lazy(() => import("./OfficeGuide"));
 function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
@@ -53,12 +53,15 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     switchProfile,
     busy,
     editing,
+    edit,
+    saveStaffProfile,
     logout,
     session,
     chooseDesk,
     switchContext,
   } = useOffice();
   const [selecting, setSelecting] = useState(false);
+  const profileTrigger = useRef<HTMLButtonElement>(null);
   const short = compact && !isMobile;
   const stats = badges(d);
   const pages = d.context.pages;
@@ -128,8 +131,59 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     );
   };
   const scope = session.contexts.filter((x) => x.cohort === d.context.cohort);
+  const profileAction = d.context.role !== "M" && d.context.role !== "Y" && (
+    <Menu.Item
+      leftSection={<UserRoundPen size={15} />}
+      disabled={busy || editing}
+      onClick={() => {
+        hide();
+        edit({
+          title: "แก้ไขโปรไฟล์ของฉัน",
+          scope: "account",
+          returnFocusTo: isMobile
+            ? document.querySelector<HTMLButtonElement>(
+                'button[aria-controls="office-side"]',
+              )
+            : profileTrigger.current,
+          note: (
+            <Name
+              value={d.context.name}
+              secondary={d.context.title}
+              size={38}
+            />
+          ),
+          initial: { name: d.context.name },
+          fields: [
+            {
+              key: "name",
+              label: "ชื่อที่แสดง",
+              hint: "ทีมงานและผู้เรียนที่คุณดูแลจะเห็นชื่อนี้ในทุกรุ่น",
+              max: 120,
+              autoFocus: true,
+            },
+          ],
+          submit: "บันทึกโปรไฟล์",
+          sameRecord: (current) => current.context.id === d.context.id,
+          save: (v) => saveStaffProfile(String(v.name).trim()),
+        });
+      }}
+    >
+      แก้ไขโปรไฟล์ของฉัน
+    </Menu.Item>
+  );
   return (
-    <aside id="office-side" className={"side" + (short ? " mini" : "")}>
+    <aside
+      id="office-side"
+      className={"side" + (short ? " mini" : "")}
+      onFocusCapture={(e) => {
+        // The menu itself is rendered in a portal and unmounts on selection.
+        if (
+          e.target instanceof HTMLButtonElement &&
+          e.currentTarget.contains(e.target)
+        )
+          profileTrigger.current = e.target;
+      }}
+    >
       <Menu
         opened={selecting}
         onChange={setSelecting}
@@ -154,7 +208,15 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             <ChevronsUpDown size={15} />
           </UnstyledButton>
         </Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown
+          mah={isMobile ? "calc(100dvh - 134px)" : "calc(100dvh - 74px)"}
+          style={{ overflowY: "auto" }}
+        >
+          {profileAction}
+          {profileAction &&
+            (scope.length > 1 ||
+              import.meta.env.C2T_LOCAL_PICKER ||
+              profiles.length > 0) && <Menu.Divider />}
           {scope.length > 1 && (
             <>
               <Menu.Label>สิทธิ์ของบัญชีนี้</Menu.Label>
@@ -178,7 +240,14 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
           {import.meta.env.MODE !== "portal" && profiles.length > 0 && (
             <Menu.Label>สลับบัญชีสาธิตบนเครื่องนี้</Menu.Label>
           )}
-          <ScrollArea.Autosize mah="min(63dvh,560px)" type="auto">
+          <ScrollArea.Autosize
+            mah={
+              isMobile
+                ? "min(58dvh, max(90px, 100dvh - 282px))"
+                : "min(63dvh,560px)"
+            }
+            type="auto"
+          >
             {import.meta.env.MODE !== "portal" &&
               profiles.map((p) => (
                 <Menu.Item
@@ -298,6 +367,7 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             current={d.context}
             busy={busy || editing}
             logout={logout}
+            profileAction={profileAction}
           />
         ) : (
           <UnstyledButton
@@ -311,8 +381,8 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             onClick={() => setSelecting(true)}
           >
             <Avatar name={d.context.name} size={23} />
-            <span>{d.context.name.split(" ")[0]}</span>
-            <ArrowLeftRight size={14} />
+            <span>{d.context.name}</span>
+            <ChevronsUpDown size={14} />
           </UnstyledButton>
         )}
         {!isMobile && (

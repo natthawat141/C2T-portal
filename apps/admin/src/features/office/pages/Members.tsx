@@ -48,6 +48,7 @@ import {
   Actions,
   PeopleList,
 } from "../components/Controls";
+import { useMemberInvitation } from "../hooks/useMemberInvitation";
 import { parseRoster } from "../lib/roster";
 
 const fallbackOwner = (active?: string) =>
@@ -565,7 +566,9 @@ function MemberProfile({ person: m }: { person: Person }) {
           )}
           <div className="scroll-page" key={tab}>
             <div className="readable">
-              {tab === "overview" && <MemberOverview person={m} select={set} />}
+              {tab === "overview" && (
+                <MemberOverview key={m.id} person={m} select={set} />
+              )}
               {["activity", "notes", "calls"].includes(tab) && (
                 <>
                   <div className="section-head">
@@ -749,18 +752,19 @@ function MemberProfile({ person: m }: { person: Person }) {
 }
 
 function AccountAccess() {
+  const invitations = useMemberInvitation();
   const { d, q, patch, can } = useOffice();
   const { assign, simple } = useActions();
   const rows = d.people.filter((m) => !m.activated && m.status === "approved");
   const portal = import.meta.env.MODE === "portal";
   const send = portal ? "notified" : "resend";
-  const action = portal ? "บันทึกว่าแจ้งแล้ว" : "ออกคำเชิญใหม่";
+  const action = portal ? "บันทึกว่าแจ้งแล้ว" : "บันทึกการแจ้งสาธิต";
   const states = {
-    new: portal ? "ยังไม่มีบันทึก" : "ยังไม่ได้เชิญ",
+    new: "ยังไม่มีบันทึก",
     notified: "แจ้งแล้ว",
-    sent: "รอเปิดบัญชี",
+    sent: "รอเปิดบัญชีสาธิต",
     failed: "ส่งไม่ถึง",
-    expired: "หมดอายุ",
+    expired: "หมดอายุสาธิต",
     help: "ต้องการคนช่วย",
   };
   const filters = Object.entries(states)
@@ -819,7 +823,7 @@ function AccountAccess() {
           mode === "notified"
             ? "ยืนยันว่าแจ้งแล้ว " + chosen.length + " คน"
             : mode === "resend"
-              ? "ออกคำเชิญ " + chosen.length + " คน"
+              ? "บันทึกการแจ้งสาธิต " + chosen.length + " คน"
               : "บันทึกปัญหา",
       },
       { mode, ids: chosen.map((m) => m.id) },
@@ -832,8 +836,14 @@ function AccountAccess() {
         {portal && (
           <CopyButton value={new URL("/login", location.origin).href}>
             {({ copied, copy }) => (
-              <Button onClick={copy} title="ลิงก์เข้า Portal สำหรับผู้ที่ได้รับอนุมัติแล้ว">
-                {copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์เข้า Portal"}
+              <Button onClick={copy} title="ใช้เข้าสู่ระบบด้วยบัญชีเดิม">
+                {copied ? (
+                  "คัดลอกแล้ว"
+                ) : (
+                  <>
+                    <span>คัดลอกลิงก์เข้า Portal</span> · บัญชีเดิม
+                  </>
+                )}
               </Button>
             )}
           </CopyButton>
@@ -867,7 +877,7 @@ function AccountAccess() {
           },
           {
             id: "state",
-            name: "สถานะ",
+            name: "การติดตาม",
             width: 138,
             value: (m) => states[m.accessState ?? "new"],
             cell: (m) => (
@@ -910,11 +920,20 @@ function AccountAccess() {
             width: 164,
             cell: (m) => (
               <div className="row">
-                <Button onClick={() => work([m], send)} disabled={!m.contact}>
-                  {action}
-                </Button>
+                {invitations.allowed ? (
+                  invitations.trigger(m)
+                ) : (
+                  <Button onClick={() => work([m], send)} disabled={!m.contact}>
+                    {action}
+                  </Button>
+                )}
                 <Actions
                   items={[
+                    invitations.allowed && {
+                      label: action,
+                      disabled: !m.contact,
+                      run: () => work([m], send),
+                    },
                     { label: "ส่งไม่ถึง", run: () => work([m], "failed") },
                     { label: "ขอความช่วยเหลือ", run: () => work([m], "help") },
                     can("member.assign") && {
@@ -956,6 +975,7 @@ function AccountAccess() {
         )}
         empty="ไม่มีผู้เรียนค้างเปิดบัญชีตามเงื่อนไขนี้"
       />
+      {invitations.dialog}
     </>
   );
 }

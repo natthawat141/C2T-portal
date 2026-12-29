@@ -720,6 +720,7 @@ html[data-mantine-color-scheme="dark"] .avatar {
 .profile-option,
 .profile-option small {
   display: block;
+  overflow-wrap: anywhere;
 }
 .columns-list,
 .saved-views {

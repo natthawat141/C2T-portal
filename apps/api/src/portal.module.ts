@@ -15,6 +15,9 @@ import { SupabaseProvider } from "./access/supabase-provider.js";
 import { OtpService } from "./access/otp.service.js";
 import { DatabaseModule, Database } from "./database/database.module.js";
 import { MaterialController } from "./admin/office/material.controller.js";
+import { InvitationsController } from "./admin/office/invitations.controller.js";
+import { MemberProfileController } from "./admin/office/member-profile.controller.js";
+
 import { OfficeController } from "./admin/office/office.controller.js";
 import { OfficeScheduler } from "./admin/office/scheduler.js";
 
@@ -36,7 +39,14 @@ class Health {
 // The SQLite controllers, sample account switcher and seed launcher stay isolated.
 @Module({
   imports: [DatabaseModule],
-  controllers: [MaterialController, OfficeController, LoginController, Health],
+  controllers: [
+    MaterialController,
+    InvitationsController,
+    MemberProfileController,
+    OfficeController,
+    LoginController,
+    Health,
+  ],
   providers: [
     OfficeScheduler,
     {

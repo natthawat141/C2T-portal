@@ -1,3 +1,4 @@
+import { invalidateInvitation } from "./invitations.js";
 import { resolveMaterials } from "./materials.js";
 import { notifications } from "./notifications.js";
 import { contactSchema } from "../../validation.js";
@@ -148,6 +149,7 @@ async function addPeople(c: Ctx, p: Input) {
       id: true,
       contact: true,
       displayName: true,
+      registeredName: true,
       enrollments: {
         where: { OR: [{ cohortId: cohort }, { rmGrantId: { not: null } }] },
         orderBy: { createdAt: "desc" },
@@ -168,7 +170,9 @@ async function addPeople(c: Ctx, p: Input) {
       if (existingMember) {
         const label = "แถว " + (index + 1) + " · ";
         assert(
-          existingMember.displayName.toLowerCase() === name.toLowerCase(),
+          (
+            existingMember.registeredName ?? existingMember.displayName
+          ).toLowerCase() === name.toLowerCase(),
           label + "ชื่อและช่องทางติดต่อไม่ตรงกับข้อมูลสมาชิกเดิม โปรดตรวจยืนยัน",
         );
         assert(
@@ -222,13 +226,7 @@ function recordRegistration(
     ...old,
     reason,
     ...(target === "approved" && !old.activated
-      ? process.env.C2T_POSTGRES_URL
-        ? { accessState: "new", accessAt: "", accessUntil: "" }
-        : {
-            accessAt: now(),
-            accessState: "sent",
-            accessUntil: new Date(Date.now() + 72 * 3600000).toISOString(),
-          }
+      ? { accessState: "new", accessAt: "", accessUntil: "" }
       : {}),
   });
   addHistory(c, id, "registration", reason || "อนุมัติทะเบียนแล้ว");
@@ -485,10 +483,24 @@ export async function programme(
       const contact = cleanContact(p.text("contact", 150));
       const dup = await tx.member.findUnique({ where: { contact } });
       assert(!dup || dup.id === row.memberId, "ช่องทางนี้มีเจ้าของแล้ว");
+      if (contact !== row.member.contact) {
+        // CRM contact is shared across the member's enrollments.
+        for (const enrollment of await tx.enrollment.findMany({
+          where: { memberId: row.memberId },
+          select: { id: true },
+        }))
+          await invalidateInvitation(tx, enrollment.id);
+      }
       const name = p.text("name", 120);
       await tx.member.update({
         where: { id: row.memberId },
-        data: { displayName: name, contact },
+        data: {
+          displayName: name,
+          contact,
+          ...(row.member.registeredName && name !== row.member.displayName
+            ? { registeredName: name }
+            : {}),
+        },
       });
       f.set("person", row.id, {
         ...old,
@@ -585,6 +597,7 @@ export async function programme(
       data: { status: target, studentNumber: num },
     });
     if (target === "suspended") {
+      await invalidateInvitation(tx, row.id);
       await tx.loginSession.deleteMany({ where: { enrollmentId: row.id } });
       await tx.publishedGroupMembership.deleteMany({
         where: { cohortId: cohort, enrollmentId: row.id },

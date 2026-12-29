@@ -89,13 +89,18 @@ export class LoginAttempts {
     }
   }
 
-  async limit(req: Request, res: Response, contact?: string, verify = false) {
+  async limit(
+    req: Request,
+    res: Response,
+    contact?: string,
+    bucket: "send" | "verify" | "welcome" = "send",
+  ) {
     const now = new Date();
     const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
     // Shared, bounded buckets for all workers. Allow for an entire class on one NAT.
     const wait = await this.db.$transaction(async (tx) => {
       const limits: [string, number, number][] = [
-        [(verify ? "verify:" : "send:") + ip, verify ? 600 : 200, 60],
+        [bucket + ":" + ip, bucket === "send" ? 200 : 600, 60],
       ];
       if (contact)
         limits.push(
@@ -178,7 +183,7 @@ export class LoginAttempts {
     run: (a: Attempt) => Promise<T>,
     cancel: (a: Attempt) => Promise<void>,
   ) {
-    await this.limit(req, res, undefined, true);
+    await this.limit(req, res, undefined, "verify");
     const browser = this.browser(req);
     if (!browser) return reject();
     const key = this.slot(browser, contact);

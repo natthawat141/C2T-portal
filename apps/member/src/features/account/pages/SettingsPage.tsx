@@ -15,6 +15,7 @@ import {
   CircleHelp,
   LockKeyhole,
   LogOut,
+  Phone,
   UserRoundPen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -159,7 +160,15 @@ function SignOut() {
       </DialogTrigger>
       <DialogContent showCloseButton={false} className="p-6">
         <DialogTitle className="text-xl">{copy.confirm}</DialogTitle>
-        <DialogDescription className="text-base">{copy.hint}</DialogDescription>
+        <DialogDescription className="text-base">
+          {officeMode
+            ? {
+                th: "กลับมาเข้าสู่ระบบได้ด้วยอีเมลที่ใช้เปิดบัญชี C2T",
+                en: "Sign in again with the email you used to activate your C2T account.",
+                zh: "可使用激活 C2T 账号时的邮箱重新登录。",
+              }[language]
+            : copy.hint}
+        </DialogDescription>
         {status === "error" && (
           <p role="alert" className="text-cuw-red-text">
             {member.signOutFailed}
@@ -214,12 +223,17 @@ export default function SettingsPage() {
                 ? "/account/edit"
                 : "/account#profile-displayName",
               icon: UserRoundPen,
-              label: officeMode
-                ? { th: "การติดต่อจาก RM", en: "RM contact", zh: "联系偏好" }[
-                    language
-                  ]
-                : copy.edit,
+              label: copy.edit,
             },
+            ...(officeMode
+              ? [
+                  {
+                    url: "/account/contact",
+                    icon: Phone,
+                    label: copy.rmContact,
+                  },
+                ]
+              : []),
             {
               url: "/account#profile-visibility",
               icon: LockKeyhole,

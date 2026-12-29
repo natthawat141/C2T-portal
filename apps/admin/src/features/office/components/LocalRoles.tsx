@@ -1,6 +1,6 @@
 import { Divider, Menu, ScrollArea, Text, UnstyledButton } from "@mantine/core";
 import { ArrowLeftRight, Check, ChevronRight, LogOut } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { OfficeContext, PageKey } from "@c2t/types/office";
 import { api, Problem } from "../services/http";
 import { Avatar } from "./Controls";
@@ -16,6 +16,7 @@ type Props = {
   login?: boolean;
   logout?: () => void;
   inMenu?: boolean;
+  profileAction?: ReactNode;
 };
 const endpoint = "/api/v1/office/local-profiles";
 const label = "สลับสิทธิ์ทดสอบ";
@@ -110,7 +111,7 @@ function Choices({ current, login, busy }: Props) {
       .join(" · ");
     const key = p.contact + "/" + p.grant;
     const caption = (
-      <span className="profile-option" style={{ overflowWrap: "anywhere" }}>
+      <span className="profile-option">
         {name}
         <small>{detail}</small>
       </span>
@@ -204,6 +205,12 @@ export function LocalRoles(props: Props) {
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
+        {props.profileAction && (
+          <>
+            {props.profileAction}
+            <Menu.Divider />
+          </>
+        )}
         <Choices {...props} />
         {props.logout && (
           <>

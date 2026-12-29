@@ -54,6 +54,12 @@ export class PostgresDatabase extends PrismaClient {
         SELECT name,digest FROM c2t.schema_history ORDER BY name`;
       if (!currentHistory(history))
         throw Error("C2T migration history mismatch");
+      if (process.env.C2T_AUTH_INVITE_SIGNUP === "1") {
+        const [grant] = await tx.$queryRaw<{ ready: boolean }[]>`
+          SELECT bool_and(has_column_privilege('c2t."MemberIdentity"', col,'INSERT')) AS ready
+          FROM (VALUES ('issuer'),('subject'),('memberId'),('login')) fields(col)`;
+        if (!grant?.ready) throw Error("Missing member invitation grants");
+      }
       const [meta] = await tx.$queryRaw<{ ready: boolean }[]>`
         SELECT current_schema()='c2t'
           AND to_regclass('c2t."DealOutcome"') IS NOT NULL

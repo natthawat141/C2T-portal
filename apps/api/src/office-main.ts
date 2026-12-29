@@ -10,6 +10,9 @@ import { parseEnv } from "node:util";
 import { Database, DatabaseModule } from "./database/database.module.js";
 import { databaseUrl } from "./database/config.js";
 import { MaterialController } from "./admin/office/material.controller.js";
+import { InvitationsController } from "./admin/office/invitations.controller.js";
+import { MemberProfileController } from "./admin/office/member-profile.controller.js";
+import { OtpService } from "./access/otp.service.js";
 import { OfficeController } from "./admin/office/office.controller.js";
 import { OfficeScheduler } from "./admin/office/scheduler.js";
 import { installExtension } from "./admin/office/facts.js";
@@ -17,8 +20,13 @@ import { seedReview } from "./admin/office/review.seed.js";
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [MaterialController, OfficeController],
-  providers: [OfficeScheduler],
+  controllers: [
+    MaterialController,
+    InvitationsController,
+    MemberProfileController,
+    OfficeController,
+  ],
+  providers: [OfficeScheduler, OtpService],
 })
 class OfficeReviewModule {}
 async function run() {

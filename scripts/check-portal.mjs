@@ -121,7 +121,16 @@ async function verifyDatabase() {
           (SELECT count(*)::int FROM c2t."Member" m WHERE EXISTS
             (SELECT FROM c2t."Enrollment" e WHERE e."memberId"=m.id AND e.status='approved')
             AND NOT EXISTS (SELECT FROM c2t."MemberIdentity" i WHERE i."memberId"=m.id AND i.issuer=${issuer}
-              AND (i.login IS NOT NULL OR (${managed.flags.sms} AND i.phone IS NOT NULL)))) AS members,
+              AND (i.login IS NOT NULL OR (${managed.flags.sms} AND i.phone IS NOT NULL)))
+            AND NOT (${managed.inviteSignup} AND EXISTS (
+              SELECT FROM c2t."Enrollment" e JOIN c2t."OfficeFact" f
+                ON f.scope='welcome:enrollment:'||e.id AND f.kind='account' AND f.item='invite'
+              WHERE e."memberId"=m.id AND e.status='approved'
+                AND f.body->>'issuer'=${issuer} AND f.body->>'member'=m.id
+                AND f.body->>'cohort'=e."cohortId" AND NOT f.body ? 'subject'
+                AND NOT f.body ? 'acceptedAt' AND NOT f.body ? 'revoked'
+                AND (f.body->>'expiresAt')::timestamptz>now()
+            ))) AS members,
           (SELECT count(*)::int FROM c2t."AdminSession" WHERE "expiresAt">now() AND (assurance IS DISTINCT FROM 2 OR "authSubject" IS NULL OR "authIssuer" IS DISTINCT FROM ${issuer}))
           + (SELECT count(*)::int FROM c2t."LoginSession" WHERE "expiresAt">now() AND (assurance IS NULL OR assurance NOT IN (1,2) OR "authSubject" IS NULL OR "authIssuer" IS DISTINCT FROM ${issuer})) AS stale`;
         check(

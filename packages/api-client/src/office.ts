@@ -126,6 +126,17 @@ export type LoginConfig = {
   passkey?: boolean;
   cooldownSeconds?: number;
 };
+export type InvitationStatus = {
+  status: "none" | "pending" | "accepted" | "expired" | "revoked";
+  emailHint?: string;
+  issuedAt?: string;
+  expiresAt?: string;
+  acceptedAt?: string;
+};
+const rosterPath = (c: OfficeContext, enrollment: string) =>
+  `cohorts/${encodeURIComponent(c.cohort)}/invitations/${encodeURIComponent(enrollment)}`;
+const profilePath = (c: OfficeContext) =>
+  `cohorts/${encodeURIComponent(c.cohort)}/member-profile`;
 export type StaffChallenge = {
   mfaRequired: true;
   enrollment?: { qrCode: string; secret: string };
@@ -137,6 +148,12 @@ type PasskeyEnrollment = {
 };
 
 export const api = {
+  updateStaffProfile: (c: OfficeContext, name: string) =>
+    request<WorkSession>(
+      "cohorts/" + encodeURIComponent(c.cohort) + "/staff-profile",
+      c.grant,
+      { expectedUser: c.id, expectedName: c.name, name },
+    ),
   requestCode: (scope: "admin" | "member", contact: string) =>
     request<{ localCode?: string; resendCooldownSeconds?: number }>(
       `auth/${scope}/request`,
@@ -179,6 +196,42 @@ export const api = {
   registerPasskey: (
     payload: { credential: PublicKeyCredentialJSON } | { skip: true },
   ) => request<WorkSession>("auth/member/passkey/register", undefined, payload),
+  memberProfile: <T>(c: OfficeContext) => request<T>(profilePath(c), c.grant),
+  updateMemberProfile: <T>(c: OfficeContext, patch: object) =>
+    request<T>(profilePath(c), c.grant, patch),
+  invitation: (c: OfficeContext, enrollment: string) =>
+    request<InvitationStatus>(rosterPath(c, enrollment), c.grant),
+  issueInvitation: (c: OfficeContext, enrollment: string, email: string) =>
+    request<InvitationStatus & { path: string }>(
+      rosterPath(c, enrollment),
+      c.grant,
+      { email, personal: true },
+    ),
+  revokeInvitation: (c: OfficeContext, enrollment: string) =>
+    request<InvitationStatus>(
+      rosterPath(c, enrollment) + "/revoke",
+      c.grant,
+      {},
+    ),
+  invitePreview: (token: string) =>
+    request<{ cohortName: string; emailHint: string; expiresAt: string }>(
+      "welcome/preview",
+      undefined,
+      { token },
+    ),
+  inviteCode: (token: string, email: string) =>
+    request<{ localCode?: string; resendCooldownSeconds?: number }>(
+      "welcome/request",
+      undefined,
+      { token, email },
+    ),
+  acceptInvite: (token: string, email: string, code: string, phone?: string) =>
+    request<WorkSession>("welcome/verify", undefined, {
+      token,
+      email,
+      code,
+      phone,
+    }),
   authConfig: () => request<LoginConfig>("auth/config"),
   async assistantTools(c: OfficeContext) {
     const hello = await rpc<{ protocolVersion: string }>(c, "initialize", {

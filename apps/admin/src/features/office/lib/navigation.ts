@@ -213,6 +213,7 @@ export const actionLabels: Record<string, string> = {
   "poll.remind": "เตือนคนยังไม่ส่ง",
   "poll.improve": "บันทึกแผนปรับปรุง",
   "staff.create": "สร้างบัญชี",
+  "staff.profile": "แก้ไขโปรไฟล์ของตนเอง",
   "staff.suspend": "พักบัญชี",
   "staff.restore": "คืนบัญชี",
   "grant.apply": "ลงสิทธิ์",

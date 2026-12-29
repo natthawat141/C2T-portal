@@ -367,10 +367,10 @@ function createMemberRoutes() {
         />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/events/:eventId" element={<EventDetailPage />} />
-        <Route
-          path="/account/edit"
-          element={officeMode ? <OfficeLearning /> : <AccountPage />}
-        />
+        <Route path="/account/edit" element={<AccountPage />} />
+        {officeMode && (
+          <Route path="/account/contact" element={<OfficeLearning />} />
+        )}
         <Route path="/updates" element={<UpdatesPage />} />
         <Route
           path="/friends"

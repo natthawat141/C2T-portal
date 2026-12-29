@@ -145,9 +145,11 @@ export class SupabaseProvider implements IdentityProvider {
     });
   }
 
-  async send(contact: string) {
+  async send(contact: string, invitationSignup = false) {
     return run(async () => {
-      const options = { shouldCreateUser: false };
+      const options = {
+        shouldCreateUser: invitationSignup && contact.includes("@"),
+      };
       const { error } = await this.client().signInWithOtp(
         contact.includes("@")
           ? { email: contact, options }

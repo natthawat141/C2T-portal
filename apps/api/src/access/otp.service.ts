@@ -14,7 +14,7 @@ export function mask(value: string) {
   const [part, host] = value.split("@");
   return host ? part!.slice(0, 1) + "•••@" + host : "••••" + value.slice(-4);
 }
-type Scope = "member" | "admin";
+type Scope = "member" | "admin" | "review-member" | `welcome:${string}`;
 
 function otpSecret() {
   const key = process.env.C2T_OTP_SECRET;
@@ -35,7 +35,15 @@ export class OtpService {
   async request(scope: Scope, body: unknown, res: Response) {
     const { contact } = parse(target, body);
     const mode = process.env.C2T_OTP_DELIVERY;
-    const local = mode === "local" && process.env.NODE_ENV === "development";
+    const invitation =
+      scope.startsWith("welcome:") || scope === "review-member";
+    const local =
+      process.env.NODE_ENV === "development" &&
+      (mode === "local" ||
+        (invitation &&
+          process.env.C2T_OFFICE_REVIEW === "local-only" &&
+          !process.env.C2T_POSTGRES_URL));
+    if (invitation && !local) throw new ServiceUnavailableException();
     const apiKey = process.env.C2T_RESEND_API_KEY;
     const from = process.env.C2T_OTP_FROM;
     if (!local && !(mode === "resend" && apiKey && from))

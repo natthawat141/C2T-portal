@@ -9,7 +9,6 @@ import type {
   RoomPerson,
 } from "@c2t/types/office";
 import type {
-  AccountProfile,
   AttendanceRecord,
   DirectoryMember,
   MemberGroup,
@@ -48,24 +47,6 @@ function identity(data: OfficeData, me: Person): SessionResponse {
       tierLabel: data.cohort.course,
       avatarUrl: "",
     },
-  };
-}
-
-function profile(data: OfficeData, me: Person): AccountProfile {
-  return {
-    registeredName: me.name,
-    displayName: me.name,
-    organization: me.company,
-    cohortLabel: data.cohort.label,
-    tierLabel: data.cohort.course,
-    avatarUrl: "",
-    position: "",
-    location: "",
-    profileBio: "",
-    birthDate: null,
-    preferredLanguage:
-      me.language === "en" || me.language === "zh" ? me.language : "th",
-    visibility: "hidden",
   };
 }
 
@@ -397,8 +378,6 @@ function read(path: string, data: OfficeData, me: Person) {
       return attendance(data, me);
     case "/community/group":
       return group(data, me);
-    case "/community/profile":
-      return profile(data, me);
     case "/community/membership-card":
       return card(data, me);
     case "/community/members":

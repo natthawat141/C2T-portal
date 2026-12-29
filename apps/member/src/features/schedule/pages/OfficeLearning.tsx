@@ -322,7 +322,7 @@ export default function OfficeLearning() {
   const path = useLocation().pathname;
   const scores = path === "/office/scores",
     surveys = path === "/office/surveys",
-    profile = path === "/account/edit";
+    profile = path === "/account/contact";
   const title = profile
     ? t("การติดต่อจาก RM", "RM contact preferences", "客户经理联系方式")
     : surveys

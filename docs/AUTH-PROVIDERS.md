@@ -6,7 +6,7 @@
 
 ## Supabase Auth และ Email OTP
 
-1. ที่ Authentication → Sign In / Providers ปิด **Allow new users to sign up** และการเข้าสู่ระบบแบบไม่ระบุตัวตน เปิด Email และการยืนยันอีเมล ใช้บัญชีที่ทีมตรวจสอบเจ้าของและผูกกับสมาชิกหรือเจ้าหน้าที่ไว้แล้วเท่านั้น C2T ขอรหัสด้วย `shouldCreateUser: false` ตาม [การตั้งค่า Auth](https://supabase.com/docs/guides/auth/general-configuration) และ [Email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+1. ค่าเริ่มต้นสำหรับบัญชีที่ผูกไว้ล่วงหน้า ให้ไปที่ Authentication → Sign In / Providers ปิด **Allow new users to sign up** และการเข้าสู่ระบบแบบไม่ระบุตัวตน เปิด Email และการยืนยันอีเมล ใช้บัญชีที่ทีมตรวจสอบเจ้าของและผูกกับสมาชิกหรือเจ้าหน้าที่ไว้แล้วเท่านั้น C2T ขอรหัสด้วย `shouldCreateUser: false` ตาม [การตั้งค่า Auth](https://supabase.com/docs/guides/auth/general-configuration) และ [Email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless)
 2. ตั้งรหัส **6 หลัก อายุ 300 วินาที** ที่ Email OTP length และ Email OTP expiration ตั้ง Minimum interval per user **60 วินาที** ที่ SMTP ให้ตรงกับหน้าจอและเวลาขอใหม่ อย่าใช้ค่าอายุเริ่มต้น 1 ชั่วโมง
 3. ที่ Authentication → Emails → Templates ปรับทั้ง **Magic link or OTP** สำหรับบัญชียืนยันแล้ว และ **Confirm sign up** สำหรับบัญชีที่รอยืนยัน ใช้ `{{ .Token }}` ในเนื้อหาแทนลิงก์ ไม่มีรหัสในหัวเรื่อง และไม่ใส่ลิงก์ติดตาม ดู [วิธีเลือกแม่แบบของ Supabase](https://supabase.com/docs/guides/auth/auth-email-passwordless#with-otp)
 
@@ -19,6 +19,16 @@
 ```
 
 **ทดสอบทั้งครั้งแรกและครั้งถัดไป** เครื่องมือสร้างบัญชีล่วงหน้าไม่ยืนยันอีเมลหรือเบอร์โทรแทนเจ้าของ บน staging ที่ได้รับอนุญาต ให้ใช้บัญชีทดสอบที่ยังไม่ยืนยัน ตรวจว่าได้รับรหัสจาก Confirm sign up และยืนยันได้ขณะที่ปิดสมัครสาธารณะ จากนั้นออกจากระบบ รอครบเวลาขอซ้ำ แล้วทดสอบ Magic link or OTP ด้วยบัญชีเดิม ตรวจว่าทั้งสองครั้งได้รหัส 6 หลัก ไม่มีลิงก์ และเข้าประวัติสมาชิกเดิม หากรอบแรกไม่ผ่าน ให้ตรวจการตั้งค่าและหยุดเปิดใช้งาน ห้ามยืนยันอีเมลแทนผู้ใช้เพื่อข้ามขั้นตอนนี้
+
+<a id="invite-signup"></a>
+
+## สร้างบัญชีใหม่เมื่อรับคำเชิญ
+
+- ค่าเริ่มต้น `C2T_AUTH_INVITE_SIGNUP=0` ใช้ลิงก์กับบัญชีที่ผูกไว้แล้ว หน้า Login ปกติยังคงขอ OTP โดยไม่สร้างผู้ใช้ การออกลิงก์ไม่ส่งอีเมล OTP จะส่งเมื่อผู้รับกรอกอีเมลที่เจ้าหน้าที่ตรวจแล้ว
+- หากอนุมัติให้สร้างผู้ใช้ใหม่ ให้ทดสอบแยกใน staging ก่อน ตั้ง SMTP และแม่แบบทั้งสองด้านบน เปิด **Allow new users to sign up** ใน Supabase แล้วให้ผู้ดูแลฐานรัน [สิทธิ์เฉพาะการเพิ่มบัญชี](../scripts/runtime-invitation-grants.sql) หลังสิทธิ์ runtime พื้นฐาน ตั้ง `C2T_AUTH_INVITE_SIGNUP=1` บน API ทุกเครื่องแล้วเริ่มใหม่ สิทธิ์นี้เพิ่มเฉพาะ issuer, subject, memberId และ login ใน MemberIdentity
+- การเปิดสมัครใน Supabase มีผลทั้งโครงการ แม้ C2T ตรวจคำเชิญก่อนส่ง `shouldCreateUser: true` และต้องผ่าน OTP ก่อนให้สิทธิ์เรียน บุคคลภายนอกอาจสร้างบัญชีที่ Supabase ได้โดยตรง หากต้องจำกัดระดับโครงการ ให้คงโหมดเตรียมบัญชีล่วงหน้าหรือออกแบบและทดสอบ [Before User Created Hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) กับรายชื่ออนุมัติก่อนเปิด ฟีเจอร์นี้ไม่ได้ติดตั้ง hook ให้
+- ซ้อมด้วยบัญชีใหม่และบัญชีเดิม ตรวจการส่งถึงกล่องจริง การยกเลิกระหว่างกรอกรหัส การกันลิงก์ซ้ำ และการออกแล้วเข้าใหม่ การยกเลิกคำเชิญจะไม่ลบบัญชีที่ถูกสร้างที่ผู้ให้บริการไปแล้ว
+- หากย้อนกลับ ให้ปิดการสมัครใหม่ใน Supabase ตั้ง flag เป็น 0 และเริ่ม API ใหม่ทุกเครื่อง ถอนสิทธิ์ที่เพิ่มด้วย `REVOKE INSERT (issuer, subject, "memberId", login) ON c2t."MemberIdentity" FROM c2t_runtime;` เก็บบัญชีที่รับสิทธิ์แล้วไว้ ตรวจลิงก์ที่รอสร้างบัญชี ผูกบัญชีล่วงหน้าและออกลิงก์ใหม่ให้ผู้ที่ค้างอยู่
 
 ## ส่งอีเมลผ่าน Cloudflare SMTP
 

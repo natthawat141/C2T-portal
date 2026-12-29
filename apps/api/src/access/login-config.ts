@@ -80,6 +80,7 @@ export function loginConfig(env = process.env) {
     key,
     origin,
     encryptionKey: Buffer.from(secret, "hex"),
+    inviteSignup: flag("INVITE_SIGNUP"),
     flags: {
       managed: true,
       sms: flag("SMS"),

@@ -39,7 +39,7 @@ export interface IdentityProvider extends Partial<
   AuthorizationCodeProvider<"google" | "apple">
 > {
   readonly issuer: string;
-  send(contact: string): Promise<void>;
+  send(contact: string, invitationSignup?: boolean): Promise<void>;
   verify(contact: string, code: string): Promise<Proof>;
   beginMfa(
     proof: Proof,

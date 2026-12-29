@@ -107,6 +107,68 @@ export class PortalLogin {
     return { resendCooldownSeconds: this.flags.cooldownSeconds };
   }
 
+  limitInvitation(req: Request, res: Response) {
+    // Bound lookups, including mismatched emails that never request an OTP.
+    return this.attempts.limit(req, res, undefined, "welcome");
+  }
+  get invitationMode() {
+    return { issuer: this.provider.issuer, signup: this.config.inviteSignup };
+  }
+  async requestInvitation(
+    req: Request,
+    res: Response,
+    contact: string,
+    digest: string,
+    signup: boolean,
+  ) {
+    if (signup && !this.config.inviteSignup) denied();
+    await this.attempts.limit(req, res, contact);
+    await this.abandon(req, res);
+    try {
+      await this.provider.send(contact, signup);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 429)
+        throw error;
+      throw new HttpException("Invitation delivery unavailable", 503);
+    }
+    await this.attempts.issue(res, {
+      stage: "otp",
+      scope: "member",
+      issuer: this.provider.issuer,
+      contact,
+      nonce: digest,
+    });
+    return { resendCooldownSeconds: this.flags.cooldownSeconds };
+  }
+  async verifyInvitation(
+    req: Request,
+    res: Response,
+    contact: string,
+    digest: string,
+    code: string,
+  ) {
+    return this.attempts.use(
+      req,
+      res,
+      "member",
+      "otp",
+      contact,
+      async (a) => {
+        this.assertAttempt(a);
+        if (a.nonce !== digest || a.target) denied();
+        const proof = await this.provider.verify(contact, code);
+        try {
+          verifyEvidence(proof.identity, this.provider.issuer);
+          if (proof.identity.email?.trim().toLowerCase() !== contact) denied();
+          return { scope: "member" as const, identity: proof.identity };
+        } finally {
+          await this.close(proof);
+        }
+      },
+      this.cancel,
+    );
+  }
+
   private assertAttempt(a: Attempt) {
     if (a.issuer !== this.provider.issuer) denied();
   }

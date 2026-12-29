@@ -6,6 +6,7 @@ import { parseCookie } from "cookie";
 import type { Database } from "../../database/database.module.js";
 import { portalDb } from "../../database/postgres.js";
 import type { Tx } from "../policy.js";
+import { activateInvitation, type WelcomeProof } from "./invitations.js";
 import { portalAccount } from "./first-run.js";
 import { staffAccount, reviewEnabled, type verifyStaff } from "./staff-auth.js";
 import { type Exchange, exchangeAccount } from "./identity.js";
@@ -61,12 +62,14 @@ export async function startSession(
   entry:
     | { contact: string; scope: "admin" | "member" }
     | { exchange: Exchange & { prior?: string } }
+    | { welcome: WelcomeProof; exchange?: Exchange }
     | { review: { id: string; role: string } }
     | { verified: Awaited<ReturnType<typeof verifyStaff>> },
 ) {
   const value = randomBytes(32).toString("base64url");
   const limit = 8 * 60 * 60 * 1000;
-  const step = "exchange" in entry ? entry.exchange : undefined;
+  const step: (Exchange & { prior?: string }) | undefined =
+    "exchange" in entry ? entry.exchange : undefined;
   if (!!process.env.C2T_AUTH_PROVIDER !== !!step)
     throw new UnauthorizedException();
   const validUntil =
@@ -90,11 +93,14 @@ export async function startSession(
   const data = await db.$transaction(
     async (tx) => {
       await lockOfficeWrites(tx);
-      const portal = step
-        ? await exchangeAccount(tx, step)
-        : "contact" in entry
-          ? await portalAccount(tx, entry.contact, entry.scope)
-          : undefined;
+      const portal =
+        "welcome" in entry
+          ? await activateInvitation(tx, entry.welcome, step?.identity)
+          : step
+            ? await exchangeAccount(tx, step)
+            : "contact" in entry
+              ? await portalAccount(tx, entry.contact, entry.scope)
+              : undefined;
       await expire(tx, req, step?.prior);
       const sys = await Facts.load(tx, "system");
       const member =
@@ -138,7 +144,7 @@ export async function startSession(
             permission: login.contexts[0]!.role,
           },
         });
-      return { ...login, review: "review" in entry };
+      return { ...login, review: "review" in entry || reviewEnabled() };
     },
     { timeout: 30000, maxWait: 8000 },
   );

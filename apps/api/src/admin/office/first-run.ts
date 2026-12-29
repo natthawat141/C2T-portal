@@ -1,8 +1,10 @@
 import { ForbiddenException } from "@nestjs/common";
+
 import { contactSchema } from "../../validation.js";
 import type { Tx } from "../policy.js";
 import { Facts, courseDefaults } from "./facts.js";
 
+export const localIssuer = "c2t:local-member";
 export function initialRoot(contact: string) {
   const allowed = contactSchema.safeParse(process.env.C2T_FIRST_ROOT);
   return allowed.success && allowed.data === contact;
@@ -13,8 +15,23 @@ export async function portalAccount(
   scope: "admin" | "member",
 ) {
   if (scope === "member") {
+    const account = await tx.memberIdentity.findUnique({
+      where: { issuer_login: { issuer: localIssuer, login: contact } },
+    });
+    if (!account && !process.env.C2T_POSTGRES_URL)
+      throw new ForbiddenException();
     const enrollment = await tx.enrollment.findFirst({
-      where: { member: { contact }, status: "approved" },
+      where: {
+        ...(account
+          ? { memberId: account.memberId }
+          : {
+              member: {
+                contact,
+                identities: { none: { issuer: localIssuer } },
+              },
+            }),
+        status: "approved",
+      },
       orderBy: { createdAt: "desc" },
     });
     if (!enrollment) throw new ForbiddenException();

@@ -293,6 +293,7 @@ export function Header({
               icon={isMobile ? MenuIcon : PanelLeft}
               title="เปิดเมนู"
               onClick={isMobile ? menu : toggle}
+              aria-controls="office-side"
               aria-haspopup={isMobile ? "dialog" : undefined}
             />
           )}
@@ -646,6 +647,7 @@ export function FieldControl({
   return (
     <TextInput
       {...props}
+      data-autofocus={f.autoFocus || undefined}
       value={value}
       maxLength={f.max ?? 250}
       type={f.type === "email" ? "email" : f.type === "url" ? "url" : "text"}
@@ -724,9 +726,11 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
   const content = (
     <form onSubmit={submit}>
       <div className="edit-scroll">
-        <div className="op-scope">
-          รุ่น {d.cohort.number} · {d.cohort.label}
-        </div>
+        {edit.scope !== "account" && (
+          <div className="op-scope">
+            รุ่น {d.cohort.number} · {d.cohort.label}
+          </div>
+        )}
         {changed && (
           <p className="inline-warning" role="alert">
             มีรายการอื่นบันทึกก่อนคุณ ระบบรับข้อมูลล่าสุดแล้ว ร่างเดิมยังอยู่

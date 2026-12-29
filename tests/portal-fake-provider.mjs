@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import {
   UnauthorizedException,
   ServiceUnavailableException,
   HttpException,
 } from "@nestjs/common";
 
-// No account creation or delivery. Only the test process can see the synthetic
+// No external account creation or delivery. Only the test process can see the synthetic
 // outbox. A fresh provider instance can represent an independent issuer.
 export class FakeIdentityProvider {
   outbox = [];
@@ -13,8 +14,10 @@ export class FakeIdentityProvider {
   constructor(issuer) {
     this.issuer = issuer;
   }
-  async send(contact) {
+  async send(contact, invitationSignup = false) {
     if (this.error === "rate") throw new HttpException("Please wait", 429);
+    if (invitationSignup && !this.accounts.has(contact))
+      this.accounts.set(contact, randomUUID());
     if (!this.accounts.has(contact)) throw new UnauthorizedException();
     this.outbox.push({ to: contact, code: "145723" });
   }

@@ -103,6 +103,7 @@ import {
 } from "./shared-events.js";
 import { readCaseFile, withFileUpload } from "./attachments.js";
 import { governance } from "./governance.js";
+import { updateStaffProfile } from "./staff-profile.js";
 
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const txOptions = { timeout: 30000, maxWait: 8000 };
@@ -299,13 +300,15 @@ export class OfficeController {
       },
     });
     const sample = approved.find((e) => e.id === "c1-e1");
-    const rows = profiles.filter(
-      (p) =>
-        p.role !== "M" &&
-        accounts.some(
-          (x) => x.id === p.id && (x.grants.length || sys.get("trust", x.id)),
-        ),
-    );
+    const rows = profiles
+      .filter(
+        (p) =>
+          p.role !== "M" &&
+          accounts.some(
+            (x) => x.id === p.id && (x.grants.length || sys.get("trust", x.id)),
+          ),
+      )
+      .map((p) => ({ ...p, name: sys.get<string>("name", p.id) ?? p.name }));
     const members = new Set<string>();
     for (const m of [
       ...(sample ? [sample] : []),
@@ -374,6 +377,8 @@ export class OfficeController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (reviewEnabled() && scope === "member" && this.otp)
+      return this.otp.request("review-member", body, res);
     check(portalDb() && (scope === "admin" || scope === "member"));
     if (this.login) return this.login.request(scope, body, req, res);
     check(this.otp);
@@ -386,6 +391,11 @@ export class OfficeController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (reviewEnabled() && scope === "member" && this.otp) {
+      const contact = await this.otp.verify("review-member", body);
+      if (!contact) throw new UnauthorizedException();
+      return startSession(this.db, req, res, { contact, scope });
+    }
     check(portalDb() && (scope === "admin" || scope === "member"));
     if (this.login) {
       const result = await this.login.verify(scope, body, req, res);
@@ -419,6 +429,18 @@ export class OfficeController {
           await Facts.load(tx, "system"),
           await resolveIdentity(tx, token(req)),
         ),
+      txOptions,
+    );
+  }
+  @Post("cohorts/:cohort/staff-profile")
+  async staffProfile(
+    @Req() req: Request,
+    @Param("cohort") cohort: string,
+    @Headers("x-office-grant") grant: string,
+    @Body() body: unknown,
+  ) {
+    return this.db.$transaction(
+      (tx) => updateStaffProfile(tx, token(req), cohort, grant, body),
       txOptions,
     );
   }

@@ -30,6 +30,7 @@ import {
 } from "@/api/community";
 import { AvatarPicker } from "@/components/profile/AvatarPicker";
 import { accountCopy, profileLabels } from "@/i18n/account";
+import { translateGuide } from "@/i18n/guide";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -86,9 +87,12 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     "idle" | "saving" | "saved" | "error" | "invalid-date"
   >("idle");
   const [busy, setBusy] = useState(false);
-  const { hash, state } = useLocation();
-  const privacy = hash === "#profile-visibility";
-  const linksOnly = hash === "#profile-social";
+  const { hash, state, search } = useLocation();
+  const privacy = !officeMode && hash === "#profile-visibility";
+  const linksOnly = !officeMode && hash === "#profile-social";
+  const welcome =
+    officeMode && new URLSearchParams(search).get("welcome") === "1";
+  const tr = translateGuide(language);
   const fullEdit = !privacy && !linksOnly;
   useUnsavedChanges(dirty || busy, labels.discard);
   const back =
@@ -116,7 +120,7 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
       key: "displayName",
       label: copy.profileName,
       required: true,
-      maxLength: 100,
+      maxLength: officeMode ? 120 : 100,
     },
     { key: "organization", label: copy.organization, maxLength: 150 },
     { key: "position", label: copy.position, maxLength: 150 },
@@ -143,8 +147,10 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
         genderSelfText: form.genderSelfText,
         interestsTopics: form.interestsTopics,
         networkingGoals: form.networkingGoals,
-        socialLinks: form.socialLinks?.filter((link) => link.url.trim()),
-        socialAudience: form.socialAudience,
+        socialLinks: officeMode
+          ? undefined
+          : form.socialLinks?.filter((link) => link.url.trim()),
+        socialAudience: officeMode ? undefined : form.socialAudience,
         bioAudience: form.bioAudience,
         locationAudience: form.locationAudience,
         avatarUrl: form.avatarUrl,
@@ -238,15 +244,32 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
     <div className="member-profile-edit text-cuw-navy">
       <header className="flex items-center justify-between px-4 py-2 sm:px-6">
         <h1 className="text-xl font-semibold">
-          {linksOnly ? socialCopy[language].socialTitle : account.edit}
+          {welcome
+            ? tr("ตั้งค่าโปรไฟล์", "Set up your profile", "设置个人资料")
+            : linksOnly
+              ? socialCopy[language].socialTitle
+              : account.edit}
         </h1>
         <Link
-          to={back}
+          to={welcome ? "/home" : back}
           className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-cuw-blue"
         >
-          {status === "saved" ? account.close : account.cancel}
+          {welcome
+            ? tr("ไปหน้าหลัก", "Go to Home", "前往首页")
+            : status === "saved"
+              ? account.close
+              : account.cancel}
         </Link>
       </header>
+      {welcome && (
+        <p className="px-4 pb-4 text-base text-cuw-secondary sm:px-6">
+          {tr(
+            "ยินดีต้อนรับสู่ C2T เลือกชื่อที่จะแสดงในรุ่นและเพิ่มรูปได้เลย หรือกลับมาแก้ภายหลังที่เมนู ฉัน",
+            "Welcome to C2T. Choose the name your cohort will see and add a photo, or finish later under Me.",
+            "欢迎加入 C2T。您可以设置班级显示名和头像，也可以稍后在「我」中编辑。",
+          )}
+        </p>
+      )}
       {fullEdit && (
         <fieldset disabled={status === "saving"}>
           <CoverEditor form={form} patch={patch} />
@@ -323,16 +346,18 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                     }
                   />
                 </Field>
-                <details className="group">
-                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
-                    {socialCopy[language].socialTitle}
-                    <ChevronDown
-                      className="size-5 shrink-0 group-open:rotate-180"
-                      aria-hidden
-                    />
-                  </summary>
-                  <SocialLinkEditor form={form} patch={patch} />
-                </details>
+                {!officeMode && (
+                  <details className="group">
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
+                      {socialCopy[language].socialTitle}
+                      <ChevronDown
+                        className="size-5 shrink-0 group-open:rotate-180"
+                        aria-hidden
+                      />
+                    </summary>
+                    <SocialLinkEditor form={form} patch={patch} />
+                  </details>
+                )}
                 <details className="group">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-3 text-base font-medium text-cuw-blue [&::-webkit-details-marker]:hidden">
                     {t.basic.optional}
@@ -385,6 +410,13 @@ function ProfileDetails({ profile }: { profile: AccountProfile }) {
                   ? socialCopy[language].save
                   : copy.saveProfile}
             </Button>
+            {welcome && status === "saved" && (
+              <Button asChild variant="outline" className="min-h-12 w-full">
+                <Link to="/home" replace>
+                  {tr("ไปหน้าหลัก", "Go to Home", "前往首页")}
+                </Link>
+              </Button>
+            )}
             {status === "saved" && (
               <p
                 role="status"

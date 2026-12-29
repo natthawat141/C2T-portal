@@ -1,12 +1,14 @@
 import { api, Problem, type LoginConfig } from "@c2t/api-client/office";
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import type { AccessProfile } from "@c2t/types/office";
 import { useSession } from "@/state/session";
 import { PortalLoading } from "@/components/common/SessionScreen";
 import { useI18n } from "@/i18n";
 import { Fingerprint, KeyRound, Mail, Smartphone } from "lucide-react";
-import { AdaptivePortalLayout } from "@/features/onboarding/public";
+import { WelcomeLayout } from "../components/WelcomeLayout";
+import { InvitationPage } from "./InvitationPage";
+import { useCodeCooldown } from "../useCodeCooldown";
 import { EntryInput } from "@/components/profile/EntryInput";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -21,11 +23,22 @@ import { translateGuide } from "@/i18n/guide";
 
 export default function OfficeLogin() {
   const { session } = useSession();
+  const { pathname, search } = useLocation();
+  const welcome = pathname === "/welcome";
+  const emailSignIn =
+    import.meta.env.MODE === "office" &&
+    new URLSearchParams(search).get("method") === "email";
   const [choices, setChoices] = useState<AccessProfile[]>();
   const { language } = useI18n();
   const t = translateGuide(language);
   useEffect(() => {
-    if (session.verified || import.meta.env.MODE === "portal") return;
+    if (
+      welcome ||
+      emailSignIn ||
+      session.verified ||
+      import.meta.env.MODE === "portal"
+    )
+      return;
     api
       .accounts()
       .then((accounts) =>
@@ -34,15 +47,29 @@ export default function OfficeLogin() {
         ),
       )
       .catch(() => setChoices([]));
-  }, [session.verified]);
+  }, [session.verified, welcome, emailSignIn]);
+  if (welcome) return <InvitationPage />;
   if (session.verified) return <Navigate to="/home" replace />;
-  if (import.meta.env.MODE === "portal") return <MemberSignIn />;
+  if (import.meta.env.MODE === "portal" || emailSignIn) return <MemberSignIn />;
   if (!choices) return <PortalLoading />;
   return (
     <main className="mx-auto max-w-sm px-5 pt-14 text-cuw-navy">
       <h1 className="text-2xl font-semibold">
         {t("เลือกสมาชิกสาธิต", "Select a demo member", "选择演示会员")}
       </h1>
+      <Button asChild size="lg" className="mt-5 w-full">
+        <a href="/login?method=email">
+          <Mail aria-hidden />
+          {t("เข้าสู่ระบบด้วยอีเมล", "Sign in with email", "使用邮箱登录")}
+        </a>
+      </Button>
+      <p className="mt-2 text-sm leading-relaxed text-cuw-secondary">
+        {t(
+          "สำหรับผู้ที่เปิดบัญชีจากลิงก์เชิญแล้ว ระบบจะกรอกรหัสจำลองให้",
+          "For accounts activated by invitation. A test code will be filled in automatically.",
+          "仅供通过邀请激活的账号使用，系统将自动填写测试验证码。",
+        )}
+      </p>
       <div className="mt-5 divide-y divide-slate-200">
         {choices.map((x) => (
           <a
@@ -77,7 +104,7 @@ function MemberSignIn() {
   const [sms, setSms] = useState(false);
   const [issued, setIssued] = useState(false);
   const [code, setCode] = useState("");
-  const [wait, setWait] = useState(0);
+  const { wait, setWait, countdown } = useCodeCooldown();
   const [savePasskey, setSavePasskey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
@@ -95,7 +122,12 @@ function MemberSignIn() {
     api
       .authConfig()
       .then((settings) => {
-        if (active) setConfig(settings.review ? null : settings);
+        if (active)
+          setConfig(
+            settings.review === (import.meta.env.MODE === "office")
+              ? settings
+              : null,
+          );
       })
       .catch(() => {
         if (active) setConfig(null);
@@ -104,11 +136,6 @@ function MemberSignIn() {
       active = false;
     };
   }, [retry]);
-  useEffect(() => {
-    if (!wait) return;
-    const timeout = setTimeout(() => setWait(wait - 1), 1000);
-    return () => clearTimeout(timeout);
-  }, [wait]);
 
   const passkey = !!config?.managed && !!config.passkey && passkeysSupported();
   const smsAvailable = config?.managed && config.sms;
@@ -131,15 +158,10 @@ function MemberSignIn() {
           "请输入已登记的手机号和国家代码。",
         )
       : t(
-          "ใช้อีเมลที่ลงทะเบียนไว้เพื่อรับรหัสยืนยัน",
-          "Use your registered email to get a sign-in code.",
-          "请使用已登记的邮箱获取验证码。",
+          "รับรหัสยืนยันทางอีเมลที่คุณใช้เปิดบัญชี C2T",
+          "Get a code at the email address you used to activate your C2T account.",
+          "请使用激活 C2T 账号时的邮箱获取验证码。",
         );
-  const countdown = t(
-    `ขอรหัสใหม่ในอีก ${wait} วินาที`,
-    `Resend in ${wait}s`,
-    `${wait} 秒后重新发送`,
-  );
   function restart(changeChannel = false) {
     setError("");
     setIssued(false);
@@ -165,7 +187,9 @@ function MemberSignIn() {
           challenge.resendCooldownSeconds ?? config.cooldownSeconds ?? 30,
         );
         setCode(
-          import.meta.env.C2T_LOCAL_PICKER ? (challenge.localCode ?? "") : "",
+          import.meta.env.MODE === "office" || import.meta.env.C2T_LOCAL_PICKER
+            ? (challenge.localCode ?? "")
+            : "",
         );
         setIssued(true);
       } else if (action === "verify") {
@@ -245,7 +269,7 @@ function MemberSignIn() {
 
   if (config === undefined) return <PortalLoading />;
   return (
-    <AdaptivePortalLayout variant="access" navTitle={heading}>
+    <WelcomeLayout heading={heading}>
       <div className="c2t-login-intro flex flex-col gap-2">
         <h1>{heading}</h1>
         {config && (
@@ -253,8 +277,14 @@ function MemberSignIn() {
             role="status"
             className="text-base leading-relaxed text-cuw-secondary"
           >
-            {detail}
-            {issued && (
+            {import.meta.env.MODE === "office"
+              ? t(
+                  "ใช้อีเมลที่เปิดบัญชีผ่านลิงก์เชิญ ระบบจะกรอกรหัสจำลองให้โดยไม่ส่งอีเมล",
+                  "Use the email you activated by invitation. A test code is filled in automatically. No email is sent.",
+                  "请输入通过邀请激活账号时使用的邮箱。系统会自动填写测试验证码，不会发送邮件。",
+                )
+              : detail}
+            {issued && import.meta.env.MODE !== "office" && (
               <>
                 {" "}
                 <strong className="[overflow-wrap:anywhere] text-cuw-navy">
@@ -292,7 +322,7 @@ function MemberSignIn() {
         </div>
       ) : (
         <form
-          className="mt-6 grid min-w-0 gap-4"
+          className="grid min-w-0 gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             void perform(issued ? "verify" : "request");
@@ -326,7 +356,7 @@ function MemberSignIn() {
               <FieldLabel htmlFor="member-login">
                 {sms
                   ? t("เบอร์โทรศัพท์", "Phone number", "手机号")
-                  : t("อีเมลที่ลงทะเบียน", "Registered email", "注册邮箱")}
+                  : t("อีเมลเข้าสู่ระบบ", "Sign-in email", "登录邮箱")}
               </FieldLabel>
               <EntryInput
                 key={sms ? "phone" : "email"}
@@ -457,6 +487,30 @@ function MemberSignIn() {
           )}
         </form>
       )}
-    </AdaptivePortalLayout>
+      {import.meta.env.MODE === "office" ? (
+        <Button variant="link" asChild>
+          <a href="/login">
+            {t(
+              "กลับไปเลือกสมาชิกสาธิต",
+              "Back to demo members",
+              "返回演示会员列表",
+            )}
+          </a>
+        </Button>
+      ) : (
+        !issued && (
+          <a
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 border-t border-cuw-line pt-4 text-center font-medium text-cuw-blue hover:underline"
+            href="/welcome"
+          >
+            {t(
+              "ผู้เรียนใหม่ · เปิดบัญชีด้วยลิงก์เชิญ",
+              "New here? Activate with an invitation",
+              "新学员？使用邀请链接激活账号",
+            )}
+          </a>
+        )
+      )}
+    </WelcomeLayout>
   );
 }

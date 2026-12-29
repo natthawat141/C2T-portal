@@ -185,6 +185,39 @@ export default function App() {
       }
     }
   }
+  async function saveStaffProfile(name: string) {
+    if (!workspace || commandPending.current)
+      throw new Error("กำลังบันทึกรายการอื่น กรุณาลองอีกครั้ง");
+    const { context } = workspace;
+    commandPending.current = true;
+    setBusy(true);
+    requestVersion.current++;
+    let refresh = false;
+    try {
+      const me = await api.updateStaffProfile(context, name);
+      const active = me.contexts.find((c) => sameScope(c, context));
+      if (!active || me.user !== context.id)
+        throw new Problem(403, "บัญชีหรือสิทธิ์เปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่");
+      setSession(me);
+      setProfiles((rows) =>
+        rows.map((p) => (p.id === me.user ? { ...p, name: me.name } : p)),
+      );
+      setWorkspace((d) => d && { ...d, context: active });
+      refresh = true;
+      toast.success("บันทึกโปรไฟล์แล้ว");
+    } catch (e) {
+      refresh = e instanceof Problem && e.status === 409;
+      if (e instanceof Problem && [401, 403].includes(e.status)) {
+        reset();
+        setError(errorText(e));
+      }
+      throw e;
+    } finally {
+      commandPending.current = false;
+      setBusy(false);
+      if (refresh) void reload(true);
+    }
+  }
   async function run(action: string, body: object, version?: number) {
     if (
       !workspace ||
@@ -448,6 +481,7 @@ export default function App() {
         can: (key) => workspace.context.actions.includes(key),
         run,
         edit,
+        saveStaffProfile,
         busy,
         reload: () => void reload(),
         refreshQuietly: () => void reload(true),
@@ -525,7 +559,19 @@ export default function App() {
         </main>
       </ResizableSide>
       {palette && <Palette close={() => search(false)} />}
-      {editor && <Editor edit={editor} close={() => edit(undefined)} />}
+      {editor && (
+        <Editor
+          edit={editor}
+          close={() => {
+            edit(undefined);
+            const trigger = editor.returnFocusTo;
+            if (trigger)
+              requestAnimationFrame(() =>
+                trigger.focus({ preventScroll: true }),
+              );
+          }}
+        />
+      )}
     </Office.Provider>
   );
 }

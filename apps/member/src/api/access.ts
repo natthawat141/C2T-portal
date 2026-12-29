@@ -1,4 +1,5 @@
 import { sqliteMode, apiRequest, PortalApiError } from "./portal";
+import { invitation } from "./officeSession";
 import type {
   OnboardingDraft,
   RequestOtpResponse,
@@ -52,6 +53,7 @@ export const authApi = {
     return apiRequest<StatusCheckResult>("/auth/access-status");
   },
   async readSession(signal?: AbortSignal): Promise<SessionResponse | null> {
+    if (invitation !== null) return null;
     try {
       return await apiRequest<SessionResponse>("/session", { signal });
     } catch (error) {

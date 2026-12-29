@@ -215,6 +215,23 @@ test("PostgreSQL upgrade from 0005, retry, conflicts, multi-cohort and revocatio
     await db.query("RESET ROLE");
     await db.query(
       readFileSync(
+        new URL("../scripts/runtime-invitation-grants.sql", import.meta.url),
+        "utf8",
+      ).replaceAll("c2t_runtime", apiRole),
+    );
+    await db.query("SET ROLE " + apiRole);
+    await db.query(
+      'INSERT INTO c2t."MemberIdentity" (issuer,subject,"memberId",login) SELECT NULL,NULL,NULL,NULL WHERE false',
+    );
+    for (const forbidden of [
+      'INSERT INTO c2t."MemberIdentity" (phone) SELECT NULL WHERE false',
+      'UPDATE c2t."MemberIdentity" SET login=NULL WHERE false',
+      'DELETE FROM c2t."MemberIdentity" WHERE false',
+    ])
+      await assert.rejects(db.query(forbidden), /permission denied/);
+    await db.query("RESET ROLE");
+    await db.query(
+      readFileSync(
         new URL("../scripts/provision-grants.sql", import.meta.url),
         "utf8",
       ).replaceAll("c2t_provision", role),

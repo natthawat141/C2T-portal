@@ -2,6 +2,7 @@ import type { Language } from "@/api/types";
 const en = {
   settings: "Settings",
   edit: "Edit profile",
+  rmContact: "RM contact preferences",
   alerts: "Chat notifications",
   alertsHint:
     "Choose which conversations count towards the unread badge. Muted chats still receive messages.",
@@ -30,6 +31,7 @@ export const accountCopy: Record<Language, typeof en> = {
   th: {
     settings: "ตั้งค่า",
     edit: "แก้ไขโปรไฟล์",
+    rmContact: "การติดต่อจาก RM",
     alerts: "การแจ้งเตือนแชต",
     alertsHint: "เลือกห้องที่ต้องการให้นับยอดข้อความบนเมนูแชต ห้องที่ปิดแจ้งเตือนยังรับข้อความได้",
     data: "จัดการข้อมูลส่วนบุคคล",
@@ -54,6 +56,7 @@ export const accountCopy: Record<Language, typeof en> = {
   zh: {
     settings: "设置",
     edit: "编辑资料",
+    rmContact: "客户经理联系方式",
     alerts: "聊天通知",
     alertsHint: "选择计入聊天未读数的对话。静音后仍可收到消息。",
     data: "管理个人数据",

@@ -102,7 +102,14 @@ function setup(respond: (request: RequestRecord) => Response) {
   );
   return { provider, requests };
 }
-test("Email/SMS OTP never signs up and exposes only verified contacts", async () => {
+test("Only a separately approved email invitation may create an account", async () => {
+  const { provider, requests } = setup(() => Response.json({}));
+  await provider.send(email, true);
+  assert.equal(requests.at(-1)?.body.create_user, true);
+  await provider.send(phone, true);
+  assert.equal(requests.at(-1)?.body.create_user, false);
+});
+test("Ordinary email/SMS OTP never signs up and exposes only verified contacts", async () => {
   const { provider, requests } = setup(({ path }) =>
     Response.json(path === "/otp" ? {} : fixture()),
   );

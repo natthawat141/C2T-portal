@@ -8,6 +8,27 @@ let reading: Promise<OfficeData> | undefined;
 let contexts: OfficeContext[] = [];
 const choice = "c2t.member.enrollment";
 
+// Consume the fragment before the router stores a location or restores an
+// unrelated account. A refresh must start over from the original invitation.
+export const invitation = (() => {
+  if (!officeMode || !location.hash.startsWith("#invite=")) return null;
+  const token = location.hash.slice("#invite=".length);
+  history.replaceState(null, "", "/welcome");
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : "";
+})();
+
+export function enterInvitedCohort(session: WorkSession) {
+  const member = session.contexts[0];
+  if (
+    session.review !== (import.meta.env.MODE === "office") ||
+    member?.role !== "M" ||
+    !member.id
+  )
+    throw new PortalApiError(403);
+  sessionStorage.setItem(choice, member.id);
+  location.replace("/account/edit?welcome=1");
+}
+
 // The bell shares the scoped snapshot already refreshed by the inbox.
 // Publish only the unread flag and never cache member data between sessions.
 type NoticeListener = (unread: boolean) => void;
@@ -179,6 +200,24 @@ export async function officeRequest<T>(
   if (path.startsWith("/chat/")) {
     const { officeChatRequest } = await import("./officeChat");
     return officeChatRequest<T>(path, options);
+  }
+  if (path === "/community/profile") {
+    return scoped(async () => {
+      const c = await context();
+      const { api } = await import("@c2t/api-client/office");
+      options.signal?.throwIfAborted();
+      if (c.role !== "M") throw new PortalApiError(403);
+      if (!options.method || options.method === "GET")
+        return api.memberProfile<T>(c);
+      if (options.method !== "PUT" || typeof options.body !== "string")
+        throw new PortalApiError(405);
+      const saved = await api.updateMemberProfile<T>(
+        c,
+        JSON.parse(options.body),
+      );
+      reading = undefined;
+      return saved;
+    });
   }
   const { officePortalRequest } = await import("./officePortal");
   return officePortalRequest<T>(path, options);
