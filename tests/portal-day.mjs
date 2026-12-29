@@ -516,7 +516,15 @@ export async function rehearse({ url, rootEmail }) {
     await ok(root, "สร้างบัญชี");
     await dlg(root).waitFor({ state: "hidden" });
     rm = await login("rm@c2t.test", false, 390);
-    await nav(root, "members");
+    await nav(root, "work");
+    const handoff = root.locator(".work-focus");
+    await handoff.getByText("ส่งต่อจาก Root ให้ RM", { exact: false }).waitFor();
+    await shot(root, "root-ready-to-delegate");
+    await btn(handoff, "ดูทั้งหมด");
+    await root.waitForURL(
+      ({ searchParams: q }) =>
+        q.get("view") === "members" && q.get("filter") === "unassigned",
+    );
     await root.getByLabel("เลือก มิน ทดสอบ", { exact: true }).click();
     await btn(root, "มอบหมายผู้ดูแล");
     assert((await input(root, 0).inputValue()).includes("ออม"));

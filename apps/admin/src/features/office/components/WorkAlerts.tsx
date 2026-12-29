@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { Drawer, Group, UnstyledButton } from "@mantine/core";
-import { Bell, CheckCheck, ChevronRight } from "lucide-react";
+import { Bell, CheckCheck } from "lucide-react";
 import {
   workAlerts,
   type RmFollowUpGroup,
   type WorkAlert,
-  type WorkItem,
 } from "@c2t/types/office-work";
 import { dateTime, useOffice } from "../lib/context";
 import { links } from "../lib/navigation";
@@ -27,11 +26,9 @@ function loadReadState(key: string): ReadState {
 
 export function WorkAlerts({
   scope,
-  visible,
   followUps,
 }: {
   scope: string;
-  visible: WorkItem[];
   followUps: RmFollowUpGroup[];
 }) {
   const { d, go } = useOffice();
@@ -85,18 +82,6 @@ export function WorkAlerts({
     open(false);
     go(item.to);
   };
-  // Leave a matching appointment in the drawer without repeating the same
-  // action above its queue.
-  const first = pending.find(
-    (item) =>
-      !item.key.startsWith("access:") &&
-      !visible.some(
-        (row) =>
-          row.label === item.label &&
-          row.to.view === item.to.view &&
-          row.to.id === item.to.id,
-      ),
-  );
   return (
     <>
       <Button
@@ -108,16 +93,6 @@ export function WorkAlerts({
         <span>แจ้งเตือน</span>
         {pending.length > 0 && <strong>{pending.length}</strong>}
       </Button>
-      {first && !followUps.length && (
-        <UnstyledButton className="work-latest" onClick={() => visit(first)}>
-          <span className="work-new">{status(first)}</span>
-          <span>
-            <strong>{first.label}</strong>
-            <small>{detail(first)}</small>
-          </span>
-          <ChevronRight size={16} aria-hidden />
-        </UnstyledButton>
-      )}
       <Drawer
         position="right"
         title="แจ้งเตือนของฉัน"

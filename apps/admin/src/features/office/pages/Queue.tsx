@@ -35,7 +35,7 @@ import {
   UserRoundCog,
 } from "lucide-react";
 import type { Invite, Person } from "@c2t/types/office";
-import { rmFollowUps } from "@c2t/types/office-work";
+import { assignableCalls, rmFollowUps } from "@c2t/types/office-work";
 import {
   useOffice,
   byId,
@@ -132,6 +132,7 @@ export function Queue() {
     [filtering, open] = useState(false),
     [force, render] = useState(0);
   const inv = eventRows(d.invites, event);
+  const handoffs = assignableCalls(d);
   const filter = q.filter ?? "due";
   const draft = (i: Invite) =>
     draftExists(d.context.id, d.context.grant, d.cohort.id, "call", i.id);
@@ -142,13 +143,19 @@ export function Queue() {
     }
     if (f === "yes" || f === "no" || f === "pending") return i.rsvp === f;
     if (f === "drafts") return draft(i);
+    if (f === "assignable") return handoffs.has(i.id);
     if (f === "unassigned") return !i.owner && i.rsvp === "pending";
     if (f === "failed") return i.delivery === "failed";
     return i.status === f;
   }
   const options = [
     ...filters,
-    ...(can("call.assign") ? [["unassigned", "รอมอบหมาย"] as const] : []),
+    ...(can("call.assign")
+      ? [
+          ["assignable", "พร้อมมอบหมายการโทร"] as const,
+          ["unassigned", "ยังไม่มีผู้รับ (ทั้งหมด)"] as const,
+        ]
+      : []),
   ];
   const rows =
     filter === "due" && due
@@ -170,7 +177,9 @@ export function Queue() {
       })
     : rows;
   // A direct link may have gone stale after reassignment. Never substitute another member.
-  const active = q.id ? byId(inv, q.id) : items[0];
+  const active = q.id
+    ? byId(filter === "assignable" ? rows : inv, q.id)
+    : items[0];
 
   const answered = inv.filter((i) => i.rsvp !== "pending").length;
   const key = active?.id;
@@ -477,7 +486,15 @@ export function Queue() {
             <Empty
               title="ไม่พบงานติดตามนี้ในคิวของคุณ"
               hint="ผู้รับผิดชอบหรือรายชื่ออาจเปลี่ยนไป เลือกงานจากคิวล่าสุด"
-              action={<Button onClick={() => choose("due")}>กลับคิวติดตาม</Button>}
+              action={
+                <Button
+                  onClick={() =>
+                    choose(filter === "assignable" ? filter : "due")
+                  }
+                >
+                  กลับคิวติดตาม
+                </Button>
+              }
             />
           ) : (
             <Empty
@@ -553,6 +570,7 @@ function Contact({
   const last = list.find((h) => ["call", "note", "message"].includes(h.type));
   const answered = i.rsvp !== "pending";
   const assignable = can("call.assign");
+  const assigning = q.filter === "assignable" && assignable;
   const meeting = byId(d.meetings, i.event);
   const rm = d.context.role === "R";
   const activeEvent =
@@ -568,6 +586,7 @@ function Contact({
     !answered &&
     !i.attendance;
   const allowed =
+    !assigning &&
     pending &&
     stillDue &&
     !occupied &&
@@ -867,7 +886,14 @@ function Contact({
                             พิจารณาเปิดการติดต่อ
                           </Button>
                         ) : assignable && pending && !i.owner ? (
-                          <Button onClick={() => callAssign([i], () => {})}>
+                          <Button
+                            kind={assigning ? "primary" : undefined}
+                            onClick={() =>
+                              callAssign([i], () => {
+                                if (assigning && stillViewing.current) onNext();
+                              })
+                            }
+                          >
                             มอบหมายการโทร
                           </Button>
                         ) : (

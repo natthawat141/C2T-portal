@@ -74,10 +74,6 @@
 .rm-actions {
   gap: 6px;
 }
-.rm-other-heading {
-  font-size: 16px;
-  margin-bottom: 12px;
-}
 .rm-home .work-scroll .tabs button {
   flex-direction: row;
   align-items: center;

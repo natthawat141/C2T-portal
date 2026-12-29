@@ -1,4 +1,5 @@
 import type { Person, Invite, OfficeData } from "@c2t/types/office";
+import { canTakeCall } from "@c2t/types/office-work";
 import {
   ClipboardList,
   FileText,
@@ -323,11 +324,7 @@ export function useActions() {
   const callAssign = (rows: Invite[], done: () => void) => {
     const people = d.people.filter((p) => rows.some((i) => i.person === p.id));
     const owners = d.staff.filter((s) =>
-      people.every(
-        (p) =>
-          (s.role === "R" && (s.id === p.owner || s.id === p.coverage)) ||
-          (s.role === "C" && s.language === p.language && s.team === p.team),
-      ),
+      people.every((p) => canTakeCall(s, p)),
     );
     if (!owners.length) {
       edit({

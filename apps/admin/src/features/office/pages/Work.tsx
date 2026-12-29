@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import { useOffice, day, time, fullDate, type Query } from "../lib/context";
 import { links } from "../lib/navigation";
+import { workBoard, priorities } from "../lib/workBoard";
+import { WorkFocus, AssignFollowUp } from "../components/WorkFocus";
+import { WorkCards, DealCards } from "../components/WorkCards";
 import { WorkCalendar } from "../components/WorkCalendar";
 import { WorkAlerts } from "../components/WorkAlerts";
 import { RmFollowUps } from "../components/RmFollowUps";
@@ -27,7 +30,6 @@ const weekday = new Intl.DateTimeFormat("th-TH", {
   timeZone: "Asia/Bangkok",
 });
 const portal = import.meta.env.MODE === "portal";
-const priorities = ["เร่งด่วน", "ต้องทำต่อ", "เตรียมงาน"];
 
 function CohortSummary() {
   const { d, go } = useOffice();
@@ -203,7 +205,7 @@ function QueueEmpty({ filtered }: { filtered: boolean }) {
 }
 
 export function Work() {
-  const { d, q, go, patch, reload, busy } = useOffice();
+  const { d, q, go, patch, reload, busy, can } = useOffice();
   const rm =
     d.context.role === "R" &&
     d.context.pages.includes("queue") &&
@@ -223,15 +225,21 @@ export function Work() {
       item !== welcome &&
       !(rm && item.to.view === "queue" && item.to.filter === "due"),
   );
-  const tab = ["0", "1", "2"].includes(q.tab || "") ? q.tab! : "all";
-  const slices = priorities.map((label, index) => ({
-    id: String(index),
-    label,
-    items: all.filter((t) => t.priority === index),
-  }));
-  const relevant = slices.filter(
-    (s) => s.items.length && (tab === "all" || s.id === tab),
-  );
+  const bd = d.context.role === "B" && d.context.pages.includes("deals");
+  const board = workBoard(d, all);
+  const tab = ["0", "1", "2", "all"].includes(q.tab || "") ? q.tab : undefined;
+  const queues = tab ? all : board.remaining;
+  const visible = tab
+    ? queues.filter((t) => tab === "all" || String(t.priority) === tab)
+    : queues.slice(0, queues.length > 6 ? 4 : 6);
+  const showAll =
+    !!tab || queues.length > visible.length || (!bd && all.length > 1);
+  const hiddenUrgent = tab
+    ? 0
+    : queues.slice(visible.length).filter((t) => !t.priority).length;
+  const manage = can("task.move") && d.context.pages.includes("tasks");
+  const name = d.context.name?.trim().split(/\s+/)[0];
+  const heading = bd ? "ดีลของคุณ" : board.manager ? "งานทีมของคุณ" : "งานวันนี้ของคุณ";
   const scope =
     "c2t.work.read." +
     JSON.stringify([
@@ -261,8 +269,8 @@ export function Work() {
             <div className="work-intro">
               <div>
                 <h2>
-                  {rm ? "งานวันนี้ของคุณ" : "คิวงานของคุณ"}
-                  {d.context.name?.trim().split(/\s+/)[0]}
+                  {heading}
+                  {name}
                 </h2>
                 <small>
                   {d.context.title}
@@ -272,13 +280,33 @@ export function Work() {
                   </time>
                 </small>
               </div>
-              <WorkAlerts
-                key={scope}
-                scope={scope}
-                followUps={followUps}
-                visible={relevant.flatMap((s) => s.items)}
-              />
+              <WorkAlerts key={scope} scope={scope} followUps={followUps} />
             </div>
+            {!tab && <WorkFocus board={board} />}
+            {!tab && bd && board.deals.length > 1 && (
+              <section className="work-more-deals">
+                <h3>ดีลถัดไป</h3>
+                <DealCards deals={board.deals.slice(1, 5)} />
+              </section>
+            )}
+            {!tab && manage && (
+              <div className="work-team">
+                <AssignFollowUp key={scope} />
+                <Button
+                  kind="flat"
+                  onClick={() => go({ view: "tasks", tab: "roster" })}
+                >
+                  ดูภาระงานทีม <ChevronRight size={14} aria-hidden />
+                </Button>
+              </div>
+            )}
+            {!tab && bd && !!d.deals.length && (
+              <div className="work-team">
+                <Button onClick={() => go({ view: "deals" })}>
+                  ดูดีลทั้งหมด ({d.deals.length})
+                </Button>
+              </div>
+            )}
             {welcome && (
               <UnstyledButton
                 className="work-latest rm-welcome"
@@ -296,59 +324,58 @@ export function Work() {
             )}
             {rm && <RmFollowUps key={scope} groups={followUps} />}
           </div>
-          <div className="work-scroll">
-            {rm && (!!all.length || tab !== "all") && (
-              <h3 className="rm-other-heading">งานอื่นของคุณ</h3>
-            )}
-            {(!!all.length || tab !== "all") && (
+          <div className={"work-scroll" + (tab ? " work-expanded" : "")}>
+            <div className="work-tools">
+              {(!!visible.length || tab) && (
+                <h3>
+                  {tab
+                    ? "คิวงานทั้งหมด"
+                    : board.manager
+                      ? "ติดตามงานทีม"
+                      : rm || board.focus || bd
+                        ? "งานอื่นที่ต้องดู"
+                        : "งานที่ต้องจัดการ"}
+                </h3>
+              )}
+              <div>
+                {hiddenUrgent > 0 && (
+                  <small className="work-late">
+                    เร่งด่วนอีก {hiddenUrgent} คิว
+                  </small>
+                )}
+                {showAll && (
+                  <Button
+                    kind="flat"
+                    onClick={() => patch({ tab: tab ? undefined : "all" })}
+                  >
+                    {tab ? "กลับหน้าสรุป" : "ดูทุกคิว (" + all.length + ")"}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {tab && (
               <Tabs
                 active={tab}
                 onChange={(tab) => patch({ tab })}
                 tabs={[
                   { id: "all", label: "ทุกคิว", count: all.length },
-                  ...slices.map((s) => ({
-                    id: s.id,
-                    label: s.label,
-                    count: s.items.length,
+                  ...priorities.map((label, i) => ({
+                    id: String(i),
+                    label,
+                    count: all.filter((t) => t.priority === i).length,
                   })),
                 ]}
               />
             )}
-            {!relevant.length &&
-              (tab !== "all" || (!followUps.length && !welcome)) && (
-                <QueueEmpty filtered={tab !== "all"} />
+            {!!visible.length && <WorkCards items={visible} />}
+            {!visible.length &&
+              (tab ||
+                (!board.focus &&
+                  !board.deals.length &&
+                  !followUps.length &&
+                  !welcome)) && (
+                <QueueEmpty filtered={!!tab && tab !== "all"} />
               )}
-            {relevant.map((s) => (
-              <section key={s.id} className={"work-section priority-" + s.id}>
-                <h3>
-                  {s.label}
-                  <small>{s.items.length} คิว</small>
-                </h3>
-                {s.items.map((t) => {
-                  const Icon = links[t.to.view][1];
-                  return (
-                    <UnstyledButton
-                      className="work-item"
-                      key={t.label + "-" + (t.to.event || "")}
-                      onClick={() => go(t.to)}
-                    >
-                      <Icon size={17} aria-hidden />
-                      <span className="work-name">
-                        <strong>{t.label}</strong>
-                        <small>{t.detail}</small>
-                      </span>
-                      <span className="work-total">
-                        {t.count} {t.unit}
-                      </span>
-                      <span className="work-action">
-                        {t.action}
-                        <ChevronRight size={14} aria-hidden />
-                      </span>
-                    </UnstyledButton>
-                  );
-                })}
-              </section>
-            ))}
           </div>
           <div className="work-rail">
             <WorkCalendar followUps={followUps} />

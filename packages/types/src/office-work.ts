@@ -7,6 +7,7 @@ import type {
   OfficeData,
   PageKey,
   Person,
+  StaffChoice,
   TaskRow,
 } from "./office.js";
 
@@ -126,7 +127,10 @@ export function followUpDeals(d: OfficeData, missing: boolean) {
   if (missing)
     return d.deals.filter(
       (t) =>
-        !t.paused && !["won", "lost", "withdrawn"].includes(t.stage) && !t.due,
+        (d.context.role === "B"
+          ? activeDeal(t)
+          : !t.paused && !["won", "lost", "withdrawn"].includes(t.stage)) &&
+        !t.due,
     );
   const now = Date.parse(d.now);
   return d.deals
@@ -158,6 +162,52 @@ function awaitingConfirmation(m: Meeting, now: number) {
     Date.parse(m.ends) > now
   );
 }
+
+export function canTakeCall(s: StaffChoice, p: Person) {
+  return (
+    (s.role === "R" && (s.id === p.owner || s.id === p.coverage)) ||
+    (s.role === "C" && s.language === p.language && s.team === p.team)
+  );
+}
+
+// The full unassigned view also includes held and unstaffed invitations.
+// The snapshot already limits people and active grants by team.
+export function assignableCalls(d: OfficeData) {
+  const ids = new Set<string>();
+  if (
+    !d.context.actions.includes("call.assign") ||
+    !d.context.pages.includes("queue") ||
+    rootCoversAll(d)
+  )
+    return ids;
+  const now = Date.parse(d.now);
+  const events = new Set(
+    d.meetings.filter((m) => awaitingConfirmation(m, now)).map((m) => m.id),
+  );
+  const people = new Map(d.people.map((p) => [p.id, p]));
+  for (const i of d.invites) {
+    if (
+      !events.has(i.event) ||
+      i.owner ||
+      i.shadow ||
+      i.attendance ||
+      i.working ||
+      i.rsvp !== "pending" ||
+      i.status === "hold" ||
+      i.status === "done"
+    )
+      continue;
+    const p = people.get(i.person);
+    if (
+      p?.status === "approved" &&
+      !p.paused &&
+      d.staff.some((s) => canTakeCall(s, p))
+    )
+      ids.add(i.id);
+  }
+  return ids;
+}
+
 export function rmFollowUps(d: OfficeData): RmFollowUpGroup[] {
   const { role, grant, actions, pages } = d.context;
   if (
@@ -578,7 +628,9 @@ export function workItems(
       add(
         0,
         "เลือก BD รับช่วง",
-        "ยืนยันผู้รับใหม่กับสมาชิก",
+        [back[0]!.name, back[0]!.topic, "ยืนยันผู้รับใหม่กับสมาชิก"]
+          .filter(Boolean)
+          .join(" · "),
         back.length,
         "เรื่อง",
         "ตรวจดีล",
@@ -650,6 +702,7 @@ export function workItems(
       { view: "reviews", filter: "pending" },
     );
   const rmQueues = new Map(followUps.map((g) => [g.meeting.id, g.people]));
+  const handoffs = assignableCalls(d);
   for (const m of d.meetings) {
     const event = m.id;
     const rows = d.invites.filter((i) => i.event === event);
@@ -746,6 +799,16 @@ export function workItems(
         awaitingConfirmation(m, now)
       ) {
         const rm = d.context.role === "R";
+        if (handoffs.size)
+          add(
+            d.cohort.operationsOwner ? 2 : 0,
+            "มอบหมายคนโทรยืนยันการเข้าร่วม",
+            detail,
+            rows.filter((i) => handoffs.has(i.id)).length,
+            "คน",
+            "มอบหมายการโทร",
+            { view: "queue", event, filter: "assignable" },
+          );
         const due = rm
           ? (rmQueues.get(event) ?? []).map((row) => row.invite)
           : rows.filter(

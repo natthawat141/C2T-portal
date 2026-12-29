@@ -1,7 +1,25 @@
 import type { Deal, Need, OfficeData } from "@c2t/types/office";
 import { label, type Query } from "./context";
-import { missingReceipt } from "@c2t/types/office-work";
+import { activeDeal, missingReceipt } from "@c2t/types/office-work";
 export { missingReceipt };
+
+// Home and the BD desk put overdue appointments first, followed by new
+// handoffs and deals that still need a follow-up date.
+export function dealPriority(deal: Deal, now: string) {
+  if (!activeDeal(deal)) return deal.stage === "returned" ? 3 : 4;
+  if (deal.due && Date.parse(deal.due) < Date.parse(now)) return 0;
+  return deal.stage === "new" || !deal.due ? 1 : 2;
+}
+
+export function orderedDeals(deals: Deal[], now: string) {
+  return [...deals].sort(
+    (a, b) =>
+      dealPriority(a, now) - dealPriority(b, now) ||
+      (activeDeal(a) && activeDeal(b)
+        ? (a.due || "z").localeCompare(b.due || "z")
+        : 0),
+  );
+}
 
 export const amountIds = {
   open: "มูลค่าดีลเปิดที่ประเมินแล้ว",
@@ -30,7 +48,12 @@ export function dealSlice(d: OfficeData, id: string): Slice<Deal> {
   });
   switch (id) {
     case "business-missing":
-      return scope("ยังไม่นัดครั้งถัดไป", (r) => !r.paused && openDeal(r) && !r.due);
+      return scope(
+        "ยังไม่นัดครั้งถัดไป",
+        (r) =>
+          (d.context.role === "B" ? activeDeal(r) : !r.paused && openDeal(r)) &&
+          !r.due,
+      );
     case "business-overdue":
       return scope(
         "เลยกำหนดนัดติดตาม",

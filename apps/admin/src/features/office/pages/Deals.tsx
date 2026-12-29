@@ -1,4 +1,10 @@
-import { dealSlice, unownedCallbacks } from "../lib/business";
+import { activeDeal as active } from "@c2t/types/office-work";
+import {
+  dealSlice,
+  unownedCallbacks,
+  dealPriority,
+  orderedDeals,
+} from "../lib/business";
 import { BriefSummary, DealBriefFields } from "@/components/ui/DealBriefFields";
 import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { useAssignment } from "../lib/assign";
@@ -552,27 +558,8 @@ export function Deals() {
       d.deals.some((t) => stageFor(t) === s),
   );
   const bd = import.meta.env.MODE === "portal" && d.context.role === "B";
-  const active = (deal: Deal) =>
-    !deal.paused && ["new", "contacted", "negotiating"].includes(deal.stage);
-  const rank = (deal: Deal) =>
-    !active(deal)
-      ? deal.stage === "returned"
-        ? 3
-        : 4
-      : deal.due && Date.parse(deal.due) < Date.parse(d.now)
-        ? 0
-        : deal.stage === "new" || !deal.due
-          ? 1
-          : 2;
-  const ordered = bd
-    ? [...d.deals].sort(
-        (a, b) =>
-          rank(a) - rank(b) ||
-          (active(a) && active(b)
-            ? (a.due || "z").localeCompare(b.due || "z")
-            : 0),
-      )
-    : d.deals;
+  const rank = (deal: Deal) => dealPriority(deal, d.now);
+  const ordered = bd ? orderedDeals(d.deals, d.now) : d.deals;
   const rows = ordered.filter((r) =>
     [r.name, r.topic, r.next, r.brief?.company, r.brief?.industry]
       .join(" ")
