@@ -27,6 +27,8 @@
     "auth:provision": "node scripts/provision-identities.mjs",
     "test:portal:local-roles": "C2T_PORTAL_LOCAL_ROLES=1 C2T_PORTAL_NETWORK=1 C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",
     "dev:office": "node scripts/office-review.mjs",
+    "uat": "node tests/uat/cli.mjs",
+    "test:uat": "node --test tests/uat/queue.test.mjs && node tests/uat/cli.mjs pilot",
     "test:portal:release": "C2T_PORTAL_BROWSER=1 C2T_RESTORE_TEST=1 node tests/portal.mjs && npm run test:portal:day && npm run test:portal:assistant && npm run test:portal:roster && npm run test:portal:network && npm run test:portal:partner",
     "test:portal":"node tests/portal.mjs",
     "test:portal:roster": "C2T_PORTAL_ROSTER=1 C2T_PORTAL_COURSE_DAY=1 node tests/portal.mjs",

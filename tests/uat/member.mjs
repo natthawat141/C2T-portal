@@ -1,0 +1,163 @@
+// Use only the synthetic Office review cohorts. Re-open the actor URL for each task.
+export default [
+  {
+    id: "M01",
+    flow: "09",
+    actor: "c1-e1",
+    start: "/home",
+    task: "หาประกาศ Executive Roundtable ทำเครื่องหมายว่าอ่านแล้ว แล้วกลับไปดูประกาศเดิมหลังรีโหลด",
+    expect: "ประกาศเดิมยังอยู่และมีสถานะอ่านแล้ว ไม่ต้องทำเครื่องหมายซ้ำ",
+    source:
+      "apps/member/src/features/notifications/components/OfficeNotices.tsx",
+  },
+  {
+    id: "M02",
+    flow: "09",
+    actor: "c1-e1",
+    start: "/programme",
+    task: "ตอบรับ Business Site Visit แล้วเปิดนัดเดิมอีกครั้งหลังรีโหลด ถ้าตอบรับไว้แล้วอย่ายกเลิก",
+    expect:
+      "นัดที่ Eastern Economic Corridor แสดงว่าเข้าร่วมและมีทางยกเลิก หากตอบไว้ก่อนเริ่มให้ระบุว่ายังไม่ได้ทดสอบการเปลี่ยนสถานะ",
+    source: "apps/member/src/api/officePortal.ts",
+  },
+  {
+    id: "M03",
+    flow: "12",
+    actor: "c1-e1",
+    start: "/programme",
+    task: "ลองเช็กชื่อ Executive Roundtable ของรุ่น 1 ก่อนเจ้าหน้าที่เปิดรอบ ดูว่าระบบบอกอะไร",
+    expect:
+      "ยังลงชื่อไม่ได้ ไม่มี QR สำหรับนัดนี้และไม่มีสถานะว่ามาเรียนแล้ว หากรอบเปิดไปแล้วให้ระบุว่าขาดเงื่อนไขทดสอบ",
+    source: "apps/member/src/features/schedule/pages/OfficeLearning.tsx",
+  },
+  {
+    id: "M04",
+    flow: "12",
+    actor: "c1-e91",
+    start: "/account",
+    task: "สลับไปรุ่น 2 (c2) หา “ซ้อมเช็กชื่อหน้างาน” แสดง QR ส่วนตัวแล้วปิด ห้ามบันทึกภาพ QR หรือส่งต่อ",
+    expect:
+      "เห็น QR ของรอบรุ่น 2 ปิดแล้วไม่มีผลมาเรียนจนกว่าจะสแกนจริง หากรอบหมดเวลาให้บันทึกว่าติดเงื่อนไขเวลา",
+    source: "apps/member/src/features/schedule/pages/OfficeLearning.tsx",
+  },
+  {
+    id: "M05",
+    flow: "12",
+    actor: "c1-e5",
+    start: "/programme",
+    task: "ตรวจประวัติการเข้าเรียนของตัวเองในคาบ Founding Cohort Briefing แล้วบอกสถานะที่พบ",
+    expect: "ประวัติของบัญชีนี้แสดงว่าขาดเรียนในคาบดังกล่าว แยกจากสถานะตอบรับคำเชิญ",
+    source:
+      "apps/member/src/features/schedule/pages/ProgrammeAttendancePage.tsx",
+  },
+  {
+    id: "M06",
+    flow: "05",
+    actor: "c1-e5",
+    start: "/account",
+    task: "เพิ่ม “UAT-M06” ท้ายข้อความแนะนำตัวเพียงครั้งเดียว บันทึกแล้วเปิดดูหลังรีโหลด อย่าแก้ชื่อหรือข้อมูลติดต่อ",
+    expect: "เปิดแก้ไขอีกครั้งแล้วเห็นข้อความเดิมพร้อม UAT-M06 หนึ่งครั้ง ข้อมูลอื่นยังเหมือนเดิม",
+    source: "apps/member/src/features/account/pages/AccountPages.tsx",
+  },
+  {
+    id: "M07",
+    flow: "34",
+    actor: "c1-e1",
+    start: "/home",
+    task: "ลองเพิ่ม Zhou Hao เป็นเพื่อน ถ้าพบทางส่งคำขอให้ใช้บัญชีทดสอบนี้เท่านั้น ถ้าไม่พบให้บอกหน้าสุดท้ายที่ค้นหา",
+    expect:
+      "แยกหาชื่อไม่เจอ พบโปรไฟล์แต่ไม่มีทางเพิ่มเพื่อน หรือส่งได้พร้อมสถานะคำขอ การอยู่กลุ่มเดียวกันยังไม่ยืนยันว่าเป็นเพื่อน",
+    source: "apps/member/src/features/network/pages/NetworkPages.tsx",
+    gap: true,
+  },
+  {
+    id: "M08",
+    flow: "11",
+    actor: "c1-e1",
+    start: "/home",
+    task: "หาว่าตัวเองอยู่กลุ่มเรียนใด แล้วตรวจว่า Zhou Hao อยู่กลุ่มเดียวกันไหม",
+    expect:
+      "พบ Group A และชื่อ Zhou Hao ในรายชื่อกลุ่มที่ประกาศแล้ว หากมีการย้ายกลุ่มระหว่างทดสอบให้ระบุชื่อกลุ่มที่เห็น",
+    source: "apps/member/src/features/groups/pages/GroupHub.tsx",
+  },
+  {
+    id: "M09",
+    flow: "22",
+    actor: "c1-e1",
+    start: "/group",
+    task: "ส่ง “UAT-M09 นัดซ้อม” ในห้องเรียน Group A รุ่น 1 เพียงครั้งเดียว แล้วรีโหลด ถ้าไม่มีห้องนี้หรือมีข้อความอยู่แล้วอย่าส่งซ้ำ",
+    expect: "ข้อความยังอยู่ใน Group A หนึ่งครั้ง ระบุถ้ามีข้อความตั้งแต่ก่อนเริ่มหรือถ้าเข้าห้องไม่ได้",
+    source: "apps/member/src/features/chat/office/MemberConversation.tsx",
+  },
+  {
+    id: "M10",
+    flow: "22",
+    actor: "c1-e91",
+    start: "/chats",
+    task: "ในฐานะเพื่อน Group A รุ่น 1 ลองหาข้อความ “UAT-M09 นัดซ้อม” บอกชื่อห้องและผู้ส่งโดยไม่ตอบกลับ",
+    expect: "เห็นข้อความหนึ่งครั้งจาก Chen Wei ใน Group A ของรุ่น 1",
+    source: "apps/member/src/features/chat/office/MemberConversation.tsx",
+    after: "M09",
+  },
+  {
+    id: "M11",
+    flow: "22",
+    actor: "c1-e5",
+    start: "/chats",
+    task: "ในฐานะสมาชิกอีกกลุ่ม ตรวจรายชื่อห้องกับตัวอย่างข้อความว่ามี Group A หรือ “UAT-M09 นัดซ้อม” โผล่มาไหม",
+    expect:
+      "เห็นห้องของตนเอง Group E แต่ไม่เห็นห้อง Group A หรือข้อความ UAT-M09 ถ้ารายการโหลดไม่ขึ้นยังตัดสินไม่ได้",
+    source: "apps/member/src/features/chat/office/OfficeInbox.tsx",
+    after: "M09",
+  },
+  {
+    id: "M12",
+    flow: "08",
+    actor: "c1-e1",
+    start: "/programme",
+    task: "หาเอกสารประกอบการเรียน เปิดเฉพาะ PDF ทดสอบที่แนบในระบบหนึ่งไฟล์ ไม่เปิดลิงก์ภายนอก ถ้าไม่มีให้จดข้อความที่เห็น",
+    expect:
+      "ชื่อไฟล์ตรงกับเอกสารที่เปิด อ่านเนื้อหาได้ หากไม่มี PDF ทดสอบให้บันทึกว่าขาดไฟล์ ห้ามนับว่าดาวน์โหลดผ่าน",
+    source: "apps/member/src/features/schedule/pages/ProgrammePages.tsx",
+  },
+  {
+    id: "M13",
+    flow: "13",
+    actor: "c1-e1",
+    start: "/programme",
+    task: "ตอบแบบสำรวจ “ประสบการณ์สัปดาห์แรก” ด้วยข้อความ “UAT-M13 อยากดูกรณีศึกษา” แล้วรีโหลด ถ้าตอบแล้วอย่าส่งซ้ำ",
+    expect: "แบบสำรวจเดิมยังแสดงว่าส่งแล้ว ไม่ต้องตอบซ้ำ ระบุหากแบบปิดหรือเคยส่งก่อนเริ่ม",
+    source: "apps/member/src/features/schedule/pages/OfficeLearning.tsx",
+  },
+  {
+    id: "M14",
+    flow: "14",
+    actor: "c1-e1",
+    start: "/programme",
+    task: "หาคะแนนที่ประกาศของตัวเองในคาบ Founding Cohort Briefing แยกจากคะแนนรวมของหลักสูตร",
+    expect:
+      "คะแนนรายคาบในข้อมูลตั้งต้นคือ 70 เห็นชื่อคาบและแยกออกจากคะแนนรวม ไม่เห็นคะแนนส่วนตัวของเพื่อน",
+    source: "apps/member/src/features/schedule/pages/OfficeLearning.tsx",
+  },
+  {
+    id: "M15",
+    flow: "16",
+    actor: "c1-e1",
+    start: "/office/scores",
+    task: "ลองหาทางขอทบทวนคะแนน Founding Cohort Briefing หยุดก่อนส่งคำร้อง บอกว่าพบอะไรและอยู่หน้าใด",
+    expect:
+      "แยกพบแบบขอทบทวนที่ผูกกับคาบ พบเพียงช่องทางติดต่อทั่วไป หรือไม่พบช่องทาง อย่ารายงานว่ายื่นสำเร็จ",
+    source: "apps/member/src/features/schedule/pages/OfficeLearning.tsx",
+    gap: true,
+  },
+  {
+    id: "M16",
+    flow: "33",
+    actor: "c1-e1",
+    start: "/home",
+    task: "หาโพสต์ของทีมหลักสูตร “รายละเอียดการเดินทางสำหรับสัปดาห์นี้” ดูว่าต้องลงทะเบียนที่ไหนและก่อนกิจกรรมกี่นาที",
+    expect:
+      "อ่านข้อมูลจากโพสต์ในฟีดรุ่น 1 ได้ว่าจุดลงทะเบียนอยู่ที่ล็อบบี้ชั้นหนึ่ง เปิดก่อนกิจกรรม 30 นาที",
+    source: "apps/member/src/features/feed/pages/FeedPage.tsx",
+  },
+];

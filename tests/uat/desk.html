@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" />
+  <title>C2T QA</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f6f7f9;
+      color: #17253c;
+      margin: 0;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(670px, 94%);
+      margin: 4vh auto;
+    }
+    header,
+    footer,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+    h2 {
+      font-size: clamp(20px, 3vw, 25px);
+      line-height: 1.5;
+      margin: 12px 0 20px;
+    }
+    article {
+      border: 1px solid #dae0e8;
+      border-radius: 16px;
+      padding: clamp(15px, 4vw, 30px);
+      margin: 18px 0;
+      background: white;
+      box-shadow: 0 4px 24px #1b314308;
+    }
+    p {
+      margin: 10px 0;
+    }
+    small,
+    .sub {
+      font-size: 14px;
+      color: #506078;
+    }
+    #actor {
+      color: #195ba7;
+      font-weight: 600;
+    }
+    button,
+    textarea {
+      font: inherit;
+      border: 1px solid #cbd3df;
+      background: white;
+      color: inherit;
+      border-radius: 9px;
+      padding: 8px 16px;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #184477;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .primary {
+      background: #16335c;
+      border-color: #16335c;
+      color: white;
+      font-weight: 600;
+    }
+    :focus-visible {
+      outline: 3px solid #3880c7;
+      outline-offset: 2px;
+    }
+    textarea {
+      width: 100%;
+      resize: vertical;
+      cursor: text;
+      margin: 5px 0;
+    }
+    fieldset {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      border: 0;
+      padding: 0;
+      margin: 10px 0;
+    }
+    legend,
+    label[for] {
+      font-weight: 600;
+    }
+    label {
+      cursor: pointer;
+    }
+    input {
+      accent-color: #175896;
+    }
+    form {
+      border-top: 1px solid #e1e4eb;
+      margin-top: 18px;
+      padding-top: 12px;
+    }
+    [hidden] {
+      display: none;
+    }
+    #warning {
+      color: #9f3413;
+    }
+    progress {
+      width: 100%;
+      height: 6px;
+      accent-color: #237a68;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>C2T QA</h1>
+      <small id="count"></small>
+    </header>
+    <progress value="0" max="1"></progress>
+    <article>
+      <div id="actor"></div>
+      <h2 tabindex="-1" id="task"></h2>
+      <div class="line">
+        <button class="primary" id="open">เปิดงาน</button
+        ><small id="hint"></small>
+      </div>
+      <form hidden>
+        <label for="note">เห็นอะไรจริง ติดตรงไหน</label>
+        <textarea
+          id="note"
+          placeholder="บอกผลที่เห็นและจุดที่ต้องย้อนหา งดลิงก์ รหัส และข้อมูลติดต่อ"
+          required
+          maxlength="220"
+          rows="2"
+        ></textarea>
+        <fieldset>
+          <legend>ผลการทดลอง</legend>
+          <label
+            ><input
+              type="radio"
+              required
+              name="result"
+              value="observed"
+            />ทำได้</label
+          >
+          <label
+            ><input
+              type="radio"
+              name="result"
+              value="problem"
+            />ผลต่างจากที่ต้องการ</label
+          >
+          <label
+            ><input type="radio" name="result" value="blocked" />ติดเงื่อนไข</label
+          >
+        </fieldset>
+        <fieldset>
+          <legend>ใช้งานเป็นอย่างไร</legend>
+          <label
+            ><input type="radio" required name="ux" value="ชัดเจน" />ชัดเจน</label
+          >
+          <label><input type="radio" name="ux" value="ต้องเดา" />ต้องเดา</label>
+          <label><input type="radio" name="ux" value="ติดขัด" />ติดขัด</label>
+          <label
+            ><input
+              type="radio"
+              name="ux"
+              value="ไม่ได้ประเมิน"
+            />ไม่ได้ประเมิน</label
+          >
+        </fieldset>
+        <div class="line">
+          <small id="capture"></small
+          ><button class="primary" id="send">ส่งผลให้ตรวจ</button>
+        </div>
+      </form>
+      <p id="warning" role="alert"></p>
+    </article>
+    <footer>
+      <small role="status" id="status">ใช้เฉพาะข้อมูลจำลองในแท็บที่เปิดให้</small
+      ><button id="copy">คัดลอกคำสั่ง Skydive</button>
+    </footer>
+    <p class="sub" id="help">
+      ทำทีละข้อ แล้วกลับแท็บ C2T QA เพื่อส่งผล ห้ามติดต่อคนจริงหรือออกนอกระบบ
+    </p>
+    <small
+      >ปิดแท็บ C2T QA เพื่อจบรอบ ข้อมูลทดสอบจะถูกล้าง เหลือเฉพาะผลที่ส่งไว้ในเครื่อง</small
+    >
+  </main>
+  <script>
+    const get = (id) => document.getElementById(id);
+    const form = document.querySelector("form");
+    const progress = document.querySelector("progress");
+    let id, instruction;
+    function render(state) {
+      id = state.id;
+      instruction = state.prompt;
+      form.hidden = true;
+      form.reset();
+      get("actor").textContent = state.label;
+      get("task").textContent = state.task;
+      get("count").textContent = "บันทึกแล้ว " + state.count + " / " + state.total;
+      progress.max = state.total;
+      progress.value = state.count;
+      get("hint").textContent = id
+        ? "เปิดด้วยบัญชีทดสอบให้อัตโนมัติ"
+        : "เปิดรายงานในเครื่องเพื่อตรวจผล";
+      get("open").hidden = get("copy").hidden = get("help").hidden = !id;
+      get("open").textContent = "เปิดงาน";
+      get("capture").textContent = state.capture
+        ? "แนบภาพแท็บทดสอบเมื่อส่งผล"
+        : "ข้อนี้ไม่เก็บภาพ";
+      if (state.count)
+        get("status").textContent = "บันทึกรอบ " + state.run + " แล้ว · รอตรวจ";
+      if (state.count) get("task").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    async function run(fn) {
+      get("warning").textContent = "";
+      get("open").disabled = get("send").disabled = true;
+      try {
+        await fn();
+      } catch (e) {
+        get("warning").textContent = e.message;
+      } finally {
+        get("open").disabled = get("send").disabled = false;
+      }
+    }
+    get("open").onclick = () =>
+      run(async () => {
+        form.hidden = false;
+        get("open").textContent = "กลับไปที่งาน";
+        get("hint").textContent = "ทำเสร็จแล้วกลับแท็บ C2T QA";
+        await window.openTask(id);
+      });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      run(async () =>
+        render(
+          await window.finishTask({
+            id,
+            note: get("note").value,
+            ...Object.fromEntries(new FormData(form)),
+          }),
+        ),
+      );
+    };
+    get("copy").onclick = () =>
+      run(async () => {
+        await navigator.clipboard.writeText(instruction);
+        get("status").textContent = "คัดลอกแล้ว · วางใน Skydive เพื่อทำ 1 ข้อ";
+      });
+    window.loadCard().then(render);
+  </script>
+</html>
