@@ -436,6 +436,12 @@ async function run() {
     a = await staff("one", "B", one),
     b = await staff("two", "B", two);
   await staff("director", "D", director);
+  const board = (await root.load()).team;
+  assert(board.peers.some((p) => p.id === rmCtx.grant && p.assignable));
+  assert(!board.peers.some((p) => p.id === a.grant || p.id === b.grant));
+  assert(!a.pages.includes("team") && a.actions.includes("deal.work"));
+  for (const action of ["internal.create", "internal.send"])
+    await root.post(action, { to: a.grant, text: "ส่งต่อให้ BD" }, 403);
   await root.post("member.assign", {
     ids: [person],
     owner: rmCtx.grant,

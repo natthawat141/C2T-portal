@@ -204,9 +204,20 @@ for (const role of ["X", "L", "H", "R", "C", "P", "B"] as const) {
   if (policy.actions.includes("attendance.open"))
     policy.actions.push("draft.approve");
 }
-export const matrix = Object.entries(policies).map(([role, p]) => ({
-  role: role as OfficeRole,
-  ...p,
+// The recipient directory must apply the same board restriction as login.
+// BD receives work through deals in Portal, but uses the board in SQLite review.
+export function rolePolicy(role: OfficeRole): Policy {
+  const policy = policies[role];
+  if (role !== "B" || !process.env.C2T_POSTGRES_URL) return policy;
+  return {
+    ...policy,
+    pages: policy.pages.filter((page) => page !== "team"),
+    actions: policy.actions.filter((action) => !action.startsWith("internal.")),
+  };
+}
+export const matrix = (Object.keys(policies) as OfficeRole[]).map((role) => ({
+  role,
+  ...rolePolicy(role),
 }));
 export const catalogue = Object.entries(catalog).map(
   ([key, [title, roles, description]]) => ({ key, title, roles, description }),
@@ -281,7 +292,7 @@ export async function workSession(
       id: user,
       role,
       name,
-      ...policies[role],
+      ...rolePolicy(role),
       grant,
       cohort,
       ...extra,
@@ -347,15 +358,12 @@ export async function workSession(
         ctx.pages = [...ctx.pages, "scores"];
         ctx.actions = [...ctx.actions, "score.save"];
       }
-      ctx.pages = ctx.pages.filter(
-        (p) => p !== "community" && !(ctx.role === "B" && p === "team"),
-      );
+      ctx.pages = ctx.pages.filter((p) => p !== "community");
       ctx.actions = ctx.actions.filter(
         (action) =>
           !action.startsWith("post.") &&
           !action.startsWith("member.post") &&
           action !== "deal.partner" &&
-          !(ctx.role === "B" && action.startsWith("internal.")) &&
           !(
             ctx.role === "X" &&
             !scoreScopes.has(ctx.cohort) &&

@@ -7,7 +7,7 @@ import type {
   TeamData,
   TeamPeer,
 } from "@c2t/types/office";
-import { policies } from "./access.js";
+import { policies, rolePolicy } from "./access.js";
 import { type Ctx, assert, check, fresh, now, uid } from "./facts.js";
 import type { Input } from "./input.js";
 import { caseAccess, type CaseMeta } from "./case-access.js";
@@ -21,12 +21,13 @@ function canAssign(a: OfficeContext, peer: OfficeContext) {
   return (
     a.actions.includes("internal.create") &&
     a.actions.includes("task.assign") &&
+    peer.actions.includes("internal.move") &&
     (a.role !== "H" || (a.team === peer.team && ["C", "R"].includes(peer.role)))
   );
 }
 async function colleagues(c: Ctx) {
   const actors: OfficeContext[] = c.staff.map((s) => ({
-    ...policies[s.role],
+    ...rolePolicy(s.role),
     name: c.sys.get<string>("name", s.account) || policies[s.role].title,
     role: s.role,
     id: s.account,
@@ -47,7 +48,7 @@ async function colleagues(c: Ctx) {
     )
       continue;
     actors.push({
-      ...policies.X,
+      ...rolePolicy("X"),
       id,
       name: c.sys.get<string>("name", id) || policies.X.title,
       role: "X",
