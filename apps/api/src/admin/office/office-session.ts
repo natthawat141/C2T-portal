@@ -111,6 +111,7 @@ export async function startSession(
           : "verified" in entry
             ? await staffAccount(tx, entry.verified)
             : portal!.id;
+      let setupProfile = false;
       if (member) {
         const e = found(
           await tx.enrollment.findFirst({ where: { id, status: "approved" } }),
@@ -119,6 +120,10 @@ export async function startSession(
           data: { ...session, enrollmentId: e.id },
         });
         const f = await Facts.load(tx, e.cohortId);
+        if (!("review" in entry) && f.get<boolean>("setupProfile", e.id)) {
+          setupProfile = true;
+          f.remove("setupProfile", e.id);
+        }
         f.set("person", e.id, {
           ...f.get<object>("person", e.id),
           activated: true,
@@ -144,7 +149,11 @@ export async function startSession(
             permission: login.contexts[0]!.role,
           },
         });
-      return { ...login, review: "review" in entry || reviewEnabled() };
+      return {
+        ...login,
+        ...(setupProfile ? { setupProfile } : {}),
+        review: "review" in entry || reviewEnabled(),
+      };
     },
     { timeout: 30000, maxWait: 8000 },
   );

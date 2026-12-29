@@ -15,8 +15,17 @@ import { check, Facts, found, fresh, now } from "./facts.js";
 import { verifyEvidence } from "./identity.js";
 import { localIssuer } from "./first-run.js";
 
-const invitationDigest = (value: string) =>
+export const invitationDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
+export function createInvitationLink() {
+  const token = randomBytes(32).toString("base64url");
+  return {
+    token,
+    digest: invitationDigest(token),
+    issuedAt: now(),
+    expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
+  };
+}
 type Invitation = {
   enrollment: string;
   cohort: string;
@@ -34,7 +43,7 @@ type Invitation = {
   acceptedAt?: string;
   revoked?: boolean;
 };
-type Mode = { issuer: string; signup: boolean };
+export type Mode = { issuer: string; signup: boolean };
 export type WelcomeProof = {
   digest: string;
   email: string;
@@ -46,7 +55,7 @@ export type WelcomeProof = {
 // secrets in course projections, URLs sent to the API, or command receipts.
 const record = (tx: Tx, enrollment: string) =>
   Facts.load(tx, "welcome:enrollment:" + enrollment);
-const pointer = (tx: Tx, digest: string) =>
+export const invitationPointer = (tx: Tx, digest: string) =>
   Facts.load(tx, "welcome:link:" + digest);
 const current = (f: Facts) => f.get<Invitation>("account", "invite");
 function status(inv?: Invitation) {
@@ -69,7 +78,7 @@ function status(inv?: Invitation) {
 async function persist(tx: Tx, f: Facts, inv: Invitation) {
   const old = current(f);
   if (old && !old.acceptedAt && !old.revoked) {
-    const link = await pointer(tx, old.digest);
+    const link = await invitationPointer(tx, old.digest);
     link.remove("account", "enrollment");
     await link.save(tx, false);
   }
@@ -82,7 +91,7 @@ export async function invalidateInvitation(tx: Tx, id: string) {
   if (inv && !inv.revoked && !inv.acceptedAt)
     await persist(tx, f, { ...inv, revoked: true });
 }
-function authorise(actor: OfficeContext) {
+export function authoriseInvitation(actor: OfficeContext) {
   check(actor.role === "X" || actor.role === "P");
   allow(actor, "member.review");
 }
@@ -138,7 +147,7 @@ export async function manageInvitation(
   mode: Mode,
   action: "read" | "revoke" | { email: string },
 ) {
-  authorise(actor);
+  authoriseInvitation(actor);
   const e = found(
     await tx.enrollment.findFirst({
       where: { id, cohortId: actor.cohort, status: "approved" },
@@ -160,8 +169,7 @@ export async function manageInvitation(
       action.email,
       actor.role,
     );
-    const token = randomBytes(32).toString("base64url");
-    const digest = invitationDigest(token);
+    const { token, digest, issuedAt, expiresAt } = createInvitationLink();
     await persist(tx, f, {
       enrollment: id,
       cohort: e.cohortId,
@@ -174,10 +182,10 @@ export async function manageInvitation(
       digest,
       emailHint: mask(action.email),
       emailDigest: invitationDigest(token + ":" + action.email),
-      issuedAt: now(),
-      expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
+      issuedAt,
+      expiresAt,
     });
-    const link = await pointer(tx, digest);
+    const link = await invitationPointer(tx, digest);
     link.set("account", "enrollment", id);
     await link.save(tx, false);
     path = "/#invite=" + token;
@@ -195,11 +203,10 @@ export async function manageInvitation(
   return { ...status(current(f)), path };
 }
 
-async function active(tx: Tx, digest: string, mode: Mode) {
-  const enrollment = (await pointer(tx, digest)).get<string>(
-    "account",
-    "enrollment",
-  );
+async function active(tx: Tx, digest: string, mode: Mode, link?: Facts) {
+  const enrollment = (
+    link ?? (await invitationPointer(tx, digest))
+  ).get<string>("account", "enrollment");
   if (!enrollment) throw new GoneException();
   const f = await record(tx, enrollment);
   const inv = current(f);
@@ -222,6 +229,14 @@ async function active(tx: Tx, digest: string, mode: Mode) {
     include: { member: true, cohort: true },
   });
   if (!row) throw new GoneException();
+  await checkInviter(tx, inv);
+  return { inv, f, row };
+}
+export async function checkInviter(
+  tx: Tx,
+  inv: Pick<Invitation, "by" | "cohort" | "grant" | "role">,
+  requireAdd = false,
+) {
   const staff = await tx.administrator.findUnique({
     where: { id: inv.by },
     select: { enabled: true },
@@ -233,20 +248,21 @@ async function active(tx: Tx, digest: string, mode: Mode) {
     });
     const actor = chooseScope(session, inv.cohort, inv.grant);
     if (actor.role !== inv.role) throw new GoneException();
-    authorise(actor);
+    authoriseInvitation(actor);
+    if (requireAdd) allow(actor, "member.add");
   } catch (error) {
     if (error instanceof ForbiddenException) throw new GoneException();
     throw error;
   }
-  return { inv, f, row };
 }
 export async function inspectInvitation(
   tx: Tx,
   mode: Mode,
   token: string,
   email?: string,
+  link?: Facts,
 ) {
-  const { inv, row } = await active(tx, invitationDigest(token), mode);
+  const { inv, row } = await active(tx, invitationDigest(token), mode, link);
   if (email !== undefined) {
     if (inv.emailDigest !== invitationDigest(token + ":" + email))
       throw new UnprocessableEntityException();
@@ -258,6 +274,7 @@ export async function inspectInvitation(
       emailHint: inv.emailHint,
       expiresAt: inv.expiresAt,
     },
+    named: false,
     signup: !inv.subject,
     digest: inv.digest,
   };
@@ -273,29 +290,12 @@ export async function activateInvitation(
   const { digest, email, mode, phone } = proof;
   const { inv, f, row } = await active(tx, digest, mode);
   const { issuer } = mode;
-  if (identity) {
-    verifyEvidence(identity, issuer);
-    check(identity.email?.trim().toLowerCase() === email);
-  } else check(issuer === localIssuer);
+  const subject = verifiedSubject(proof, identity);
   const existing = await mapping(tx, mode, row, email, inv.role);
   fresh(existing === inv.subject);
-  const subject = identity?.subject ?? existing ?? randomUUID();
-  if (existing) check(existing === subject);
-  else {
-    const used = await tx.staffIdentity.findUnique({
-      where: { issuer_subject: { issuer, subject } },
-    });
-    if (used) throw new ConflictException();
-    try {
-      await tx.memberIdentity.create({
-        data: { issuer, subject, memberId: row.memberId, login: email },
-      });
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "P2002")
-        throw new ConflictException();
-      throw error;
-    }
-  }
+  const resolved = subject ?? existing ?? randomUUID();
+  if (existing) check(existing === resolved);
+  else await bindNewIdentity(tx, issuer, resolved, row.memberId, email);
   const details = profileOf(row).contactDetails;
   const contactDetails = { email, ...details, ...(phone ? { phone } : {}) };
   await tx.member.update({
@@ -304,4 +304,36 @@ export async function activateInvitation(
   });
   await persist(tx, f, { ...inv, acceptedAt: now() });
   return { id: row.id, member: true };
+}
+
+export function verifiedSubject(
+  { email, mode: { issuer } }: WelcomeProof,
+  identity?: VerifiedIdentity,
+) {
+  if (identity) {
+    verifyEvidence(identity, issuer);
+    check(identity.email?.trim().toLowerCase() === email);
+  } else check(issuer === localIssuer);
+  return identity?.subject;
+}
+export async function bindNewIdentity(
+  tx: Tx,
+  issuer: string,
+  subject: string,
+  memberId: string,
+  email: string,
+) {
+  const used = await tx.staffIdentity.findUnique({
+    where: { issuer_subject: { issuer, subject } },
+  });
+  if (used) throw new ConflictException();
+  try {
+    await tx.memberIdentity.create({
+      data: { issuer, subject, memberId, login: email },
+    });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "P2002")
+      throw new ConflictException();
+    throw error;
+  }
 }

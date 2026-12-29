@@ -1,6 +1,6 @@
 import { api, Problem } from "@c2t/api-client/office";
 import { contactLimits } from "@c2t/types/contact-details";
-import { ArrowRight, KeyRound, Mail, Phone } from "lucide-react";
+import { ArrowRight, CircleCheck, KeyRound, Mail, Phone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { enterInvitedCohort, invitation } from "@/api/officeSession";
 import { PortalLoading } from "@/components/common/SessionScreen";
@@ -14,6 +14,46 @@ import { WelcomeLayout } from "../components/WelcomeLayout";
 import { useCodeCooldown } from "../useCodeCooldown";
 
 type Invitation = Awaited<ReturnType<typeof api.invitePreview>>;
+const signInPath =
+  import.meta.env.MODE === "office" ? "/login?method=email" : "/login";
+
+function PendingReview({ cohort }: { cohort: string }) {
+  const t = translateGuide(useI18n().language);
+  const heading = t("รอทีมงานอนุมัติ", "Waiting for approval", "等待团队审核");
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    title.current?.focus();
+  }, []);
+  return (
+    <WelcomeLayout heading={heading}>
+      <div className="grid gap-2">
+        <h1 ref={title} tabIndex={-1}>
+          {heading}
+        </h1>
+        <p className="text-lg font-medium text-cuw-blue">{cohort}</p>
+      </div>
+      <div className="grid gap-3 leading-relaxed">
+        <p className="flex items-center gap-2 font-medium">
+          <CircleCheck className="size-5 shrink-0 text-cuw-green" aria-hidden />
+          {t("ยืนยันอีเมลแล้ว", "Email verified", "邮箱已验证")}
+        </p>
+        <p className="text-cuw-secondary">
+          {t(
+            "ทีม C2T ได้รับข้อมูลแล้ว เมื่ออนุมัติแล้ว ให้เข้าสู่ระบบด้วยอีเมลที่เพิ่งยืนยัน คุณจะตั้งค่าโปรไฟล์ได้เมื่อเข้าใช้ครั้งแรก",
+            "C2T has received your details. Once approved, sign in with the email you just verified to set up your profile.",
+            "C2T 团队已收到您的资料。审核通过后，请使用刚验证的邮箱登录，首次登录时即可设置个人资料。",
+          )}
+        </p>
+      </div>
+      <Button asChild size="lg">
+        <a href={signInPath}>
+          {t("ไปหน้าเข้าสู่ระบบ", "Go to sign in", "前往登录")}
+          <ArrowRight aria-hidden />
+        </a>
+      </Button>
+    </WelcomeLayout>
+  );
+}
 
 export function InvitationPage() {
   const { language } = useI18n();
@@ -28,11 +68,13 @@ export function InvitationPage() {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [issued, setIssued] = useState(false);
+  const [pendingReview, setPendingReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const phoneField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const blocked = error === 403 || error === 409 || error === 410;
   const limited = error === 429 && wait > 0;
+  const named = preview?.kind === "named";
 
   useEffect(() => {
     if (!invitation) return;
@@ -54,6 +96,8 @@ export function InvitationPage() {
   }, [attempt, setWait]);
 
   if (invitation && !preview && error == null) return <PortalLoading />;
+  if (pendingReview && preview)
+    return <PendingReview cohort={preview.cohortName} />;
 
   async function submit(verify: boolean) {
     if (!invitation || busy || blocked || limited || (!verify && wait)) return;
@@ -67,14 +111,20 @@ export function InvitationPage() {
     setBusy(true);
     try {
       if (verify) {
-        const session = await api.acceptInvite(
+        const result = await api.acceptInvite(
           invitation,
           email.trim(),
           code,
           number || undefined,
+          named ? language : undefined,
         );
         setCode("");
-        enterInvitedCohort(session);
+        if ("pendingReview" in result) {
+          setEmail("");
+          setPhone("");
+          setWait(0);
+          setPendingReview(true);
+        } else enterInvitedCohort(result);
         return;
       }
       const challenge = await api.inviteCode(invitation, email.trim());
@@ -127,11 +177,17 @@ export function InvitationPage() {
             "验证码错误或已过期，请输入最新验证码或重新获取。",
           )
         : error === 422
-          ? t(
-              "ตรวจสอบอีเมลให้ตรงกับคำเชิญ หากต้องการเปลี่ยนอีเมล โปรดติดต่อทีม C2T",
-              "Use the email on this invitation. To change it, contact the C2T team.",
-              "请输入邀请对应的邮箱。如需更换，请联系 C2T 团队。",
-            )
+          ? named
+            ? t(
+                "ตรวจสอบอีเมลส่วนตัวของคุณแล้วลองอีกครั้ง",
+                "Check your email address and try again.",
+                "请检查您的个人邮箱地址后重试。",
+              )
+            : t(
+                "ตรวจสอบอีเมลให้ตรงกับคำเชิญ หากต้องการเปลี่ยนอีเมล โปรดติดต่อทีม C2T",
+                "Use the email on this invitation. To change it, contact the C2T team.",
+                "请输入邀请对应的邮箱。如需更换，请联系 C2T 团队。",
+              )
           : limited
             ? t(
                 "ลองหลายครั้งเกินไป กรุณารอสักครู่",
@@ -160,6 +216,12 @@ export function InvitationPage() {
             {preview.cohortName}
           </p>
         )}
+        {named && preview.nameHint && !issued && !blocked && (
+          <p className="text-cuw-secondary">
+            {t("คำเชิญสำหรับ", "Invitation for", "受邀人")}{" "}
+            <strong className="text-cuw-navy">{preview.nameHint}</strong>
+          </p>
+        )}
       </div>
       {blocked || !invitation ? (
         <p
@@ -168,9 +230,9 @@ export function InvitationPage() {
         >
           {error === 410
             ? t(
-                "ลิงก์อาจหมดอายุ ถูกยกเลิก หรือใช้เปิดบัญชีไปแล้ว หากยังไม่เคยเข้าใช้ ให้ขอลิงก์ใหม่จากทีม C2T",
-                "This link may have expired, been cancelled or already been used. If you haven’t activated your account, ask C2T for a new link.",
-                "此链接可能已过期、被取消或已使用。若您尚未激活账号，请向 C2T 团队索取新链接。",
+                "ลิงก์อาจหมดอายุ ถูกยกเลิก หรือใช้ไปแล้ว หากยืนยันอีเมลแล้วให้ตรวจสอบสถานะกับทีม C2T หากยังไม่ได้ยืนยันให้ขอลิงก์ใหม่",
+                "This link may have expired, been cancelled or already been used. If you’ve verified your email, check with C2T about your status. Otherwise, ask for a new link.",
+                "此链接可能已过期、被取消或已使用。若已验证邮箱，请联系 C2T 团队查询进度，否则请索取新链接。",
               )
             : blocked
               ? t(
@@ -179,9 +241,9 @@ export function InvitationPage() {
                   "邀请信息与账号不符，请联系 C2T 团队核实。",
                 )
               : t(
-                  "เปิดลิงก์เชิญส่วนตัวที่ทีม C2T ส่งให้หลังอนุมัติการสมัคร แล้วยืนยันอีเมลด้วยรหัส 6 หลัก หากยังไม่ได้รับลิงก์ โปรดติดต่อทีมหลักสูตร",
-                  "Open the personal invitation link sent by C2T after your enrolment is approved. Verify your email with a six-digit code. If you haven’t received a link, contact the programme team.",
-                  "报名获批后，打开 C2T 团队发送的专属邀请链接，再输入六位验证码验证邮箱。如果尚未收到链接，请联系课程团队。",
+                  "เปิดลิงก์เชิญส่วนตัวที่ทีม C2T ส่งให้ แล้วยืนยันอีเมลด้วยรหัส 6 หลัก หากยังไม่ได้รับลิงก์ โปรดติดต่อทีมหลักสูตร",
+                  "Open the personal invitation link sent by C2T and verify your email with a six-digit code. If you haven’t received a link, contact the programme team.",
+                  "打开 C2T 团队发送的专属邀请链接，再输入六位验证码验证邮箱。如果尚未收到链接，请联系课程团队。",
                 )}
         </p>
       ) : !preview ? (
@@ -262,7 +324,9 @@ export function InvitationPage() {
             <>
               <Field>
                 <FieldLabel htmlFor="invite-email">
-                  {t("อีเมลที่ใช้เปิดบัญชี", "Invited email address", "受邀邮箱")}
+                  {named
+                    ? t("อีเมลส่วนตัว", "Your email address", "个人邮箱")
+                    : t("อีเมลที่ใช้เปิดบัญชี", "Invited email address", "受邀邮箱")}
                 </FieldLabel>
                 <EntryInput
                   key="email"
@@ -287,8 +351,20 @@ export function InvitationPage() {
                   }}
                 />
                 <p id="invite-hint" className="text-sm text-cuw-secondary">
-                  {t("คำเชิญสำหรับ", "Invitation for", "邀请邮箱")}{" "}
-                  <strong className="text-cuw-navy">{preview.emailHint}</strong>
+                  {named ? (
+                    t(
+                      "ใช้สำหรับรับรหัสยืนยันและเข้าสู่ระบบหลังอนุมัติ",
+                      "Use this email for your code and to sign in after approval.",
+                      "用于接收验证码，并在审核通过后登录。",
+                    )
+                  ) : (
+                    <>
+                      {t("คำเชิญสำหรับ", "Invitation for", "邀请邮箱")}{" "}
+                      <strong className="text-cuw-navy">
+                        {preview.emailHint}
+                      </strong>
+                    </>
+                  )}
                 </p>
               </Field>
               <Field>
@@ -324,11 +400,17 @@ export function InvitationPage() {
                   id="invite-phone-note"
                   className="text-sm text-cuw-secondary"
                 >
-                  {t(
-                    "เก็บเบอร์ไว้ในโปรไฟล์ส่วนตัว ใช้อีเมลเพื่อเข้าสู่ระบบ",
-                    "Saved privately in your profile. Sign in with your email.",
-                    "号码仅保存到个人资料中，请使用邮箱登录。",
-                  )}
+                  {named
+                    ? t(
+                        "สำหรับให้ทีม C2T ติดต่อคุณ",
+                        "For the C2T team to contact you.",
+                        "仅供 C2T 团队联系您。",
+                      )
+                    : t(
+                        "เก็บเบอร์ไว้ในโปรไฟล์ส่วนตัว ใช้อีเมลเพื่อเข้าสู่ระบบ",
+                        "Saved privately in your profile. Sign in with your email.",
+                        "号码仅保存到个人资料中，请使用邮箱登录。",
+                      )}
                 </p>
               </Field>
             </>
@@ -347,7 +429,9 @@ export function InvitationPage() {
             {!issued && wait > 0
               ? countdown
               : issued
-                ? t("ยืนยันและเปิดบัญชี", "Verify and activate", "验证并激活账号")
+                ? named
+                  ? t("ยืนยันและส่งข้อมูล", "Verify and submit", "验证并提交")
+                  : t("ยืนยันและเปิดบัญชี", "Verify and activate", "验证并激活账号")
                 : t("รับรหัสยืนยันทางอีเมล", "Get email code", "获取邮箱验证码")}
             {!busy && !limited && <ArrowRight aria-hidden />}
           </Button>
@@ -378,11 +462,17 @@ export function InvitationPage() {
             </div>
           ) : (
             <p className="text-center text-sm leading-relaxed text-cuw-secondary">
-              {t(
-                "หากต้องการเปลี่ยนอีเมล กรุณาติดต่อทีม C2T",
-                "To use a different email, contact the C2T team.",
-                "如需更换邮箱，请联系 C2T 团队。",
-              )}
+              {named
+                ? t(
+                    "ทีม C2T จะตรวจข้อมูลก่อนอนุมัติให้เข้ารุ่น",
+                    "C2T will review your details before granting access.",
+                    "C2T 团队将核实您的资料，审核通过后即可加入班级。",
+                  )
+                : t(
+                    "หากต้องการเปลี่ยนอีเมล กรุณาติดต่อทีม C2T",
+                    "To use a different email, contact the C2T team.",
+                    "如需更换邮箱，请联系 C2T 团队。",
+                  )}
             </p>
           )}
         </form>
@@ -393,15 +483,7 @@ export function InvitationPage() {
           variant={preview && !blocked ? "link" : "outline"}
           size="lg"
         >
-          <a
-            href={
-              import.meta.env.MODE === "office"
-                ? "/login?method=email"
-                : "/login"
-            }
-          >
-            {signIn}
-          </a>
+          <a href={signInPath}>{signIn}</a>
         </Button>
       )}
     </WelcomeLayout>

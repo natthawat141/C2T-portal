@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkNamedInvites } from "./portal-named-invitations.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,6 +73,11 @@ export async function checkInvitations({
   assert.equal(accepted.result.contexts[0].cohort, c1.id);
   await known.send(route, to, 403, undefined, earlier.id);
   await known.send("logout", {});
+  await admin()(
+    "cohorts/" + c1.id + "/named-invitations",
+    { name: "Name only" },
+    409,
+  );
   prisma = await enable();
   await admin()(route, to, 403, c2.id);
   await admin()(route, { email }, 422);
@@ -215,6 +221,16 @@ export async function checkInvitations({
   await learner.verify(registered, "member", 401);
   await learner.request(personal);
   assert.equal((await learner.verify(personal)).result.user, entry.id);
+  await checkNamedInvites({
+    admin,
+    client,
+    prisma,
+    db,
+    provider,
+    advanceCooldown,
+    c1,
+    c2,
+  });
   console.log(
     "Invitation-only registration, replacement, expiry, revocation, cohort, OTP binding, self profile and return login passed",
   );

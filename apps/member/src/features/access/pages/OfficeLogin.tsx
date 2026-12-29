@@ -2,6 +2,7 @@ import { api, Problem, type LoginConfig } from "@c2t/api-client/office";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import type { AccessProfile } from "@c2t/types/office";
+import { enterInvitedCohort } from "@/api/officeSession";
 import { useSession } from "@/state/session";
 import { PortalLoading } from "@/components/common/SessionScreen";
 import { useI18n } from "@/i18n";
@@ -206,6 +207,9 @@ function MemberSignIn() {
           await registerPasskey(result.options);
         } else if (!("contexts" in result)) {
           throw new Error("Unexpected sign-in response");
+        } else if (result.setupProfile) {
+          enterInvitedCohort(result);
+          return;
         }
         location.replace("/home");
       } else if (action === "passkey") {

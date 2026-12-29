@@ -122,7 +122,8 @@ function client(endpoint = api) {
         text,
       ),
     );
-    const result = text.startsWith("{") ? JSON.parse(text) : {};
+    const result =
+      text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : {};
     if (status !== 0)
       assert.equal(
         response.status,

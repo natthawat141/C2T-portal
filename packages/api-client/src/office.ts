@@ -126,6 +126,39 @@ export type LoginConfig = {
   passkey?: boolean;
   cooldownSeconds?: number;
 };
+export type NamedInvite = {
+  id: string;
+  name: string;
+  status: "pending" | "review" | "accepted" | "expired" | "revoked";
+  issuedAt: string;
+  expiresAt: string;
+  verifiedAt?: string;
+  acceptedAt?: string;
+  email?: string;
+  phone?: string;
+  enrollment?: string;
+  version: string;
+};
+export type InvitePreview = {
+  cohortName: string;
+  emailHint?: string;
+  expiresAt: string;
+  kind?: "named";
+  nameHint?: string;
+};
+const namedPath = (c: OfficeContext) =>
+  "cohorts/" + encodeURIComponent(c.cohort) + "/named-invitations";
+const changeNamed = <T extends NamedInvite>(
+  c: OfficeContext,
+  invite: NamedInvite,
+  action: "revoke" | "reissue" | "approve",
+) =>
+  request<T>(
+    namedPath(c) + "/" + encodeURIComponent(invite.id) + "/" + action,
+    c.grant,
+    { version: invite.version },
+  );
+
 export type InvitationStatus = {
   status: "none" | "pending" | "accepted" | "expired" | "revoked";
   emailHint?: string;
@@ -213,25 +246,44 @@ export const api = {
       c.grant,
       {},
     ),
+  namedReviewCount: (c: OfficeContext) =>
+    request<{ count: number }>(namedPath(c) + "/waiting", c.grant),
+  namedInvites: (c: OfficeContext) =>
+    request<NamedInvite[]>(namedPath(c), c.grant),
+  createNamedInvite: (c: OfficeContext, name: string) =>
+    request<NamedInvite & { path: string }>(namedPath(c), c.grant, { name }),
+  reissueNamedInvite: (c: OfficeContext, i: NamedInvite) =>
+    changeNamed<NamedInvite & { path: string }>(c, i, "reissue"),
+  revokeNamedInvite: (c: OfficeContext, i: NamedInvite) =>
+    changeNamed<NamedInvite>(c, i, "revoke"),
+  approveNamedInvite: (c: OfficeContext, i: NamedInvite) =>
+    changeNamed<NamedInvite>(c, i, "approve"),
   invitePreview: (token: string) =>
-    request<{ cohortName: string; emailHint: string; expiresAt: string }>(
-      "welcome/preview",
-      undefined,
-      { token },
-    ),
+    request<InvitePreview>("welcome/preview", undefined, { token }),
   inviteCode: (token: string, email: string) =>
     request<{ localCode?: string; resendCooldownSeconds?: number }>(
       "welcome/request",
       undefined,
       { token, email },
     ),
-  acceptInvite: (token: string, email: string, code: string, phone?: string) =>
-    request<WorkSession>("welcome/verify", undefined, {
-      token,
-      email,
-      code,
-      phone,
-    }),
+  acceptInvite: (
+    token: string,
+    email: string,
+    code: string,
+    phone?: string,
+    language?: "th" | "en" | "zh",
+  ) =>
+    request<WorkSession | { pendingReview: true }>(
+      "welcome/verify",
+      undefined,
+      {
+        language,
+        token,
+        email,
+        code,
+        phone,
+      },
+    ),
   authConfig: () => request<LoginConfig>("auth/config"),
   async assistantTools(c: OfficeContext) {
     const hello = await rpc<{ protocolVersion: string }>(c, "initialize", {

@@ -6,6 +6,7 @@ import type { InvitationStatus } from "@c2t/api-client/office";
 import type { Person } from "@c2t/types/office";
 import { api, Problem } from "../services/http";
 import { dateTime, useOffice } from "../lib/context";
+import { memberInvitationUrl } from "../lib/invitation";
 import { Button } from "./Controls";
 
 function problemMessage(e: unknown) {
@@ -78,17 +79,9 @@ export function InvitationForm({
           id,
           email.trim(),
         );
-        const url = new URL(path, location.origin);
-        if (url.origin !== location.origin || !url.hash) throw new Error();
-        if (
-          session.review &&
-          ["127.0.0.1", "localhost"].includes(location.hostname) &&
-          ["8917", "8918"].includes(location.port)
-        ) {
-          url.port = location.port === "8918" ? "8920" : "8919";
-        }
+        const url = memberInvitationUrl(path, session.review);
         show(state);
-        setLink(url.href);
+        setLink(url);
       }
       setEmail("");
       clipboard.reset();

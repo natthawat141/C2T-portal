@@ -59,6 +59,7 @@ export type OfficeContext = AccessProfile & {
   actions: string[];
 };
 export type WorkSession = {
+  setupProfile?: boolean;
   review: boolean;
   user: string;
   name: string;

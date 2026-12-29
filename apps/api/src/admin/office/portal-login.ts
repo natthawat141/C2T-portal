@@ -120,9 +120,16 @@ export class PortalLogin {
     contact: string,
     digest: string,
     signup: boolean,
+    named: boolean,
   ) {
     if (signup && !this.config.inviteSignup) denied();
-    await this.attempts.limit(req, res, contact);
+    await this.attempts.limit(
+      req,
+      res,
+      contact,
+      "send",
+      named ? digest : undefined,
+    );
     await this.abandon(req, res);
     try {
       await this.provider.send(contact, signup);

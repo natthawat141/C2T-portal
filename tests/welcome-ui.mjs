@@ -50,10 +50,12 @@ async function open({
   path = invitation,
   failure = 0,
   revoke = false,
+  named = false,
 } = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height: width > 800 ? 850 : 740 },
     reducedMotion: "reduce",
+    colorScheme: named && width === 320 ? "dark" : "light",
     serviceWorkers: "block",
   });
   await ctx.addInitScript((lang) => {
@@ -66,6 +68,7 @@ async function open({
   p.on("pageerror", (e) => errors.push(e.message));
   const calls = [];
   let signedIn = false;
+  let reviewed = false;
   let profile = {
     displayName: current.name,
     registeredName: current.name,
@@ -121,7 +124,9 @@ async function open({
       }
       return send({
         cohortName: cohort.label,
-        emailHint: "l••••••@example.test",
+        ...(named
+          ? { kind: "named", nameHint: "ล•••" }
+          : { emailHint: "l••••••@example.test" }),
         expiresAt: "2030-01-02T03:04:05Z",
       });
     }
@@ -136,8 +141,13 @@ async function open({
     if (key === "welcome/verify") {
       if (revoke) return send({}, 410);
       if (data.email !== email || data.code !== "123456") return send({}, 401);
-      signedIn = true;
       profile.contactDetails = { email, phone: data.phone };
+      if (named) {
+        if (data.language !== language)
+          errors.push("Wrong invitation language");
+        return send({ pendingReview: true });
+      }
+      signedIn = true;
       return send(session);
     }
     if (key === "session")
@@ -146,15 +156,16 @@ async function open({
         : send({}, 401);
     if (key === "auth/config") return send({ review, managed: true });
     if (key === "accounts" && review) return send([current]);
-    if (key === "auth/member/request" && review) {
+    if (key === "auth/member/request" && (review || named)) {
       if (data.contact !== email) return send({}, 422);
       return send({ localCode: "123456", resendCooldownSeconds: 1 });
     }
-    if (key === "auth/member/verify" && review) {
+    if (key === "auth/member/verify" && (review || named)) {
       if (data.contact !== email || data.code !== "123456")
         return send({}, 401);
+      if (named && !reviewed) return send({}, 403);
       signedIn = true;
-      return send(session);
+      return send({ ...session, setupProfile: named });
     }
     if (
       key.startsWith("cohorts/") &&
@@ -197,7 +208,13 @@ async function open({
     return send({}, 404);
   });
   await p.goto(origin + path);
-  return { p, calls };
+  return {
+    p,
+    calls,
+    approve: () => {
+      reviewed = true;
+    },
+  };
 }
 async function shot(p, name) {
   await p.evaluate(() => document.fonts.ready);
@@ -231,6 +248,58 @@ async function safe(p) {
   );
 }
 try {
+  for (const [width, language, pending] of [
+    [390, "th", "รอทีมงานอนุมัติ"],
+    [320, "en", "Waiting for approval"],
+    [1366, "zh", "等待团队审核"],
+  ]) {
+    const { p, calls, approve } = await open({ width, language, named: true });
+    const login = p.locator("#invite-email");
+    await login.waitFor();
+    await p.getByText("ล•••", { exact: true }).waitFor();
+    await safe(p);
+    await shot(p, "named-welcome-" + width);
+    if (language === "th") {
+      await login.fill("invalid@example.test");
+      await submit(p);
+      await p
+        .getByRole("alert")
+        .filter({ hasText: /ตรวจสอบอีเมลส่วนตัว/ })
+        .waitFor();
+      await p.locator("#invite-phone").fill("+66 81-234-5678");
+    }
+    await login.fill(email);
+    await submit(p);
+    const otp = p.locator("#invite-code");
+    await otp.waitFor();
+    assert.equal(await otp.inputValue(), review ? "123456" : "");
+    await otp.fill("123456");
+    await submit(p);
+    const title = p.getByRole("heading", { name: pending });
+    await title.waitFor();
+    await safe(p);
+    assert.equal(await p.locator("form").count(), 0);
+    assert.equal(await p.getByText(email, { exact: false }).count(), 0);
+    assert(calls.every((key) => key.startsWith("welcome/")));
+    await shot(p, "named-review-" + width);
+    if (language === "th") {
+      await p.getByRole("link", { name: "ไปหน้าเข้าสู่ระบบ" }).click();
+      approve();
+      await p.locator("#member-login").fill(email);
+      await submit(p);
+      await p.locator("#member-otp").fill("123456");
+      await submit(p);
+      await p.locator("#profile-displayName").waitFor();
+      assert.equal(new URL(p.url()).search, "?welcome=1");
+      assert.equal(await p.locator("#contact-email").inputValue(), email);
+      assert.equal(
+        await p.locator("#contact-phone").inputValue(),
+        "+66812345678",
+      );
+      assert(!calls.includes("cohorts/c1"));
+    }
+    await p.context().close();
+  }
   for (const [width, language] of [
     [1366, "th"],
     [320, "en"],
@@ -397,7 +466,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Passed invitation, OTP, enrollment selection, private profile and RM navigation using intercepted member API.",
+    "Passed named invitation, pending review, post-approval login, email invitation, OTP, enrollment selection, private profile and RM navigation using intercepted member API.",
     review ? "Review" : "Portal",
   );
 } finally {

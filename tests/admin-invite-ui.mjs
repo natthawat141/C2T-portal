@@ -47,7 +47,14 @@ const address = "student@example.test";
 async function open(
   width,
   role,
-  { approve = true, status = "approved", dark = false, access = false } = {},
+  {
+    approve = true,
+    status = "approved",
+    dark = false,
+    access = false,
+    named = false,
+    add = true,
+  } = {},
 ) {
   const context = {
     id: "staff",
@@ -57,7 +64,11 @@ async function open(
     cohort: "c1",
     title: "ทดสอบ",
     pages: ["members"],
-    actions: ["member.access", ...(approve ? ["member.review"] : [])],
+    actions: [
+      "member.access",
+      ...(add ? ["member.add"] : []),
+      ...(approve ? ["member.review"] : []),
+    ],
   };
   const d = {
     context,
@@ -103,6 +114,24 @@ async function open(
       localStorage.setItem("office.appearance", "dark"),
     );
   const fixture = { state: { status: "none" }, requests: [], fail: 0 };
+  const namedPath = "cohorts/c1/named-invitations";
+  const issuedAt = new Date().toISOString(),
+    expiresAt = new Date(Date.now() + 72 * 3600e3).toISOString();
+  fixture.named = [
+    {
+      id: "waiting",
+      name: "Lin Chen",
+      issuedAt,
+      expiresAt,
+      status: "review",
+      version: "v1",
+      email: address,
+      verifiedAt: issuedAt,
+      phone: "0812345678",
+    },
+  ];
+  fixture.changes = [];
+  fixture.queueReads = 0;
   const origin = new URL(server.resolvedUrls.local[0]).origin;
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -122,6 +151,45 @@ async function open(
         contexts: [context],
       });
     if (path === "cohorts/c1") return reply(d);
+    if (path === namedPath + "/waiting" && request.method() === "GET")
+      return reply({
+        count: fixture.named.filter((row) => row.status === "review").length,
+      });
+    if (path.startsWith(namedPath)) {
+      if (request.method() === "GET") {
+        fixture.queueReads++;
+        return reply(fixture.named);
+      }
+      const body = request.postDataJSON();
+      fixture.changes.push({
+        path,
+        body,
+        grant: request.headers()["x-office-grant"],
+      });
+      const [id, action] = path.slice(namedPath.length + 1).split("/");
+      const record = fixture.named.find((i) => i.id === id);
+      if (record && body.version !== record.version)
+        return reply({ message: "คำเชิญมีการเปลี่ยนแปลง" }, 409);
+      if (action === "approve" || action === "revoke") {
+        record.status = action === "approve" ? "accepted" : "revoked";
+        record.version += "r";
+        return reply(record);
+      }
+      const issued = {
+        id: id || "new",
+        name: record?.name || body.name,
+        status: "pending",
+        issuedAt,
+        expiresAt,
+        version: "v" + fixture.changes.length,
+      };
+      if (record) Object.assign(record, issued);
+      else fixture.named.push(issued);
+      return reply({
+        ...issued,
+        path: "/#invite=" + "t".repeat(42) + fixture.changes.length,
+      });
+    }
     if (path === endpoint || path === endpoint + "/revoke") {
       fixture.requests.push({
         path,
@@ -177,7 +245,7 @@ async function open(
   await page.goto(
     origin +
       "/admin/?view=members&cohort=c1&" +
-      (access ? "tab=access" : "id=e1"),
+      (named ? "" : access ? "tab=access" : "id=e1"),
   );
   await page.getByText(person.name, { exact: true }).first().waitFor();
   return { page, button, shot, fixture, origin };
@@ -185,6 +253,131 @@ async function open(
 
 try {
   await server.listen();
+  for (const width of [1366, 973, 320]) {
+    const { page, button, shot, fixture, origin } = await open(
+      width,
+      width === 973 ? "P" : "X",
+      { named: true, dark: width === 320 },
+    );
+    const dialog = page.getByRole("dialog", { name: "เชิญสมาชิก" });
+    const trigger = button("เชิญสมาชิก");
+    const queue = button("คำเชิญรอตรวจ 1");
+    const receiver = "มาลี ทดสอบคำเชิญ";
+    const input = dialog.getByRole("textbox", { name: "ชื่อผู้รับเชิญ" });
+    const link = dialog.getByLabel("ลิงก์เฉพาะผู้เรียน");
+    await queue.waitFor();
+    assert.equal(
+      fixture.queueReads,
+      0,
+      "Counts do not require reading contact details",
+    );
+    await shot("named-header-" + width);
+    await trigger.press("Enter");
+    await input.waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "ชื่อผู้รับเชิญ",
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(() =>
+      document.activeElement?.textContent.includes("เชิญสมาชิก"),
+    );
+    await trigger.click();
+    assert.equal(await dialog.locator("input").count(), 1);
+    await dialog.getByText("รุ่น 1 · รุ่นทดสอบ").waitFor();
+    await input.fill("  ");
+    assert(await button("สร้างลิงก์เชิญ").isDisabled());
+    await input.fill("  " + receiver + "  ");
+    await shot("named-create-" + width);
+    await input.press("Enter");
+    const url = await link.inputValue();
+    assert.equal(url, origin + "/#invite=" + "t".repeat(42) + "1");
+    assert.deepEqual(fixture.changes[0], {
+      path: "cohorts/c1/named-invitations",
+      grant: "grant1",
+      body: { name: receiver },
+    });
+    await shot("named-share-" + width);
+    await button("คัดลอกข้อความเชิญ").click();
+    await button("คัดลอกข้อความแล้ว").waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert(
+      copied.includes(receiver) &&
+        copied.includes(url) &&
+        copied.includes(cohort.label),
+    );
+    await button("คัดลอกลิงก์").click();
+    await button("คัดลอกลิงก์แล้ว").waitFor();
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      url,
+    );
+    await button("เสร็จสิ้น").click();
+    await dialog.waitFor({ state: "hidden" });
+    assert(
+      await page.evaluate(
+        () =>
+          !JSON.stringify([
+            sessionStorage,
+            localStorage,
+            document.body.innerHTML,
+          ]).includes("#invite="),
+      ),
+    );
+    await queue.click();
+    const inspect = button("ตรวจสอบ " + receiver);
+    await inspect.waitFor();
+    await shot("named-queue-" + width);
+    await dialog.getByRole("textbox", { name: "ค้นหาคำเชิญ" }).fill("มาลี");
+    assert.equal(await button("ตรวจสอบ Lin Chen").count(), 0);
+    await inspect.click();
+    await button("ออกลิงก์ใหม่").click();
+    await button("ยืนยันออกลิงก์ใหม่").click();
+    assert.notEqual(await link.inputValue(), url);
+    assert.equal(fixture.changes.at(-1).body.version, "v1");
+    await button("เสร็จสิ้น").click();
+    await trigger.click();
+    const history = button("คำเชิญในรุ่นนี้");
+    await history.click();
+    await inspect.click();
+    await button("ยกเลิกคำเชิญ").click();
+    await button("ยืนยันยกเลิกคำเชิญ").click();
+    await dialog.getByText("ยกเลิกแล้ว").waitFor();
+    await history.click();
+    await button("ตรวจสอบ Lin Chen").click();
+    await dialog.getByText(address).waitFor();
+    await dialog.getByText("0812345678 (ยังไม่ยืนยัน)").waitFor();
+    await shot("named-review-" + width);
+    fixture.named[0].version = "v3";
+    await button("อนุมัติเข้ารุ่น").click();
+    await dialog
+      .getByRole("alert")
+      .filter({ hasText: "คำเชิญมีการเปลี่ยนแปลง" })
+      .waitFor();
+    await history.click();
+    await button("ตรวจสอบ Lin Chen").click();
+    await button("อนุมัติเข้ารุ่น").click();
+    await dialog.getByText("อนุมัติเข้ารุ่นแล้ว").waitFor();
+    await button("เสร็จสิ้น").click();
+    await queue.waitFor({ state: "hidden" });
+    assert.equal(fixture.changes.at(-1).body.version, "v3");
+    await page.close();
+    console.log(
+      "OK · name-only invite, clipboard, queue, revoke, stale approval",
+      width,
+    );
+  }
+  for (const [role, options] of [
+    ["R", {}],
+    ["L", {}],
+    ["P", { approve: false }],
+    ["X", { add: false }],
+  ]) {
+    const { page, button } = await open(390, role, { named: true, ...options });
+    assert.equal(await button("เชิญสมาชิก").count(), 0);
+    assert.equal(await button("คำเชิญรอตรวจ 1").count(), 0);
+    await page.close();
+  }
   const triggerName = "ลิงก์เชิญ " + person.name;
   for (const width of [1366, 973, 320]) {
     const access = width !== 1366;

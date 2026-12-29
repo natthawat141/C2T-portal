@@ -124,7 +124,7 @@ export function requestReview(
   });
   return id;
 }
-async function addPeople(c: Ctx, p: Input) {
+async function addPeople(c: Ctx, p: Input, newOnly = false) {
   const rows = p.rows("people");
   const { tx, cohort, f } = c;
   const existing = await tx.enrollment.count({
@@ -168,6 +168,7 @@ async function addPeople(c: Ctx, p: Input) {
       const existingMember = known.get(contact);
       const memberId = existingMember?.id ?? uid();
       if (existingMember) {
+        fresh(!newOnly, "มีข้อมูลสมาชิกเดิมแล้ว กรุณาตรวจทะเบียนก่อนเชิญ");
         const label = "แถว " + (index + 1) + " · ";
         assert(
           (
@@ -302,6 +303,24 @@ async function approveRoster(c: Ctx, ids: string[]) {
   for (const id of ids) recordRegistration(c, id, "approved", "");
   return { count: ids.length, message: "อนุมัติทะเบียนแล้ว " + ids.length + " คน" };
 }
+// A link addressed only by name must never inherit a former learner's grant.
+export async function enrolNewInvitee(
+  c: Ctx,
+  name: string,
+  email: string,
+  language: string,
+) {
+  assert(meta(c.f).state !== "alumni", "ปิดรับรายชื่อของรุ่นนี้แล้ว");
+  const { id } = await addPeople(
+    c,
+    new Input({ people: [{ name, contact: email, language }] }),
+    true,
+  );
+  await approveRoster(c, [id]);
+  c.f.set("setupProfile", id, true);
+  return id;
+}
+
 export async function programme(
   c: Ctx,
   key: string,

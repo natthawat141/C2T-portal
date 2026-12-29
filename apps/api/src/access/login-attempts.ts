@@ -94,6 +94,7 @@ export class LoginAttempts {
     res: Response,
     contact?: string,
     bucket: "send" | "verify" | "welcome" = "send",
+    invitation?: string,
   ) {
     const now = new Date();
     const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
@@ -102,6 +103,8 @@ export class LoginAttempts {
       const limits: [string, number, number][] = [
         [bucket + ":" + ip, bucket === "send" ? 200 : 600, 60],
       ];
+      // Recipients choose their address, so bound delivery even across different inboxes and networks.
+      if (invitation) limits.push(["invite:" + invitation, 6, 3600]);
       if (contact)
         limits.push(
           ["address:" + contact, 1, 60],

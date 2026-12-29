@@ -52,6 +52,18 @@ export class Facts {
     { kind: string; item: string; value: unknown }
   >();
   private constructor(public scope: string) {}
+  // Public invitation lookups need a single record, not the rest of the
+  // private queue or the entire cohort. Write back only via set/remove.
+  static async single(tx: Tx, scope: string, kind: string, item: string) {
+    const store = new Facts(scope);
+    const [row] = await tx.$queryRaw<{ body: unknown }[]>`
+      SELECT body FROM "OfficeFact" WHERE scope=${scope} AND kind=${kind} AND item=${item}`;
+    if (row)
+      store
+        .bucket(kind)
+        .set(item, portalDb() ? row.body : JSON.parse(row.body as string));
+    return store;
+  }
   // Receipts can contain the result of each past command. Only a replay of
   // one command needs to read its own receipt, never the entire ledger.
   static async load(tx: Tx, scope: string, receiptKey = "") {

@@ -3,8 +3,10 @@ import {
   UnstyledButton,
   ActionIcon as MantineActionIcon,
 } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
+import { NamedInvitations } from "../components/NamedInvitations";
 import { MemberOverview } from "./MemberOverview";
 import {
   FileUp,
@@ -59,6 +61,12 @@ export function Members() {
   const assignTask = useAssignment();
   const alumni = q.view === "alumni";
   const open = q.id && byId(d.people, q.id);
+  const compactActions = useMediaQuery("(max-width: 1080px)");
+  const mayInvite =
+    (d.context.role === "X" || d.context.role === "P") &&
+    can("member.add") &&
+    can("member.review") &&
+    d.cohort.state !== "alumni";
   const me = d.context.role === "R";
   const coveringRoot = fallbackOwner(d.cohort.operationsOwner);
   const hasRM = d.staff.some((s) => s.role === "R");
@@ -294,9 +302,26 @@ export function Members() {
               title="นำเข้ารายชื่อ"
               onClick={importPeople}
             />
-            <Button kind="primary" icon={Plus} onClick={addPerson}>
-              เพิ่มสมาชิก
-            </Button>
+            {mayInvite && compactActions ? (
+              <IconButton icon={Plus} title="เพิ่มสมาชิก" onClick={addPerson} />
+            ) : (
+              <Button
+                kind={mayInvite ? "" : "primary"}
+                icon={Plus}
+                onClick={addPerson}
+              >
+                เพิ่มสมาชิก
+              </Button>
+            )}
+            {mayInvite && (
+              <NamedInvitations
+                key={JSON.stringify([
+                  d.context.id,
+                  d.context.grant,
+                  d.context.cohort,
+                ])}
+              />
+            )}
           </>
         )}
       </Header>
