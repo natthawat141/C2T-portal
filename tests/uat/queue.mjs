@@ -5,6 +5,7 @@ import {
   writeFileSync,
   renameSync,
   readdirSync,
+  unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -37,18 +38,25 @@ export function folder(id) {
   if (!/^\d{8}-\d{6}-[a-f0-9]{6}$/.test(id)) throw Error("รหัสรอบไม่ถูกต้อง");
   return join(base, id);
 }
-export function create(queue, mode) {
+export function create(queue, mode, { supervised = false } = {}) {
   const now = new Date().toISOString();
   const id =
     now.slice(0, 19).replace(/[-:]/g, "").replace("T", "-") +
     "-" +
     randomUUID().slice(0, 6);
-  return { id, mode, now, queue, entries: [] };
+  return { id, mode, now, supervised, queue, entries: [] };
+}
+function needsReview(entry) {
+  return !entry.review && entry.result !== "skipped";
+}
+export function pending(r) {
+  return r.supervised ? r.entries.find(needsReview) : undefined;
 }
 export function current(r) {
-  return r.queue[r.entries.length];
+  return pending(r) ? undefined : r.queue[r.entries.length];
 }
-export function record(r, input, proof) {
+export function record(r, input, proof = {}) {
+  if (pending(r)) throw Error("รอหัวหน้าตรวจใบงานก่อนส่งผลถัดไป");
   const card = current(r);
   if (
     !card ||
@@ -57,20 +65,29 @@ export function record(r, input, proof) {
     !["ชัดเจน", "ต้องเดา", "ติดขัด", "ไม่ได้ประเมิน"].includes(input.ux)
   )
     throw Error("ตรวจรหัสใบงานและเลือกผลกับ UX");
-  if (input.result === "observed" && !proof.actorVerified)
+  if (input.result === "observed" && proof.actorVerified !== true)
     throw Error("ยืนยันบัญชีไม่ได้ ให้รายงานว่าติดเงื่อนไข");
   const entry = {
     id: card.id,
     result: input.result,
     ux: input.ux,
     note: note(input.note),
-    ...proof,
+    actorVerified: proof.actorVerified === true,
+    seconds: proof.seconds ?? null,
+    ...(proof.image && { image: proof.image }),
   };
   r.entries.push(entry);
-  while (current(r)?.after) {
+  if (!r.supervised) skipDependents(r);
+}
+function skipDependents(r) {
+  for (;;) {
     const next = current(r);
-    if (r.entries.find((t) => t.id === next.after)?.result === "observed")
-      break;
+    if (!next?.after) break;
+    const parent = r.entries.find((t) => t.id === next.after);
+    const ready = r.supervised
+      ? parent?.review?.verdict === "pass"
+      : parent?.result === "observed";
+    if (ready) break;
     r.entries.push({
       id: next.id,
       result: "skipped",
@@ -82,6 +99,9 @@ export function review(r, id, verdict, reason) {
   const entry = r.entries.find((e) => e.id === id);
   if (!entry || entry.result === "skipped" || !Object.hasOwn(verdicts, verdict))
     throw Error("ต้องมีผลจริงและระบุ pass, fail, blocked หรือ gap");
+  if (entry.review) throw Error("ตรวจรับแล้ว หากต้องการทดสอบอีกครั้งให้เริ่มรอบใหม่");
+  if (r.supervised && entry !== pending(r))
+    throw Error("ตรวจเฉพาะใบงานที่กำลังรอตรวจ");
   const c = r.queue.find((c) => c.id === id);
   if (
     verdict === "pass" &&
@@ -92,20 +112,30 @@ export function review(r, id, verdict, reason) {
         r.entries.find((e) => e.id === c.after)?.review?.verdict !== "pass"))
   )
     throw Error("ยังผ่านไม่ได้ ตรวจหลักฐาน งานก่อนหน้า หรือสถานะสำรวจก่อน");
-  if (entry.review) throw Error("ตรวจรับแล้ว หากต้องการทดสอบอีกครั้งให้เริ่มรอบใหม่");
   entry.review = {
     verdict,
     reason: note(reason),
     at: new Date().toISOString(),
   };
+  if (r.supervised) skipDependents(r);
 }
 
-export function overview(runs = rounds().map(read)) {
+function latestEntries(runs) {
   const latest = new Map();
   for (const run of runs) {
     for (const e of run.entries)
       latest.set(e.id, { ...e, round: run.id, mode: run.mode });
   }
+  return latest;
+}
+export function remaining(runs = rounds().map(read)) {
+  const latest = latestEntries(runs);
+  return cards
+    .filter((c) => latest.get(c.id)?.review?.verdict !== "pass")
+    .map((c) => c.id);
+}
+export function overview(runs = rounds().map(read)) {
+  const latest = latestEntries(runs);
   const groups = new Map();
   const review = [];
   for (const c of cards) {
@@ -119,7 +149,7 @@ export function overview(runs = rounds().map(read)) {
           : "รอตรวจ";
     if (!groups.has(stage)) groups.set(stage, []);
     groups.get(stage).push(c.id);
-    if (entry && !entry.review && entry.result !== "skipped")
+    if (entry && needsReview(entry))
       review.push(
         entry.round +
           " · " +
@@ -139,20 +169,21 @@ export function overview(runs = rounds().map(read)) {
   ].join("\n");
 }
 export function report(r) {
-  const total = r.entries.filter((e) => e.review?.verdict === "pass").length;
+  const count = (verdict) =>
+    r.entries.filter((e) => e.review?.verdict === verdict).length;
+  const summary = [
+    `ตรวจผ่าน ${count("pass")} จาก ${r.queue.length} ใบ`,
+    `รอตรวจ ${r.entries.filter(needsReview).length}`,
+    `ข้าม ${r.entries.filter((e) => e.result === "skipped").length}`,
+    ...["fail", "blocked", "gap"].map((v) => verdicts[v] + " " + count(v)),
+    `ยังไม่ได้ทำ ${r.queue.length - r.entries.length}`,
+  ];
   const rows = [
     "# C2T · ผลการซ้อม " + r.id,
     "",
     r.mode + " · " + r.now + " · Office SQLite ชั่วคราว",
     "",
-    "ตรวจผ่าน " +
-      total +
-      " จาก " +
-      r.queue.length +
-      " ใบ · รอตรวจ " +
-      r.entries.filter((e) => !e.review && e.result !== "skipped").length +
-      " · ยังไม่ได้ทำ " +
-      (r.queue.length - r.entries.length),
+    summary.join(" · "),
     "",
     "ผลที่ผู้ทดลองรายงานแยกจากคำตัดสินของผู้ตรวจ เวลารวมการโหลดหน้าและการจดผล ใช้เปรียบเทียบความเร็วพนักงานไม่ได้",
     "",
@@ -177,8 +208,8 @@ export function report(r) {
       "UX " +
         e.ux +
         " · " +
-        e.seconds +
-        " วินาที · " +
+        (e.seconds == null ? "ไม่ได้จับเวลา" : e.seconds + " วินาที") +
+        " · " +
         (e.actorVerified ? "ตรวจบัญชีแล้ว" : "ยังยืนยันบัญชีไม่ได้") +
         " · " +
         (e.image ? "[ดูภาพหน้าจอ](" + e.image + ")" : "ไม่มีภาพ"),
@@ -203,6 +234,23 @@ export function save(r) {
     const path = join(dir, file);
     writeFileSync(path + ".tmp", text, { mode: 0o600 });
     renameSync(path + ".tmp", path);
+  }
+}
+export function update(id, mutate) {
+  const lock = join(folder(id), "report.lock");
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (error.code === "EEXIST") throw Error("กำลังบันทึกผลรอบนี้ กรุณาลองอีกครั้ง");
+    throw error;
+  }
+  try {
+    const r = read(id);
+    if (mutate(r)?.then) throw Error("ต้องบันทึกผลแบบ synchronous");
+    save(r);
+    return r;
+  } finally {
+    unlinkSync(lock);
   }
 }
 function rounds() {

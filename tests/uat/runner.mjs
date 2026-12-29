@@ -2,8 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { memberAddress, address, sandbox } from "../office/sandbox.mjs";
-import { actors, prompt } from "./catalog.mjs";
-import { create, current, folder, read, record, save } from "./queue.mjs";
+import { actors, prompt, supervisedPrompt } from "./catalog.mjs";
+import {
+  create,
+  current,
+  folder,
+  pending,
+  read,
+  record,
+  save,
+  update,
+} from "./queue.mjs";
 
 const deskUrl = "http://127.0.0.1:3919/";
 const allowed = new Set([
@@ -19,7 +28,9 @@ function project(r) {
     total: r.queue.length,
     count: r.entries.length,
     id: c?.id,
-    prompt,
+    supervised: r.supervised,
+    waiting: pending(r)?.id,
+    prompt: r.supervised ? supervisedPrompt : prompt,
     label: c
       ? c.id + " · " + actors[c.actor] + (c.after ? " · ต่อจาก " + c.after : "")
       : "ส่งผลแล้ว",
@@ -42,6 +53,7 @@ async function launchCard(ctx, c) {
   const url = target(c);
   const state = {
     page,
+    cardId: c.id,
     start: Date.now(),
     actorVerified: false,
     origin: url.origin,
@@ -102,7 +114,7 @@ async function evidence(app, c, r) {
   }
   return proof;
 }
-export async function run(queue, pilot) {
+export async function run(queue, pilot, { supervised = false } = {}) {
   await sandbox(async () => {
     const browser = await chromium.launch({
       channel: process.env.C2T_CHROME || "chrome",
@@ -143,23 +155,28 @@ export async function run(queue, pilot) {
         return route.abort();
       });
       desk.once("close", end);
-      const r = create(queue, pilot ? "Playwright" : "GUI · ผู้ทดลอง");
+      const r = create(
+        queue,
+        pilot
+          ? "Playwright · ตรวจด้วยสคริปต์"
+          : supervised
+            ? "GUI · ตรวจทีละใบ"
+            : "GUI · ผู้ทดลอง",
+        { supervised },
+      );
       save(r);
       console.log("C2T QA · " + folder(r.id) + "/report.md");
       let app,
         busy = false;
       function command(fn) {
         return async ({ frame }, payload) => {
-          if (
-            frame !== desk.mainFrame() ||
-            frame.url() !== deskUrl ||
-            busy ||
-            !current(r)
-          )
+          if (frame !== desk.mainFrame() || frame.url() !== deskUrl || busy)
             throw Error("ตรวจแท็บและใบงานปัจจุบัน");
+          const card = current(read(r.id));
+          if (!card) throw Error("ยังไม่มีใบงานให้ทำ");
           busy = true;
           try {
-            return await fn(payload, current(r));
+            return await fn(payload, card);
           } finally {
             busy = false;
           }
@@ -177,24 +194,22 @@ export async function run(queue, pilot) {
       await desk.exposeBinding(
         "finishTask",
         command(async (input, c) => {
-          if (!app || input.id !== c.id) throw Error("เปิดงานก่อนส่งผล");
+          if (app?.cardId !== c.id || input.id !== c.id)
+            throw Error("เปิดงานก่อนส่งผล");
           const proof = await evidence(app, c, r);
-          const next = read(r.id);
-          record(next, input, proof);
-          save(next);
-          r.entries = next.entries;
+          const next = update(r.id, (draft) => record(draft, input, proof));
           await app.page.close().catch(() => {});
           app = null;
           console.log(
             c.id + " · " + input.result + " · " + (proof.image ?? "ไม่มีภาพ"),
           );
-          return project(r);
+          return project(next);
         }),
       );
       await desk.exposeBinding("loadCard", ({ frame }) => {
         if (frame !== desk.mainFrame() || frame.url() !== deskUrl)
           throw Error("เปิดจากแท็บ C2T QA เท่านั้น");
-        return project(r);
+        return project(read(r.id));
       });
       await desk.goto(deskUrl);
       await desk

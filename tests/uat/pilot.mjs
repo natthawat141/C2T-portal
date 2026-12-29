@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { folder } from "./queue.mjs";
+import { statSync } from "node:fs";
+import { folder, pending, read, review, update } from "./queue.mjs";
 import { question, answer, title, body } from "./handoff.mjs";
 const exact = (page, text) => page.getByText(text, { exact: true });
 const click = (page, name) =>
@@ -164,13 +165,38 @@ export async function pilot({ desk, app, r }) {
       await desk.locator("input[value=ไม่ได้ประเมิน]").check();
       await desk.locator("#send").click();
       await desk.locator("form").waitFor({ state: "hidden" });
-      assert.equal(r.entries.at(-1).id, c.id);
+      await exact(desk, "รอหัวหน้าตรวจ").waitFor();
+      if (c.id === "Q01") {
+        await desk.reload();
+        await exact(desk, "รอหัวหน้าตรวจ").waitFor();
+        await desk.screenshot({ path: join(dir, "waiting.png") });
+      }
+      const state = read(r.id);
+      const proof = pending(state);
+      assert.equal(proof?.id, c.id);
+      assert.equal(proof.actorVerified, true);
+      assert.equal(proof.note, text);
+      assert.equal(proof.image, c.id + ".png");
+      assert(statSync(join(dir, proof.image)).size > 0);
+      assert.equal(await desk.locator("#open").isVisible(), false);
+      const next = r.queue[state.entries.length]?.id ?? c.id;
+      await assert.rejects(
+        desk.evaluate((id) => window.openTask(id), next),
+        /ยังไม่มีใบงาน/,
+      );
+      // Only scripted cases whose independent UI assertions above succeeded.
+      update(r.id, (draft) =>
+        review(draft, c.id, "pass", "ตรวจ DOM และบัญชีทดสอบแล้ว · " + text),
+      );
     } catch (e) {
       console.error(c.id, await desk.locator("#warning").textContent());
       if (!p.isClosed()) await p.screenshot({ path: join(dir, "debug.png") });
       throw e;
     }
   }
-  assert.equal(r.entries.length, r.queue.length);
-  console.log("PASS · " + r.entries.length + " GUI tasks · " + r.id);
+  await exact(desk, "จบรอบทดลองแล้ว").waitFor();
+  const done = read(r.id);
+  assert.equal(done.entries.length, r.queue.length);
+  assert(done.entries.every((e) => e.review?.verdict === "pass"));
+  console.log("PASS · " + done.entries.length + " GUI tasks · " + r.id);
 }

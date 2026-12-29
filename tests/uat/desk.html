@@ -135,7 +135,7 @@
       <div id="actor"></div>
       <h2 tabindex="-1" id="task"></h2>
       <div class="line">
-        <button class="primary" id="open">เปิดงาน</button
+        <button class="primary" id="open" hidden>เปิดงาน</button
         ><small id="hint"></small>
       </div>
       <form hidden>
@@ -189,15 +189,14 @@
         </div>
       </form>
       <p id="warning" role="alert"></p>
+      <button id="retry" hidden>ลองโหลดใบงานอีกครั้ง</button>
     </article>
     <footer>
       <small role="status" id="status">ใช้เฉพาะข้อมูลจำลองในแท็บที่เปิดให้</small
-      ><button id="copy">คัดลอกคำสั่ง Skydive</button>
+      ><button id="copy" hidden>คัดลอกคำสั่ง Skydive</button>
     </footer>
-    <p class="sub" id="help">
-      ทำทีละข้อ แล้วกลับแท็บ C2T QA เพื่อส่งผล ห้ามติดต่อคนจริงหรือออกนอกระบบ
-    </p>
-    <small
+    <p class="sub" id="help" hidden></p>
+    <small id="closeInfo"
       >ปิดแท็บ C2T QA เพื่อจบรอบ ข้อมูลทดสอบจะถูกล้าง เหลือเฉพาะผลที่ส่งไว้ในเครื่อง</small
     >
   </main>
@@ -205,29 +204,68 @@
     const get = (id) => document.getElementById(id);
     const form = document.querySelector("form");
     const progress = document.querySelector("progress");
-    let id, instruction;
+    let id, instruction, supervised, waiting;
     function render(state) {
-      id = state.id;
+      supervised = state.supervised;
+      waiting = state.waiting;
+      id = waiting ? undefined : state.id;
       instruction = state.prompt;
       form.hidden = true;
       form.reset();
-      get("actor").textContent = state.label;
-      get("task").textContent = state.task;
       get("count").textContent = "บันทึกแล้ว " + state.count + " / " + state.total;
       progress.max = state.total;
       progress.value = state.count;
+      get("open").hidden = get("copy").hidden = get("help").hidden = !id;
+      get("closeInfo").hidden = supervised && !!(id || waiting);
+      if (waiting) {
+        get("actor").textContent = waiting + " · ส่งผลแล้ว";
+        get("task").textContent = "รอหัวหน้าตรวจ";
+        get("hint").textContent =
+          "Skydive ให้เฝ้าแท็บนี้และทำใบถัดไปเมื่อปรากฏ ไม่ต้องส่งซ้ำหรือรีเฟรช";
+        get("status").textContent = "กำลังรอผลตรวจใบงาน " + waiting;
+        setTimeout(load, 1000);
+        return;
+      }
+      get("actor").textContent = state.label;
+      get("task").textContent =
+        supervised && !id ? "จบรอบทดลองแล้ว" : state.task;
       get("hint").textContent = id
         ? "เปิดด้วยบัญชีทดสอบให้อัตโนมัติ"
-        : "เปิดรายงานในเครื่องเพื่อตรวจผล";
-      get("open").hidden = get("copy").hidden = get("help").hidden = !id;
+        : supervised
+          ? "Skydive หยุดทำงานได้เลย ไม่มีใบงานต่อในรอบนี้"
+          : "เปิดรายงานในเครื่องเพื่อตรวจผล";
+      get("help").textContent = supervised
+        ? "สั่ง Skydive ครั้งเดียวต่อรอบ ส่งผลทีละใบแล้วรอหัวหน้าตรวจในแท็บนี้ ห้ามติดต่อคนจริงหรือออกนอกระบบ"
+        : "ทำทีละข้อ แล้วกลับแท็บ C2T QA เพื่อส่งผล ห้ามติดต่อคนจริงหรือออกนอกระบบ";
       get("open").textContent = "เปิดงาน";
       get("capture").textContent = state.capture
         ? "แนบภาพแท็บทดสอบเมื่อส่งผล"
         : "ข้อนี้ไม่เก็บภาพ";
-      if (state.count)
+      if (supervised)
+        get("status").textContent = id
+          ? "ใช้เฉพาะข้อมูลจำลองในแท็บที่เปิดให้"
+          : "ดูผลรอบ " + state.run + " ในรายงานบนเครื่อง";
+      else if (state.count)
         get("status").textContent = "บันทึกรอบ " + state.run + " แล้ว · รอตรวจ";
       if (state.count) get("task").focus({ preventScroll: true });
       window.scrollTo(0, 0);
+    }
+    async function load() {
+      get("retry").hidden = true;
+      try {
+        const state = await window.loadCard();
+        get("warning").textContent = "";
+        if (waiting && waiting === state.waiting) setTimeout(load, 1000);
+        else render(state);
+      } catch {
+        if (waiting) {
+          get("warning").textContent = "อ่านผลตรวจไม่ได้ กำลังลองอีกครั้ง";
+          setTimeout(load, 1000);
+        } else {
+          get("warning").textContent = "โหลดใบงานไม่ได้ โปรดลองอีกครั้ง";
+          get("retry").hidden = false;
+        }
+      }
     }
     async function run(fn) {
       get("warning").textContent = "";
@@ -242,6 +280,7 @@
     }
     get("open").onclick = () =>
       run(async () => {
+        if (!id) return;
         form.hidden = false;
         get("open").textContent = "กลับไปที่งาน";
         get("hint").textContent = "ทำเสร็จแล้วกลับแท็บ C2T QA";
@@ -249,6 +288,7 @@
       });
     form.onsubmit = (e) => {
       e.preventDefault();
+      if (!id || form.hidden) return;
       run(async () =>
         render(
           await window.finishTask({
@@ -262,8 +302,11 @@
     get("copy").onclick = () =>
       run(async () => {
         await navigator.clipboard.writeText(instruction);
-        get("status").textContent = "คัดลอกแล้ว · วางใน Skydive เพื่อทำ 1 ข้อ";
+        get("status").textContent = supervised
+          ? "คัดลอกแล้ว · วางใน Skydive ครั้งเดียวเพื่อทำทั้งรอบ"
+          : "คัดลอกแล้ว · วางใน Skydive เพื่อทำ 1 ข้อ";
       });
-    window.loadCard().then(render);
+    get("retry").onclick = load;
+    load();
   </script>
 </html>
