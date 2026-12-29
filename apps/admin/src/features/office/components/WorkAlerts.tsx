@@ -89,6 +89,7 @@ export function WorkAlerts({
   // action above its queue.
   const first = pending.find(
     (item) =>
+      !item.key.startsWith("access:") &&
       !visible.some(
         (row) =>
           row.label === item.label &&

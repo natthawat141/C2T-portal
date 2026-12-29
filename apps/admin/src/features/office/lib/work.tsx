@@ -18,6 +18,7 @@ import {
   toOptions,
   byId,
   day,
+  dateTime,
   type Field,
   type Edit,
   type Data,
@@ -117,49 +118,95 @@ export function useActions() {
     });
   };
   const assign = (people: Person[], cover = false, done?: () => void) => {
-    const owners = d.staff.filter((s) => s.role === "R");
-    if (!owners.length && d.cohort.operationsOwner) {
+    if (!people.length) return;
+    const single = people.length === 1 ? people[0] : undefined;
+    const selected = single
+      ? [single.name, single.student].filter(Boolean).join(" · ")
+      : "เลือกสมาชิก " + people.length + " คน";
+    const current = (m: Person) =>
+      m.assigned ||
+      (m.owner
+        ? "ไม่พบชื่อ RM เดิม"
+        : d.cohort.operationsOwner
+          ? "Root ดูแลอยู่"
+          : "ยังไม่มี RM");
+    const staff = d.staff.filter(
+      (s) =>
+        s.role === "R" && (d.context.role !== "H" || s.team === d.context.team),
+    );
+    // Cover rejects the whole batch if anyone is already owned by that RM.
+    // A permanent handoff skips only those members.
+    const owners = staff.filter((s) =>
+      cover
+        ? people.every((m) => m.owner !== s.id)
+        : people.some((m) => m.owner !== s.id),
+    );
+    if (!owners.length) {
+      const split = cover && !single && staff.length > 0;
+      const add =
+        !split && can("staff.create") && d.context.pages.includes("staff");
       edit({
-        title: "ยังไม่มี RM ในรุ่นนี้",
-        note: "Root ดูแลสมาชิกอยู่ เพิ่มบัญชี RM ในรุ่นนี้ก่อนมอบหมาย",
-        submit: can("staff.create") ? "เปิดบัญชีเจ้าหน้าที่" : "กลับ",
+        title: !staff.length
+          ? "ยังไม่มี RM ที่เลือกได้"
+          : cover
+            ? "ไม่มีผู้รับเวรที่เลือกได้"
+            : "ยังไม่มี RM คนอื่น",
+        note: (
+          <>
+            <strong>{selected}</strong>
+            <p>
+              {split
+                ? "ผู้รับเวรต้องไม่ใช่ RM หลักของสมาชิกที่เลือก ลองแยกเลือกตามผู้ดูแลเดิม"
+                : !staff.length
+                  ? "ตรวจสิทธิ์ RM ในรุ่นและทีมนี้ก่อนมอบหมาย"
+                  : staff[0].name + " ดูแลสมาชิกที่เลือกอยู่แล้ว ต้องมี RM คนอื่นในรุ่นก่อน"}
+            </p>
+          </>
+        ),
+        submit: add ? "เปิดบัญชีเจ้าหน้าที่" : "กลับ",
         save: () => {
-          if (can("staff.create")) go({ view: "staff" });
+          if (add) go({ view: "staff" });
           return true;
         },
       });
       return;
     }
-    const firstAssignment =
+    const fromRoot =
       !!d.cohort.operationsOwner && !cover && people.every((m) => !m.owner);
     simple(
       cover ? "member.cover" : "member.assign",
       {
-        title: cover ? "กำหนดผู้รับเวร" : "มอบหมายผู้ดูแลหลัก",
+        title: cover
+          ? "กำหนดผู้รับเวร"
+          : single?.owner
+            ? "เปลี่ยน RM หลัก"
+            : "มอบหมายผู้ดูแลหลัก",
         initial: {
           ...(owners.length === 1 && !cover ? { owner: owners[0].id } : {}),
-          ...(firstAssignment
-            ? { reason: "รับช่วงดูแลจาก Root พร้อมงานและนัดที่ค้าง" }
-            : {}),
+          ...(fromRoot ? { reason: "รับช่วงดูแลจาก Root พร้อมงานและนัดที่ค้าง" } : {}),
         },
-        note:
-          "รุ่น " +
-          d.cohort.number +
-          " · " +
-          people.length +
-          " คน" +
-          (cover
-            ? " · เจ้าของเดิมยังดูแลอยู่"
-            : " · โอนคิวโทร คำขอติดต่อ นัด และงานบริการที่ยังเปิดอยู่ไปด้วย"),
+        note: (
+          <>
+            <strong>{selected}</strong>
+            {single && <div>ผู้ดูแลปัจจุบัน · {current(single)}</div>}
+            {cover && <div>ผู้รับเวรช่วยดูแลชั่วคราว ผู้ดูแลหลักยังเป็นคนเดิม</div>}
+          </>
+        ),
         fields: [
           {
             key: "owner",
             label: cover ? "ผู้รับเวร" : "ผู้ดูแลใหม่",
             type: "select",
-            options: owners.map((s) => ({
-              value: s.id,
-              label: s.name + " · " + s.team,
-            })),
+            placeholder: "เลือก RM ในรุ่นนี้",
+            options: owners.map((s) => {
+              const load = byId(d.workloads, s.id);
+              return {
+                value: s.id,
+                label: [s.name, s.team, load && "ดูแล " + load.assigned + " คน"]
+                  .filter(Boolean)
+                  .join(" · "),
+              };
+            }),
           },
           ...(cover
             ? [
@@ -170,21 +217,103 @@ export function useActions() {
                 },
               ]
             : []),
-          reason,
+          { ...reason, max: 400 },
         ],
-        review: (v) => (
-          <>
-            <h3>ส่งให้ {byId(owners, String(v.owner))?.name}</h3>
-            <PeopleList
-              names={people.map(
-                (m) =>
-                  m.name +
-                  " · เดิม " +
-                  (m.assigned || (firstAssignment ? "Root" : "ยังไม่มี RM")),
+        validate: (v, latest) => {
+          // A retry after a conflict uses the latest revision, but the review
+          // still shows the original selection. Never overwrite a new owner.
+          const owner = byId(owners, String(v.owner));
+          const target = byId(latest.staff, owner?.id);
+          if (
+            !owner ||
+            !target ||
+            target.role !== "R" ||
+            target.name !== owner.name ||
+            target.team !== owner.team ||
+            latest.context.grant !== d.context.grant ||
+            latest.cohort.id !== d.cohort.id
+          )
+            return "สิทธิ์หรือข้อมูล RM เปลี่ยนแล้ว กรุณาปิดหน้าต่างแล้วเลือกผู้ดูแลอีกครั้ง";
+          const members = new Map(latest.people.map((m) => [m.id, m]));
+          for (const before of people) {
+            const after = members.get(before.id);
+            if (
+              !after ||
+              after.status !== "approved" ||
+              after.name !== before.name ||
+              after.owner !== before.owner ||
+              after.assigned !== before.assigned ||
+              (!before.owner &&
+                latest.cohort.operationsOwner !== d.cohort.operationsOwner) ||
+              after.team !== before.team ||
+              after.coverage !== before.coverage ||
+              after.coverageTo !== before.coverageTo
+            )
+              return "ทะเบียนหรือผู้ดูแลเปลี่ยนแล้ว กรุณาปิดหน้าต่างแล้วตรวจรายชื่อก่อนมอบหมายอีกครั้ง";
+          }
+        },
+        review: (v) => {
+          const owner = byId(owners, String(v.owner))!;
+          const changed = people.filter((m) => m.owner !== owner.id);
+          const skipped = people.length - changed.length;
+          const inactive = changed.filter((m) => !m.activated).length;
+          return (
+            <>
+              <h3>
+                {cover ? "รับเวร " : "มอบหมาย "}
+                {changed.length} คน
+                {skipped > 0 && " · ข้าม " + skipped + " คนที่มี RM คนนี้อยู่แล้ว"}
+              </h3>
+              {single ? (
+                <DetailLine
+                  name={cover ? "ผู้รับเวร" : "ผู้ดูแลหลัก"}
+                  value={
+                    cover ? owner.name : current(single) + " → " + owner.name
+                  }
+                />
+              ) : (
+                <PeopleList
+                  names={people.map(
+                    (m) =>
+                      m.name +
+                      " · " +
+                      (m.owner === owner.id
+                        ? "คงเดิม " + owner.name
+                        : cover
+                          ? owner.name + " รับเวรแทน " + current(m)
+                          : current(m) + " → " + owner.name),
+                  )}
+                />
               )}
-            />
-          </>
-        ),
+              {cover && (
+                <DetailLine
+                  name="รับเวรถึง"
+                  value={dateTime(String(v.until)) + " น."}
+                />
+              )}
+              <DetailLine name="เหตุผล" value={String(v.reason)} />
+              {!cover && (
+                <>
+                  <p>
+                    ระบบแจ้งสมาชิกใน Portal และโอนคิวโทรของ RM เดิมกับคำขอที่ยังเปิดอยู่
+                    ตรวจผู้รับงานติดตามแยกอีกครั้ง
+                  </p>
+                  {changed.some((m) => m.team !== owner.team) && (
+                    <p className="inline-warning">
+                      เมื่อเปลี่ยนทีม งานติดตามที่ยังเปิดอยู่จะคืนให้หัวหน้าทีมจัดคนรับงาน
+                    </p>
+                  )}
+                  {inactive > 0 && (
+                    <p>
+                      ยังไม่เข้าใช้งาน {inactive} คน · การมอบหมายไม่ส่งลิงก์เชิญ
+                      โปรดตรวจคำเชิญแยก
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          );
+        },
         submit: cover ? "ยืนยันการรับเวร" : "ยืนยันและแจ้งสมาชิก",
       },
       { ids: people.map((p) => p.id) },
@@ -402,6 +531,9 @@ export function useActions() {
               : "ส่งกลับ",
       },
       { id: m.id, status },
+      m.status === "pending" && status === "approved" && env.q.id !== m.id
+        ? () => go({ view: "members", id: m.id })
+        : undefined,
     );
   const personActions = (m: Person) => [
     can("member.edit") && {
@@ -423,7 +555,7 @@ export function useActions() {
       },
     m.status === "approved" &&
       can("member.assign") && {
-        label: "เปลี่ยน RM หลัก",
+        label: m.owner ? "เปลี่ยน RM หลัก" : "มอบหมาย RM",
         icon: UserRoundCog,
         run: () => assign([m]),
       },

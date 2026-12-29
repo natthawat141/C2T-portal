@@ -35,6 +35,11 @@ export async function checkInvitations({
     data: { cohortId: c1.id, memberId: member.id },
   });
   const route = path + entry.id;
+  const projected = async () => {
+    const { result } = await admin()("cohorts/" + c1.id);
+    return result.people.find((person) => person.id === entry.id)
+      .portalInvitation;
+  };
   const to = { email: personal, personal: true };
   const issue = async (route, to) => {
     const { result } = await admin()(route, to);
@@ -93,6 +98,7 @@ export async function checkInvitations({
   );
   await admin()(route + "/revoke", {});
   await learner.send("welcome/preview", { token: revoked }, 410);
+  assert.equal((await projected()).status, "revoked");
   const expires = await issue(route, to);
   await db.query(
     `UPDATE c2t."OfficeFact" SET body=jsonb_set(body,'{expiresAt}','"2001-01-01T00:00:00Z"') WHERE scope=$1`,
@@ -100,7 +106,15 @@ export async function checkInvitations({
   );
   await learner.send("welcome/preview", { token: expires }, 410);
   assert.equal((await admin()(route)).result.status, "expired");
+  assert.equal((await projected()).status, "expired");
   const token = await issue(route, to);
+  const pending = await projected();
+  assert.equal(pending.status, "pending");
+  assert.deepEqual(Object.keys(pending).sort(), [
+    "expiresAt",
+    "issuedAt",
+    "status",
+  ]);
   const preview = (await learner.send("welcome/preview", { token })).result;
   assert.deepEqual(Object.keys(preview).sort(), [
     "cohortName",
@@ -165,6 +179,7 @@ export async function checkInvitations({
   assert.equal(session.user, entry.id);
   await learner.send("welcome/verify", { ...final, code }, 410);
   assert.equal((await admin()(route)).result.status, "accepted");
+  assert.equal((await projected()).status, "accepted");
   await admin()(route, to, 409);
   const login = await prisma.memberIdentity.findFirstOrThrow({
     where: { memberId: member.id },

@@ -16,16 +16,17 @@ export function useMemberInvitation() {
   const person = selected && selected.status === "approved" ? selected : null;
   return {
     allowed,
-    trigger: (m: Person) =>
+    trigger: (m: Person, label = "ลิงก์เชิญ", primary = false) =>
       allowed &&
       m.status === "approved" && (
         <Button
+          kind={primary ? "primary" : ""}
           icon={Link2}
           onClick={() => select(m.id)}
           aria-haspopup="dialog"
           aria-label={"ลิงก์เชิญ " + m.name}
         >
-          ลิงก์เชิญ
+          {label}
         </Button>
       ),
     dialog: (

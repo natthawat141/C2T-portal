@@ -35,7 +35,7 @@ export function InvitationForm({
   saving: boolean;
   setSaving: (saving: boolean) => void;
 }) {
-  const { d, session } = useOffice();
+  const { d, session, refreshQuietly } = useOffice();
   // A workspace refresh replaces the snapshot while this form is open.
   const [scope] = useState(d.context);
   const [invitation, show] = useState<InvitationStatus>();
@@ -83,6 +83,7 @@ export function InvitationForm({
         show(state);
         setLink(url);
       }
+      refreshQuietly();
       setEmail("");
       clipboard.reset();
     } catch (e) {

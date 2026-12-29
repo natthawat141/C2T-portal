@@ -1,7 +1,7 @@
 import { UnstyledButton, Anchor as MantineAnchor } from "@mantine/core";
 import type { Person } from "@c2t/types/office";
 import { useOffice, byId, dateTime, label } from "../lib/context";
-import { useMemberInvitation } from "../hooks/useMemberInvitation";
+import { MemberOnboarding } from "../components/MemberOnboarding";
 import { useAssignment } from "../lib/assign";
 import { useActions } from "../lib/work";
 import { Button, Activity, Badge } from "../components/Controls";
@@ -15,8 +15,7 @@ export function MemberOverview({
 }) {
   const { d, go, can, session, switchContext } = useOffice();
   const assignTask = useAssignment();
-  const invitations = useMemberInvitation();
-  const { assign, approve, note } = useActions();
+  const { approve, note } = useActions();
   const others = d.courses.filter(
     (c) => c.id !== d.cohort.id && m.enrolledCohorts?.includes(c.id),
   );
@@ -155,42 +154,33 @@ export function MemberOverview({
   return (
     <div className="member-overview">
       <section>
-        <div className="section-head">
-          <h2>การดูแลในรุ่น {d.cohort.number}</h2>
-          {can("task.assign") && !m.paused && (
-            <Button onClick={() => assignTask([m])}>ฝากงานติดตาม</Button>
+        <h2>การดูแลในรุ่น {d.cohort.number}</h2>
+        {m.paused &&
+          (m.activated ||
+            !can("member.access") ||
+            d.cohort.state === "alumni") && (
+            <p className="inline-warning">พักการติดต่ออยู่ ตรวจประวัติก่อนดำเนินการ</p>
           )}
-        </div>
-        {m.paused && (
-          <p className="inline-warning">พักการติดต่ออยู่ ตรวจประวัติก่อนดำเนินการ</p>
-        )}
-        <div className="line-row">
-          <span>ผู้ดูแลหลัก</span>
-          {m.assigned || "รอมอบหมาย"}
-          {!m.owner && can("member.assign") && (
-            <Button onClick={() => assign([m])}>เลือก RM</Button>
-          )}
-        </div>
-        {invitations.allowed && (
+        {d.cohort.state !== "alumni" &&
+        (can("member.access") || can("member.assign")) ? (
+          <MemberOnboarding person={m} />
+        ) : (
           <div className="line-row">
-            <span>เข้าใช้งาน Portal</span>
-            {invitations.trigger(m)}
+            <span>ผู้ดูแลหลัก</span>
+            {m.assigned ||
+              (d.cohort.operationsOwner ? "Root ดูแลอยู่" : "รอมอบหมาย")}
           </div>
-        )}
-        {invitations.dialog}
-        {!m.activated && can("member.access") && (
-          <UnstyledButton
-            className="line-row"
-            onClick={() =>
-              go({ view: "members", tab: "access", query: m.name })
-            }
-          >
-            <span>ยังไม่เข้าใช้งาน</span>ดูบันทึกการแจ้ง →
-          </UnstyledButton>
         )}
         {d.context.pages.includes("tasks") && (
           <>
-            <h3>งานติดตาม · ค้าง {jobs.filter((t) => !closed(t)).length} งาน</h3>
+            <div className="section-head">
+              <h3>
+                งานติดตาม · ค้าง {jobs.filter((t) => !closed(t)).length} งาน
+              </h3>
+              {can("task.assign") && !m.paused && (
+                <Button onClick={() => assignTask([m])}>ฝากงานติดตาม</Button>
+              )}
+            </div>
             {jobs.map((t) => (
               <UnstyledButton
                 key={t.id}

@@ -221,6 +221,38 @@ export function rmFollowUps(d: OfficeData): RmFollowUpGroup[] {
   );
 }
 
+// A notification logged before a replacement link was issued does not cover it.
+export function accessProgress(m: Person) {
+  const issued = m.portalInvitation?.issuedAt;
+  if (
+    m.accessState === "notified" &&
+    issued &&
+    m.accessAt &&
+    m.accessAt < issued
+  )
+    return "new";
+  return m.accessState ?? "new";
+}
+
+export function rmOnboarding(d: OfficeData) {
+  const { role, grant, pages, actions } = d.context;
+  if (
+    role !== "R" ||
+    !grant ||
+    !pages.includes("members") ||
+    !actions.includes("member.access") ||
+    d.cohort.state === "alumni"
+  )
+    return [];
+  return d.people.filter(
+    (m) =>
+      m.status === "approved" &&
+      (m.coverage || m.owner) === grant &&
+      !m.activated &&
+      !m.paused,
+  );
+}
+
 export function workItems(
   d: OfficeData,
   portal: boolean,
@@ -821,7 +853,18 @@ export function workItems(
     );
   if (can("member.access")) {
     const inactive = eligible.filter((m) => !m.activated);
-    if (portal) {
+    if (d.context.role === "R" && d.cohort.state !== "alumni") {
+      const mine = rmOnboarding(d);
+      add(
+        1,
+        "ช่วยสมาชิกเข้า Portal ครั้งแรก",
+        "ตรวจบันทึกการแจ้งก่อนติดต่อสมาชิก",
+        mine.length,
+        "คน",
+        "ดูรายชื่อ",
+        { view: "members", tab: "access", filter: "mine" },
+      );
+    } else if (portal) {
       const groups = [
         ["help", "สมาชิกขอความช่วยเหลือเข้า Portal", "ติดต่อกลับเพื่อตรวจปัญหา"],
         ["failed", "แจ้งวิธีเข้า Portal ไม่สำเร็จ", "ตรวจช่องทางติดต่อและแจ้งสมาชิกอีกครั้ง"],
@@ -833,7 +876,7 @@ export function workItems(
           filter === "new" || filter === "notified" ? 2 : 1,
           title,
           description,
-          inactive.filter((m) => (m.accessState ?? "new") === filter).length,
+          inactive.filter((m) => accessProgress(m) === filter).length,
           "คน",
           "ตรวจรายชื่อ",
           { view: "members", tab: "access", filter },
@@ -1040,6 +1083,41 @@ export function workAlerts(
         at: m.created,
         to: { view: "members", filter: "unassigned" },
       });
+  }
+  const waiting = rmOnboarding(d);
+  const latestAssignment = new Map<string, { id: string; at: string }>();
+  if (waiting.length) {
+    // History is newest first. Older records predate the owner field.
+    for (const h of d.history) {
+      if (
+        h.type === "assignment" &&
+        (!h.owner || h.owner === d.context.grant) &&
+        !latestAssignment.has(h.person)
+      )
+        latestAssignment.set(h.person, h);
+    }
+  }
+  for (const m of waiting) {
+    const state = accessProgress(m);
+    const assigned = latestAssignment.get(m.id);
+    alerts.push({
+      key: "access:" + m.id,
+      version: [assigned?.id, state, m.accessAt].join("/"),
+      label:
+        state === "help"
+          ? "สมาชิกต้องการความช่วยเหลือ"
+          : state === "failed"
+            ? "ตรวจช่องทางติดต่ออีกครั้ง"
+            : state === "notified"
+              ? "แจ้งแล้ว รอเข้าใช้ครั้งแรก"
+              : "ช่วยสมาชิกเข้า Portal ครั้งแรก",
+      detail: m.name + " · " + (m.student || m.code),
+      at:
+        assigned && assigned.at > (m.accessAt ?? "")
+          ? assigned.at
+          : m.accessAt || m.created,
+      to: { view: "members", id: m.id, tab: "access", filter: "mine" },
+    });
   }
   if (pages.includes("knowledge") && d.knowledge?.revision) {
     const { revision, updatedAt, updatedBy } = d.knowledge;

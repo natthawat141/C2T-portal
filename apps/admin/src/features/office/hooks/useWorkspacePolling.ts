@@ -3,6 +3,7 @@ import type { PageKey } from "@c2t/types/office";
 
 const liveViews = new Set<PageKey>([
   "work",
+  "members",
   "team",
   "chats",
   "tasks",

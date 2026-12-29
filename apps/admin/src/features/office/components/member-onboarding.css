@@ -1,0 +1,59 @@
+.member-onboarding {
+  container: onboarding / inline-size;
+}
+.member-onboarding ol {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.member-onboarding li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px 15px;
+  gap: 6px 10px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.member-onboarding li + li {
+  border-top: 1px solid var(--line);
+}
+.member-onboarding small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.member-onboarding li > svg {
+  color: var(--muted);
+}
+.member-onboarding li[data-stage="done"] > svg {
+  color: var(--success);
+}
+.member-onboarding li[data-stage="current"] {
+  background: var(--accent-soft);
+}
+.member-onboarding li[data-stage="current"] > svg {
+  color: var(--accent);
+}
+.member-onboarding li[data-stage="issue"] > svg {
+  color: var(--warning);
+}
+@container onboarding (max-width: 495px) {
+  .member-onboarding li {
+    grid-template-columns: 18px minmax(0, 1fr);
+    padding: 10px 12px;
+    align-items: start;
+  }
+  .member-onboarding li > svg {
+    margin-top: 2px;
+  }
+  .member-onboarding li > div + div {
+    grid-column: 2;
+    margin-top: 3px;
+  }
+}

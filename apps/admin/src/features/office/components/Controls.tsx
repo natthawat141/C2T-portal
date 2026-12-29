@@ -689,7 +689,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
       setError("กรุณาระบุ " + missing.label);
       return;
     }
-    const reason = edit.validate?.(v);
+    const reason = edit.validate?.(v, d);
     if (reason) {
       setError(reason);
       return;

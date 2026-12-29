@@ -50,6 +50,11 @@ import {
   Actions,
   PeopleList,
 } from "../components/Controls";
+import { accessProgress, rmOnboarding } from "@c2t/types/office-work";
+import {
+  useMemberAccess,
+  accessLabels as states,
+} from "../hooks/useMemberAccess";
 import { useMemberInvitation } from "../hooks/useMemberInvitation";
 import { parseRoster } from "../lib/roster";
 
@@ -136,7 +141,24 @@ export function Members() {
       name: "ชื่อสมาชิก",
       width: 168,
       value: (m) => m.name,
-      cell: (m) => <Name value={m.name} />,
+      cell: (m) => (
+        <Name
+          value={m.name}
+          secondary={
+            can("member.access") &&
+            !alumni &&
+            m.status === "approved" &&
+            !m.activated
+              ? !m.owner && can("member.assign") && hasRM
+                ? "รอมอบหมาย RM"
+                : m.portalInvitation?.status === "none" &&
+                    accessProgress(m) === "new"
+                  ? "ยังไม่ได้ออกลิงก์"
+                  : "รอเข้าใช้ครั้งแรก"
+              : undefined
+          }
+        />
+      ),
     },
     {
       id: "status",
@@ -529,7 +551,9 @@ function MemberProfile({ person: m }: { person: Person }) {
   const back =
     q.from === "tasks" && q.owner
       ? { view: "tasks" as const, id: q.owner }
-      : { ...q, id: undefined, section: undefined };
+      : q.from === "work"
+        ? { view: "work" as const }
+        : { ...q, id: undefined, section: undefined };
   return (
     <>
       <Header title={m.name} back={back}>
@@ -542,14 +566,16 @@ function MemberProfile({ person: m }: { person: Person }) {
           >
             อนุมัติ
           </Button>
-        ) : can("member.assign") && active ? (
+        ) : can("member.assign") &&
+          active &&
+          (tab !== "overview" || d.cohort.state === "alumni") ? (
           <Button icon={UserRoundCog} onClick={() => assign([m])}>
-            มอบหมาย
+            {m.owner ? "เปลี่ยน RM" : "มอบหมาย RM"}
           </Button>
         ) : null}
         {can("chat.send") && active && (
           <Button
-            kind="primary"
+            kind={m.activated ? "primary" : "flat"}
             icon={MessageSquare}
             onClick={() =>
               go({ view: "chats", id: "rm." + m.id, from: "members" })
@@ -745,8 +771,8 @@ function MemberProfile({ person: m }: { person: Person }) {
             <DetailLine name="กลุ่ม" value={byId(d.teams, m.liveGroup)?.name} />
             <DetailLine name="ลงทะเบียน" value={fullDate(m.created)} />
             <DetailLine
-              name="บัญชี"
-              value={m.activated ? "เข้าใช้แล้ว" : "ยังไม่เปิดใช้งาน"}
+              name="การเข้าใช้รุ่นนี้"
+              value={m.activated ? "เข้าใช้แล้ว" : "ยังไม่เข้าใช้"}
             />
             {m.reason && <DetailLine name="หมายเหตุ" value={m.reason} />}
             {network && (
@@ -779,82 +805,33 @@ function MemberProfile({ person: m }: { person: Person }) {
 function AccountAccess() {
   const invitations = useMemberInvitation();
   const { d, q, patch, can } = useOffice();
-  const { assign, simple } = useActions();
+  const { assign } = useActions();
+  const { work, action, portal } = useMemberAccess();
+  const send = "notified";
   const rows = d.people.filter((m) => !m.activated && m.status === "approved");
-  const portal = import.meta.env.MODE === "portal";
-  const send = portal ? "notified" : "resend";
-  const action = portal ? "บันทึกว่าแจ้งแล้ว" : "บันทึกการแจ้งสาธิต";
-  const states = {
-    new: "ยังไม่มีบันทึก",
-    notified: "แจ้งแล้ว",
-    sent: "รอเปิดบัญชีสาธิต",
-    failed: "ส่งไม่ถึง",
-    expired: "หมดอายุสาธิต",
-    help: "ต้องการคนช่วย",
-  };
-  const filters = Object.entries(states)
-    .filter(([id]) =>
-      portal ? !["sent", "expired"].includes(id) : id !== "notified",
-    )
-    .map(([id, name]) => ({
-      id,
-      name,
-      match: (m: Person) => m.accessState === id,
-    }));
-  const work = (chosen: Person[], mode: string, done?: () => void) => {
-    const title =
-      mode === send
-        ? action
-        : mode === "failed"
-          ? "แจ้งว่าส่งไม่ถึง"
-          : "แจ้งปัญหาเข้าใช้งาน";
-    simple(
-      "member.access",
-      {
-        title,
-        note: (
-          <>
-            <PeopleList names={chosen.map((m) => m.name + " · " + m.contact)} />
-            {mode === "notified" && (
-              <p>ยืนยันเฉพาะคนที่ทีมแจ้งวิธีเข้า Portal แล้ว การบันทึกนี้จะไม่ส่งข้อความ</p>
-            )}
-            {mode === "resend" && (
-              <p>บันทึกการติดตามในทะเบียนเท่านั้น ระบบยังไม่ส่งคำเชิญทางอีเมลหรือ SMS</p>
-            )}
-          </>
-        ),
-        fields:
-          mode === "notified"
-            ? [
-                {
-                  key: "via",
-                  label: "ช่องทางที่แจ้งสมาชิก",
-                  type: "select",
-                  options: ["โทรศัพท์", "แชต", "อีเมล", "แจ้งต่อหน้า"].map(
-                    (value) => ({ value, label: value }),
-                  ),
-                },
-              ]
-            : [
-                {
-                  key: "reason",
-                  label:
-                    mode === "resend" ? "เหตุผลที่ส่งใหม่" : "รายละเอียดสำหรับทีมดูแล",
-                  type: "textarea",
-                  max: 400,
-                },
-              ],
-        submit:
-          mode === "notified"
-            ? "ยืนยันว่าแจ้งแล้ว " + chosen.length + " คน"
-            : mode === "resend"
-              ? "บันทึกการแจ้งสาธิต " + chosen.length + " คน"
-              : "บันทึกปัญหา",
-      },
-      { mode, ids: chosen.map((m) => m.id) },
-      done,
-    );
-  };
+  const mine = new Set(rmOnboarding(d).map((m) => m.id));
+  const filters = [
+    ...(d.context.role === "R"
+      ? [
+          {
+            id: "mine",
+            name: "ฉันรับผิดชอบ",
+            match: (m: Person) => mine.has(m.id),
+          },
+        ]
+      : []),
+    ...Object.entries(states)
+      .filter(
+        ([id]) =>
+          !["sent", "expired"].includes(id) ||
+          (!portal && rows.some((m) => accessProgress(m) === id)),
+      )
+      .map(([id, name]) => ({
+        id,
+        name,
+        match: (m: Person) => accessProgress(m) === id,
+      })),
+  ];
   return (
     <>
       <Header title="ยังไม่เข้าใช้งาน" back={{ view: "members" }}>
@@ -902,18 +879,16 @@ function AccountAccess() {
           },
           {
             id: "state",
-            name: "การติดตาม",
+            name: "การแจ้งสมาชิก",
             width: 138,
-            value: (m) => states[m.accessState ?? "new"],
+            value: (m) => states[accessProgress(m)],
             cell: (m) => (
               <Badge
                 value={
-                  m.accessState === "expired"
-                    ? "failed"
-                    : (m.accessState ?? "new")
+                  accessProgress(m) === "expired" ? "failed" : accessProgress(m)
                 }
               >
-                {states[m.accessState ?? "new"]}
+                {states[accessProgress(m)]}
               </Badge>
             ),
           },
@@ -933,10 +908,10 @@ function AccountAccess() {
           },
           {
             id: "expiry",
-            name: portal ? "บันทึกล่าสุด" : "หมดอายุ",
+            name: "บันทึกล่าสุด",
             width: 130,
-            value: (m) => (portal ? m.accessAt : m.accessUntil) ?? "",
-            cell: (m) => dateTime(portal ? m.accessAt : m.accessUntil),
+            value: (m) => m.accessAt ?? "",
+            cell: (m) => dateTime(m.accessAt),
           },
           {
             id: "action",
@@ -945,7 +920,8 @@ function AccountAccess() {
             width: 164,
             cell: (m) => (
               <div className="row">
-                {invitations.allowed ? (
+                {invitations.allowed &&
+                m.portalInvitation?.status !== "accepted" ? (
                   invitations.trigger(m)
                 ) : (
                   <Button onClick={() => work([m], send)} disabled={!m.contact}>
@@ -954,15 +930,16 @@ function AccountAccess() {
                 )}
                 <Actions
                   items={[
-                    invitations.allowed && {
-                      label: action,
-                      disabled: !m.contact,
-                      run: () => work([m], send),
-                    },
+                    invitations.allowed &&
+                      m.portalInvitation?.status !== "accepted" && {
+                        label: action,
+                        disabled: !m.contact,
+                        run: () => work([m], send),
+                      },
                     { label: "ส่งไม่ถึง", run: () => work([m], "failed") },
                     { label: "ขอความช่วยเหลือ", run: () => work([m], "help") },
                     can("member.assign") && {
-                      label: "มอบหมาย RM",
+                      label: m.owner ? "เปลี่ยน RM" : "มอบหมาย RM",
                       run: () => assign([m]),
                     },
                   ]}

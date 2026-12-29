@@ -63,6 +63,9 @@
   color: var(--accent);
   border-radius: 10px;
 }
+.work-latest.rm-welcome {
+  margin-bottom: 16px;
+}
 .work-latest:hover {
   background: var(--accent-hover);
 }

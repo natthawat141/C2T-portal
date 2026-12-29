@@ -644,7 +644,7 @@ export async function programme(
     const ids = p.ids();
     const mode = process.env.C2T_POSTGRES_URL
       ? p.one("mode", ["notified", "failed", "help"])
-      : p.one("mode", ["resend", "failed", "help"]);
+      : p.one("mode", ["notified", "resend", "failed", "help"]);
     const reason =
       mode === "notified"
         ? p.one("via", ["โทรศัพท์", "แชต", "อีเมล", "แจ้งต่อหน้า"])
@@ -775,6 +775,7 @@ export async function programme(
           id,
           "assignment",
           "รับเวรโดย " + owner.name + " · " + reason,
+          { owner: owner.id },
         );
       } else {
         if (owner.id === e.rmGrantId) continue;
@@ -843,6 +844,7 @@ export async function programme(
           id,
           "assignment",
           "ผู้ดูแลหลัก · " + owner.name + " · " + reason,
+          { owner: owner.id },
         );
         pushNotice(
           f,

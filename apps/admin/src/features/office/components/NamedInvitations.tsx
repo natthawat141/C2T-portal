@@ -191,7 +191,7 @@ function InvitationList({
 }
 
 export function NamedInvitations() {
-  const { d, session, refreshQuietly } = useOffice();
+  const { d, session, refreshQuietly, go } = useOffice();
   const { cohort } = d;
   // The parent keys this dialog by account, grant and cohort. Snapshot refreshes
   // shouldn't reload the invitation queue or redirect a pending action.
@@ -453,9 +453,19 @@ export function NamedInvitations() {
                   {invite.status === "accepted" && (
                     <>
                       <Text size="sm">แจ้งผู้เรียนให้เข้าสู่ระบบด้วยอีเมลที่ยืนยันไว้</Text>
-                      <Button kind="primary" onClick={close}>
-                        เสร็จสิ้น
-                      </Button>
+                      {invite.enrollment &&
+                        d.context.pages.includes("members") && (
+                          <Button
+                            kind="primary"
+                            onClick={() => {
+                              close();
+                              go({ view: "members", id: invite.enrollment });
+                            }}
+                          >
+                            เปิดทะเบียนและตรวจผู้ดูแล
+                          </Button>
+                        )}
+                      <Button onClick={close}>เสร็จสิ้น</Button>
                     </>
                   )}
                   {["expired", "revoked", "pending"].includes(

@@ -209,8 +209,19 @@ export function Work() {
     d.context.pages.includes("queue") &&
     d.context.actions.includes("call.log");
   const followUps = rmFollowUps(d);
-  const all = workItems(d, portal, followUps).filter(
-    (item) => !(rm && item.to.view === "queue" && item.to.filter === "due"),
+  const items = workItems(d, portal, followUps);
+  const welcome = rm
+    ? items.find(
+        (item) =>
+          item.to.view === "members" &&
+          item.to.tab === "access" &&
+          item.to.filter === "mine",
+      )
+    : undefined;
+  const all = items.filter(
+    (item) =>
+      item !== welcome &&
+      !(rm && item.to.view === "queue" && item.to.filter === "due"),
   );
   const tab = ["0", "1", "2"].includes(q.tab || "") ? q.tab! : "all";
   const slices = priorities.map((label, index) => ({
@@ -268,6 +279,21 @@ export function Work() {
                 visible={relevant.flatMap((s) => s.items)}
               />
             </div>
+            {welcome && (
+              <UnstyledButton
+                className="work-latest rm-welcome"
+                onClick={() => go(welcome.to)}
+              >
+                <BookOpen size={17} aria-hidden />
+                <span>
+                  <strong>
+                    {welcome.label} · {welcome.count} คน
+                  </strong>
+                  <small>{welcome.detail}</small>
+                </span>
+                <ChevronRight size={15} aria-hidden />
+              </UnstyledButton>
+            )}
             {rm && <RmFollowUps key={scope} groups={followUps} />}
           </div>
           <div className="work-scroll">
@@ -288,9 +314,10 @@ export function Work() {
                 ]}
               />
             )}
-            {!relevant.length && (tab !== "all" || !followUps.length) && (
-              <QueueEmpty filtered={tab !== "all"} />
-            )}
+            {!relevant.length &&
+              (tab !== "all" || (!followUps.length && !welcome)) && (
+                <QueueEmpty filtered={tab !== "all"} />
+              )}
             {relevant.map((s) => (
               <section key={s.id} className={"work-section priority-" + s.id}>
                 <h3>

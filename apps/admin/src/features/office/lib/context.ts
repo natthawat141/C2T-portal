@@ -69,7 +69,7 @@ export type Edit = {
   danger?: boolean;
   size?: number;
   review?: (v: Data) => ReactNode;
-  validate?: (v: Data) => string | undefined;
+  validate?: (v: Data, current: OfficeData) => string | undefined;
   save: (v: Data) => Promise<unknown> | unknown;
 };
 export type Env = {

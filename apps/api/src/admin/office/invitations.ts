@@ -8,10 +8,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mask } from "../../access/otp.service.js";
 import type { VerifiedIdentity } from "../../access/identity-provider.js";
 import { profileOf, registration } from "../../member/profile.js";
-import type { OfficeContext } from "@c2t/types/office";
+import type { OfficeContext, Person } from "@c2t/types/office";
 import type { Tx } from "../policy.js";
 import { allow, chooseScope, workSession } from "./access.js";
-import { check, Facts, found, fresh, now } from "./facts.js";
+import { check, extra, Facts, found, fresh, now } from "./facts.js";
 import { verifyEvidence } from "./identity.js";
 import { localIssuer } from "./first-run.js";
 
@@ -53,27 +53,94 @@ export type WelcomeProof = {
 
 // One private row per enrollment and a reverse lookup by digest. No invitation
 // secrets in course projections, URLs sent to the API, or command receipts.
+const enrollmentPrefix = "welcome:enrollment:";
+export const namedInvitationScope = (cohort: string) =>
+  "welcome:named:" + cohort;
 const record = (tx: Tx, enrollment: string) =>
-  Facts.load(tx, "welcome:enrollment:" + enrollment);
+  Facts.load(tx, enrollmentPrefix + enrollment);
 export const invitationPointer = (tx: Tx, digest: string) =>
   Facts.load(tx, "welcome:link:" + digest);
 const current = (f: Facts) => f.get<Invitation>("account", "invite");
-function status(inv?: Invitation) {
+type InvitationSummary = NonNullable<Person["portalInvitation"]>;
+function summary(
+  inv?: Pick<Invitation, "issuedAt" | "expiresAt" | "acceptedAt" | "revoked">,
+): InvitationSummary {
   if (!inv) return { status: "none" };
+  const { issuedAt, expiresAt } = inv;
+  if (inv.acceptedAt) return { status: "accepted", issuedAt };
+  if (inv.revoked) return { status: "revoked", issuedAt };
+  return {
+    status: Date.parse(expiresAt) <= Date.now() ? "expired" : "pending",
+    issuedAt,
+    expiresAt,
+  };
+}
+function status(inv?: Invitation) {
+  if (!inv) return summary();
   const { emailHint, issuedAt, expiresAt, acceptedAt } = inv;
   return {
     emailHint,
     issuedAt,
     expiresAt,
     acceptedAt,
-    status: acceptedAt
-      ? "accepted"
-      : inv.revoked
-        ? "revoked"
-        : Date.parse(expiresAt) <= Date.now()
-          ? "expired"
-          : "pending",
+    status: summary(inv).status,
   };
+}
+
+const invitationRole = (actor: OfficeContext) =>
+  actor.role === "X" || actor.role === "P";
+
+// A named invitation creates its enrollment on approval. Only that resulting
+// ID can link it to the roster. Never match people by name or contact.
+export async function projectInvitations(
+  tx: Tx,
+  actor: OfficeContext,
+  people: Person[],
+) {
+  if (
+    !invitationRole(actor) ||
+    !actor.actions.includes("member.review") ||
+    !people.some((p) => p.status === "approved")
+  )
+    return;
+  type Row = {
+    enrollment: string;
+    issuedAt: string;
+    expiresAt: string;
+    acceptedAt: string | null;
+    revoked: string | null;
+    source: "named" | "direct";
+  };
+  // Read only the state fields in one query on both SQLite and PostgreSQL.
+  const rows = await tx.$queryRaw<Row[]>`
+    SELECT e.id AS enrollment, f.body->>'issuedAt' AS "issuedAt", f.body->>'expiresAt' AS "expiresAt",
+           f.body->>'acceptedAt' AS "acceptedAt",
+           CAST(f.body->>'revoked' AS TEXT) AS revoked, 'direct' AS source
+    FROM "Enrollment" e JOIN "OfficeFact" f
+      ON f.scope = ${enrollmentPrefix} || e.id AND f.kind = 'account' AND f.item = 'invite'
+    WHERE e."cohortId" = ${actor.cohort} AND e.status = 'approved'
+    UNION ALL
+    SELECT body->>'enrollment', body->>'issuedAt', body->>'expiresAt', body->>'acceptedAt', NULL, 'named'
+    FROM "OfficeFact"
+    WHERE scope = ${namedInvitationScope(actor.cohort)} AND kind = 'invite'
+      AND body->>'acceptedAt' IS NOT NULL`;
+  const states = new Map<string, InvitationSummary>();
+  for (const row of rows) {
+    // An explicit link issued for an existing enrollment takes precedence.
+    if (row.source === "named" && states.has(row.enrollment)) continue;
+    states.set(
+      row.enrollment,
+      summary({
+        issuedAt: row.issuedAt,
+        expiresAt: row.expiresAt,
+        acceptedAt: row.acceptedAt ?? undefined,
+        revoked: row.revoked === "true" || row.revoked === "1",
+      }),
+    );
+  }
+  for (const person of people)
+    if (person.status === "approved")
+      person.portalInvitation = states.get(person.id) ?? summary();
 }
 async function persist(tx: Tx, f: Facts, inv: Invitation) {
   const old = current(f);
@@ -92,7 +159,7 @@ export async function invalidateInvitation(tx: Tx, id: string) {
     await persist(tx, f, { ...inv, revoked: true });
 }
 export function authoriseInvitation(actor: OfficeContext) {
-  check(actor.role === "X" || actor.role === "P");
+  check(invitationRole(actor));
   allow(actor, "member.review");
 }
 async function mapping(
@@ -157,6 +224,7 @@ export async function manageInvitation(
   const old = current(f);
   if (action === "read") return status(old);
   fresh(!old?.acceptedAt, "ผู้เรียนรับคำเชิญแล้ว ให้ลงชื่อเข้าใช้ด้วยบัญชีเดิม");
+  const cohort = await Facts.load(tx, e.cohortId);
   let path: string | undefined;
   if (action === "revoke") {
     fresh(old && !old.revoked);
@@ -188,8 +256,24 @@ export async function manageInvitation(
     const link = await invitationPointer(tx, digest);
     link.set("account", "enrollment", id);
     await link.save(tx, false);
+    // The previous contact log remains in history. A replacement link needs
+    // fresh confirmation even from staff who cannot read invitation metadata.
+    const person = extra(cohort, id);
+    if (
+      !person.activated &&
+      ["notified", "sent", "expired"].includes(person.accessState ?? "")
+    ) {
+      cohort.set("person", id, {
+        ...person,
+        accessState: "new",
+        accessAt: "",
+        accessUntil: "",
+      });
+    }
     path = "/#invite=" + token;
   }
+  // Invalidate open contact confirmations even when there is no previous log.
+  await cohort.save(tx);
   await tx.staffAction.create({
     data: {
       administratorId: actor.id,

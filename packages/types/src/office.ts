@@ -131,6 +131,11 @@ export type Person = {
   team: string;
   created: string;
   activated: boolean;
+  portalInvitation?: {
+    status: "none" | "pending" | "expired" | "revoked" | "accepted";
+    issuedAt?: string;
+    expiresAt?: string;
+  };
   reason: string;
   card: string;
   certificate: string;

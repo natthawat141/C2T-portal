@@ -130,7 +130,14 @@ await sandbox(async (role) => {
     await shot(admin, "review");
     await button(dialog, "อนุมัติเข้ารุ่น").click();
     await dialog.getByText("อนุมัติเข้ารุ่นแล้ว", { exact: false }).first().waitFor();
-    await button(dialog, "เสร็จสิ้น").click();
+    await button(dialog, "เปิดทะเบียนและตรวจผู้ดูแล").click();
+    const onboarding = admin.locator(".member-onboarding");
+    await onboarding.getByText("ผู้เรียนยืนยันบัญชีแล้ว").waitFor();
+    assert.equal(
+      await onboarding.getByRole("button", { name: /ลิงก์เชิญ/ }).count(),
+      0,
+    );
+    await shot(admin, "verified-handoff");
     assert.equal((await roster()).length, 1);
 
     await learner.goto(memberOrigin + "/login?method=email");

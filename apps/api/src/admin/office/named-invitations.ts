@@ -16,6 +16,7 @@ import {
   inspectInvitation,
   invitationDigest,
   invitationPointer,
+  namedInvitationScope as scopeOf,
   verifiedSubject,
 } from "./invitations.js";
 import { enrolNewInvitee } from "./programme.js";
@@ -51,7 +52,6 @@ export type NamedAction =
 
 // Private queue, separate from roster projections and AI context. Only a verified
 // claim needs contact data. Drop it from the queue on approval or cancellation.
-const scopeOf = (cohort: string) => "welcome:named:" + cohort;
 function state(entry: Entry) {
   if (entry.acceptedAt) return "accepted";
   if (entry.revoked) return "revoked";

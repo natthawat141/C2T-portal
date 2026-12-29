@@ -1,5 +1,6 @@
 import { canReadMeeting } from "./materials.js";
 import { readKnowledge } from "./knowledge.js";
+import { projectInvitations } from "./invitations.js";
 import { readBrief } from "../deal-record.js";
 import { projectNetwork } from "./network.js";
 import { projectTeam } from "./team.js";
@@ -477,6 +478,7 @@ export async function project(
           : {}),
       };
     });
+  await projectInvitations(tx, data.context, data.people);
   const sessions = await tx.programmeSession.findMany({
     where: { cohortId: cohort },
     orderBy: { startsAt: "asc" },
