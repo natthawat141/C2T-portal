@@ -35,6 +35,7 @@ import {
   UserRoundCog,
 } from "lucide-react";
 import type { Invite, Person } from "@c2t/types/office";
+import { rmFollowUps } from "@c2t/types/office-work";
 import {
   useOffice,
   byId,
@@ -113,8 +114,20 @@ function eventRows(rows: Invite[], id: string) {
 }
 export function Queue() {
   const { d, q, patch, go, can, reload, isMobile } = useOffice();
-  const event = q.event ?? firstEvent(d),
+  const groups = d.context.role === "R" ? rmFollowUps(d) : undefined;
+  const event =
+      q.event ??
+      byId(d.invites, q.id)?.event ??
+      groups?.[0]?.meeting.id ??
+      firstEvent(d),
     e = byId(d.meetings, event);
+  const due =
+    groups &&
+    new Map(
+      groups
+        .find((g) => g.meeting.id === event)
+        ?.people.map((row) => [row.invite.id, row]),
+    );
   const [text, query] = useState(""),
     [filtering, open] = useState(false),
     [force, render] = useState(0);
@@ -122,52 +135,59 @@ export function Queue() {
   const filter = q.filter ?? "due";
   const draft = (i: Invite) =>
     draftExists(d.context.id, d.context.grant, d.cohort.id, "call", i.id);
-  const matches = (i: Invite, f: string) =>
-    f === "yes" || f === "no"
-      ? i.rsvp === f
-      : f === "drafts"
-        ? draft(i)
-        : f === "late"
-          ? i.status === "due" && i.attempts > 0
-          : f === "unassigned"
-            ? !i.owner && i.rsvp === "pending"
-            : f === "failed"
-              ? i.delivery === "failed"
-              : f === "pending"
-                ? i.rsvp === "pending"
-                : i.status === f;
+  function matches(i: Invite, f: string): boolean {
+    if (f === "due" || f === "late") {
+      const ready = due ? due.has(i.id) : i.status === "due";
+      return ready && (f === "due" || i.attempts > 0);
+    }
+    if (f === "yes" || f === "no" || f === "pending") return i.rsvp === f;
+    if (f === "drafts") return draft(i);
+    if (f === "unassigned") return !i.owner && i.rsvp === "pending";
+    if (f === "failed") return i.delivery === "failed";
+    return i.status === f;
+  }
   const options = [
     ...filters,
     ...(can("call.assign") ? [["unassigned", "รอมอบหมาย"] as const] : []),
   ];
-  const items = sorted(
-    inv.filter(
-      (x) =>
-        matches(x, filter) &&
-        [
+  const rows =
+    filter === "due" && due
+      ? [...due.values()].map((row) => row.invite)
+      : sorted(inv.filter((i) => matches(i, filter)));
+  const searchKey = text.trim().toLowerCase();
+  const items = searchKey
+    ? rows.filter((x) => {
+        const person = byId(d.people, x.person);
+        return [
           personName(d, x.person),
-          byId(d.people, x.person)?.code,
-          byId(d.people, x.person)?.contact,
+          person?.code,
+          person?.contact,
           x.assigned,
         ]
           .join(" ")
           .toLowerCase()
-          .includes(text.trim().toLowerCase()),
-    ),
-  );
-  const active = byId(inv, q.id) ?? items[0];
+          .includes(searchKey);
+      })
+    : rows;
+  // A direct link may have gone stale after reassignment. Never substitute another member.
+  const active = q.id ? byId(inv, q.id) : items[0];
 
   const answered = inv.filter((i) => i.rsvp !== "pending").length;
-  const searchKey = text.trim();
   const key = active?.id;
-  const select = (id: string) => patch({ id });
+  const select = (id: string) => patch({ event, id, recordTab: undefined });
   useEffect(() => {
     if (!q.id && key && !isMobile && q.tab !== "summary")
-      patch({ id: key }, true);
-  }, [key, isMobile, q.id, q.tab, patch]);
+      patch({ event, id: key, recordTab: undefined }, true);
+  }, [event, key, isMobile, q.id, q.tab, patch]);
   function choose(f: string) {
     query("");
-    patch({ filter: f, id: undefined, tab: undefined });
+    patch({
+      event,
+      filter: f,
+      id: undefined,
+      tab: undefined,
+      recordTab: undefined,
+    });
     open(false);
   }
   const reset = () => render((n) => n + 1);
@@ -208,8 +228,11 @@ export function Queue() {
     ];
     return (
       <>
-        <Header back={{ view: "queue", event }} title="สรุปการติดตาม">
-          <EventPick />
+        <Header
+          back={{ view: "queue", event, from: q.from }}
+          title="สรุปการติดตาม"
+        >
+          <EventPick defaultEvent={event} />
         </Header>
         <div className="scroll-page">
           <div className="readable summary">
@@ -254,7 +277,7 @@ export function Queue() {
   if (!e)
     return (
       <>
-        <Header />
+        <Header back={q.from === "work" ? { view: "work" } : undefined} />
         <Empty
           title="ยังไม่มีนัดให้ติดตาม"
           hint="คิวจะปรากฏหลังทีมหลักสูตรประกาศกิจกรรมและเลือกผู้รับ"
@@ -268,20 +291,33 @@ export function Queue() {
     );
   };
   function next() {
-    patch({ id: nextId() }, true);
+    patch({ id: nextId(), recordTab: undefined }, true);
     reset();
   }
   const mobileRecord = isMobile && !!q.id;
   return (
     <>
       <Header
-        back={mobileRecord ? { view: "queue", event, filter } : undefined}
+        back={
+          mobileRecord
+            ? { view: "queue", event, filter, from: q.from }
+            : q.from === "work"
+              ? { view: "work", event }
+              : undefined
+        }
         title={mobileRecord ? "บันทึกการติดต่อ" : undefined}
       >
-        <EventPick />
+        <EventPick defaultEvent={event} />
         <Button
           icon={ListChecks}
-          onClick={() => patch({ tab: "summary", id: undefined })}
+          onClick={() =>
+            patch({
+              event,
+              tab: "summary",
+              id: undefined,
+              recordTab: undefined,
+            })
+          }
         >
           สรุป
           <span className="optional-label">
@@ -345,7 +381,8 @@ export function Queue() {
                 value={text}
                 onChange={(v) => {
                   query(v);
-                  if (!isMobile) patch({ id: undefined }, true);
+                  if (!isMobile)
+                    patch({ id: undefined, recordTab: undefined }, true);
                 }}
                 placeholder="ค้นหาชื่อ เบอร์ หรือผู้ดูแล"
               />
@@ -430,9 +467,17 @@ export function Queue() {
               key={active.id}
               item={active}
               person={byId(d.people, active.person)!}
+              stillDue={!due || filter !== "due" || due.has(active.id)}
+              threadId={due?.get(active.id)?.threadId}
               onNext={next}
               onDraft={reset}
               nextName={personName(d, byId(items, nextId())?.person ?? "")}
+            />
+          ) : q.id ? (
+            <Empty
+              title="ไม่พบงานติดตามนี้ในคิวของคุณ"
+              hint="ผู้รับผิดชอบหรือรายชื่ออาจเปลี่ยนไป เลือกงานจากคิวล่าสุด"
+              action={<Button onClick={() => choose("due")}>กลับคิวติดตาม</Button>}
             />
           ) : (
             <Empty
@@ -440,7 +485,14 @@ export function Queue() {
               hint="เปิดดูรายการนัดหมายภายหลัง หรือดูยอดคำตอบของกิจกรรม"
               action={
                 <Button
-                  onClick={() => patch({ tab: "summary", id: undefined })}
+                  onClick={() =>
+                    patch({
+                      event,
+                      tab: "summary",
+                      id: undefined,
+                      recordTab: undefined,
+                    })
+                  }
                 >
                   ดูสรุปการติดตาม
                 </Button>
@@ -454,20 +506,22 @@ export function Queue() {
 function Contact({
   item: i,
   person: m,
+  stillDue,
+  threadId,
   onNext,
   onDraft,
   nextName,
 }: {
   item: Invite;
   person: Person;
+  stillDue: boolean;
+  threadId?: string;
   onNext: () => void;
   onDraft: () => void;
   nextName: string;
 }) {
-  const { d, can, run, busy, go } = useOffice();
+  const { d, can, run, busy, go, q, patch } = useOffice();
   const { createCase, callAssign, need, simple } = useActions();
-  const chat = d.chat?.threads.find((t) => t.person === m.id);
-  const [tab, setTab] = useState("call");
   const calling = !!i.working?.mine;
   const occupied = !!i.working && !calling;
   const [error, setError] = useState("");
@@ -499,15 +553,56 @@ function Contact({
   const last = list.find((h) => ["call", "note", "message"].includes(h.type));
   const answered = i.rsvp !== "pending";
   const assignable = can("call.assign");
-  const allowed =
-    !occupied &&
-    can("call.log") &&
+  const meeting = byId(d.meetings, i.event);
+  const rm = d.context.role === "R";
+  const activeEvent =
+    meeting?.state === "published" &&
+    meeting.respond !== false &&
+    Date.parse(meeting.ends) > Date.parse(d.now) &&
+    (!rm || Date.parse(meeting.starts) > Date.parse(d.now));
+  const pending =
+    activeEvent &&
+    m.status === "approved" &&
     i.status !== "hold" &&
     !m.paused &&
     !answered &&
-    (!!i.owner || (d.context.role === "X" && !!d.cohort.operationsOwner)) &&
-    !i.attendance &&
-    byId(d.meetings, i.event)?.state === "published";
+    !i.attendance;
+  const allowed =
+    pending &&
+    stillDue &&
+    !occupied &&
+    can("call.log") &&
+    (!!i.owner || (d.context.role === "X" && !!d.cohort.operationsOwner));
+  const followUp =
+    rm && (q.filter === "due" || q.filter === "late" || !q.filter);
+  const chat = d.chat?.threads.find(
+    (t) =>
+      t.kind === "direct" &&
+      t.person === m.id &&
+      (!followUp ||
+        (allowed &&
+          t.id === threadId &&
+          can("chat.send") &&
+          !t.restricted &&
+          !t.readOnly)),
+  );
+  const selected = q.id === i.id ? q.recordTab : undefined;
+  const tab =
+    (selected === "chat" && chat) ||
+    selected === "history" ||
+    (selected === "cases" && d.context.pages.includes("cases"))
+      ? selected
+      : "call";
+  const setTab = (id: string) =>
+    patch({ recordTab: id === "call" ? undefined : id }, true);
+  function unavailableReason() {
+    if (answered) return "สมาชิกตอบแล้ว · " + label(i.rsvp);
+    if (i.attendance) return "บันทึกการเข้าเรียนแล้ว";
+    if (!activeEvent) return "พ้นช่วงติดตามการเข้าร่วมแล้ว";
+    if (!i.owner) return "ยังไม่มีผู้รับผิดชอบ";
+    if (m.paused || i.status === "hold") return "พักการติดตาม";
+    return "งานนี้ไม่ได้อยู่ในคิวที่ต้องติดต่อตอนนี้";
+  }
   const answeredCall = ["reached", "chat"].includes(v.outcome);
   const needsNext =
     ["retry", "unavailable"].includes(v.outcome) ||
@@ -564,7 +659,7 @@ function Contact({
             </div>
           </div>
           <div className="inline-actions">
-            {m.contact && !m.contact.includes("@") && allowed && (
+            {m.contact && !m.contact.includes("@") && (allowed || calling) && (
               <Button
                 kind="primary"
                 icon={calling ? PhoneOff : Phone}
@@ -618,8 +713,7 @@ function Contact({
                   run: profile,
                 },
                 assignable &&
-                  i.rsvp === "pending" &&
-                  i.status !== "hold" && {
+                  pending && {
                     label: "มอบหมายงานโทร",
                     icon: UserRoundCog,
                     run: () => callAssign([i], () => {}),
@@ -672,7 +766,14 @@ function Contact({
           ]}
         />
         {tab === "chat" && chat ? (
-          <Discussion embedded={!chat.restricted} thread={chat} key={chat.id} />
+          <Discussion
+            embedded={!chat.restricted}
+            thread={chat}
+            key={chat.id}
+            followUp={
+              followUp ? { event: i.event, version: i.version } : undefined
+            }
+          />
         ) : (
           <div className="scroll-page">
             <div className="call-form">
@@ -727,22 +828,18 @@ function Contact({
                   )}
                   {!occupied && !allowed && !changed && (
                     <Empty
-                      title={
-                        answered
-                          ? "สมาชิกตอบแล้ว · " + label(i.rsvp)
-                          : i.attendance
-                            ? "บันทึกการเข้าเรียนแล้ว"
-                            : !i.owner
-                              ? "ยังไม่มีผู้รับผิดชอบ"
-                              : "พักการติดตาม"
-                      }
+                      title={unavailableReason()}
                       hint={
                         answered
                           ? "ไม่ต้องโทรตามซ้ำ คำตอบนี้ยังไม่ใช่การเช็กชื่อ"
                           : undefined
                       }
                       action={
-                        can("contact.resume") && m.paused ? (
+                        activeEvent &&
+                        !answered &&
+                        !i.attendance &&
+                        can("contact.resume") &&
+                        m.paused ? (
                           <Button
                             onClick={() =>
                               simple(
@@ -769,7 +866,7 @@ function Contact({
                           >
                             พิจารณาเปิดการติดต่อ
                           </Button>
-                        ) : assignable && !i.owner ? (
+                        ) : assignable && pending && !i.owner ? (
                           <Button onClick={() => callAssign([i], () => {})}>
                             มอบหมายการโทร
                           </Button>

@@ -355,9 +355,11 @@ export function Header({
   );
 }
 export function EventPick({
+  defaultEvent,
   past = false,
   all = false,
 }: {
+  defaultEvent?: string;
   past?: boolean;
   all?: boolean;
 }) {
@@ -369,6 +371,7 @@ export function EventPick({
   );
   const current =
     q.event ??
+    defaultEvent ??
     (past ? items.filter((x) => x.state === "done").at(-1)?.id : undefined) ??
     firstEvent(d);
   if (!items.length) return <span className="muted">ยังไม่มีนัดที่ประกาศ</span>;
@@ -381,6 +384,7 @@ export function EventPick({
         run: () =>
           patch({
             event: e.id,
+            ...(q.view === "queue" ? { recordTab: undefined } : {}),
             id: undefined,
             filter: undefined,
             query: undefined,

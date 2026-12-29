@@ -1,0 +1,125 @@
+.rm-followups {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 23px;
+  --todo-pad: 18px;
+}
+.rm-overview {
+  background: var(--selected);
+  padding: 15px var(--todo-pad);
+  border-radius: 14px 14px 0 0;
+}
+.rm-goal,
+.rm-meeting,
+.rm-summary,
+.rm-actions,
+.rm-meeting strong {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+}
+.rm-goal,
+.rm-meeting,
+.rm-summary {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.rm-goal h3 {
+  font-size: 18px;
+  font-weight: 610;
+  color: var(--ink);
+}
+.rm-meeting {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.rm-meeting > div {
+  min-width: 0;
+  flex: 1 1 262px;
+}
+.rm-meeting strong {
+  overflow-wrap: anywhere;
+}
+.rm-meeting svg {
+  flex: none;
+}
+.rm-meeting > span {
+  font-weight: 550;
+}
+.rm-summary:not(:empty) {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.rm-outside,
+.rm-summary strong {
+  color: var(--warning);
+}
+.rm-contact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 11px var(--todo-pad);
+}
+.rm-who {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.rm-who small {
+  display: block;
+  margin-top: 2px;
+}
+.rm-actions {
+  gap: 6px;
+}
+.rm-other-heading {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+.rm-home .work-scroll .tabs button {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px 4px;
+  gap: 6px;
+}
+.rm-home .work-scroll .tabs .tab-count {
+  font-size: 14px;
+}
+.rm-clear {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+@container queues (max-width: 530px) {
+  .rm-followups {
+    --todo-pad: 12px;
+    margin-bottom: 16px;
+  }
+  .rm-goal h3 {
+    font-size: 16px;
+  }
+  .rm-contact {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 7px 9px;
+  }
+  .rm-actions {
+    grid-column: 2;
+  }
+  .rm-actions .btn {
+    flex: 1;
+    min-height: 34px;
+  }
+  .rm-home .work-scroll .tabs button {
+    gap: 3px;
+    padding-inline: 1px;
+  }
+}
+@container today (max-width: 915px) {
+  .rm-home .work-scroll {
+    order: 0;
+  }
+}

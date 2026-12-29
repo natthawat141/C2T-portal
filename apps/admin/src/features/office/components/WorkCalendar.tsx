@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { RmFollowUpGroup } from "@c2t/types/office-work";
 import { Month } from "@mantine/dates";
 import { UnstyledButton, VisuallyHidden } from "@mantine/core";
 import {
@@ -40,7 +41,7 @@ function keyboardDate(value: string, key: string) {
   }
 }
 
-export function WorkCalendar() {
+export function WorkCalendar({ followUps }: { followUps: RmFollowUpGroup[] }) {
   const { d, go } = useOffice();
   const today = workDate(d.now);
   const [date, setDate] = useState<string>();
@@ -52,7 +53,7 @@ export function WorkCalendar() {
   const table = useRef<HTMLTableElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const refocus = useRef(false);
-  const entries = useMemo(() => calendarEntries(d), [d]);
+  const entries = useMemo(() => calendarEntries(d, followUps), [d, followUps]);
   const onDate = (value: string) =>
     entries.filter((e) => e.first <= value && value <= e.last);
   const agenda = onDate(selected);
@@ -280,7 +281,9 @@ export function WorkCalendar() {
               >
                 <span>
                   ถัดไป · {day(next.starts)} {time(next.starts)} น. ·{" "}
-                  {calendarLabels[next.kind]}
+                  {next.to.view === "queue"
+                    ? "ปิดรับคำตอบ"
+                    : calendarLabels[next.kind]}
                   <strong>
                     {next.draft && "ร่าง · "}
                     {next.title}
@@ -296,12 +299,23 @@ export function WorkCalendar() {
             key={item.to.view + ":" + (item.to.id ?? item.to.event)}
             className="work-calendar-entry"
             data-kind={item.kind}
-            data-id={item.to.id ?? item.to.event}
+            data-id={
+              item.to.view === "queue"
+                ? "rsvp:" + item.to.event
+                : (item.to.id ?? item.to.event)
+            }
             onClick={() => go(item.to)}
           >
             <span>
               <span className="work-calendar-time" data-overdue={item.overdue}>
-                {item.overdue ? "เกินกำหนด" : calendarLabels[item.kind]} ·{" "}
+                {item.to.view === "queue"
+                  ? item.overdue
+                    ? "ปิดรับทางระบบแล้ว"
+                    : "ปิดรับคำตอบ"
+                  : item.overdue
+                    ? "เกินกำหนด"
+                    : calendarLabels[item.kind]}{" "}
+                ·{" "}
                 {item.ends &&
                   item.first !== workDate(item.ends) &&
                   day(item.starts) + " "}

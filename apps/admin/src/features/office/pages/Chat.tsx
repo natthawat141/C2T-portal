@@ -739,8 +739,10 @@ export function Discussion({
   thread: t,
   back,
   embedded = false,
+  followUp,
 }: {
   thread: Room;
+  followUp?: { event: string; version: number };
   back?: () => void;
   embedded?: boolean;
 }) {
@@ -754,13 +756,17 @@ export function Discussion({
   const [failed, fail] = useState(false);
   const [sending, setSending] = useState(false);
   const latest = t.posts.at(-1)?.id || "";
-  const draft = useDraft("chat", t.id, {
-    text: "",
-    quote: "",
-    last: latest,
-    event: "",
-    mention: "",
-  });
+  const draft = useDraft(
+    "chat",
+    followUp ? t.id + ":" + followUp.event : t.id,
+    {
+      text: "",
+      quote: "",
+      last: latest,
+      event: "",
+      mention: "",
+    },
+  );
   const v = draft.value;
   const changed = draft.saved && v.last !== latest && !sending;
   const update = (value: Partial<typeof v>) =>
@@ -844,7 +850,15 @@ export function Discussion({
       const text = v.text.trim();
       const common = { text, file: upload, quote: v.quote };
       const result = direct
-        ? await run("chat.send", { ...common, person: t.person, last: latest })
+        ? await run("chat.send", {
+            ...common,
+            person: t.person,
+            last: latest,
+            ...(followUp && {
+              followUpEvent: followUp.event,
+              followUpVersion: followUp.version,
+            }),
+          })
         : await run("room.send", {
             ...common,
             room: t.id,

@@ -3,6 +3,7 @@ import { Drawer, Group, UnstyledButton } from "@mantine/core";
 import { Bell, CheckCheck, ChevronRight } from "lucide-react";
 import {
   workAlerts,
+  type RmFollowUpGroup,
   type WorkAlert,
   type WorkItem,
 } from "@c2t/types/office-work";
@@ -27,9 +28,11 @@ function loadReadState(key: string): ReadState {
 export function WorkAlerts({
   scope,
   visible,
+  followUps,
 }: {
   scope: string;
   visible: WorkItem[];
+  followUps: RmFollowUpGroup[];
 }) {
   const { d, go } = useOffice();
   const [opened, open] = useState(false);
@@ -45,7 +48,7 @@ export function WorkAlerts({
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [scope]);
-  const alerts = workAlerts(d);
+  const alerts = workAlerts(d, followUps);
   // Keep the board text in its own workspace. Only assignment metadata is
   // shared with the assistant, and no text enters read-state storage.
   const board = new Map(d.team?.jobs.map((j) => ["board:" + j.id, j.text]));
@@ -104,7 +107,7 @@ export function WorkAlerts({
         <span>แจ้งเตือน</span>
         {pending.length > 0 && <strong>{pending.length}</strong>}
       </Button>
-      {first && (
+      {first && !followUps.length && (
         <UnstyledButton className="work-latest" onClick={() => visit(first)}>
           <span className="work-new">{status(first)}</span>
           <span>

@@ -511,7 +511,7 @@ export async function project(
     .map((i) => ({
       ...i,
       ...(a.actions.includes("call.log") ? activeCall(c, i) : {}),
-      status: statusFor(i),
+      status: checked.has(i.id) && i.rsvp === "pending" ? "hold" : statusFor(i),
       assigned: i.owner
         ? findName(i.owner)
         : is("X", "L") && data.cohort.operationsOwner

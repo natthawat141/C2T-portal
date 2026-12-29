@@ -40,7 +40,7 @@
     "test:assistant": "node tests/office/assistant.mjs && node tests/office/draft-browser.mjs && node tests/office/assistant-flow.mjs",
     "test:tours": "node tests/office/tours.mjs",
     "test:office": "node tests/office/verify.mjs && node tests/office/knowledge.mjs",
-    "test:office:browser": "node tests/office/browser.mjs && node tests/office/briefing.mjs && node tests/office/calendar.mjs && node tests/office/ai-page.mjs && node tests/office/materials.mjs",
+    "test:office:browser": "node tests/office/browser.mjs && node tests/office/briefing.mjs && node tests/office/calendar.mjs && node tests/office/rm-followups.mjs && node tests/office/ai-page.mjs && node tests/office/materials.mjs",
     "dev:clean": "npm run build:api && node scripts/dev-clean.mjs",
     "dev:sqlite": "node scripts/dev.mjs --sqlite",
     "dev:member": "npm run dev -w @c2t/member",

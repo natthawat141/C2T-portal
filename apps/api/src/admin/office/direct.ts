@@ -13,6 +13,11 @@ import {
   found,
   fresh,
   extra,
+  eventMeta,
+  findInvite,
+  statusFor,
+  callClaim,
+  holdsCall,
   meta,
   assignedTo,
   now,
@@ -244,6 +249,48 @@ export async function reviewConversation(
     checkedAt: log.occurredAt.toISOString(),
   };
 }
+// A call can move to another operator while the RM still owns the chat.
+// Recheck the invitation inside the send transaction, before storing files.
+async function checkFollowUp(c: Ctx, person: string, p: Input) {
+  const event = p.id("followUpEvent");
+  const version = p.num("followUpVersion", 1, 1000000);
+  const invite = findInvite(c, event, person);
+  check(
+    invite.event === event &&
+      invite.person === person &&
+      invite.owner === c.a.grant,
+  );
+  const claim = callClaim(c, invite);
+  fresh(!claim || holdsCall(c, claim), "มีคนกำลังติดตามรายนี้ กรุณาเลือกคนถัดไป");
+  const meeting = eventMeta(c.f, event);
+  const time = new Date();
+  fresh(
+    invite.version === version &&
+      invite.rsvp === "pending" &&
+      !invite.shadow &&
+      !invite.attendance &&
+      statusFor(invite) === "due" &&
+      (!invite.due || Date.parse(invite.due) <= time.getTime()) &&
+      !extra(c.f, person).paused &&
+      meeting.state === "published" &&
+      meeting.respond !== false,
+    "คิวติดตามเปลี่ยนแล้ว กรุณาตรวจคำตอบล่าสุดก่อนส่งข้อความ",
+  );
+  fresh(
+    await c.tx.programmeSession.findFirst({
+      where: {
+        id: event,
+        cohortId: c.cohort,
+        startsAt: { gt: time },
+        endsAt: { gt: time },
+        attendance: { none: { enrollmentId: person } },
+      },
+      select: { id: true },
+    }),
+    "พ้นช่วงติดตามการเข้าร่วมหรือบันทึกการเข้าเรียนแล้ว",
+  );
+}
+
 export async function directCommand(
   c: Ctx,
   action: string,
@@ -313,6 +360,17 @@ export async function directCommand(
     return { id, message: "" };
   }
   check(action === "chat.send" || action === "member.message");
+  if (
+    action === "chat.send" &&
+    (p.has("followUpEvent") || p.has("followUpVersion"))
+  ) {
+    check(
+      right.scoped &&
+        a.actions.includes("call.log") &&
+        a.pages.includes("queue"),
+    );
+    await checkFollowUp(c, id, p);
+  }
   const text = p.text("text", 3000, !!p.raw.file);
   const quote = p.id("quote", true);
   if (quote)

@@ -674,6 +674,9 @@ export async function care(
       event = p.id("event");
     const old = await contactRow(c, event, person);
     const row = await readEvent(c, event);
+    const claim = callClaim(c, old);
+    fresh(!claim || holdsCall(c, claim), "มีคนกำลังติดตามรายนี้ กรุณาเลือกคนถัดไป");
+    fresh(row.endsAt > new Date(), "ปิดกิจกรรมแล้ว");
     check(
       old.rsvp === "pending" &&
         !old.attendance &&

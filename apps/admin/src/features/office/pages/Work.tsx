@@ -1,5 +1,5 @@
 import { UnstyledButton } from "@mantine/core";
-import { workItems } from "@c2t/types/office-work";
+import { rmFollowUps, workItems } from "@c2t/types/office-work";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -12,6 +12,7 @@ import { useOffice, day, time, fullDate, type Query } from "../lib/context";
 import { links } from "../lib/navigation";
 import { WorkCalendar } from "../components/WorkCalendar";
 import { WorkAlerts } from "../components/WorkAlerts";
+import { RmFollowUps } from "../components/RmFollowUps";
 import {
   Button,
   Header,
@@ -203,7 +204,14 @@ function QueueEmpty({ filtered }: { filtered: boolean }) {
 
 export function Work() {
   const { d, q, go, patch, reload, busy } = useOffice();
-  const all = workItems(d, portal);
+  const rm =
+    d.context.role === "R" &&
+    d.context.pages.includes("queue") &&
+    d.context.actions.includes("call.log");
+  const followUps = rmFollowUps(d);
+  const all = workItems(d, portal, followUps).filter(
+    (item) => !(rm && item.to.view === "queue" && item.to.filter === "due"),
+  );
   const tab = ["0", "1", "2"].includes(q.tab || "") ? q.tab! : "all";
   const slices = priorities.map((label, index) => ({
     id: String(index),
@@ -236,12 +244,15 @@ export function Work() {
           </Button>
         )}
       </Header>
-      <div className="work-home scroll-page">
+      <div className={"work-home scroll-page" + (rm ? " rm-home" : "")}>
         <div className="work-grid">
           <div className="work-heading">
             <div className="work-intro">
               <div>
-                <h2>คิวงานของคุณ{d.context.name?.trim().split(/\s+/)[0]}</h2>
+                <h2>
+                  {rm ? "งานวันนี้ของคุณ" : "คิวงานของคุณ"}
+                  {d.context.name?.trim().split(/\s+/)[0]}
+                </h2>
                 <small>
                   {d.context.title}
                   <time dateTime={d.now}>
@@ -253,11 +264,16 @@ export function Work() {
               <WorkAlerts
                 key={scope}
                 scope={scope}
+                followUps={followUps}
                 visible={relevant.flatMap((s) => s.items)}
               />
             </div>
+            {rm && <RmFollowUps key={scope} groups={followUps} />}
           </div>
           <div className="work-scroll">
+            {rm && (!!all.length || tab !== "all") && (
+              <h3 className="rm-other-heading">งานอื่นของคุณ</h3>
+            )}
             {(!!all.length || tab !== "all") && (
               <Tabs
                 active={tab}
@@ -272,7 +288,9 @@ export function Work() {
                 ]}
               />
             )}
-            {!relevant.length && <QueueEmpty filtered={tab !== "all"} />}
+            {!relevant.length && (tab !== "all" || !followUps.length) && (
+              <QueueEmpty filtered={tab !== "all"} />
+            )}
             {relevant.map((s) => (
               <section key={s.id} className={"work-section priority-" + s.id}>
                 <h3>
@@ -306,7 +324,7 @@ export function Work() {
             ))}
           </div>
           <div className="work-rail">
-            <WorkCalendar />
+            <WorkCalendar followUps={followUps} />
             <CohortSummary />
           </div>
         </div>

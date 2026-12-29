@@ -1,6 +1,14 @@
 // The caller supplies only the server projection of the active grant. These
 // labels and links are for the person looking at Home, never a provider payload.
-import type { Deal, OfficeData, PageKey, TaskRow } from "./office.js";
+import type {
+  Deal,
+  Invite,
+  Meeting,
+  OfficeData,
+  PageKey,
+  Person,
+  TaskRow,
+} from "./office.js";
 
 export type WorkTarget = {
   view: PageKey;
@@ -137,7 +145,87 @@ export const assignedBoardJobs = (d: OfficeData) =>
       j.to === d.team?.me &&
       (j.state === "pending" || j.state === "doing"),
   ) ?? [];
-export function workItems(d: OfficeData, portal: boolean) {
+type FollowUp = { invite: Invite; person: Person; threadId?: string };
+export type RmFollowUpGroup = { meeting: Meeting; people: FollowUp[] };
+
+// The member can stop replying online at replyBy. Staff may still record a
+// response. Only prompt for proactive confirmation before the meeting starts.
+function awaitingConfirmation(m: Meeting, now: number) {
+  return (
+    m.state === "published" &&
+    m.respond !== false &&
+    Date.parse(m.starts) > now &&
+    Date.parse(m.ends) > now
+  );
+}
+export function rmFollowUps(d: OfficeData): RmFollowUpGroup[] {
+  const { role, grant, actions, pages } = d.context;
+  if (
+    role !== "R" ||
+    !grant ||
+    !actions.includes("call.log") ||
+    !pages.includes("queue")
+  )
+    return [];
+  const now = Date.parse(d.now);
+  const people = new Map(d.people.map((p) => [p.id, p]));
+  const threads = new Map<string, string>();
+  if (actions.includes("chat.send") && pages.includes("chats")) {
+    for (const t of d.chat?.threads ?? []) {
+      if (t.kind === "direct" && t.person && !t.restricted && !t.readOnly)
+        threads.set(t.person, t.id);
+    }
+  }
+  const groups = new Map<string, RmFollowUpGroup>();
+  for (const meeting of d.meetings) {
+    if (awaitingConfirmation(meeting, now))
+      groups.set(meeting.id, { meeting, people: [] });
+  }
+  for (const i of d.invites) {
+    const group = groups.get(i.event);
+    // The call may be assigned to a covering RM. Use the invitation's grant,
+    // never the member's primary RM or a name matched on the client.
+    if (
+      !group ||
+      i.owner !== grant ||
+      i.shadow ||
+      i.attendance ||
+      i.rsvp !== "pending" ||
+      i.status !== "due" ||
+      (i.due && !(Date.parse(i.due) <= now)) ||
+      (i.working && !i.working.mine)
+    )
+      continue;
+    const p = people.get(i.person);
+    if (!p || p.status !== "approved" || p.paused) continue;
+    group.people.push({
+      invite: i,
+      person: p,
+      threadId: threads.get(i.person),
+    });
+  }
+  const result = [...groups.values()].filter((g) => g.people.length);
+  for (const group of result) {
+    group.people.sort(
+      ({ invite: a }, { invite: b }) =>
+        Number(!!b.working?.mine) - Number(!!a.working?.mine) ||
+        Number(b.attempts > 0) - Number(a.attempts > 0) ||
+        Date.parse(a.due) - Date.parse(b.due) ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  return result.sort(
+    (a, b) =>
+      Date.parse(a.meeting.starts) - Date.parse(b.meeting.starts) ||
+      a.meeting.id.localeCompare(b.meeting.id),
+  );
+}
+
+export function workItems(
+  d: OfficeData,
+  portal: boolean,
+  followUps = rmFollowUps(d),
+) {
   const tasks: WorkItem[] = [];
   const can = (key: string) => d.context.actions.includes(key);
   const add = (
@@ -529,6 +617,7 @@ export function workItems(d: OfficeData, portal: boolean) {
       "ดูรายการ",
       { view: "reviews", filter: "pending" },
     );
+  const rmQueues = new Map(followUps.map((g) => [g.meeting.id, g.people]));
   for (const m of d.meetings) {
     const event = m.id;
     const rows = d.invites.filter((i) => i.event === event);
@@ -620,13 +709,27 @@ export function workItems(d: OfficeData, portal: boolean) {
           "ลงชื่อ",
           { view: "attendance", event, filter: "missing" },
         );
-      if ((can("call.assign") || can("call.log")) && m.respond !== false) {
-        const due = rows.filter(
-          (i) => !i.shadow && i.rsvp === "pending" && i.status === "due",
-        );
+      if (
+        (can("call.assign") || can("call.log")) &&
+        awaitingConfirmation(m, now)
+      ) {
+        const rm = d.context.role === "R";
+        const due = rm
+          ? (rmQueues.get(event) ?? []).map((row) => row.invite)
+          : rows.filter(
+              (i) =>
+                !i.shadow &&
+                !i.attendance &&
+                i.rsvp === "pending" &&
+                i.status === "due",
+            );
         const late = due.filter((i) => i.attempts > 0);
         const waiting = rows.filter(
-          (i) => !i.shadow && i.rsvp === "pending" && i.status === "review",
+          (i) =>
+            !i.shadow &&
+            !i.attendance &&
+            i.rsvp === "pending" &&
+            i.status === "review",
         );
         add(0, "งานโทรที่ต้องตรวจข้อมูล", detail, waiting.length, "คน", "ตรวจคิว", {
           view: "queue",
@@ -635,15 +738,19 @@ export function workItems(d: OfficeData, portal: boolean) {
         });
         add(
           late.length ? 0 : 1,
-          "ถึงเวลาติดตามคำตอบ",
-          detail + (late.length ? " · เลยนัด " + late.length + " คน" : ""),
+          rm ? "ตามยืนยันเข้าร่วม " + m.title : "ถึงเวลาติดตามคำตอบ",
+          detail + (late.length ? " · นัดติดต่อซ้ำ " + late.length + " คน" : ""),
           due.length,
           "คน",
           "เปิดคิวโทร",
           { view: "queue", event, filter: "due" },
         );
       }
-      if (can("event.roster") && m.respond !== false && !can("call.assign"))
+      if (
+        can("event.roster") &&
+        awaitingConfirmation(m, now) &&
+        !can("call.assign")
+      )
         add(
           1,
           "ยังไม่ตอบคำเชิญ",
@@ -779,10 +886,30 @@ export type WorkAlert = {
 };
 
 // A current-state inbox, not a second store of tasks or a feed of private chats.
-export function workAlerts(d: OfficeData): WorkAlert[] {
+export function workAlerts(
+  d: OfficeData,
+  followUps = rmFollowUps(d),
+): WorkAlert[] {
   const alerts: WorkAlert[] = [];
   const { pages, actions } = d.context;
   const now = Date.parse(d.now);
+  for (const { meeting, people } of followUps) {
+    // One reminder per meeting. Completing a call must not alert the RM again.
+    const latest = people.reduce(
+      (last, { invite }) => (invite.due > last ? invite.due : last),
+      "",
+    );
+    alerts.push({
+      key: "rsvp:" + meeting.id,
+      version:
+        String(meeting.version) +
+        (thaiDay(meeting.starts) === thaiDay(d.now) ? "-today" : ""),
+      label: "ตามยืนยันเข้าร่วม " + people.length + " คน",
+      detail: meeting.title + " · " + dateTime(meeting.starts) + " น.",
+      at: latest || meeting.publishedAt,
+      to: { view: "queue", event: meeting.id, filter: "due" },
+    });
+  }
   if (pages.includes("tasks")) {
     for (const t of d.tasks) {
       if (closed(t) || !(t.mine || t.offeredToMe)) continue;

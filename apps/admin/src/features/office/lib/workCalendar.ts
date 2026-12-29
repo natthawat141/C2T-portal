@@ -1,5 +1,10 @@
 import type { OfficeData } from "@c2t/types/office";
-import { activeDeal, closed, taskDue } from "@c2t/types/office-work";
+import {
+  activeDeal,
+  closed,
+  taskDue,
+  type RmFollowUpGroup,
+} from "@c2t/types/office-work";
 import { dateInput, type Query } from "./context";
 
 export const calendarLabels = {
@@ -21,7 +26,7 @@ type Entry = {
 export const workDate = (iso: string) => dateInput(iso).slice(0, 10);
 
 // Only the current grant's snapshot can supply entries or navigation targets.
-export function calendarEntries(d: OfficeData) {
+export function calendarEntries(d: OfficeData, followUps: RmFollowUpGroup[]) {
   const entries: Entry[] = [];
   const { pages, role, task } = d.context;
   if (pages.includes("tasks")) {
@@ -86,6 +91,17 @@ export function calendarEntries(d: OfficeData) {
         to: { view: "deals", id: deal.id },
       });
     }
+  }
+
+  for (const { meeting, people } of followUps) {
+    if (!meeting.replyBy) continue;
+    entries.push({
+      kind: "task",
+      title: "ตามยืนยัน · " + meeting.title,
+      detail: "ต้องติดต่อ " + people.length + " คน",
+      starts: meeting.replyBy,
+      to: { view: "queue", event: meeting.id, filter: "due", from: "work" },
+    });
   }
 
   for (const m of d.meetings) {
