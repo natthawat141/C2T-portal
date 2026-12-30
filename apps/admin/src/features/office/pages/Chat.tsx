@@ -1,3 +1,4 @@
+import { useMemberRequests } from "../components/MemberRequests";
 import { NotificationBell } from "../components/WorkAlerts";
 import {
   TextInput,
@@ -10,6 +11,8 @@ import { Assistant } from "../components/Assistant";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  HandHelping,
+  BookmarkPlus,
   CalendarDays,
   Eye,
   Lock,
@@ -237,11 +240,13 @@ export function Chats() {
   const active = byId(threads, q.id || first);
   const out = member
     ? { view: "portal" as const }
-    : q.from === "tasks"
-      ? { view: "tasks" as const, id: q.owner }
-      : q.from === "members"
-        ? { view: "members" as const, id: active?.person }
-        : undefined;
+    : q.from === "cases"
+      ? { view: "cases" as const, id: q.owner }
+      : q.from === "tasks"
+        ? { view: "tasks" as const, id: q.owner }
+        : q.from === "members"
+          ? { view: "members" as const, id: active?.person }
+          : undefined;
   const narrowThread = isMobile && active;
   const open = (t: Room) =>
     patch({ id: t.id, tab: filter === "directory" ? "groups" : filter });
@@ -769,6 +774,15 @@ export function Discussion({
     deal = t.kind === "deal",
     member = d.context.role === "M";
   const person = t.person ? byId(d.people, t.person) : undefined;
+  const requests = useMemberRequests(
+    direct && !t.restricted && !embedded ? person : undefined,
+  );
+  const lastMemberMessage = requests
+    ? t.posts
+        .slice()
+        .reverse()
+        .find((post) => !post.staff && !post.system && !post.hidden)
+    : undefined;
   const [show, toggle] = useState(false);
   const [sending, setSending] = useState(false);
   const latest = t.posts.at(-1)?.id || "";
@@ -938,16 +952,17 @@ export function Discussion({
         direct &&
         !member &&
         !embedded &&
+        !requests &&
         !t.restricted &&
         can("need.create") && (
           <Button
             className="talk-brief"
             icon={BriefcaseBusiness}
-            title="ส่งเรื่องให้หัวหน้าหรือ BD"
-            aria-label="ส่งเรื่องให้หัวหน้าหรือ BD"
+            title="บันทึกความต้องการ"
+            aria-label="บันทึกความต้องการ"
             onClick={() => need(t.person)}
           >
-            <span className="talk-note-label">ส่งต่อ BD</span>
+            <span className="talk-note-label">บันทึกความต้องการ</span>
           </Button>
         )}
       <Actions
@@ -1097,6 +1112,13 @@ export function Discussion({
       aria-label={"แชตกับ " + t.name}
     >
       {!embedded && header}
+      {requests && (
+        <div
+          style={{ padding: "8px 12px", borderBottom: "1px solid var(--line)" }}
+        >
+          {requests.actions(lastMemberMessage)}
+        </div>
+      )}
       {t.pinned && (
         <UnstyledButton
           className="talk-pinned"
@@ -1236,13 +1258,35 @@ export function Discussion({
                             icon: Flag,
                             run: () => flag(m),
                           },
+                        requests &&
+                          !m.hidden &&
+                          !m.system && {
+                            label: "ขอให้หัวหน้าช่วยจากข้อความนี้",
+                            icon: HandHelping,
+                            run: () => requests.open("handoff", m),
+                          },
+                        requests &&
+                          !m.hidden &&
+                          !m.system && {
+                            label: "เก็บข้อความนี้ไว้ตามต่อ",
+                            icon: BookmarkPlus,
+                            run: () => requests.open("followUp", m),
+                          },
                         direct &&
                           !member &&
                           can("case.create") && {
                             label: "เปิดเคสจากข้อความ",
                             icon: Headset,
                             run: () =>
-                              createCase(t.person, false, undefined, m.id),
+                              createCase(
+                                t.person,
+                                false,
+                                undefined,
+                                m.id,
+                                !m.self && !m.staff && !m.hidden && !m.system
+                                  ? chatCaption(m)
+                                  : undefined,
+                              ),
                           },
                         direct &&
                           !member &&

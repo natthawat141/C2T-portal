@@ -22,6 +22,7 @@ import {
 } from "../lib/context";
 import { actionLabels, links } from "../lib/navigation";
 import { grantTeamName, useGrantRequest } from "../lib/grantRequest";
+import { SupervisorScope } from "../components/SupervisorScope";
 import { useActions } from "../lib/work";
 import {
   Header,
@@ -137,7 +138,7 @@ export function Staff() {
         {canRequestTeam &&
           d.accounts.some((a) => a.enabled && canManage(a)) && (
             <Button icon={KeyRound} onClick={() => request({ rmTeam: true })}>
-              {hasManager ? "ขอสิทธิ์ทีม RM" : "ขอสิทธิ์ RM Manager"}
+              {hasManager ? "ขอสิทธิ์ทีม RM" : "ขอสิทธิ์หัวหน้า RM"}
             </Button>
           )}
         {can("staff.create") && (
@@ -149,7 +150,7 @@ export function Staff() {
                 title: "สร้างบัญชีเจ้าหน้าที่",
                 note:
                   d.context.role === "X"
-                    ? "เลือกหน้าที่เพื่อเปิดใช้ทันที ถ้าต้องการ RM Manager หรือ RM ทีมอื่น ให้เว้นหน้าที่ว่าง แล้วเลือกขอสิทธิ์ทีม RM จากบัญชีที่สร้าง"
+                    ? "เลือกหน้าที่เพื่อเปิดใช้ทันที ถ้าต้องการหัวหน้า RM หรือ RM ทีมอื่น ให้เว้นหน้าที่ว่าง แล้วเลือกขอสิทธิ์ทีม RM จากบัญชีที่สร้าง"
                     : "บัญชีใหม่ยังเข้าถึงข้อมูลไม่ได้จนกว่าจะผ่านกระบวนการขอสิทธิ์",
                 fields: [
                   { key: "name", label: "ชื่อเจ้าหน้าที่" },
@@ -551,6 +552,10 @@ function Matrix() {
   const role =
     d.matrix.find((p) => p.role === q.filter) ??
     d.matrix.find((p) => p.role === d.context.role)!;
+  const both = ["H", "L"].every((code) =>
+    d.matrix.some((g) => g.role === code),
+  );
+  const supervisor = both && (role.role === "H" || role.role === "L");
   const roster = useRef<HTMLElement>(null);
   useEffect(() => {
     roster.current
@@ -569,16 +574,33 @@ function Matrix() {
   return (
     <div className="matrix">
       <aside ref={roster}>
-        {d.matrix.map((g) => (
-          <UnstyledButton
-            className={g.role === role.role ? "selected" : ""}
-            key={g.role}
-            onClick={() => patch({ filter: g.role })}
-          >
-            <span>{g.title}</span>
-            <small>{g.actions.length}</small>
-          </UnstyledButton>
-        ))}
+        {d.matrix
+          .filter((g) => !both || g.role !== "L")
+          .map((g) => {
+            const combined = both && g.role === "H";
+            const selected = combined ? supervisor : g.role === role.role;
+            const filter =
+              combined &&
+              (supervisor ? role.role === "L" : d.context.role === "L")
+                ? "L"
+                : g.role;
+            return (
+              <UnstyledButton
+                className={selected ? "selected" : ""}
+                key={g.role}
+                onClick={() => patch({ filter })}
+              >
+                <span>{combined ? "หัวหน้า RM" : g.title}</span>
+                <small>
+                  {combined && !selected
+                    ? "2 ขอบเขต"
+                    : selected
+                      ? role.actions.length
+                      : g.actions.length}
+                </small>
+              </UnstyledButton>
+            );
+          })}
       </aside>
       <div className="scroll-page">
         <div className="readable">
@@ -586,6 +608,12 @@ function Matrix() {
             <h2>{role.title}</h2>
             <SearchBox placeholder="ค้นหาคำสั่ง" value={term} onChange={set} />
           </div>
+          {supervisor && (
+            <SupervisorScope
+              value={role.role}
+              change={(filter) => patch({ filter })}
+            />
+          )}
           <p className="muted">{role.description}</p>
           <h3 className="spaced">เปิดดูได้ {role.pages.length} เมนู</h3>
           <p>{role.pages.map((p) => links[p][0]).join(" · ")}</p>

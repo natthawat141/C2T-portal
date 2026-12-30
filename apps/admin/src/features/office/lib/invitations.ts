@@ -86,6 +86,15 @@ export function nextContact(i: Invite) {
   if (i.rsvp !== "pending") return label(i.rsvp);
   if (i.working) return i.working.mine ? "กำลังโทร" : "ติดตามโดย " + i.working.by;
   if (i.status === "hold" || i.status === "review") return label(i.status);
+  if (i.status === "unscheduled") {
+    const last =
+      i.outcome === "unavailable"
+        ? "ไม่รับสาย"
+        : i.outcome === "retry"
+          ? "ขอให้โทรกลับ"
+          : "ยังไม่ตัดสินใจ";
+    return last + " · ยังไม่ได้นัด";
+  }
   if (i.delivery === "failed") return "คำเชิญส่งไม่ถึง";
   if (!i.owner && !i.assigned) return "รอมอบหมาย";
   const called = i.attempts > 0 && !!i.last;

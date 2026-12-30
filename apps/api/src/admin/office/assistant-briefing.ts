@@ -9,6 +9,7 @@ import {
   chapterKeys,
   courseProgress,
   roleLine,
+  rmSupervisorTitle,
 } from "@c2t/types/office-knowledge";
 import {
   followUpDeals,
@@ -27,8 +28,12 @@ const say = (title: string, summary: string): AssistantResult => ({
   items: [],
 });
 const roleQueries: [RegExp, string][] = [
-  [/rmmanager|ผู้จัดการrm|หัวหน้าทีมrm/, "RM Manager"],
-  [/rmlead|หัวหน้าrm/, "RM Lead"],
+  [
+    /rmmanager|ผู้จัดการrm|หัวหน้าทีมrm|หัวหน้าrm.*(เฉพาะทีม|รายทีม)/,
+    rmSupervisorTitle.H,
+  ],
+  [/rmlead|หัวหน้าrm.*ทั้งรุ่น/, rmSupervisorTitle.L],
+  [/หัวหน้าrm/, "หัวหน้า RM"],
   [/root|รูท/, "Root Admin"],
   [/bd|businessdevelopment|ฝ่ายขาย/, "Business Development"],
   [/rm|relationshipmanager|อาร์เอ็ม/, "Relationship Manager"],
@@ -79,7 +84,13 @@ function chapterAnswer(d: OfficeData, section: KnowledgeSection, q: string) {
   if (section === "roles" && !/แต่ละ|ทั้งหมด|มีใครบ้าง|ใครทำอะไร/.test(q)) {
     const requested =
       roleQueries.find(([pattern]) => pattern.test(q))?.[1] ?? d.context.title;
-    const line = roleLine(content, requested);
+    const line =
+      requested === "หัวหน้า RM"
+        ? [rmSupervisorTitle.L, rmSupervisorTitle.H]
+            .map((name) => roleLine(content, name))
+            .filter(Boolean)
+            .join("\n") || roleLine(content, requested)
+        : roleLine(content, requested);
     content = [
       line || "ยังไม่พบคำอธิบายแยกสำหรับ " + requested + " ในฉบับนี้",
       "สิทธิ์ของคุณ · " + d.context.title + "\n" + d.context.description,

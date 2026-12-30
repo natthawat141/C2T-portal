@@ -109,6 +109,11 @@ export function Invitations() {
         match: (i) => !i.shadow && i.status === "due",
       },
       {
+        id: "unscheduled",
+        name: "ยังไม่ได้นัด",
+        match: (i) => !i.shadow && i.status === "unscheduled",
+      },
+      {
         id: "later",
         name: "นัดไว้ภายหลัง",
         match: (i) => !i.shadow && i.status === "later",

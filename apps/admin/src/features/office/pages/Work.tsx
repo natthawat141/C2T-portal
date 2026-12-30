@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { pendingInviteAlerts } from "../lib/invitation";
 import { UnstyledButton } from "@mantine/core";
 import { rmFollowUps, workItems } from "@c2t/types/office-work";
 import {
@@ -8,11 +10,17 @@ import {
   CheckCheck,
   BookOpen,
   MessagesSquare,
+  UserRoundCheck,
 } from "lucide-react";
 import { useOffice, day, time, fullDate, type Query } from "../lib/context";
 import { links } from "../lib/navigation";
 import { workBoard, priorities } from "../lib/workBoard";
-import { WorkFocus, AssignFollowUp } from "../components/WorkFocus";
+import {
+  WorkFocus,
+  AssignFollowUp,
+  WelcomeTasks,
+  WorkRequests,
+} from "../components/WorkFocus";
 import { WorkCards, DealCards } from "../components/WorkCards";
 import { WorkCalendar } from "../components/WorkCalendar";
 import { alertScope } from "../lib/chatAlerts";
@@ -32,14 +40,69 @@ const weekday = new Intl.DateTimeFormat("th-TH", {
 });
 const portal = import.meta.env.MODE === "portal";
 
-function CohortSummary() {
+function NextSessions() {
   const { d, go } = useOffice();
-  const can = (view: Query["view"]) => d.context.pages.includes(view);
+  if (!d.context.pages.includes("schedule")) return null;
   const upcoming = d.meetings
     .filter(
       (m) => m.state === "published" && Date.parse(m.ends) > Date.parse(d.now),
     )
     .sort((a, b) => a.starts.localeCompare(b.starts));
+  const sessions = upcoming.filter(
+    (m, i) =>
+      upcoming.findIndex(
+        (row) => (row.type === "class") === (m.type === "class"),
+      ) === i,
+  );
+  if (!sessions.length)
+    return (
+      <div className="work-sessions">
+        <Button
+          kind="flat"
+          icon={CalendarDays}
+          onClick={() => go({ view: "schedule" })}
+        >
+          ยังไม่มีนัดที่ประกาศ · ดูตารางรุ่น
+        </Button>
+      </div>
+    );
+  return (
+    <div className="work-sessions">
+      {sessions.map((m) => (
+        <UnstyledButton
+          key={m.id}
+          className="work-next"
+          data-lesson={m.type === "class"}
+          onClick={() => go({ view: "schedule", id: m.id })}
+        >
+          {m.type === "class" ? (
+            <BookOpen size={16} aria-hidden />
+          ) : (
+            <CalendarDays size={16} aria-hidden />
+          )}
+          <span>
+            <strong>
+              {m.type === "class" ? "เรียน" : "กิจกรรม"} · {day(m.starts)} ·{" "}
+              {time(m.starts)}–{time(m.ends)} น.
+            </strong>
+            <span className="work-excerpt">{m.title}</span>
+          </span>
+          <ChevronRight size={14} aria-hidden />
+        </UnstyledButton>
+      ))}
+    </div>
+  );
+}
+
+const NamedInvitations = lazy(() =>
+  import("../components/NamedInvitations").then((m) => ({
+    default: m.NamedInvitations,
+  })),
+);
+
+function CohortSummary() {
+  const { d, go } = useOffice();
+  const can = (view: Query["view"]) => d.context.pages.includes(view);
   const team = d.workloads.filter((t) => t.assigned);
   const target = can("cohorts")
     ? "cohorts"
@@ -130,32 +193,6 @@ function CohortSummary() {
           )}
         </section>
       )}
-      {can("schedule") && (
-        <section>
-          <UnstyledButton
-            className="work-title"
-            onClick={() => go({ view: "schedule" })}
-          >
-            กิจกรรมถัดไป <ChevronRight size={15} aria-hidden />
-          </UnstyledButton>
-          {!upcoming.length && <small>ยังไม่มีกิจกรรมที่กำลังจะถึง</small>}
-          {upcoming.slice(0, 3).map((m) => (
-            <UnstyledButton
-              key={m.id}
-              className="work-next"
-              onClick={() => go({ view: "schedule", id: m.id })}
-            >
-              <CalendarDays size={16} aria-hidden />
-              <span>
-                {m.title}
-                <small>
-                  {day(m.starts)} · {time(m.starts)}–{time(m.ends)} น.
-                </small>
-              </span>
-            </UnstyledButton>
-          ))}
-        </section>
-      )}
       {team.length > 0 && can("members") && can("queue") && (
         <section>
           <h3>ผู้ดูแลหลัก</h3>
@@ -213,6 +250,7 @@ export function Work() {
     d.context.actions.includes("call.log");
   const followUps = rmFollowUps(d);
   const items = workItems(d, portal, followUps);
+  const pending = pendingInviteAlerts(d);
   const welcome = rm
     ? items.find(
         (item) =>
@@ -279,7 +317,33 @@ export function Work() {
                 </small>
               </div>
             </div>
+            {!tab && <NextSessions />}
+            {!tab && <WorkRequests key={scope} board={board} />}
+            {!tab && pending.length > 0 && (
+              <UnstyledButton
+                className="work-latest"
+                onClick={() => go(pending[0].to)}
+              >
+                <UserRoundCheck size={17} aria-hidden />
+                <span>
+                  <strong>
+                    {pending[0].label} · {pending.length} คน
+                  </strong>
+                  <small>{pending[0].detail}</small>
+                </span>
+                <ChevronRight size={15} aria-hidden />
+              </UnstyledButton>
+            )}
+            {q.tab === "invite-review" && !portal && (
+              <Suspense fallback={null}>
+                <NamedInvitations
+                  key={JSON.stringify([scope, q.id, q.section])}
+                  direct
+                />
+              </Suspense>
+            )}
             {!tab && <WorkFocus board={board} />}
+            {rm && <WorkRequests key={"saved" + scope} board={board} saved />}
             {!tab && bd && board.deals.length > 1 && (
               <section className="work-more-deals">
                 <h3>ดีลถัดไป</h3>
@@ -304,32 +368,22 @@ export function Work() {
                 </Button>
               </div>
             )}
-            {[intro, welcome].map(
-              (item) =>
-                item && (
-                  <UnstyledButton
-                    key={item.label}
-                    className={
-                      "work-latest " +
-                      (item === intro ? "rm-introduction" : "rm-welcome")
-                    }
-                    onClick={() => go(item.to)}
-                  >
-                    {item === intro ? (
-                      <MessagesSquare size={17} aria-hidden />
-                    ) : (
-                      <BookOpen size={17} aria-hidden />
-                    )}
-                    <span>
-                      <strong>
-                        {item.label} · {item.count} คน
-                      </strong>
-                      <small>{item.detail}</small>
-                    </span>
-                    <ChevronRight size={15} aria-hidden />
-                  </UnstyledButton>
-                ),
+            {intro && (
+              <UnstyledButton
+                className="work-latest rm-introduction"
+                onClick={() => go(intro.to)}
+              >
+                <MessagesSquare size={17} aria-hidden />
+                <span>
+                  <strong>
+                    {intro.label} · {intro.count} คน
+                  </strong>
+                  <small>{intro.detail}</small>
+                </span>
+                <ChevronRight size={15} aria-hidden />
+              </UnstyledButton>
             )}
+            {welcome && <WelcomeTasks item={welcome} />}
             {rm && <RmFollowUps key={scope} groups={followUps} />}
           </div>
           <div className={"work-scroll" + (tab ? " work-expanded" : "")}>
@@ -379,6 +433,8 @@ export function Work() {
             {!visible.length &&
               (tab ||
                 (!board.focus &&
+                  !board.reviews.length &&
+                  !board.notes.length &&
                   !board.deals.length &&
                   !followUps.length &&
                   !welcome &&

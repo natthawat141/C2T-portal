@@ -3,7 +3,9 @@ import { ActionIcon, Drawer, Group, UnstyledButton } from "@mantine/core";
 import { Bell, CheckCheck } from "lucide-react";
 import { workAlerts, type WorkAlert } from "@c2t/types/office-work";
 import { dateTime, useOffice } from "../lib/context";
+import { pendingInviteAlerts } from "../lib/invitation";
 import { links } from "../lib/navigation";
+import { reviewBrief } from "../lib/workBoard";
 import { Button, Empty } from "./OfficePrimitives";
 import { alertScope, chatAlerts } from "../lib/chatAlerts";
 import "./work-alerts.css";
@@ -44,13 +46,20 @@ function WorkAlerts({ scope }: { scope: string }) {
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [scope]);
-  const alerts = [...workAlerts(d), ...chatAlerts(d)].sort((a, b) =>
-    (b.at || "").localeCompare(a.at || ""),
-  );
+  const alerts = [
+    ...workAlerts(d),
+    ...pendingInviteAlerts(d),
+    ...chatAlerts(d),
+  ].sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   // Keep the board text in its own workspace. Only assignment metadata is
   // shared with the assistant, and no text enters read-state storage.
   const board = new Map(d.team?.jobs.map((j) => ["board:" + j.id, j.text]));
   const detail = (item: WorkAlert) => {
+    if (item.to.view === "needs" && item.key.startsWith("need-review:")) {
+      const need = d.needs.find((n) => n.id === item.to.id);
+      const review = need && reviewBrief(d, need);
+      if (review) return review.context + " · " + review.title;
+    }
     const task = board.get(item.key)?.trim();
     return task ? task + " · " + item.detail : item.detail;
   };

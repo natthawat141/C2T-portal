@@ -16,6 +16,7 @@ import {
 } from "@c2t/types/office-work";
 import { useMemberAccess, accessLabels } from "../hooks/useMemberAccess";
 import { useMemberInvitation } from "../hooks/useMemberInvitation";
+import { welcomeStep } from "../lib/workBoard";
 import { useActions } from "../lib/work";
 import { dateTime, useOffice } from "../lib/context";
 import { Button, Actions } from "./Controls";
@@ -113,13 +114,7 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
         : "ยังไม่มีผู้ดูแล";
   const currentOwner =
     m.owner && m.owner === d.context.grant ? "คุณเป็น RM หลัก" : "RM หลัก";
-  const contact = [
-    m.preferred,
-    m.contact,
-    m.hours && "สะดวก " + m.hours + "\u00a0น.",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { contact, action } = welcomeStep(m, d.now);
   const followUp = problem
     ? logged === "failed"
       ? "ตรวจช่องทางติดต่อกับผู้เรียนอีกครั้ง"
@@ -165,7 +160,7 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
         >
           {offerManager && (
             <Button
-              kind={assignNow ? "primary" : ""}
+              kind={assignNow && !hasRm ? "primary" : ""}
               onClick={() => dispatch([m])}
             >
               {route ? "เปลี่ยนหัวหน้า RM" : "ส่งให้หัวหน้า RM"}
@@ -174,7 +169,7 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
           {manage && (!offerManager || hasRm) && (
             <Button
               icon={UserRoundCog}
-              kind={assignNow && !offerManager ? "primary" : ""}
+              kind={assignNow ? "primary" : ""}
               onClick={help ? help.open : () => assign([m])}
             >
               {help?.label ??
@@ -306,7 +301,12 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
                 detail={
                   m.paused
                     ? "ตรวจประวัติกับหัวหน้าทีมก่อนติดต่อ"
-                    : [followUp, contact].filter(Boolean).join(" · ")
+                    : [
+                        d.context.role === "R" && !notified ? action : followUp,
+                        contact,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
                 }
               >
                 {!m.paused && (

@@ -48,6 +48,7 @@ export const eventSelect = (d: OfficeData): Field => ({
 });
 function callAssignmentTime(row: Invite, nextOwner: string, requested: string) {
   if (requested) return dateTime(requested) + " น.";
+  if (row.status === "unscheduled") return "ติดตามต่อ · ยังไม่ได้นัด";
   const appointment =
     row.status === "later" && row.due ? dateTime(row.due) + " น." : "";
   if (row.owner === nextOwner && row.status !== "review") {
@@ -67,7 +68,9 @@ export function useActions() {
     edit({
       ...opts,
       save: async (v) => {
-        const r = await run(action, { ...v, ...fixed });
+        const payload = { ...v, ...fixed };
+        if (action === "need.create" && !payload.callback) delete payload.due;
+        const r = await run(action, payload);
         if (r) done?.(r.id);
         return r;
       },
@@ -327,8 +330,20 @@ export function useActions() {
       });
       return;
     }
-    const fromRoot =
-      !!d.cohort.operationsOwner && !cover && people.every((m) => !m.owner);
+    // A revoked RM also leaves an empty owner. A dispatch to the current
+    // supervisor and event-only work don't count as a primary assignment.
+    const handoffs = new Map(people.map((m) => [m.id, m.rmHandoff?.manager]));
+    const firstAssignment =
+      !cover &&
+      d.context.pages.includes("history") &&
+      people.every((m) => !m.owner && !m.coverage) &&
+      !d.history.some(
+        (entry) =>
+          handoffs.has(entry.person) &&
+          entry.type === "assignment" &&
+          !entry.event &&
+          (!entry.owner || entry.owner !== handoffs.get(entry.person)),
+      );
     simple(
       cover ? "member.cover" : "member.assign",
       {
@@ -339,7 +354,7 @@ export function useActions() {
             : "มอบหมายผู้ดูแลหลัก",
         initial: {
           ...(owners.length === 1 && !cover ? { owner: owners[0].id } : {}),
-          ...(fromRoot ? { reason: "รับช่วงดูแลจาก Root พร้อมงานและนัดที่ค้าง" } : {}),
+          ...(firstAssignment ? { reason: "มอบหมายผู้ดูแลครั้งแรกในรุ่นนี้" } : {}),
         },
         note: (
           <>
@@ -519,7 +534,7 @@ export function useActions() {
             type: "time",
             label: "ถึงเวลาติดตาม (ไทย)",
             optional: true,
-            hint: "เว้นว่างเพื่อคงนัดเดิม คนที่ยังไม่มีนัดจะเข้าคิวทันที",
+            hint: "เว้นว่างเพื่อคงนัดเดิม คนที่ติดต่อแล้วแต่ยังไม่ได้นัดจะอยู่ในคิวเดิม",
           },
         ],
         review: (v) => (
@@ -559,6 +574,7 @@ export function useActions() {
     member = false,
     event?: string,
     origin?: string,
+    fromMessage?: string,
   ) => {
     const fields: Field[] = [
       ...(!person && !member ? [personSelect(d)] : []),
@@ -610,12 +626,21 @@ export function useActions() {
           priority: "normal",
           category: "programme",
           event: event ?? "",
+          ...(fromMessage && {
+            subject: Array.from(fromMessage.trim().split("\n")[0])
+              .slice(0, 80)
+              .join(""),
+            text: fromMessage,
+          }),
         },
-        note: origin
-          ? "เชื่อมกับข้อความที่เลือก เฉพาะรายละเอียดที่กรอกจะเข้าเคส"
-          : person
-            ? "สมาชิก · " + personName(d, person)
-            : undefined,
+        note: [
+          person && "สมาชิก · " + personName(d, person),
+          origin && "เชื่อมกับข้อความที่เลือก",
+          !member &&
+            "ใช้เมื่อจำเป็นต้องมีเลขเคส สมาชิกจะได้รับแจ้งหัวข้อและรายละเอียดนี้เมื่อเปิดเคส",
+        ]
+          .filter(Boolean)
+          .join("\n"),
         submit: "เปิดเคส",
       },
       { ...(person ? { person } : {}), origin },
@@ -650,6 +675,7 @@ export function useActions() {
                 {
                   key: "due",
                   label: "นัดติดต่อกลับ (ถ้ามี)",
+                  when: (values: Data) => !!values.callback,
                   type: "time" as const,
                   optional: true,
                 },

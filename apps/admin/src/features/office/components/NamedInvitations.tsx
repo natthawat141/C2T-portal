@@ -190,46 +190,48 @@ function InvitationList({
   );
 }
 
-export function NamedInvitations() {
-  const { d, session, refreshQuietly, go } = useOffice();
+export function NamedInvitations({ direct = false }: { direct?: boolean }) {
+  const { d, q, session, refreshQuietly, go } = useOffice();
   const { cohort } = d;
   // The parent keys this dialog by account, grant and cohort. Snapshot refreshes
   // shouldn't reload the invitation queue or redirect a pending action.
   const [context] = useState(d.context);
   const course = "รุ่น " + cohort.number + " · " + cohort.label;
-  const [screen, show] = useState<Screen>();
+  const [selected, show] = useState<Screen>();
   const [name, rename] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const waiting = d.namedReviews?.length ?? 0;
+  const match =
+    direct &&
+    d.namedReviews?.find(
+      (item) => item.id === q.id && item.version === q.section,
+    );
+  const id = match ? match.id : undefined;
+  const version = match ? match.version : undefined;
+  // The work item can be resolved or replaced while another reviewer has it open.
+  // Hide the contact details immediately when that version leaves the queue.
+  const finished =
+    selected?.page === "detail" &&
+    ["accepted", "revoked"].includes(selected.invite.status);
+  const stale = direct && !id && !finished;
+  const screen = stale ? undefined : selected;
   const invite = screen && "invite" in screen ? screen.invite : undefined;
-
-  const [waiting, setWaiting] = useState(0);
   useEffect(() => {
-    if (screen) return;
+    if (!id || !version) return;
     let active = true;
-    let last = 0;
-    let reading = false;
-    const count = async () => {
-      if (reading || Date.now() - last < 5000) return;
-      reading = true;
-      try {
-        const total = await api.namedReviewCount(context);
-        if (active) setWaiting(total.count);
-      } catch {
-        // Leave the manual queue available for retry.
-        if (active) setWaiting(0);
-      } finally {
-        reading = false;
-        last = Date.now();
-      }
-    };
-    count();
-    window.addEventListener("focus", count);
+    api.namedReview(context, id, version).then(
+      (row) => {
+        if (active) show({ page: "detail", invite: row });
+      },
+      () => {
+        if (active) setError("เปิดคำเชิญไม่ได้ กรุณาอัปเดตรายการรอตรวจ");
+      },
+    );
     return () => {
       active = false;
-      window.removeEventListener("focus", count);
     };
-  }, [context, screen]);
+  }, [context, id, version]);
 
   function navigate(to?: Screen) {
     setError("");
@@ -248,6 +250,8 @@ export function NamedInvitations() {
       else if (e.status === 422 && screen?.page === "create")
         setError("กรอกชื่อผู้รับเชิญ โดยไม่ใส่อีเมลหรือเบอร์โทรศัพท์");
       else setError(e.message);
+      if (e instanceof Problem && [403, 404, 409].includes(e.status))
+        refreshQuietly();
     } finally {
       setBusy(false);
     }
@@ -279,11 +283,16 @@ export function NamedInvitations() {
       refreshQuietly();
       return { page: "detail", invite: next };
     });
-  const close = () => navigate();
+  const close = () => {
+    if (direct) {
+      refreshQuietly();
+      go({ view: "work" }, true);
+    } else navigate();
+  };
 
   return (
     <>
-      {waiting > 0 && (
+      {!direct && waiting > 0 && (
         <Button
           aria-haspopup="dialog"
           onClick={() => {
@@ -294,17 +303,19 @@ export function NamedInvitations() {
           คำเชิญรอตรวจ {waiting}
         </Button>
       )}
-      <Button
-        kind="primary"
-        icon={UserPlus}
-        aria-haspopup="dialog"
-        onClick={() => navigate({ page: "create" })}
-      >
-        เชิญสมาชิก
-      </Button>
+      {!direct && (
+        <Button
+          kind="primary"
+          icon={UserPlus}
+          aria-haspopup="dialog"
+          onClick={() => navigate({ page: "create" })}
+        >
+          เชิญสมาชิก
+        </Button>
+      )}
       <Modal
-        title="เชิญสมาชิก"
-        opened={!!screen}
+        title={direct ? "ตรวจคำเชิญ" : "เชิญสมาชิก"}
+        opened={direct || !!screen}
         onClose={close}
         size={496}
         closeOnClickOutside={false}
@@ -317,7 +328,18 @@ export function NamedInvitations() {
             <Layers size={16} style={{ flexShrink: 0 }} aria-hidden />
             <Text size="sm">{course}</Text>
           </Group>
-          {error && (
+          {stale && (
+            <Text role="status">
+              คำเชิญนี้ไม่อยู่ในคิวรอตรวจแล้ว อาจได้รับการอนุมัติหรือยกเลิกแล้ว
+            </Text>
+          )}
+          {direct && !screen && !stale && !error && (
+            <Text role="status">กำลังตรวจสอบคำเชิญ…</Text>
+          )}
+          {direct && (stale || error) && (
+            <Button onClick={close}>กลับไปดูงานวันนี้</Button>
+          )}
+          {error && !stale && (
             <p className="error" role="alert">
               {error}
             </p>
@@ -468,21 +490,28 @@ export function NamedInvitations() {
                       <Button onClick={close}>เสร็จสิ้น</Button>
                     </>
                   )}
-                  {["expired", "revoked", "pending"].includes(
-                    invite.status,
-                  ) && (
-                    <Button
-                      kind="primary"
-                      disabled={busy}
-                      onClick={() => navigate({ page: "reissue", invite })}
-                    >
-                      ออกลิงก์ใหม่
-                    </Button>
-                  )}
+                  {!direct &&
+                    ["expired", "revoked", "pending"].includes(
+                      invite.status,
+                    ) && (
+                      <Button
+                        kind="primary"
+                        disabled={busy}
+                        onClick={() => navigate({ page: "reissue", invite })}
+                      >
+                        ออกลิงก์ใหม่
+                      </Button>
+                    )}
                   <Group gap="xs" justify="space-between">
-                    <Button kind="flat" onClick={list} disabled={busy}>
-                      คำเชิญในรุ่นนี้
-                    </Button>
+                    {direct ? (
+                      <Button kind="flat" onClick={close} disabled={busy}>
+                        กลับไปดูงานวันนี้
+                      </Button>
+                    ) : (
+                      <Button kind="flat" onClick={list} disabled={busy}>
+                        คำเชิญในรุ่นนี้
+                      </Button>
+                    )}
                     {["pending", "review"].includes(invite.status) && (
                       <Button
                         kind="flat"
@@ -522,13 +551,14 @@ export function NamedInvitations() {
                         kind="danger"
                         disabled={busy}
                         onClick={() =>
-                          execute(async () => ({
-                            page: "detail",
-                            invite: await api.revokeNamedInvite(
+                          execute(async () => {
+                            const next = await api.revokeNamedInvite(
                               context,
                               invite,
-                            ),
-                          }))
+                            );
+                            refreshQuietly();
+                            return { page: "detail", invite: next };
+                          })
                         }
                       >
                         ยืนยันยกเลิกคำเชิญ

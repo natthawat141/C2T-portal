@@ -98,6 +98,23 @@ export class InvitationsController {
   ) {
     return this.manage(req, cohort, grant, "", "waiting");
   }
+  @Get("cohorts/:cohort/named-invitations/:id/review/:version")
+  reviewNamed(
+    @Req() req: Request,
+    @Param("cohort") cohort: string,
+    @Headers("x-office-grant") grant: string,
+    @Param("id") id: string,
+    @Param("version") version: string,
+  ) {
+    return this.manage(
+      req,
+      cohort,
+      grant,
+      parse(z.uuid(), id),
+      "review",
+      parse(z.uuid(), version),
+    );
+  }
   @Post("cohorts/:cohort/named-invitations")
   createNamed(
     @Req() req: Request,
@@ -130,7 +147,9 @@ export class InvitationsController {
     cohort: string,
     grant: string,
     id: string,
-    action: "read" | "revoke" | "list" | "waiting" | { email: string },
+    action:
+      "read" | "revoke" | "list" | "waiting" | "review" | { email: string },
+    version?: string,
   ) {
     return this.db.$transaction(async (tx) => {
       if (action === "revoke" || typeof action === "object")
@@ -143,6 +162,8 @@ export class InvitationsController {
         identity,
       );
       const actor = chooseScope(session, cohort, grant);
+      if (action === "review")
+        return readNamed(tx, actor, false, { id, version: version ?? "" });
       if (action === "list" || action === "waiting")
         return readNamed(tx, actor, action === "waiting");
       return manageInvitation(tx, actor, id, this.mode, action);

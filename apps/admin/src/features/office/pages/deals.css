@@ -1,0 +1,26 @@
+.deal-next {
+  background: var(--field);
+  border-radius: var(--radius);
+}
+.deal-next[data-tone="warning"] {
+  background: var(--warning-soft);
+}
+.deal-next[data-tone="success"] {
+  background: var(--success-soft);
+}
+.deal-next h3 {
+  color: inherit;
+}
+.deal-brief {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 14px;
+  margin-block: 4px;
+}
+.deal-brief p,
+.deal-next p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.deal-discussion .activity-row:last-child {
+  padding-bottom: 0;
+}

@@ -50,7 +50,18 @@ await sandbox(
     const example = await root.get();
     assert((await ask(root, "C2T คืออะไร")).summary.includes("ฉบับตัวอย่าง"));
     assert.match((await ask(root, "C2T สร้างมาเพื่ออะไร")).summary, /เจ้าของธุรกิจ/);
-    for (const title of ["Root Admin", "RM Manager", "Business Development"])
+    for (const [query, name] of [
+      ["RM Lead", "หัวหน้า RM · ทั้งรุ่น"],
+      ["RM Manager", "หัวหน้า RM · เฉพาะทีม"],
+    ]) {
+      assert(
+        (await ask(root, query + " ทำอะไร")).summary.startsWith(name + " — "),
+      );
+    }
+    const supervisor = await ask(root, "หัวหน้า RM ทำอะไร");
+    assert.match(supervisor.summary, /หัวหน้า RM · ทั้งรุ่น/);
+    assert.match(supervisor.summary, /หัวหน้า RM · เฉพาะทีม/);
+    for (const title of ["Root Admin", "Business Development"])
       assert(
         (await ask(root, title + " ทำอะไร")).summary.startsWith(title + " — "),
       );

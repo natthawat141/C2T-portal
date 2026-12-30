@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { rmFollowUps, workAlerts, workItems } from "@c2t/types/office-work";
 import { address, sandbox } from "./sandbox.mjs";
+import { checkQueueCallback } from "./queue-callback.mjs";
 
 const output = ".local/qa/rm-followups";
 mkdirSync(output, { recursive: true });
@@ -27,7 +28,52 @@ function checkEligibility(d, { meeting, people }) {
       actions: d.context.actions.filter((a) => a !== key),
     },
   });
+  const saved = {
+    ...fixture,
+    ...changedInvite({ status: "unscheduled", due: "" }),
+  };
+  const queues = (data) =>
+    workItems(data, false).filter(
+      (item) => item.to.view === "queue" && item.to.event === meeting.id,
+    );
+  assert.deepEqual(
+    queues(saved).map((item) => [item.to.filter, item.priority]),
+    [["unscheduled", 1]],
+  );
+  assert(!workAlerts(saved).some((alert) => alert.to.view === "queue"));
+  const coveredByRoot = {
+    ...saved,
+    context: {
+      ...d.context,
+      role: "X",
+      grant: "",
+      actions: [...d.context.actions, "call.assign"],
+    },
+    cohort: { ...d.cohort, operationsOwner: "root" },
+    invites: [{ ...saved.invites[0], owner: "" }],
+  };
+  assert.deepEqual(
+    queues(coveredByRoot).map((q) => q.to.filter),
+    ["unscheduled"],
+  );
+  assert(
+    !queues({
+      ...coveredByRoot,
+      cohort: { ...d.cohort, operationsOwner: "" },
+    }).some((q) => q.to.filter === "unscheduled"),
+  );
+  for (const changes of [
+    { owner: "other" },
+    { attendance: "yes" },
+    { rsvp: "yes" },
+    { shadow: true },
+  ])
+    assert.deepEqual(
+      queues({ ...saved, invites: [{ ...saved.invites[0], ...changes }] }),
+      [],
+    );
   for (const change of [
+    changedInvite({ status: "unscheduled", due: "" }),
     changedInvite({ owner: "" }),
     changedInvite({ owner: "other" }),
     changedInvite({ shadow: true }),
@@ -327,6 +373,7 @@ await sandbox(async (role) => {
     await page.locator(".work-home").waitFor();
     assert.equal(await panel.count(), 0);
     assert.deepEqual(errors, []);
+    await checkQueueCallback(role, browser);
     console.log(
       "PASS · RM invitation scope, call and chat links, RSVP, ownership change, BD isolation and responsive Home",
     );

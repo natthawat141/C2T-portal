@@ -259,7 +259,7 @@ export type Invite = {
   event: string;
   person: string;
   rsvp: "yes" | "no" | "pending" | "waitlist" | "info";
-  status: "due" | "later" | "done" | "review" | "hold";
+  status: "due" | "later" | "unscheduled" | "done" | "review" | "hold";
   delivery: "sent" | "failed" | "pending" | "read";
   owner: string;
   assigned: string;
@@ -308,6 +308,7 @@ export type Timeline = {
   owner?: string;
 };
 export type CaseItem = {
+  source?: "chat" | "member" | "staff" | "reflection" | "split";
   clientRequestId?: string;
   emergencyUntil?: string;
   initiator?: string;
@@ -341,16 +342,19 @@ export type CaseItem = {
 };
 /** Internal RM/supervisor discussion. It is never part of a member or BD view. */
 export type HandoffReview = {
+  internalTitle?: string;
   waitingFor: "manager" | "rm" | "none";
   messages: {
     id: string;
     by: string;
     at: string;
     text: string;
+    file?: OfficeAttachment;
     action: "submit" | "ask" | "reply" | "finish";
   }[];
 };
 export type Need = {
+  followUp?: boolean;
   review?: HandoffReview;
   due?: string;
   recipient?: string;
@@ -573,7 +577,16 @@ export type OfficeKnowledge = {
   updatedBy?: string;
   sections: Record<KnowledgeSection, string>;
 };
+// Work queue only. Contact details are fetched on demand by the reviewer.
+export type NamedReview = {
+  id: string;
+  version: string;
+  name: string;
+  verifiedAt: string;
+};
+
 export type OfficeData = {
+  namedReviews?: NamedReview[];
   knowledge?: OfficeKnowledge;
   network?: NetworkData;
   team?: TeamData;

@@ -1,4 +1,5 @@
-import type { OfficeContext } from "@c2t/types/office";
+import { z } from "zod";
+import type { CaseItem, OfficeContext } from "@c2t/types/office";
 import { assignedTo, type Facts } from "./facts.js";
 export type CaseMeta = {
   type: string;
@@ -7,6 +8,7 @@ export type CaseMeta = {
   parent?: string;
   contact?: string;
   initiator?: string;
+  source?: "chat" | "member" | "staff";
   waiting?: "member" | "team" | "staff";
   offered?: string;
   due?: string;
@@ -15,6 +17,18 @@ export type CaseMeta = {
   previous?: string;
   event?: string;
 };
+// Existing member requests use a UUID. Survey callbacks have a separate prefix.
+// Seeded or imported rows may have no evidence of who started the case.
+export function caseSource(
+  meta: CaseMeta,
+  request: string | null,
+): CaseItem["source"] {
+  if (meta.parent) return "split";
+  if (meta.source) return meta.source;
+  if (request?.startsWith("reflection:")) return "reflection";
+  if (z.uuid().safeParse(request).success) return "member";
+}
+
 export function caseAccess(
   a: OfficeContext,
   info: CaseMeta,

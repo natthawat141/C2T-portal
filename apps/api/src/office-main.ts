@@ -82,7 +82,7 @@ async function run() {
         (!req.is("application/json") &&
           !(
             req.method === "POST" &&
-            /^\/api\/v1\/office\/cohorts\/[^/]+\/(?:materials|media\/(?:chat|avatar))$/.test(
+            /^\/api\/v1\/office\/cohorts\/[^/]+\/(?:materials|media\/(?:chat|avatar|review))$/.test(
               req.path,
             ) &&
             req.is("application/octet-stream")

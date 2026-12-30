@@ -1,9 +1,11 @@
 import { Group, Stack } from "@mantine/core";
-import { MessageCircle, Reply, Send } from "lucide-react";
+import { LockKeyhole, MessageCircle, Reply, Send } from "lucide-react";
 import type { HandoffReview, Need } from "@c2t/types/office";
 import { byId, contactText, dateTime, useOffice } from "../lib/context";
 import { useActions } from "../lib/work";
 import { Avatar, Badge, Button } from "./Controls";
+import { teamHeading } from "../lib/teamHeading";
+import { ReviewImage } from "./ReviewImage";
 
 type Action = HandoffReview["messages"][number]["action"];
 const actionLabels = {
@@ -25,8 +27,37 @@ const messages = {
   finish: "ผลการพิจารณา",
 };
 
+function currentBrief(n: Need) {
+  return n.review?.messages
+    .slice()
+    .reverse()
+    .find((m) => m.action === "submit");
+}
+
+export function ReviewSummary({ need: n }: { need: Need }) {
+  const { can } = useOffice();
+  const brief = currentBrief(n);
+  if (!can("need.review") || !brief) return null;
+  return (
+    <Stack gap={7} className="deal-brief">
+      <Group justify="space-between" gap="xs">
+        <h3>สรุปจาก RM</h3>
+        <Group gap={5} c="var(--muted)">
+          <LockKeyhole size={13} />
+          <small>เฉพาะทีมดูแล</small>
+        </Group>
+      </Group>
+      <p className="preline">{brief.text}</p>
+      {brief.file && <ReviewImage file={brief.file} />}
+      <small>
+        {brief.by} · {dateTime(brief.at)}
+      </small>
+    </Stack>
+  );
+}
+
 export function DealReview({ need: n }: { need: Need }) {
-  const { d, can, go } = useOffice();
+  const { d, can, go, q } = useOffice();
   const { simple } = useActions();
   if (!can("need.review")) return null;
   const person = byId(d.people, n.person);
@@ -38,13 +69,24 @@ export function DealReview({ need: n }: { need: Need }) {
   const peer = !rm && d.team?.peers.find((p) => p.id === person?.owner);
   const review = n.review;
   const waiting = review?.waitingFor ?? "none";
-  if (!review && (!canAct || (rm && !isOwner))) return null;
+  const brief = currentBrief(n);
+  const thread =
+    review?.messages.filter((item) => item.id !== brief?.id).reverse() ?? [];
+  const showActions = canAct && (!rm || (isOwner && waiting !== "manager"));
+  const showWaiting =
+    waiting !== "none" &&
+    (q.view !== "needs" || !["pending", "contacted"].includes(n.status));
+  if (!thread.length && !showActions && !showWaiting) return null;
   const write = (action: Action) =>
     simple(
       "need.review",
       {
         title: actionLabels[action],
-        note: [person?.name, n.subject, "บันทึกนี้เห็นเฉพาะ RM และหัวหน้าที่ดูแลเรื่องนี้"]
+        note: [
+          person?.name,
+          teamHeading(n),
+          "บันทึกนี้เห็นเฉพาะ RM และหัวหน้าที่ดูแลเรื่องนี้",
+        ]
           .filter(Boolean)
           .join(" · "),
         fields: [{ ...contactText, label: prompts[action], max: 1200 }],
@@ -53,42 +95,44 @@ export function DealReview({ need: n }: { need: Need }) {
       { id: n.id, action },
     );
   return (
-    <Stack component="section" gap="sm" className="spaced last-contact">
-      <Group justify="space-between" gap="xs">
-        <h3>บันทึกระหว่าง RM กับหัวหน้าทีม</h3>
-        {waiting !== "none" && (
-          <Badge value="pending">
-            {waiting === "rm" ? "รอ RM ตอบ" : "รอหัวหน้าพิจารณา"}
-          </Badge>
-        )}
-      </Group>
-      <small>สมาชิกและ BD จะไม่เห็นบันทึกส่วนนี้</small>
-      {review && (
-        <div className="activity">
-          {review.messages
-            .slice()
-            .reverse()
-            .map((item) => (
-              <div key={item.id} className="activity-row">
-                <Avatar name={item.by} size={27} />
-                <div>
-                  <div className="activity-line">
-                    <strong>{item.by}</strong>
-                    <span>{messages[item.action]}</span>
-                    <time dateTime={item.at}>{dateTime(item.at)}</time>
-                  </div>
-                  <p className="preline">{item.text}</p>
+    <Stack component="section" gap="xs" className="spaced">
+      {(thread.length > 0 || showWaiting) && (
+        <Group justify="space-between" gap="xs">
+          <Group gap={6}>
+            <LockKeyhole size={14} />
+            <h3>คุยภายในทีมดูแล</h3>
+          </Group>
+          {showWaiting && (
+            <Badge value="pending">
+              {waiting === "rm" ? "รอ RM ตอบ" : "รอหัวหน้าพิจารณา"}
+            </Badge>
+          )}
+        </Group>
+      )}
+      {thread.length > 0 && (
+        <div className="activity deal-discussion">
+          {thread.map((item) => (
+            <div key={item.id} className="activity-row">
+              <Avatar name={item.by} size={27} />
+              <div>
+                <div className="activity-line">
+                  <strong>{item.by}</strong>
+                  <span>{messages[item.action]}</span>
+                  <time dateTime={item.at}>{dateTime(item.at)}</time>
                 </div>
+                <p className="preline">{item.text}</p>
+                {item.file && <ReviewImage file={item.file} />}
               </div>
-            ))}
+            </div>
+          ))}
         </div>
       )}
-      {canAct && (
+      {showActions && (
         <Group gap="xs">
-          {isOwner && waiting !== "manager" && (
+          {isOwner && (
             <Button
               icon={Send}
-              kind={waiting === "rm" ? "primary" : ""}
+              kind={waiting === "rm" || n.followUp ? "primary" : ""}
               onClick={() => write(waiting === "rm" ? "reply" : "submit")}
             >
               {waiting === "rm" ? actionLabels.reply : actionLabels.submit}

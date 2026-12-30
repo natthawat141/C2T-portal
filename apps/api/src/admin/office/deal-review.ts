@@ -1,4 +1,4 @@
-import type { HandoffReview, Need } from "@c2t/types/office";
+import type { HandoffReview, Need, OfficeAttachment } from "@c2t/types/office";
 import { check, fresh, now, uid, type Ctx, type Facts } from "./facts.js";
 import type { Input } from "./input.js";
 
@@ -18,6 +18,7 @@ export function reviewNeed(
   n: Need,
   rmGrantId: string | null,
   p: Input,
+  file?: OfficeAttachment,
 ) {
   const { a, f } = c;
   const previous = readReview(f, n.id);
@@ -43,9 +44,17 @@ export function reviewNeed(
     check(manager);
     fresh(previous && previous.waitingFor !== "none", "ไม่มีเรื่องรอพิจารณา");
   }
-  const text = p.text("text", 1200);
-  const message = { action, text, id: uid(), by: a.name, at: now() };
+  const text = p.text("text", action === "submit" ? 6000 : 1200);
+  const message = { action, text, id: uid(), by: a.name, at: now(), file };
+  // The internal title belongs to the review, never to the member's Need record.
+  const internalTitle =
+    action === "submit"
+      ? Array.from(text.split(/\r?\n/)[0]!.trim()).slice(0, 120).join("")
+      : previous?.internalTitle;
+  if (action === "submit" && n.followUp)
+    f.set<Need>("need", n.id, { ...n, followUp: false, due: undefined });
   f.set<HandoffReview>("needReview", n.id, {
+    internalTitle,
     waitingFor:
       action === "ask" ? "rm" : action === "finish" ? "none" : "manager",
     messages: [...(previous?.messages ?? []), message],

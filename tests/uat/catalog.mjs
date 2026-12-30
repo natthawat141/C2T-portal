@@ -11,8 +11,8 @@ export const actors = {
   director: "Programme Director",
   judge: "Evaluator",
   exec: "Executive Viewer",
-  lead: "RM Lead",
-  manager: "RM Manager",
+  lead: "หัวหน้า RM · ทั้งรุ่น",
+  manager: "หัวหน้า RM · เฉพาะทีม",
   rm: "RM พิมพ์ชนก",
   rm2: "RM ณัฐวุฒิ",
   service: "ศูนย์บริการ",
@@ -96,7 +96,7 @@ export function plan() {
       .map(([id, name]) => id + " = " + name)
       .join(" · "),
     "",
-    "รหัสสิทธิ์หลังบ้าน X Root, L หัวหน้า RM, H ผู้จัดการ RM, R RM, C ศูนย์บริการ, P ทีมหลักสูตร, D ผู้อำนวยการ, E ผู้ประเมิน, B BD, V ผู้บริหาร, S ผู้ดูแลระบบ, Y คู่ค้า และ M สมาชิก การมีสิทธิ์ขึ้นกับรุ่นและงานที่ได้รับ",
+    "รหัสสิทธิ์หลังบ้าน X Root, L หัวหน้า RM ทั้งรุ่น, H หัวหน้า RM เฉพาะทีม, R RM, C ศูนย์บริการ, P ทีมหลักสูตร, D ผู้อำนวยการ, E ผู้ประเมิน, B BD, V ผู้บริหาร, S ผู้ดูแลระบบ, Y คู่ค้า และ M สมาชิก การมีสิทธิ์ขึ้นกับรุ่นและงานที่ได้รับ",
     "",
   ];
   for (const [id, f] of flows) {

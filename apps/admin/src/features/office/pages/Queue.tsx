@@ -86,6 +86,7 @@ function sorted(rows: Invite[]) {
 }
 const filters = [
   ["due", "ต้องติดต่อ"],
+  ["unscheduled", "ยังไม่ได้นัด"],
   ["later", "นัดไว้ภายหลัง"],
   ["review", "รอหัวหน้าตรวจ"],
   ["hold", "พักการติดต่อ"],
@@ -164,6 +165,7 @@ export function Queue() {
     ? byId(filter === "assignable" ? rows : inv, q.id)
     : items[0];
 
+  const unscheduled = inv.filter((i) => matches(i, "unscheduled")).length;
   const answered = inv.filter((i) => i.rsvp !== "pending").length;
   const key = active?.id;
   const select = (id: string) => patch({ event, id, recordTab: undefined });
@@ -202,6 +204,7 @@ export function Queue() {
         value: inv.filter((i) => matches(i, "due")).length,
         filter: "due",
       },
+      { label: "ยังไม่ได้นัด", value: unscheduled, filter: "unscheduled" },
       {
         label: "นัดไว้ภายหลัง",
         value: inv.filter((i) => matches(i, "later")).length,
@@ -397,7 +400,7 @@ export function Queue() {
                         {person?.name ?? "สมาชิก"}
                         {draft(i) && <FilePenLine size={13} />}
                         <time>
-                          {i.attempts
+                          {i.attempts && i.due
                             ? time(i.due)
                             : person?.language.toUpperCase()}
                         </time>
@@ -430,6 +433,12 @@ export function Queue() {
               )}
             </div>
             <div className="queue-footer">
+              {unscheduled > 0 && (
+                <UnstyledButton onClick={() => choose("unscheduled")}>
+                  <CalendarClock size={14} />
+                  ยังไม่ได้นัด <b>{unscheduled}</b>
+                </UnstyledButton>
+              )}
               <UnstyledButton onClick={() => choose("later")}>
                 <Clock3 size={14} />
                 นัดภายหลัง <b>{inv.filter((i) => matches(i, "later")).length}</b>
@@ -525,6 +534,7 @@ function Contact({
   const calling = !!i.working?.mine;
   const occupied = !!i.working && !calling;
   const [error, setError] = useState("");
+  const [partialDate, setPartialDate] = useState(false);
   // A save can finish after the operator opens a different person or page.
   const stillViewing = useRef(true);
   useLayoutEffect(() => {
@@ -543,6 +553,7 @@ function Contact({
   });
   const { value: v } = draft;
   const update = (x: Partial<typeof v>) => {
+    if (x.outcome || (x.rsvp && x.rsvp !== "pending")) setPartialDate(false);
     draft.update(draft.saved ? x : { ...x, version: i.version });
     setError("");
     onDraft();
@@ -606,6 +617,24 @@ function Contact({
     return "งานนี้ไม่ได้อยู่ในคิวที่ต้องติดต่อตอนนี้";
   }
   const answeredCall = ["reached", "chat"].includes(v.outcome);
+  const schedule = () =>
+    simple(
+      "call.defer",
+      {
+        title: "ตั้งนัดติดตาม",
+        note: [m.name, meeting?.title, "ตั้งเวลาให้คิวเดิม โดยไม่เพิ่มจำนวนครั้งที่ติดต่อ"]
+          .filter(Boolean)
+          .join(" · "),
+        fields: [
+          { key: "next", type: "time", label: "วันและเวลาที่นัดไว้ (เวลาไทย)" },
+        ],
+        submit: "บันทึกนัด",
+      },
+      { person: m.id, event: i.event, version: i.version, scheduleOnly: true },
+      () => {
+        if (stillViewing.current) onNext();
+      },
+    );
   const needsNext =
     ["retry", "unavailable"].includes(v.outcome) ||
     (answeredCall && v.rsvp === "pending");
@@ -614,8 +643,8 @@ function Contact({
       setError("เลือกผลการติดต่อก่อนบันทึก");
       return;
     }
-    if (needsNext && !changed && !v.next && !v.review) {
-      setError("กำหนดเวลาติดตาม หรือส่งให้หัวหน้าตรวจ");
+    if (needsNext && !changed && !v.review && partialDate) {
+      setError("เลือกทั้งวันและเวลา หรือล้างวันนัดเพื่อเก็บไว้ตามต่อ");
       return;
     }
     if (
@@ -638,7 +667,17 @@ function Contact({
     );
     if (result) {
       draft.reset();
-      if (stillViewing.current) onNext();
+      if (!stillViewing.current) return;
+      if (
+        needsNext &&
+        !changed &&
+        !v.next &&
+        !v.review &&
+        q.filter &&
+        !["due", "late"].includes(q.filter)
+      ) {
+        patch({ id: undefined, filter: "due", recordTab: undefined }, true);
+      } else onNext();
     }
   }
   const profile = () => go({ view: "members", id: m.id });
@@ -661,9 +700,23 @@ function Contact({
             </div>
           </div>
           <div className="inline-actions">
+            {i.status === "unscheduled" &&
+              allowed &&
+              !calling &&
+              !draft.saved &&
+              can("call.defer") && (
+                <Button
+                  kind="primary"
+                  icon={CalendarClock}
+                  disabled={busy}
+                  onClick={schedule}
+                >
+                  ตั้งนัดติดตาม
+                </Button>
+              )}
             {m.contact && !m.contact.includes("@") && (allowed || calling) && (
               <Button
-                kind="primary"
+                kind={i.status === "unscheduled" && !calling ? "" : "primary"}
                 icon={calling ? PhoneOff : Phone}
                 disabled={busy}
                 onClick={() =>
@@ -746,7 +799,7 @@ function Contact({
           active={tab}
           onChange={setTab}
           tabs={[
-            { id: "call", label: "บันทึกผลโทร", icon: Phone },
+            { id: "call", label: "บันทึกผลติดต่อ", icon: Phone },
             chat && {
               id: "chat",
               label: "แชต",
@@ -998,20 +1051,31 @@ function Contact({
                           {needsNext && (
                             <div className="retry-row">
                               <AdminDate
+                                key={v.outcome}
                                 withTime
-                                label="โทรอีกครั้ง (เวลาไทย)"
+                                label="นัดติดตาม (ถ้ามี · เวลาไทย)"
+                                description={
+                                  v.review
+                                    ? undefined
+                                    : "เว้นว่างเพื่อเก็บไว้ในคิวยังไม่ได้นัด"
+                                }
+                                min={dateInput(future(0))}
+                                max={
+                                  meeting
+                                    ? dateInput(
+                                        new Date(
+                                          Date.parse(meeting.starts) - 60000,
+                                        ).toISOString(),
+                                      )
+                                    : undefined
+                                }
                                 value={dateInput(v.next)}
                                 disabled={v.review}
+                                onPartialChange={setPartialDate}
                                 onChange={(nextValue) =>
                                   update({ next: fromInput(nextValue) })
                                 }
                               />
-                              <Button
-                                disabled={v.review}
-                                onClick={() => update({ next: future(1) })}
-                              >
-                                อีก 1 ชม.
-                              </Button>
                               <Checkbox
                                 checked={v.review}
                                 label="ให้หัวหน้าตรวจ"

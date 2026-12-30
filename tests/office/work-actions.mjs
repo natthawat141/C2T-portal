@@ -34,18 +34,27 @@ await sandbox(async (role) => {
         await page.evaluate(
           () =>
             document.documentElement.scrollWidth <= innerWidth + 1 &&
-            [...document.querySelectorAll(".work-home, .work-focus")].every(
-              (el) => el.scrollWidth <= el.clientWidth + 1,
-            ),
+            [
+              ...document.querySelectorAll(
+                ".work-home, .work-focus, .work-direct, .work-sessions",
+              ),
+            ].every((el) => el.scrollWidth <= el.clientWidth + 1),
         ),
         as + " Home overflow at " + width,
       );
     };
-    const confirm = async (dialog, label) => {
-      await dialog
-        .locator('[data-tour-field="reason"] textarea:visible')
-        .fill("ตรวจการเข้าใช้และช่วยเหลือสมาชิกก่อนเริ่มเรียน");
+    const reason = (dialog) =>
+      dialog.locator('[data-tour-field="reason"] textarea:visible');
+    const confirm = async (dialog, label, first = false) => {
+      if (first) {
+        assert(await reason(dialog).isEditable());
+        assert.equal(
+          await reason(dialog).inputValue(),
+          "มอบหมายผู้ดูแลครั้งแรกในรุ่นนี้",
+        );
+      } else await reason(dialog).fill("ตรวจการเข้าใช้และช่วยเหลือสมาชิกก่อนเริ่มเรียน");
       await button(dialog, "ตรวจรายการ").click();
+      await button(dialog, label).waitFor();
       const review = await dialog.innerText();
       assert(review.includes(name) && review.includes(rm.ctx.name));
       await button(dialog, label).click();
@@ -111,9 +120,15 @@ await sandbox(async (role) => {
     await open("root", 390);
     const queues = home.getByRole("button", { name: /^ดูทุกคิว/ });
     await queues.click();
+    await home.locator('.work-expanded [data-tour-tab="0"]').waitFor();
     const all = await home.locator(".work-item").count();
     assert(all > 4);
     await home.locator('[data-tour-tab="0"]').click();
+    await home
+      .locator(".work-item:not(.priority-0)")
+      .first()
+      .waitFor({ state: "hidden" });
+    await home.locator(".work-item.priority-0").first().waitFor();
     assert.equal(await home.locator(".work-item:not(.priority-0)").count(), 0);
     assert(await home.locator(".work-item.priority-0").count());
     await button(home, "กลับหน้าสรุป").click();
@@ -123,7 +138,7 @@ await sandbox(async (role) => {
     const ownership = page.getByRole("dialog", { name: "มอบหมายผู้ดูแลหลัก" });
     await ownership.locator('[data-tour-field="owner"] input:visible').click();
     await page.getByRole("option", { name: rm.ctx.name }).click();
-    await confirm(ownership, "ยืนยันและแจ้งสมาชิก");
+    await confirm(ownership, "ยืนยันและแจ้งสมาชิก", true);
     await assign.waitFor({ state: "hidden" });
     assert(await home.isVisible());
     assert.equal(
@@ -135,6 +150,14 @@ await sandbox(async (role) => {
     assert.equal(await assign.count(), 0);
 
     await open("rm", 390);
+    const intro = home.locator(".work-direct").filter({ hasText: name });
+    await intro.getByText(name, { exact: true }).waitFor();
+    const row = await intro
+      .locator(".work-next")
+      .filter({ hasText: name })
+      .innerText();
+    assert(row.includes("handoff@example.test") && row.includes("ส่งอีเมล"));
+    assert.doesNotMatch(row, /โทร|สะดวก/);
     await home.locator(".rm-welcome").click();
     await page.waitForURL(
       ({ searchParams: q }) =>
@@ -191,6 +214,81 @@ await sandbox(async (role) => {
       }
     }
 
+    const privateMemo = "ทบทวนเอกสารก่อนคุยเรื่องส่งออก";
+    const { id: note } = await rm.cmd("need.create", {
+      person: id,
+      followUp: true,
+      text: privateMemo,
+    });
+    const subject = "ขอที่ปรึกษาโลจิสติกส์";
+    const { id: request } = await rm.cmd("need.create", {
+      person: id,
+      handoff: true,
+      text: subject + "\nต้องการคุยเรื่องค่าขนส่งทางเรือ",
+    });
+    await open("rm", 390);
+    const noteRow = home
+      .locator(".work-requests button")
+      .filter({ hasText: privateMemo });
+    await noteRow.first().waitFor();
+    assert.equal(await noteRow.count(), 1);
+    assert(!(await noteRow.innerText()).includes("นัด"));
+    await noteRow.click();
+    await page.waitForURL(
+      ({ searchParams: q }) =>
+        q.get("view") === "needs" && q.get("id") === note,
+    );
+    for (const [as, width] of [
+      ["root", 1440],
+      ["manager", 973],
+      ["lead", 320],
+    ]) {
+      await open(as, width);
+      const row = home
+        .locator(".work-requests button")
+        .filter({ hasText: subject });
+      await row.first().waitFor();
+      assert.equal(await row.count(), 1);
+      assert(!(await home.innerText()).includes(privateMemo));
+      const brief = await row.innerText();
+      assert(
+        brief.includes(name) &&
+          brief.includes(rm.ctx.name) &&
+          brief.includes("ค่าขนส่งทางเรือ"),
+      );
+      assert((await row.boundingBox()).y < 640);
+      const scheduled = await home.locator(".work-sessions").innerText();
+      for (const meeting of (await root.get()).meetings) {
+        if (meeting.state === "draft")
+          assert(!scheduled.includes(meeting.title));
+      }
+      assert(
+        scheduled.includes("Executive Roundtable") &&
+          scheduled.includes("Business Site Visit"),
+      );
+      if (as === "manager") {
+        await page.locator(".work-bell").click();
+        const alert = page.locator(".work-alert").filter({ hasText: subject });
+        await alert.first().waitFor();
+        assert.equal(await alert.count(), 1);
+        const text = await alert.innerText();
+        assert(text.includes(name) && text.includes(rm.ctx.name));
+        if (process.env.SHOT_DIR)
+          await page.screenshot({
+            path: process.env.SHOT_DIR + "/manager-alert.png",
+            animations: "disabled",
+          });
+        await alert.click();
+      } else await row.click();
+      await page.waitForURL(
+        ({ searchParams: q }) =>
+          q.get("view") === "needs" && q.get("id") === request,
+      );
+    }
+    console.log(
+      "PASS · RM private memo without a time, direct request to Root, team and cohort supervisors, published classes and activities",
+    );
+
     const bd = await role("bd");
     const next = (await bd.get()).deals
       .filter(
@@ -218,6 +316,14 @@ await sandbox(async (role) => {
       .getByRole("heading", { name: next.topic, exact: true })
       .first()
       .waitFor();
+    await root.cmd("grant.revoke", {
+      id: rm.ctx.grant,
+      reason: "ทดสอบมอบหมายใหม่หลังคืนสิทธิ์",
+    });
+    await page.goto(address + "?as=root&cohort=c1&view=members&id=" + id);
+    await button(page.locator(".member-onboarding"), "มอบหมาย RM").click();
+    await ownership.waitFor();
+    assert.equal(await reason(ownership).inputValue(), "");
     assert.deepEqual(errors, []);
     console.log(
       "PASS · Root handoff, RM access, manager and lead assignments, scoped BD action and narrow layouts",

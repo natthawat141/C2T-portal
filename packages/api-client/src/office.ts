@@ -261,6 +261,15 @@ export const api = {
     ),
   namedReviewCount: (c: OfficeContext) =>
     request<{ count: number }>(namedPath(c) + "/waiting", c.grant),
+  namedReview: (c: OfficeContext, id: string, version: string) =>
+    request<NamedInvite>(
+      namedPath(c) +
+        "/" +
+        encodeURIComponent(id) +
+        "/review/" +
+        encodeURIComponent(version),
+      c.grant,
+    ),
   namedInvites: (c: OfficeContext) =>
     request<NamedInvite[]>(namedPath(c), c.grant),
   createNamedInvite: (c: OfficeContext, name: string) =>
@@ -527,7 +536,7 @@ export function uploadOfficeMaterial(c: OfficeContext, file: File) {
 export function uploadOfficeMedia(
   c: OfficeContext,
   file: File,
-  purpose: "chat" | "avatar" = "chat",
+  purpose: "chat" | "avatar" | "review" = "chat",
   signal?: AbortSignal,
 ) {
   return uploadOfficeFile<{ uploadId: string }>(

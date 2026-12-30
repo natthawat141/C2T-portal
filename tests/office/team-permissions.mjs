@@ -42,13 +42,13 @@ await sandbox(async (role) => {
     await input(1).fill(position.toLowerCase() + "-west@example.test");
     await input(2).click();
     await option(/RM · ดูแลสมาชิก.*main/).waitFor();
-    assert.equal(await option(/RM Manager/).count(), 0);
+    assert.equal(await option(/หัวหน้า RM/).count(), 0);
     await page.keyboard.press("Escape");
     await click(dialog, "สร้างบัญชี");
     const user = await opened("staff");
     await click(page, "ขอสิทธิ์ทีม RM");
     assert.match(await input(0).inputValue(), new RegExp(name));
-    assert.match(await input(1).inputValue(), /RM Manager/);
+    assert.match(await input(1).inputValue(), /หัวหน้า RM/);
     if (position === "R") {
       await input(1).click();
       await option(/Relationship Manager/).click();
@@ -100,12 +100,43 @@ await sandbox(async (role) => {
       403,
     );
     await request("อนงค์ ตะวันตก", "R");
+    await page.goto(address + "?as=root&cohort=c1&view=permissions");
+    await click(page, "ขอสิทธิ์");
+    await input(1).click();
+    const supervisor = option(/หัวหน้า RM/);
+    await supervisor.first().waitFor();
+    assert.equal(await supervisor.count(), 1);
+    await supervisor.click();
+    await dialog.getByText("ทั้งรุ่น", { exact: true }).click();
+    await dialog.getByText(/ดูแลสมาชิกทั้งรุ่น/).waitFor();
+    assert.equal(
+      await dialog.locator('[data-tour-field="team"]:visible').count(),
+      0,
+    );
+    await shot("permissions-cohort");
+    await dialog.getByText("เฉพาะทีม", { exact: true }).click();
+    await dialog.locator('[data-tour-field="team"]:visible').waitFor();
+    await dialog.getByText(/ดูแลเฉพาะทีม/).waitFor();
+    await page.goto(
+      address + "?as=root&cohort=c1&view=permissions&tab=matrix&filter=L",
+    );
+    const matrix = page.locator(".matrix");
+    await matrix.getByText(/ดูแลสมาชิกทั้งรุ่น/).waitFor();
+    assert.equal(
+      await matrix
+        .locator("aside button")
+        .filter({ hasText: "หัวหน้า RM" })
+        .count(),
+      1,
+    );
+    await matrix.getByText("เฉพาะทีม", { exact: true }).click();
+    await matrix.getByText(/ดูแลเฉพาะทีม/).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(address + "?as=manager&cohort=c1&view=permissions");
     await click(page, "ขอสิทธิ์");
     await input(1).click();
     await option(/Relationship Manager/).waitFor();
-    assert.equal(await option(/RM Manager/).count(), 0);
+    assert.equal(await option(/หัวหน้า RM/).count(), 0);
     await page.keyboard.press("Escape");
     await input(2).click();
     await option(/ทีมหลัก/).waitFor();
@@ -113,7 +144,7 @@ await sandbox(async (role) => {
     await shot("permissions-mobile-manager");
     assert.deepEqual(errors, []);
     console.log(
-      "West RM Manager and RM requested from new accounts, independently approved and applied. Other team access denied.",
+      "One supervisor option with cohort and team scopes. Team assignments approved independently. Other team access denied.",
     );
   } catch (error) {
     await shot("permissions-issue");

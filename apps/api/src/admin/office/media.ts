@@ -5,7 +5,7 @@ export type StoredMedia = { file: OfficeAttachment; key: string };
 type PendingMedia = StoredMedia & {
   grant: string;
   owner: string;
-  purpose: "chat" | "avatar";
+  purpose: "chat" | "avatar" | "review";
   until: number;
 };
 const bucket = "pendingMedia";
@@ -15,6 +15,8 @@ export function canUpload(
   purpose: string,
 ): asserts purpose is PendingMedia["purpose"] {
   if (purpose === "avatar") check(actor.role !== "M" && actor.role !== "Y");
+  else if (purpose === "review")
+    check(actor.role === "R" && actor.actions.includes("need.review"));
   else
     check(
       purpose === "chat" &&

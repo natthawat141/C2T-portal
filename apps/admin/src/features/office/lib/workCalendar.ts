@@ -6,6 +6,7 @@ import {
   type RmFollowUpGroup,
 } from "@c2t/types/office-work";
 import { dateInput, type Query } from "./context";
+import { myNotes } from "./workBoard";
 
 export const calendarLabels = {
   task: "กำหนดส่ง",
@@ -45,6 +46,18 @@ export function calendarEntries(d: OfficeData, followUps: RmFollowUpGroup[]) {
         to: { view: "tasks", id: t.id },
       });
     }
+  }
+
+  for (const n of myNotes(d)) {
+    if (!n.due) continue;
+    const person = d.people.find((m) => m.id === n.person);
+    entries.push({
+      kind: "task",
+      title: "ติดตาม · " + person?.name,
+      detail: n.description.split(/\r?\n/)[0]?.slice(0, 120) || n.subject,
+      starts: n.due,
+      to: { view: "needs", id: n.id },
+    });
   }
 
   const team = d.team;

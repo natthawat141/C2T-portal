@@ -1,5 +1,7 @@
 import type { GrantRow, OfficeData } from "@c2t/types/office";
-import { Alert } from "@mantine/core";
+import { Alert, Stack } from "@mantine/core";
+import { SupervisorScope } from "../components/SupervisorScope";
+import { AdminSelect } from "@/components/ui/AdminSelect";
 import {
   byId,
   dateTime,
@@ -43,7 +45,7 @@ function approvalPath(d: OfficeData, user?: string) {
     );
     const reviewers = other.filter((a) => a.roles.includes("X"));
     if (!reviewers.length)
-      return "ยังไม่มี Root Admin คนอื่นอนุมัติคำขอนี้ได้ ให้ RM Lead หรือ Programme Admin เป็นผู้ขอ เพื่อให้คุณตรวจได้ แล้วให้ Tech Admin ลงสิทธิ์";
+      return "ยังไม่มี Root Admin คนอื่นอนุมัติคำขอนี้ได้ ให้หัวหน้า RM ที่ดูแลทั้งรุ่น หรือ Programme Admin เป็นผู้ขอ เพื่อให้คุณตรวจได้ แล้วให้ Tech Admin ลงสิทธิ์";
     if (
       !reviewers.some((r) =>
         other.some(
@@ -76,6 +78,15 @@ export function useGrantRequest() {
         (!rmTeam || x.role === "H" || x.role === "R") &&
         (d.context.role !== "H" || ["R", "C"].includes(x.role)),
     );
+    const chooseScope = ["H", "L"].every((code) =>
+      scopes.some((x) => x.role === code),
+    );
+    const roles = scopes
+      .filter((x) => !chooseScope || x.role !== "L")
+      .map((x) => ({
+        label: chooseScope && x.role === "H" ? "หัวหน้า RM" : x.title,
+        value: x.role,
+      }));
     const fields: Field[] = [
       {
         key: "user",
@@ -90,9 +101,25 @@ export function useGrantRequest() {
       {
         key: "role",
         label: "บทบาท",
-        type: "select",
-        dropdownPortal: true,
-        options: scopes.map((x) => ({ label: x.title, value: x.role })),
+        render: (v, set) => (
+          <Stack gap="xs">
+            <AdminSelect
+              label="บทบาท"
+              required
+              data={roles}
+              value={chooseScope && v.role === "L" ? "H" : String(v.role)}
+              onChange={(role) => set("role", role)}
+              searchable={roles.length > 6}
+              comboboxProps={{ withinPortal: true }}
+            />
+            {chooseScope && (v.role === "L" || v.role === "H") && (
+              <SupervisorScope
+                value={v.role}
+                change={(role) => set("role", role)}
+              />
+            )}
+          </Stack>
+        ),
       },
       {
         key: "scope",
@@ -157,14 +184,14 @@ export function useGrantRequest() {
           (rmTeam ? "ขอสิทธิ์ทีม RM · รุ่น " : "ขอสิทธิ์เจ้าหน้าที่ · รุ่น ") +
           d.cohort.number,
         note: rmTeam
-          ? "เลือก RM Manager เพื่อจัดสรรสมาชิก หรือ Relationship Manager เพื่อดูแลสมาชิกในทีมที่เลือก"
+          ? "เลือกหัวหน้า RM เพื่อจัดสรรสมาชิกในทีม หรือ Relationship Manager เพื่อดูแลสมาชิกในทีมที่เลือก"
           : undefined,
         fields,
         initial: {
           until: future(90 * 24),
           team: d.context.team || "main",
           language: "zh",
-          role: rmTeam ? "H" : "R",
+          role: rmTeam && scopes.some((x) => x.role === "H") ? "H" : "R",
           user,
           ...(previous
             ? {

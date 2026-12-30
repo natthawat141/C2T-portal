@@ -245,7 +245,6 @@ async function addPeople(c: Ctx, p: Input, newOnly = false) {
         language,
         company,
         importRow: index + 1,
-        hours: "09:00–17:00",
       });
       return {
         id,

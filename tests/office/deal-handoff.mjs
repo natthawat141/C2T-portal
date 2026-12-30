@@ -113,6 +113,7 @@ await sandbox(async (role) => {
   const invitation = await deal(bd);
   assert.equal(invitation.awaitingAcceptance, true);
   assert.equal(invitation.description, shared);
+  assert.equal(invitation.topic, shared);
   assert.equal(invitation.canJoinChat, false);
   assert.equal(includes(await bd.get(), summary), false);
   assert.equal(includes(await bd.get(), description), false);
@@ -365,12 +366,14 @@ await sandbox(async (role) => {
   await command(rm, "transfer", transfer, 403);
   await command(manager, "transfer", { ...transfer, confirmed: false }, 403);
   await command(manager, "transfer", { ...transfer, shared: "   " }, 400);
+  await command(manager, "transfer", { ...transfer, text: "" }, 400);
   const approvedSummary = "ขอราคาเฉพาะเส้นทางกรุงเทพฯ ไปพัทยา";
   await command(manager, "transfer", { ...transfer, shared: approvedSummary });
   assert.equal((await need(member)).shared, approvedSummary);
   const next = await deal(otherBD);
   assert.equal(next.owner, otherBD.id);
   assert.equal(next.description, approvedSummary);
+  assert.equal(next.topic, approvedSummary);
   assert(!includes(next, transfer.text));
   assert.equal(next.awaitingAcceptance, true);
   assert.equal(next.canJoinChat, false);
@@ -390,7 +393,8 @@ await sandbox(async (role) => {
     text: "ยืนยันก่อนปิดดีล",
     due,
   });
-  await command(rm, "more", { text: "ยืนยันปิดได้", due });
+  await command(rm, "more", { text: "ยืนยันปิดได้" });
+  assert.equal((await deal(otherBD)).due, "");
   assert.equal(await replied(otherBD, ticket), true);
   await command(otherBD, "work", {
     stage: "won",
@@ -445,6 +449,7 @@ async function browserHandoff(root, bd, manager, rm) {
   try {
     const page = await browser.newPage({
       locale: "th-TH",
+      timezoneId: "America/New_York",
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(12000);
@@ -507,10 +512,53 @@ async function browserHandoff(root, bd, manager, rm) {
     await choose(1, "โทรศัพท์");
     await dialog.getByRole("checkbox").check();
     await capture("assignment");
-    await submit("ยืนยันมอบหมาย", "สมาชิกยืนยันชื่อทางโทรศัพท์");
+    const reason = dialog.getByRole("textbox", { name: /เหตุผลที่มอบหมาย/ });
+    assert.equal(await reason.evaluate((e) => e.required), false);
+    const date = dialog.locator(".mantine-DateInput-input");
+    const time = dialog.locator('input[type="time"]');
+    await date.click();
+    await page.locator(".mantine-DateInput-day:not([disabled])").last().click();
+    await button("พรุ่งนี้", dialog).click();
+    const tomorrow = new Date(Date.now() + 31 * 3600000)
+      .toISOString()
+      .slice(0, 10);
+    const waitDay = (value) =>
+      page.waitForFunction(
+        (expected) =>
+          document.querySelector(".mantine-DateInput-input")?.value ===
+          expected,
+        value,
+      );
+    await waitDay(tomorrow);
+    assert.equal(await date.inputValue(), tomorrow);
+    await dialog.getByRole("button", { name: /เลือกเวลา ·/ }).click();
+    await button("14:00").waitFor();
+    await capture("time");
+    await button("14:00").click();
+    assert.equal(await time.inputValue(), "14:00");
+    await dialog.getByRole("button", { name: /เลือกเวลา ·/ }).click();
+    await page.getByRole("combobox", { name: "ชั่วโมง", exact: true }).click();
+    await page.getByRole("option", { name: "09", exact: true }).click();
+    await page.getByRole("combobox", { name: "นาที", exact: true }).click();
+    await page.getByRole("option", { name: "37", exact: true }).click();
+    await button("ใช้เวลานี้").click();
+    assert.equal(await time.inputValue(), "09:37");
+    await dialog.getByRole("button", { name: /ล้างวันและเวลา ·/ }).click();
+    assert.equal(await time.inputValue(), "");
+    await waitDay("");
+    assert.equal(await date.inputValue(), "");
+    await button("ยืนยันมอบหมาย", dialog).click();
+    await dialog.waitFor({ state: "hidden" });
     const current = async () =>
       (await root.get()).deals.find((t) => t.id === "c1-d0");
     assert.equal((await current()).owner, bd.id);
+    assert.equal((await current()).due, "");
+    await page.getByText("รอ BD รับเรื่อง", { exact: true }).first().waitFor();
+    await page.getByText("BD ยังไม่กดรับเรื่อง", { exact: true }).waitFor();
+    assert.equal(await page.getByText("ผู้รับที่ยืนยัน", { exact: true }).count(), 0);
+    await capture("waiting-small");
+    await page.setViewportSize({ width: 1200, height: 844 });
+    await capture("waiting");
 
     await open("bd", 360);
     assert(

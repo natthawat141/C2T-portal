@@ -252,6 +252,9 @@ export function assignableCalls(d: OfficeData) {
       i.working ||
       i.rsvp !== "pending" ||
       i.status === "hold" ||
+      (i.status === "unscheduled" &&
+        d.context.role === "X" &&
+        !!d.cohort.operationsOwner) ||
       i.status === "done"
     )
       continue;
@@ -456,7 +459,7 @@ export function handoffAlerts(d: OfficeData) {
             ? "กำหนด RM เพื่อตอบคำถาม"
             : last?.action === "reply"
               ? "RM ตอบคำถามแล้ว"
-              : "RM ขอให้พิจารณาส่งต่อ",
+              : "RM ขอให้ช่วย",
       detail: [last?.by, n.subject].filter(Boolean).join(" · "),
       to: { view: "needs", id: n.id },
     });
@@ -820,8 +823,9 @@ export function workItems(
         id: awaiting.length === 1 ? first.id : undefined,
       });
   }
+  const reviewing = new Set(reviews.map((n) => n.id));
   const pending = d.needs
-    .filter((n) => n.callback && n.status === "pending")
+    .filter((n) => n.callback && n.status === "pending" && !reviewing.has(n.id))
     .sort(
       (a, b) =>
         (a.due || "z").localeCompare(b.due || "z") || a.at.localeCompare(b.at),
@@ -1102,6 +1106,32 @@ export function workItems(
             "มอบหมายการโทร",
             { view: "queue", event, filter: "assignable" },
           );
+        const rootCare = d.context.role === "X" && !!d.cohort.operationsOwner;
+        if (can("call.log") && (d.context.grant || rootCare)) {
+          const saved = rows.filter(
+            (i) =>
+              i.status === "unscheduled" &&
+              !i.shadow &&
+              !i.attendance &&
+              (i.owner ? i.owner === d.context.grant : rootCare) &&
+              i.rsvp === "pending" &&
+              (!i.working || i.working.mine) &&
+              eligible.some((p) => p.id === i.person && !p.paused),
+          );
+          add(
+            1,
+            "รอตามคำตอบ · ยังไม่นัดเวลา",
+            detail,
+            saved.length,
+            "คน",
+            "เปิดรายชื่อ",
+            {
+              view: "queue",
+              event,
+              filter: "unscheduled",
+            },
+          );
+        }
         const due = rm
           ? (rmQueues.get(event) ?? []).map((row) => row.invite)
           : rows.filter(

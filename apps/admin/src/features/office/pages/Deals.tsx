@@ -28,7 +28,6 @@ import {
   label,
   when,
   dateTime,
-  future,
   contactText,
   reason,
   picks,
@@ -49,9 +48,11 @@ import {
   Tabs,
 } from "../components/Controls";
 import { List } from "../components/List";
-import { DealReview } from "../components/DealReview";
+import { teamHeading } from "../lib/teamHeading";
+import { DealReview, ReviewSummary } from "../components/DealReview";
 import { DealConversation } from "../components/DealConversation";
-import { DealTicket } from "../components/DealTicket";
+import { DealProgress, DealTicket } from "../components/DealTicket";
+import "./deals.css";
 
 function useJourneyFilter() {
   const { d, q } = useOffice();
@@ -68,6 +69,15 @@ function useJourneyFilter() {
     },
   ];
 }
+function requestStatus(n: Need) {
+  if (n.status !== "pending" && n.status !== "contacted")
+    return label(n.status);
+  if (n.followUp) return "รอติดตาม";
+  if (n.review?.waitingFor === "manager") return "รอหัวหน้าพิจารณา";
+  if (n.review?.waitingFor === "rm") return "รอ RM ตอบ";
+  return n.status === "pending" ? "รอติดต่อ" : label(n.status);
+}
+
 export function Needs() {
   const assignCallback = useAssignment();
   const focus = useJourneyFilter();
@@ -110,24 +120,15 @@ export function Needs() {
               id: "subject",
               name: "เรื่องที่ต้องดูแล",
               width: 230,
-              value: (n) => n.subject,
+              value: teamHeading,
               cell: (n) =>
-                reviews.has(n.id) ? (
+                n.due && n.status === "pending" ? (
                   <div>
-                    {n.subject}
-                    <div className="op-alert">
-                      {n.review?.waitingFor === "rm"
-                        ? "รอ RM ตอบ"
-                        : "รอหัวหน้าพิจารณา"}
-                    </div>
-                  </div>
-                ) : n.due && n.status === "pending" ? (
-                  <div>
-                    {n.subject && <span>{n.subject}</span>}
+                    <span>{teamHeading(n)}</span>
                     <div className="muted">นัด {dateTime(n.due)}</div>
                   </div>
                 ) : (
-                  n.subject
+                  teamHeading(n)
                 ),
             },
             {
@@ -140,13 +141,9 @@ export function Needs() {
             {
               id: "status",
               name: "สถานะ",
-              width: 128,
-              value: (n) => label(n.status),
-              cell: (n) => (
-                <Badge value={n.status}>
-                  {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
-                </Badge>
-              ),
+              width: 148,
+              value: requestStatus,
+              cell: (n) => <Badge value={n.status}>{requestStatus(n)}</Badge>,
             },
             {
               id: "source",
@@ -233,7 +230,10 @@ export function Needs() {
   const n = record,
     m = byId(d.people, n.person),
     linked = byId(d.deals, n.deal);
-  const canSend = can("need.refer") && hasBD && !m?.paused;
+  const canSend = can("need.refer") && hasBD && !m?.paused && !n.followUp;
+  const heading = teamHeading(n);
+  const closeLabel = n.followUp ? "ปิดการติดตาม" : "ปิดคำขอ";
+  const contactLabel = n.followUp ? "บันทึกผล" : "ลงผลการติดต่อ";
   const expired =
     (!linked || !!linked.owner) &&
     ["ready", "referred"].includes(n.status) &&
@@ -315,12 +315,12 @@ export function Needs() {
           status === "consent"
             ? "ขออนุญาตส่งต่อให้ BD"
             : status === "closed"
-              ? "ปิดคำขอ"
-              : "ลงผลการติดต่อ",
+              ? closeLabel
+              : contactLabel,
         note:
           status === "consent"
             ? "สมาชิกจะตรวจชื่อ ช่องทางติดต่อ หัวข้อ และสรุปด้านล่างก่อนเลือกอนุญาต ข้อมูลอื่นใน CRM จะไม่ถูกส่งต่อ"
-            : n.subject,
+            : heading,
         fields: [
           ...(status === "consent" ? [recipient] : []),
           {
@@ -357,10 +357,8 @@ export function Needs() {
     );
   return (
     <>
-      <Header back={{ ...q, id: undefined }} title={n.subject}>
-        <Badge value={n.status}>
-          {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
-        </Badge>
+      <Header back={{ ...q, id: undefined }} title={heading}>
+        <Badge value={n.status}>{requestStatus(n)}</Badge>
         {!m?.paused && expired && can("need.update") ? (
           <Button kind="primary" onClick={renew}>
             ขอต่ออายุการอนุญาต
@@ -381,7 +379,7 @@ export function Needs() {
         ) : (
           ["contacted", "pending"].includes(n.status) && (
             <Button kind="primary" onClick={() => update("consent")}>
-              ขออนุญาตส่งต่อ
+              ขอสมาชิกอนุญาตส่งให้ BD
             </Button>
           )
         )}
@@ -390,7 +388,7 @@ export function Needs() {
         <div className="detail-main">
           <div className="readable">
             <div className="section-head">
-              <h2 className="preline">{n.subject}</h2>
+              <h2 className="preline">{heading}</h2>
               <small>{dateTime(n.at)}</small>
             </div>
             {m && (
@@ -404,61 +402,80 @@ export function Needs() {
                 สมาชิกขอพักการติดต่อ รอสมาชิกอนุญาตให้ติดต่ออีกครั้งก่อนส่งต่อให้ BD
               </p>
             )}
-            {n.description && <p className="preline">{n.description}</p>}
+            {n.description && n.description !== heading && (
+              <p className="preline">{n.description}</p>
+            )}
+            <ReviewSummary need={n} />
             <DealReview need={n} />
-            <div className="spaced">
-              <DetailLine
-                name="ขอให้ทีมติดต่อกลับ"
-                value={n.callback ? "ใช่" : "ยังไม่ได้ระบุ"}
-              />
-              <DetailLine
-                name="อนุญาตให้ส่งต่อ"
-                value={
-                  expired
-                    ? "หมดอายุเมื่อ " + dateTime(n.until)
-                    : n.consent
-                      ? n.until
-                        ? "อนุญาตถึง " + dateTime(n.until)
-                        : [
-                            n.recipientName,
-                            n.via === "call"
-                              ? "โทรศัพท์"
-                              : n.via === "chat"
-                                ? "แชต"
-                                : "Portal",
-                            dateTime(n.confirmedAt),
-                          ].join(" · ")
-                      : "ยังไม่ได้รับอนุญาต"
-                }
-              />
-              {n.due && <DetailLine name="นัดติดต่อกลับ" value={dateTime(n.due)} />}
-              <DetailLine name="ข้อมูลที่ส่งให้ BD ได้" value={n.shared} />
-              {!hasBD &&
-                can("need.refer") &&
-                !n.deal &&
-                ["pending", "contacted", "consent", "ready"].includes(
-                  n.status,
-                ) && (
-                  <p className="inline-warning">
-                    รุ่นนี้ยังไม่มี BD ให้ Root เพิ่มบัญชี BD ในรุ่นนี้ก่อนส่งต่อ
-                    ระหว่างนี้บันทึกผลติดต่อได้ตามปกติ
-                    {can("staff.create") && (
-                      <Button onClick={() => go({ view: "staff" })}>
-                        เปิดบัญชีเจ้าหน้าที่
-                      </Button>
-                    )}
-                  </p>
+            {n.followUp ? (
+              n.due && <DetailLine name="นัดติดตาม" value={dateTime(n.due)} />
+            ) : (
+              <div className="spaced">
+                {(n.callback || !n.review) && (
+                  <DetailLine
+                    name="ขอให้ทีมติดต่อกลับ"
+                    value={n.callback ? "ใช่" : "ยังไม่ได้ระบุ"}
+                  />
                 )}
-              {canSend &&
-                can("need.update") &&
-                !n.deal &&
-                ["ready", "consent"].includes(n.status) && (
-                  <Button onClick={() => update("consent")}>
-                    ขออนุญาตใหม่เมื่อเปลี่ยนผู้รับ
-                  </Button>
+
+                <DetailLine
+                  name="การส่งต่อให้ BD"
+                  value={
+                    expired
+                      ? "หมดอายุเมื่อ " + dateTime(n.until)
+                      : n.consent
+                        ? n.until
+                          ? "อนุญาตถึง " + dateTime(n.until)
+                          : [
+                              n.recipientName,
+                              n.via === "call"
+                                ? "โทรศัพท์"
+                                : n.via === "chat"
+                                  ? "แชต"
+                                  : "Portal",
+                              dateTime(n.confirmedAt),
+                            ].join(" · ")
+                        : n.status === "consent"
+                          ? "รอสมาชิกยืนยัน"
+                          : "ยังไม่ได้รับอนุญาต"
+                  }
+                />
+                {n.due && (
+                  <DetailLine name="นัดติดต่อกลับ" value={dateTime(n.due)} />
                 )}
-              {linked && <DetailLine name="ผลจาก BD" value={linked.next} />}
-            </div>
+                {n.shared && (
+                  <DetailLine
+                    name={n.consent ? "ข้อมูลที่ส่งให้ BD ได้" : "สรุปที่ขออนุญาต"}
+                    value={n.shared}
+                  />
+                )}
+                {!hasBD &&
+                  can("need.refer") &&
+                  !n.deal &&
+                  ["pending", "contacted", "consent", "ready"].includes(
+                    n.status,
+                  ) && (
+                    <p className="inline-warning">
+                      รุ่นนี้ยังไม่มี BD ให้ Root เพิ่มบัญชี BD ในรุ่นนี้ก่อนส่งต่อ
+                      ระหว่างนี้บันทึกผลติดต่อได้ตามปกติ
+                      {can("staff.create") && (
+                        <Button onClick={() => go({ view: "staff" })}>
+                          เปิดบัญชีเจ้าหน้าที่
+                        </Button>
+                      )}
+                    </p>
+                  )}
+                {canSend &&
+                  can("need.update") &&
+                  !n.deal &&
+                  ["ready", "consent"].includes(n.status) && (
+                    <Button onClick={() => update("consent")}>
+                      ขออนุญาตใหม่เมื่อเปลี่ยนผู้รับ
+                    </Button>
+                  )}
+                {linked && <DetailLine name="ผลจาก BD" value={linked.next} />}
+              </div>
+            )}
             {!n.deal && n.status !== "closed" && (
               <div className="inline-actions spaced">
                 {n.status === "pending" &&
@@ -482,11 +499,13 @@ export function Needs() {
                       มอบหมายให้ติดต่อกลับ
                     </Button>
                   ))}
-                {!manager && n.status === "pending" && (
-                  <Button onClick={() => update("contacted")}>
-                    ลงผลการติดต่อ
-                  </Button>
-                )}
+                {!manager &&
+                  (n.status === "pending" ||
+                    (n.followUp && n.status === "contacted")) && (
+                    <Button onClick={() => update("contacted")}>
+                      {contactLabel}
+                    </Button>
+                  )}
                 {canSend &&
                   ["pending", "contacted", "consent"].includes(n.status) && (
                     <Button onClick={recordApproval}>
@@ -494,7 +513,7 @@ export function Needs() {
                     </Button>
                   )}
                 {!manager && (
-                  <Button onClick={() => update("closed")}>ปิดคำขอ</Button>
+                  <Button onClick={() => update("closed")}>{closeLabel}</Button>
                 )}
               </div>
             )}
@@ -512,13 +531,11 @@ export function Needs() {
         </div>
         <aside className="inspector">
           <section>
-            <h3>ผู้ขอรับบริการ</h3>
-            <Name size={34} value={m?.name ?? "—"} secondary={m?.company} />
+            <h3>ติดต่อสมาชิก</h3>
             <DetailLine
-              name="ติดต่อ"
+              name="ช่องทาง"
               value={m?.paused ? "พักการติดต่อ" : m?.contact}
             />
-            <DetailLine name="RM" value={m?.assigned} />
             <DetailLine
               name="เจ้าของคำขอ"
               value={
@@ -526,37 +543,40 @@ export function Needs() {
                 (d.cohort.operationsOwner ? "Root ผู้ดูแลรุ่น" : "รอมอบหมาย")
               }
             />
-            {can("need.reassign") && !n.deal && n.status !== "closed" && (
-              <Button
-                kind="flat"
-                onClick={() =>
-                  nextOwners.length
-                    ? simple(
-                        "need.reassign",
-                        {
-                          title: "เปลี่ยนเจ้าของคำขอ",
-                          fields: [
-                            {
-                              key: "owner",
-                              label: "ส่งให้",
-                              type: "select",
-                              options: nextOwners.map((s) => ({
-                                value: s.id,
-                                label: s.name,
-                              })),
-                            },
-                            reason,
-                          ],
-                          submit: "ยืนยันมอบหมาย",
-                        },
-                        { id: n.id },
-                      )
-                    : go({ view: "members", id: n.person })
-                }
-              >
-                {nextOwners.length ? "เปลี่ยนผู้รับผิดชอบ" : "จัดผู้รับเวรที่หน้าสมาชิก"}
-              </Button>
-            )}
+            {can("need.reassign") &&
+              !n.followUp &&
+              !n.deal &&
+              n.status !== "closed" && (
+                <Button
+                  kind="flat"
+                  onClick={() =>
+                    nextOwners.length
+                      ? simple(
+                          "need.reassign",
+                          {
+                            title: "เปลี่ยนเจ้าของคำขอ",
+                            fields: [
+                              {
+                                key: "owner",
+                                label: "ส่งให้",
+                                type: "select",
+                                options: nextOwners.map((s) => ({
+                                  value: s.id,
+                                  label: s.name,
+                                })),
+                              },
+                              reason,
+                            ],
+                            submit: "ยืนยันมอบหมาย",
+                          },
+                          { id: n.id },
+                        )
+                      : go({ view: "members", id: n.person })
+                  }
+                >
+                  {nextOwners.length ? "เปลี่ยนผู้รับผิดชอบ" : "จัดผู้รับเวรที่หน้าสมาชิก"}
+                </Button>
+              )}
             <Button onClick={() => go({ view: "members", id: n.person })}>
               เปิดข้อมูลสมาชิก
             </Button>
@@ -835,9 +855,12 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     open && !!t.owner && t.stage !== "returned" && can("deal.work");
   const due: Field = {
     key: "due",
-    label: "กำหนดติดตาม (เวลาไทย)",
+    label: "กำหนดติดตาม (ถ้ามี · เวลาไทย)",
+    optional: true,
     type: "time",
   };
+  const appointment =
+    t.due && Date.parse(t.due) > Date.parse(d.now) ? t.due : "";
   function action(next: string) {
     const more = next === "more";
     const end = ["won", "lost"].includes(next);
@@ -915,7 +938,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         title,
         note: t.topic,
         initial: {
-          due: t.due && Date.parse(t.due) > Date.now() ? t.due : future(24),
+          due: appointment,
           stage: next === "progress" ? t.stage : next,
           ...(next === "progress" ? { brief: t.brief, value: t.value } : {}),
         },
@@ -940,6 +963,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     );
   }
   function transfer() {
+    const reassignment = !!t.owner || !!t.released;
     simple(
       "deal.transfer",
       {
@@ -969,19 +993,20 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             max: 1200,
           },
           ...permissionFields,
-          { ...contactText, label: "เหตุผลที่มอบหมาย (บันทึกภายในทีมดูแล)", max: 900 },
           {
-            ...due,
-            optional: true,
-            hint: t.due
-              ? "เว้นว่างเพื่อคงนัดเดิม · " + dateTime(t.due)
-              : "ระบุเมื่อได้นัดหมายกับสมาชิกแล้ว",
+            ...contactText,
+            label: reassignment
+              ? "เหตุผลที่เปลี่ยน BD (เฉพาะทีมดูแล)"
+              : "เหตุผลที่มอบหมาย (ถ้ามี · เฉพาะทีมดูแล)",
+            optional: !reassignment,
+            max: 900,
           },
+          { ...due, hint: "ระบุเฉพาะเมื่อนัดกับสมาชิกแล้ว" },
         ],
-        initial: { shared: t.description },
+        initial: { shared: t.description, due: appointment },
         submit: "ยืนยันมอบหมาย",
       },
-      fixed,
+      { ...fixed, replaceAppointment: true },
     );
   }
   function external() {
@@ -1082,7 +1107,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         )}
         {canWork && (
           <Button
-            kind={canAccept ? "" : "primary"}
+            kind={t.awaitingAcceptance ? "" : "primary"}
             icon={Plus}
             onClick={() => action("progress")}
           >
@@ -1219,38 +1244,18 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             </div>
           </div>
         </div>
-        <aside className="inspector">
-          {!partner && (
+        {partner ? (
+          <aside className="inspector">
             <section>
-              <h3>ข้อมูลที่ได้รับอนุญาต</h3>
-              <Name value={t.name} size={31} />
-              <DetailLine name="ติดต่อ" value={t.contact || "ไม่ได้เปิดเผย"} />
-              {t.person && d.context.pages.includes("members") && (
-                <Button onClick={() => go({ view: "members", id: t.person })}>
-                  ดูสมาชิก
-                </Button>
+              <DetailLine name="แก้ไข" value={dateTime(t.updated)} />
+              {t.partnerUntil && (
+                <DetailLine name="คู่ค้าถึง" value={dateTime(t.partnerUntil)} />
               )}
             </section>
-          )}
-          <section>
-            {!partner && (
-              <>
-                <h3>การส่งต่อ</h3>
-                <DetailLine name="ผู้รับผิดชอบ" value={t.assigned || "รอมอบหมาย"} />
-                {t.assignedAt && (
-                  <DetailLine name="มอบหมาย" value={dateTime(t.assignedAt)} />
-                )}
-                {t.acceptedAt && (
-                  <DetailLine name="BD รับเรื่อง" value={dateTime(t.acceptedAt)} />
-                )}
-              </>
-            )}
-            <DetailLine name="แก้ไข" value={dateTime(t.updated)} />
-            {t.partnerUntil && (
-              <DetailLine name="คู่ค้าถึง" value={dateTime(t.partnerUntil)} />
-            )}
-          </section>
-        </aside>
+          </aside>
+        ) : (
+          <DealProgress deal={t} need={req} closed={closed} />
+        )}
       </div>
     </>
   );

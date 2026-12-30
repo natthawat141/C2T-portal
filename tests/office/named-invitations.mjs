@@ -128,9 +128,55 @@ await sandbox(async (role) => {
     await dialog.getByText(email, { exact: false }).first().waitFor();
     assert((await dialog.innerText()).replace(/[\s()-]/g, "").includes(phone));
     await shot(admin, "review");
-    await button(dialog, "อนุมัติเข้ารุ่น").click();
-    await dialog.getByText("อนุมัติเข้ารุ่นแล้ว", { exact: false }).first().waitFor();
-    await button(dialog, "เปิดทะเบียนและตรวจผู้ดูแล").click();
+    const programme = await role("programme");
+    const other = await role("root", "c2");
+    const row = (await root.get()).namedReviews.find(
+      (item) => item.name === name,
+    );
+    assert.deepEqual(Object.keys(row).sort(), [
+      "id",
+      "name",
+      "verifiedAt",
+      "version",
+    ]);
+    assert(
+      (await programme.get()).namedReviews.some((item) => item.id === row.id),
+    );
+    const selected = async (actor, version = row.version) =>
+      actor.client.get(
+        actor.path + "/named-invitations/" + row.id + "/review/" + version,
+        { headers: actor.headers },
+      );
+    assert.equal((await selected(programme)).status(), 200);
+    assert.equal((await selected(other)).status(), 409);
+    for (const key of ["rm", "manager", "lead", "bd"]) {
+      const actor = await role(key);
+      assert.equal((await selected(actor)).status(), 403);
+      assert.equal((await actor.get()).namedReviews, undefined);
+    }
+    await admin.goto(address + "?cohort=c1&view=work");
+    const summary = admin.getByRole("button", {
+      name: /ตรวจคำเชิญก่อนอนุมัติเข้ารุ่น/,
+    });
+    await summary.waitFor();
+    assert((await summary.innerText()).includes(name));
+    assert(!(await admin.locator("body").innerText()).includes(email));
+    await shot(admin, "work");
+    await summary.click();
+    const review = admin.getByRole("dialog", { name: "ตรวจคำเชิญ" });
+    await review.getByText(email, { exact: false }).first().waitFor();
+    const old = admin.url();
+    await button(review, "กลับไปดูงานวันนี้").click();
+    await admin.locator(".work-bell").click();
+    const notice = admin.locator(".work-alert").filter({ hasText: name });
+    await notice.waitFor();
+    assert(!(await notice.innerText()).includes(email));
+    await notice.click();
+    await review.getByText(email, { exact: false }).first().waitFor();
+    assert.equal(admin.url(), old);
+    await button(review, "อนุมัติเข้ารุ่น").click();
+    await review.getByText("อนุมัติเข้ารุ่นแล้ว", { exact: false }).first().waitFor();
+    await button(review, "เปิดทะเบียนและตรวจผู้ดูแล").click();
     const onboarding = admin.locator(".member-onboarding");
     await onboarding.getByText("ผู้เรียนยืนยันบัญชีแล้ว").waitFor();
     assert.equal(
@@ -139,6 +185,17 @@ await sandbox(async (role) => {
     );
     await shot(admin, "verified-handoff");
     assert.equal((await roster()).length, 1);
+    assert.equal((await selected(root)).status(), 409);
+    await admin.goto(old);
+    await review.getByText(/ไม่อยู่ในคิว/).waitFor();
+    assert(!(await review.innerText()).includes(email));
+    assert.equal(await button(review, "อนุมัติเข้ารุ่น").count(), 0);
+    await button(review, "กลับไปดูงานวันนี้").click();
+    await button(admin, "อัปเดตรายการ").waitFor();
+    assert.equal(await summary.count(), 0);
+    await admin.locator(".work-bell").click();
+    await admin.getByRole("dialog", { name: "แจ้งเตือนของฉัน" }).waitFor();
+    assert.equal(await notice.count(), 0);
 
     await learner.goto(memberOrigin + "/login?method=email");
     assert.equal((await login(learner)).status(), 201);
@@ -154,7 +211,7 @@ await sandbox(async (role) => {
     await shot(learner, "profile");
     assert.deepEqual(errors, []);
     console.log(
-      "OK · name-only invitation, learner email OTP, no access before review, staff approval, login and profile reload",
+      "OK · name-only invitation, learner email OTP, no access before review, scoped notifications, direct review, stale link and login",
     );
   } finally {
     await browser.close();

@@ -141,10 +141,24 @@ export async function readNamed(
   tx: Tx,
   actor: OfficeContext,
   countOnly: boolean,
+  selected?: { id: string; version: string },
 ) {
   authoriseInvitation(actor);
   allow(actor, "member.add");
   const scope = scopeOf(actor.cohort);
+  if (selected) {
+    const entry = (
+      await Facts.single(tx, scope, "invite", selected.id)
+    ).get<Entry>("invite", selected.id);
+    fresh(
+      entry &&
+        entry.cohort === actor.cohort &&
+        entry.version === selected.version &&
+        state(entry) === "review",
+      "คำเชิญนี้เปลี่ยนแปลงแล้ว กรุณาตรวจรายการรออนุมัติอีกครั้ง",
+    );
+    return present(entry);
+  }
   if (countOnly) {
     const [row] = portalDb()
       ? await tx.$queryRaw<

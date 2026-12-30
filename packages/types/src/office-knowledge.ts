@@ -28,11 +28,25 @@ export function courseProgress(d: OfficeData) {
   };
 }
 
+// One job, two scopes. Keep previous handbook headings searchable without
+// changing a single word in an already published edition.
+export const rmSupervisorTitle = {
+  H: "หัวหน้า RM · เฉพาะทีม",
+  L: "หัวหน้า RM · ทั้งรุ่น",
+};
+
 export function roleLine(text: string, title: string) {
-  return text
-    .split("\n")
-    .find(
+  const historical =
+    title === rmSupervisorTitle.L
+      ? "RM Lead"
+      : title === rmSupervisorTitle.H
+        ? "RM Manager"
+        : undefined;
+  const lines = text.split("\n");
+  const find = (heading: string) =>
+    lines.find(
       (line) =>
-        line.split(" — ")[0]?.trim().toLowerCase() === title.toLowerCase(),
+        line.split(" — ")[0]?.trim().toLowerCase() === heading.toLowerCase(),
     );
+  return find(title) ?? (historical && find(historical));
 }

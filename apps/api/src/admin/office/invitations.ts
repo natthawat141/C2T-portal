@@ -8,7 +8,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mask } from "../../access/otp.service.js";
 import type { VerifiedIdentity } from "../../access/identity-provider.js";
 import { profileOf, registration } from "../../member/profile.js";
-import type { OfficeContext, Person } from "@c2t/types/office";
+import type { NamedReview, OfficeContext, Person } from "@c2t/types/office";
 import type { Tx } from "../policy.js";
 import { allow, chooseScope, workSession } from "./access.js";
 import { check, extra, Facts, found, fresh, now } from "./facts.js";
@@ -89,6 +89,26 @@ function status(inv?: Invitation) {
 
 const invitationRole = (actor: OfficeContext) =>
   actor.role === "X" || actor.role === "P";
+
+// A claim is separate from the roster until approval. Never project the link,
+// OTP proof or claimed contact data into a dashboard response.
+export async function pendingNamedReviews(tx: Tx, actor: OfficeContext) {
+  if (
+    !invitationRole(actor) ||
+    !actor.pages.includes("members") ||
+    !actor.actions.includes("member.add") ||
+    !actor.actions.includes("member.review")
+  )
+    return;
+  return tx.$queryRaw<NamedReview[]>`
+    SELECT item AS id, body->>'version' AS version, body->>'name' AS name,
+           body->>'verifiedAt' AS "verifiedAt"
+    FROM "OfficeFact"
+    WHERE scope = ${namedInvitationScope(actor.cohort)} AND kind = 'invite'
+      AND body->>'claim' IS NOT NULL AND body->>'verifiedAt' IS NOT NULL
+      AND body->>'acceptedAt' IS NULL AND body->>'revoked' IS NULL
+    ORDER BY body->>'verifiedAt' ASC, item ASC`;
+}
 
 // A named invitation creates its enrollment on approval. Only that resulting
 // ID can link it to the roster. Never match people by name or contact.

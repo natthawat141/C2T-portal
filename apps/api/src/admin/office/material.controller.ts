@@ -134,6 +134,8 @@ export class MaterialController {
       return authorize(c);
     }, txOptions);
     const { file, bytes } = await readUpload(req, kind === "avatar");
+    if (kind === "review")
+      assert(file.mime.startsWith("image/"), "แนบรูป JPG, PNG หรือ WebP");
     const key = await putObject(bytes, file.mime);
     await this.db.$transaction(async (tx) => {
       await lockOfficeWrites(tx);

@@ -518,7 +518,10 @@ export async function rehearse({ url, rootEmail }) {
     rm = await login("rm@c2t.test", false, 390);
     await nav(root, "work");
     const handoff = root.locator(".work-focus");
-    await handoff.getByText("ส่งต่อจาก Root ให้ RM", { exact: false }).waitFor();
+    await handoff
+      .getByText("เลือก RM รับช่วงดูแลจาก Root", { exact: false })
+      .waitFor();
+    await B(handoff, "มอบหมาย RM").waitFor();
     await shot(root, "root-ready-to-delegate");
     await btn(handoff, "ดูทั้งหมด");
     await root.waitForURL(
@@ -528,13 +531,30 @@ export async function rehearse({ url, rootEmail }) {
     await root.getByLabel("เลือก มิน ทดสอบ", { exact: true }).click();
     await btn(root, "มอบหมายผู้ดูแล");
     assert((await input(root, 0).inputValue()).includes("ออม"));
-    assert((await input(root, 1).inputValue()).includes("Root"));
+    const reasonField = dlg(root).locator(
+      '[data-tour-field="reason"] textarea:visible',
+    );
+    assert(await reasonField.isEditable());
+    const firstReason = "มอบหมายผู้ดูแลครั้งแรกในรุ่นนี้";
+    assert.equal(await reasonField.inputValue(), firstReason);
     await ok(root, "ตรวจรายการ");
+    await dlg(root)
+      .getByText(/Root ดูแลอยู่.*→.*ออม RM/)
+      .first()
+      .waitFor();
+    await dlg(root).getByText(firstReason, { exact: true }).first().waitFor();
     await ok(root, "ยืนยันและแจ้งสมาชิก");
     await dlg(root).waitFor({ state: "hidden" });
-    await waitText(rm, "เปิดคำขอ");
-    assert((await show(rm)).includes(appointment));
-    await txt(rm, "เปิดคำขอ");
+    const callbacks = rm
+      .locator(".work-item")
+      .filter({ hasText: "สมาชิกขอให้ติดต่อกลับ" });
+    await waitText(callbacks, "เปิดคำขอ");
+    assert((await callbacks.innerText()).includes(appointment));
+    await txt(callbacks, "เปิดคำขอ");
+    await rm.waitForURL(
+      ({ searchParams: q }) =>
+        q.get("view") === "needs" && q.get("filter") === "callback",
+    );
     await waitText(rm, "หาผู้จัดจำหน่ายชา");
     await shot(rm, "rm-queue");
     await txt(rm, "หาผู้จัดจำหน่ายชา");
@@ -542,7 +562,7 @@ export async function rehearse({ url, rootEmail }) {
       .getByText(/รุ่นนี้ยังไม่มี BD/)
       .first()
       .waitFor();
-    assert.equal(await B(rm, "ขออนุญาตส่งต่อ").count(), 0);
+    assert.equal(await B(rm, "ขอสมาชิกอนุญาตส่งให้ BD").count(), 0);
     await shot(rm, "rm-no-bd");
     console.log(
       "RM receives both requests including original callback, with no BD available yet",
@@ -561,7 +581,7 @@ export async function rehearse({ url, rootEmail }) {
       await page.waitForURL((u) => u.searchParams.get("view") === "deals");
       await waitText(page, "ยังไม่มีดีลในขอบเขตนี้");
     }
-    await btn(rm, "ขออนุญาตส่งต่อ");
+    await btn(rm, "ขอสมาชิกอนุญาตส่งให้ BD");
     await input(rm, 0).click();
     await rm.getByRole("option", { name: "บีดี เอ" }).waitFor();
     await shot(rm, "two-bd");
@@ -683,6 +703,7 @@ export async function rehearse({ url, rootEmail }) {
     await txt(b, survey);
     await btn(b, "จัดการดีล");
     await txt(b, "ขอข้อมูลเพิ่มจาก RM");
+    assert.equal(await dlg(b).locator('input[type="time"]').inputValue(), "");
     await fill(b, 0, "ต้องการขนส่งไปเมืองใด");
     await ok(b, "ขอข้อมูลจาก RM");
     await dlg(b).waitFor({ state: "hidden" });
@@ -691,6 +712,7 @@ export async function rehearse({ url, rootEmail }) {
     await shot(rm, "rm-reply");
     await txt(rm, "BD ขอข้อมูลเพิ่ม");
     await btn(rm, "ตอบคำถาม BD");
+    assert.equal(await dlg(rm).locator('input[type="time"]').inputValue(), "");
     await fill(rm, 0, "ปลายทางเซี่ยงไฮ้");
     await ok(rm, "ตอบข้อมูลที่ BD ขอ");
     await dlg(rm).waitFor({ state: "hidden" });

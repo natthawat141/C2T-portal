@@ -10,7 +10,6 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { KnowledgeSection } from "@c2t/types/office";
 import type { EditorView } from "prosemirror-view";
 import { undo, redo } from "prosemirror-history";
 import "prosemirror-view/style/prosemirror.css";
@@ -18,6 +17,7 @@ import {
   createDocument,
   editParagraph,
   type ParagraphAction,
+  type DocumentSection,
 } from "../lib/knowledgeDocument";
 import { Actions, Button, IconButton } from "./Controls";
 
@@ -27,7 +27,7 @@ export function ChapterEditor({
   value,
   onChange,
 }: {
-  section: KnowledgeSection;
+  section: DocumentSection;
   role: string;
   value: string;
   onChange: (text: string) => void;
@@ -55,6 +55,7 @@ export function ChapterEditor({
       (index) => align(index),
     );
     editor.current = view;
+    if (section === "request" || section === "followUp") view.focus();
     let active = 0;
     function align(index: number) {
       const block = view.dom.children[index] as HTMLElement | undefined;

@@ -1,0 +1,13 @@
+.rm-brief .guide-editor {
+  margin-inline-start: 38px;
+}
+.rm-brief .guide-editor .ProseMirror {
+  min-height: 6rem;
+}
+.rm-brief .guide-editor .ProseMirror p:first-child:not([data-empty]) {
+  font-weight: 600;
+}
+.rm-brief .chapter-tools {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}

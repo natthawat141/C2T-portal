@@ -74,6 +74,7 @@ export function privateText(d: OfficeData, text: string) {
     note(row.detail) || includes(row.source);
   return (
     Object.values(d.knowledge?.sections ?? {}).some(note) ||
+    d.namedReviews?.some((invite) => includes(invite.name)) ||
     d.people.some(
       (p) =>
         [p.name, p.contact, p.student, p.code, p.company].some(includes) ||
@@ -101,7 +102,8 @@ export function privateText(d: OfficeData, text: string) {
         note(n.description) ||
         note(n.shared) ||
         note(n.subject) ||
-        n.review?.messages.some(message),
+        note(n.review?.internalTitle) ||
+        n.review?.messages.some((m) => message(m) || note(m.file?.name)),
     ) ||
     d.deals.some(
       (t) =>

@@ -2,7 +2,7 @@ import { canReadMeeting } from "./materials.js";
 import { canRemind, contactIndex } from "./event-outreach.js";
 import { sentByManager } from "./notifications.js";
 import { readKnowledge } from "./knowledge.js";
-import { projectInvitations } from "./invitations.js";
+import { pendingNamedReviews, projectInvitations } from "./invitations.js";
 import { readBrief } from "../deal-record.js";
 import { projectNetwork } from "./network.js";
 import { dealThreads } from "./deal-conversation.js";
@@ -51,7 +51,7 @@ import {
 import { academicWrite, matrix, catalogue } from "./access.js";
 import { courseIndex } from "./course-index.js";
 
-import { caseAccess, type CaseMeta } from "./case-access.js";
+import { caseAccess, caseSource, type CaseMeta } from "./case-access.js";
 import {
   awaitingAcceptance,
   canJoinDealChat,
@@ -514,6 +514,8 @@ export async function project(
       };
     });
   await projectInvitations(tx, data.context, data.people);
+  if (data.cohort.state !== "alumni")
+    data.namedReviews = await pendingNamedReviews(tx, data.context);
   const sessions = await tx.programmeSession.findMany({
     where: { cohortId: cohort },
     orderBy: { startsAt: "asc" },
@@ -634,6 +636,10 @@ export async function project(
           ? (people.get(t.enrollmentId)?.member.displayName ?? "")
           : "",
         initiator: canOpen ? info.initiator : undefined,
+        source:
+          canOpen && !memberRole
+            ? caseSource(info, t.clientRequestId)
+            : undefined,
         event: canOpen ? info.event : undefined,
         answered: canOpen && !memberRole && !!t.answer,
         ...(!memberRole
@@ -681,6 +687,7 @@ export async function project(
       .filter(
         (n) =>
           allowed.has(n.person) &&
+          (!n.followUp || (is("R") && n.owner === a.grant)) &&
           (!is("H") || !!n.deal || !!readReview(f, n.id)) &&
           (!memberRole || n.callback || n.consent || n.status === "consent"),
       )
@@ -697,8 +704,15 @@ export async function project(
             }
           : {
               ...n,
-              description: is("H") ? "" : n.description,
-              review: readReview(f, n.id),
+              description: n.followUp
+                ? (f.get<string>("rmMemo", n.id) ?? "")
+                : is("H")
+                  ? ""
+                  : n.description,
+              review:
+                is("X", "L", "H") || (is("R") && n.owner === a.grant)
+                  ? readReview(f, n.id)
+                  : undefined,
             },
       );
   const deals = await tx.businessDeal.findMany({

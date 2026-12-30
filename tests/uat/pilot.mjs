@@ -162,9 +162,12 @@ async function check(c, p) {
       assert(!(await shared.inputValue()).includes(route));
       await shared.fill(approvedSummary);
       await dialog.getByRole("checkbox").check();
-      await dialog.getByRole("textbox", { name: /เหตุผลที่มอบหมาย/ }).fill(reason);
+      const note = dialog.getByRole("textbox", { name: /เหตุผลที่มอบหมาย/ });
+      assert.equal(await note.evaluate((field) => field.required), false);
+      await note.fill(reason);
       await click(dialog, "ยืนยันมอบหมาย");
       await exact(p, "รอ BD รับเรื่อง").first().waitFor();
+      await exact(p, "BD ยังไม่กดรับเรื่อง").first().waitFor();
       return "ยืนยันในระบบจำลอง มอบหมายให้ BD แล้ว รอผู้รับดำเนินการ";
     }
     case "R28": {

@@ -53,7 +53,8 @@
   border-radius: 10px;
 }
 .work-latest.rm-introduction,
-.work-latest.rm-welcome {
+.work-sessions,
+.work-direct {
   margin-bottom: 16px;
 }
 .work-latest:hover {
@@ -264,6 +265,92 @@
 .work-metric strong {
   flex: none;
 }
+.work-sessions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 8px;
+}
+.work-sessions .work-next {
+  padding: 8px 10px;
+  min-width: 0;
+  border-radius: 9px;
+  background: var(--wash);
+}
+.work-sessions strong,
+.work-sessions .work-next > svg:first-child {
+  color: var(--success);
+}
+.work-sessions [data-lesson="true"] strong,
+.work-sessions [data-lesson="true"] > svg:first-child,
+.work-direct .work-next > svg:first-child {
+  color: var(--accent);
+}
+.work-sessions .work-next:hover,
+.work-direct .work-next:hover {
+  background: var(--accent-soft);
+}
+.work-direct {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.work-direct .work-tools {
+  margin: 0;
+}
+.work-direct h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.work-direct .work-next {
+  align-items: center;
+  font-size: 14px;
+  border-radius: 8px;
+  padding-inline: 6px;
+}
+.work-direct .work-next + .work-next {
+  border-top: 1px solid var(--line);
+}
+.work-direct .work-action {
+  flex: none;
+  font-size: 13px;
+}
+.work-direct .work-action svg {
+  margin: 0;
+  color: inherit;
+}
+.work-requests {
+  border-inline-start: 3px solid var(--warning);
+  background: var(--warning-soft);
+}
+.work-requests h3 {
+  color: var(--warning);
+}
+.work-requests[data-saved="true"] {
+  border-inline-start-color: var(--accent);
+  background: var(--paper);
+}
+.work-requests[data-saved="true"] h3 {
+  color: var(--accent);
+}
+.work-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.work-next .work-excerpt {
+  display: -webkit-box;
+}
+.work-focus[data-transfer="true"] {
+  background: var(--warning-soft);
+  border-color: var(--line);
+}
+.work-focus[data-transfer="true"] h3 span {
+  color: var(--warning);
+}
 @container today (max-width: 915px) {
   .work-grid {
     display: flex;
@@ -304,6 +391,18 @@
   .work-side {
     padding-inline: 14px;
     gap: 0;
+  }
+}
+@container queues (max-width: 420px) {
+  .work-direct .work-next {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .work-direct .work-next > span:first-of-type {
+    flex-basis: 85%;
+  }
+  .work-direct .work-action {
+    margin-left: auto;
   }
 }
 @container queues (max-width: 550px) {

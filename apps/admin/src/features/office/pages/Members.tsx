@@ -7,6 +7,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { SurveyHistory } from "./Surveys";
 import { useAssignment } from "../lib/assign";
 import { NamedInvitations } from "../components/NamedInvitations";
+import { useMemberRequests } from "../components/MemberRequests";
 import { MemberOverview } from "./MemberOverview";
 import {
   FileUp,
@@ -503,7 +504,7 @@ export function Members() {
                         (p) => p.status === "approved" && !p.owner,
                       ) && (
                         <Button
-                          kind="primary"
+                          kind={hasRM ? "" : "primary"}
                           icon={UserRoundCog}
                           onClick={() => dispatch(rows, clear)}
                         >
@@ -559,6 +560,7 @@ export function Members() {
   );
 }
 function MemberProfile({ person: m }: { person: Person }) {
+  const requests = useMemberRequests(m);
   const { d, can, q, go, patch } = useOffice();
   const { note, personActions, assign, createCase, need, approve } =
     useActions();
@@ -672,6 +674,9 @@ function MemberProfile({ person: m }: { person: Person }) {
           )}
           <div className="scroll-page" key={tab}>
             <div className="readable">
+              {requests && (tab === "overview" || tab === "needs") && (
+                <div style={{ marginBottom: 16 }}>{requests.actions()}</div>
+              )}
               {tab === "overview" && (
                 <MemberOverview key={m.id} person={m} select={set} />
               )}
@@ -777,7 +782,11 @@ function MemberProfile({ person: m }: { person: Person }) {
                       key={n.id}
                       onClick={() => go({ view: "needs", id: n.id })}
                     >
-                      <span>{n.subject}</span>
+                      <span>
+                        {n.review?.internalTitle ||
+                          (n.followUp && n.description.split("\n")[0]) ||
+                          n.subject}
+                      </span>
                       <Badge value={n.status} />
                     </UnstyledButton>
                   ))}

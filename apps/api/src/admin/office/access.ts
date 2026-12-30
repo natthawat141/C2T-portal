@@ -1,3 +1,4 @@
+import { rmSupervisorTitle } from "@c2t/types/office-knowledge";
 import { canPlan, workKinds } from "@c2t/types/office-plans";
 import type {
   OfficeRole,
@@ -75,7 +76,7 @@ export const policies: Record<OfficeRole, Policy> = {
     ].join(" "),
   ),
   L: definition(
-    "RM Lead",
+    rmSupervisorTitle.L,
     "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส ตรวจสรุปและส่งต่อ BD ตามที่สมาชิกอนุญาต",
     "work tasks queue members chats cases history needs deals network invitations schedule attendance notices alumni report permissions",
     [
@@ -90,7 +91,7 @@ export const policies: Record<OfficeRole, Policy> = {
     ].join(" "),
   ),
   H: definition(
-    "RM Manager",
+    rmSupervisorTitle.H,
     "ดูแลเฉพาะทีม ตรวจเรื่องที่ RM ส่งต่อและมอบให้ BD ตามคำอนุญาต รับช่วงก่อนเปิดแชตส่วนตัว",
     "work tasks queue members chats cases history needs deals invitations schedule notices report permissions",
     room +

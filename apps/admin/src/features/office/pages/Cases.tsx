@@ -330,6 +330,40 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
   const resolved = t.state === "resolved";
   const link = t.parent && byId(d.cases, t.parent);
   const owner = d.staff.find((s) => s.id === t.owner);
+  // Only a visible message in this user's projection can link back to a room.
+  const origin =
+    d.context.pages.includes("chats") &&
+    d.chat?.threads.find(
+      (thread) =>
+        thread.kind === "direct" &&
+        thread.person === t.person &&
+        !thread.restricted &&
+        thread.posts.some(
+          (post) =>
+            !post.hidden &&
+            post.links?.some(
+              (item) => item.page === "cases" && item.id === t.id,
+            ),
+        ),
+    );
+  const source = origin ? "chat" : t.source;
+  const initiator =
+    t.initiator ||
+    (source === "member" || source === "reflection"
+      ? t.personName
+      : "ไม่ระบุผู้เปิดเคส");
+  const from =
+    source === "chat"
+      ? "เปิดจากแชตสมาชิก"
+      : source === "member"
+        ? "สมาชิกแจ้งเอง"
+        : source === "staff"
+          ? "เจ้าหน้าที่เปิดให้"
+          : source === "reflection"
+            ? "สมาชิกขอให้ติดต่อกลับจากแบบประเมิน"
+            : source === "split"
+              ? "แยกจากเคสเดิม" + (link ? " · " + link.ref : "")
+              : "ไม่มีบันทึกที่มา";
   const close = () =>
     simple(
       resolved ? "case.reopen" : "case.close",
@@ -551,6 +585,28 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
                 </h2>
                 <small>{label(t.type)}</small>
               </div>
+              <div className="section-head">
+                <small>
+                  {from} · {dateTime(t.at)}
+                </small>
+                {origin && (
+                  <Button
+                    kind="quiet"
+                    icon={MessagesSquare}
+                    onClick={() =>
+                      go({
+                        view: "chats",
+                        tab: "direct",
+                        id: origin.id,
+                        from: "cases",
+                        owner: t.id,
+                      })
+                    }
+                  >
+                    กลับไปคุยในแชต
+                  </Button>
+                )}
+              </div>
               {t.emergencyUntil && (
                 <div className="case-route">
                   รับช่วงฉุกเฉินถึง {dateTime(t.emergencyUntil)} น.
@@ -587,10 +643,10 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
               />
               {msgMatch(t.description) && (
                 <div className="thread-note">
-                  <Avatar name={t.initiator || t.personName} size={30} />
+                  <Avatar name={initiator} size={30} />
                   <div>
                     <div className="activity-line">
-                      <strong>{t.initiator || t.personName}</strong>
+                      <strong>{initiator}</strong>
                       <time>{dateTime(t.at)}</time>
                     </div>
                     <p>{t.description}</p>
@@ -689,7 +745,7 @@ function Thread({ ticket: t }: { ticket: CaseItem }) {
         </div>
         <aside className="inspector">
           <section>
-            <h3>ผู้แจ้ง</h3>
+            <h3>สมาชิก</h3>
             <Name size={34} value={t.personName} secondary={person?.company} />
             {person && d.context.pages.includes("members") && (
               <Button

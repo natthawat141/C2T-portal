@@ -1,10 +1,11 @@
 import { getObject, objectKey, putObject } from "../../storage/objects.js";
 import { portalDb } from "../../database/postgres.js";
-import { type OfficeAttachment } from "@c2t/types/office";
-import { type Ctx, assert, check, found, uid } from "./facts.js";
+import { type OfficeAttachment, type Need } from "@c2t/types/office";
+import { type Ctx, assert, check, found, uid, getPerson } from "./facts.js";
 import { type CaseMeta, caseAccess } from "./case-access.js";
 import { chatStickerIds } from "@c2t/types/office-chat";
 import { Input } from "./input.js";
+import { readReview } from "./deal-review.js";
 import { takeMedia, type StoredMedia } from "./media.js";
 
 // Signal at the existing permission and validation boundary. The first pass
@@ -85,6 +86,16 @@ async function linkFile(
   return file;
 }
 
+export async function storeReviewImage(
+  c: Ctx,
+  needId: string,
+  uploadId: string,
+) {
+  const stored = takeMedia(c.f, c.a, "review", uploadId);
+  assert(stored.file.mime.startsWith("image/"), "แนบรูป JPG, PNG หรือ WebP");
+  return linkFile(c, "review." + needId, false, stored);
+}
+
 export async function storeChatMedia(
   c: Ctx,
   resource: string,
@@ -122,7 +133,16 @@ export async function readCaseFile(c: Ctx, id: string) {
       >`SELECT "caseId","public","fileName",mime,"objectKey" FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
-  if (row.caseId.startsWith("conversation.")) {
+  if (row.caseId.startsWith("review.")) {
+    const needId = row.caseId.slice("review.".length);
+    const need = found(c.f.get<Need>("need", needId));
+    const person = await getPerson(c, need.person);
+    check(
+      !!readReview(c.f, needId)?.messages.some((m) => m.file?.id === id) &&
+        (["X", "L", "H"].includes(c.a.role) ||
+          (c.a.role === "R" && c.a.grant === person.rmGrantId)),
+    );
+  } else if (row.caseId.startsWith("conversation.")) {
     const { checkConversationFile } = await import("./deal-conversation.js");
     await checkConversationFile(
       c,

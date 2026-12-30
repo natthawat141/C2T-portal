@@ -7,6 +7,8 @@ import { keymap } from "prosemirror-keymap";
 import type { KnowledgeSection } from "@c2t/types/office";
 import { chapters } from "@c2t/types/office-knowledge";
 
+export type DocumentSection = KnowledgeSection | "request" | "followUp";
+
 // A paragraph is one line in the shared plain-text contract. Formatting the
 // label with decorations keeps the role separator intact for Ask AI.
 const schema = new Schema({
@@ -31,7 +33,7 @@ function serialize(doc: Node) {
   return doc.textBetween(0, doc.content.size, "\n");
 }
 
-function labels(doc: Node, section: KnowledgeSection, role: string) {
+function labels(doc: Node, section: DocumentSection, role: string) {
   const marks: Decoration[] = [];
   doc.forEach((node, pos) => {
     const line = node.textContent;
@@ -100,7 +102,7 @@ export function editParagraph(action: ParagraphAction, at?: number): Command {
 export function createDocument(
   container: HTMLElement,
   text: string,
-  section: KnowledgeSection,
+  section: DocumentSection,
   role: string,
   onChange: (text: string) => void,
   onSelection: (index: number) => void,
@@ -127,7 +129,12 @@ export function createDocument(
     }),
     attributes: {
       role: "textbox",
-      "aria-label": chapters[section],
+      "aria-label":
+        section === "request"
+          ? "สรุปถึงหัวหน้า"
+          : section === "followUp"
+            ? "สิ่งที่ต้องตามต่อ"
+            : chapters[section],
       "aria-multiline": "true",
       spellcheck: "true",
     },
