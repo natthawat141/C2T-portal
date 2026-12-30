@@ -88,7 +88,7 @@ switch (cmd) {
   case "pilot": {
     const piloting = cmd === "pilot";
     const ids = piloting
-      ? ["Q03", "Q06", "Q07", "R14", "R15", "P19"]
+      ? ["Q03", "Q06", "Q07", "R14", "R15", "P19", "R30"]
       : cmd !== "supervise" || args.length
         ? args
         : remaining();

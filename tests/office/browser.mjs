@@ -103,6 +103,10 @@ await sandbox(async (role) => {
       .filter({ hasText: "ไม่พบหัวข้อที่ค้นหา" })
       .waitFor();
     await click(guide, "ล้างการค้นหา");
+    await topic.fill("กลุ่มย่อย");
+    await click(guide, "สร้างกลุ่มแชตและรับงานบนบอร์ด");
+    await guide.getByText(/ส่งผ่านเคสธุรกิจตามที่สมาชิกอนุญาต/).waitFor();
+    await click(guide, "ทุกบท");
     await topic.fill("มอบหมาย");
     await snap(root, "guide-search");
     await click(guide, "มอบหมายงานให้ RM และตรวจภาระงาน");
@@ -435,6 +439,7 @@ await sandbox(async (role) => {
     await click(client, "คู่มือการใช้งาน");
     await client.locator('[data-lesson="portal-calendar"]').waitFor();
     assert.equal(await client.locator('[data-lesson="assign"]').count(), 0);
+    assert.equal(await client.locator('[data-lesson="team"]').count(), 0);
     await snap(client, "guide-member-portal");
     await click(client, "ปิดคู่มือ");
     await click(client, "แชตกับ RM");

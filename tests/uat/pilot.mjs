@@ -8,6 +8,35 @@ const click = (page, name) =>
   page.getByRole("button", { name, exact: true }).click();
 const message = (page, text) => exact(page.getByRole("log"), text);
 
+const topic = "ที่ปรึกษาด้านโลจิสติกส์";
+const enquiry = "ต้องการขนส่งเส้นทางใด";
+const route = "เส้นทางกรุงเทพฯ ถึงเซี่ยงไฮ้ ขอเทียบต้นทุน";
+const reason = "UAT นัดผู้เชี่ยวชาญ";
+const approvedSummary = "ต้องการเทียบต้นทุนขนส่งจากกรุงเทพฯ ไปเซี่ยงไฮ้";
+const introduction = "แนะนำทีมให้คำปรึกษาด้านขนส่ง";
+async function logisticsCase(p) {
+  await p
+    .getByPlaceholder("ค้นหาเลขเคส ดีล หรือสมาชิก", { exact: true })
+    .fill(topic);
+  await p.getByRole("row").filter({ hasText: topic }).click();
+  await exact(p.locator(".last-contact"), topic).waitFor();
+  await p.locator(".last-contact").getByText("Alex Chen").first().waitFor();
+}
+async function respond(p, label, body) {
+  await click(p, label);
+  const dialog = p.getByRole("dialog");
+  await dialog.locator("textarea").fill(body);
+  await click(dialog, label);
+  await exact(p, body).first().waitFor();
+}
+async function openAlert(p, label) {
+  await p.locator("header.head .work-bell").click();
+  await p
+    .locator(".work-alert")
+    .filter({ hasText: topic })
+    .filter({ hasText: label })
+    .click();
+}
 async function check(c, p) {
   switch (c.id) {
     case "Q01":
@@ -98,12 +127,84 @@ async function check(c, p) {
       return "คำขอของ Wang Lei มาจากแบบสำรวจ ขอให้ติดต่อ ยังไม่อนุญาตให้ส่งต่อ";
     }
     case "R15": {
-      const search = p.getByPlaceholder("ค้นหาดีล", { exact: true });
+      const search = p.getByPlaceholder("ค้นหาเลขเคส ดีล หรือสมาชิก", {
+        exact: true,
+      });
       await search.fill("เยี่ยมชมพื้นที่ธุรกิจ");
       await exact(p, "ไม่พบรายการตามเงื่อนไข").waitFor();
       await search.fill("พันธมิตรนำเข้าสินค้า");
       await p.getByRole("row").filter({ hasText: "พันธมิตรนำเข้าสินค้า" }).waitFor();
       return "BD ไม่พบเรื่องเยี่ยมชมพื้นที่ธุรกิจ ค้นพบดีลพันธมิตรนำเข้าสินค้าที่โอนแล้ว";
+    }
+    case "R25":
+      await logisticsCase(p);
+      await respond(p, "สอบถาม RM", enquiry);
+      await exact(p, "รอ RM ตอบ").first().waitFor();
+      return "หัวหน้าถาม RM ในเคสของ Alex Chen และเห็นสถานะรอคำตอบ";
+    case "R26":
+      await logisticsCase(p);
+      await exact(p, enquiry).waitFor();
+      await respond(p, "ตอบหัวหน้า", route);
+      await exact(p, "รอหัวหน้าพิจารณา").first().waitFor();
+      return "RM ตอบคำถามต้นทางในเคสเดิม";
+    case "R27": {
+      await logisticsCase(p);
+      await exact(p, route).waitFor();
+      await click(p, "มอบหมาย BD");
+      const dialog = p.getByRole("dialog");
+      for (const [index, name] of ["วิภาวี โจว", "โทรศัพท์"].entries()) {
+        await dialog.getByRole("combobox").nth(index).click();
+        await p.getByRole("option", { name, exact: true }).click();
+      }
+      const shared = dialog.getByRole("textbox", {
+        name: /สรุปที่สมาชิกอนุญาตให้ BD เห็น/,
+      });
+      assert(!(await shared.inputValue()).includes(route));
+      await shared.fill(approvedSummary);
+      await dialog.getByRole("checkbox").check();
+      await dialog.getByRole("textbox", { name: /เหตุผลที่มอบหมาย/ }).fill(reason);
+      await click(dialog, "ยืนยันมอบหมาย");
+      await exact(p, "รอ BD รับเรื่อง").first().waitFor();
+      return "ยืนยันในระบบจำลอง มอบหมายให้ BD แล้ว รอผู้รับดำเนินการ";
+    }
+    case "R28": {
+      await openAlert(p, "รอคุณรับดีล");
+      const ticket = p.locator(".last-contact");
+      await exact(ticket, topic).waitFor();
+      await ticket.getByText("Alex Chen").first().waitFor();
+      const details = await p.locator(".detail-main").innerText();
+      assert(details.includes(approvedSummary));
+      for (const text of [enquiry, route, reason])
+        assert(!details.includes(text));
+      await click(p, "รับเรื่อง");
+      await p
+        .getByRole("button", { name: "รับเรื่อง", exact: true })
+        .waitFor({ state: "detached" });
+      await exact(p, "ขั้นตอนถัดไป").first().waitFor();
+      return "BD เปิดจากกระดิ่ง รับเรื่องได้ ไม่เห็นบันทึกหัวหน้าหรือเหตุผลภายใน";
+    }
+    case "R29": {
+      await logisticsCase(p);
+      await click(p, "เปิดห้องร่วมกับสมาชิกและ BD");
+      const dialog = p.getByRole("dialog");
+      await dialog.getByRole("textbox").fill(introduction);
+      await click(dialog, "เปิดห้องและส่งข้อความ");
+      await message(p, introduction).waitFor();
+      assert.equal(await p.locator(".talk-bubble").count(), 1);
+      return "RM เปิดห้องร่วมใหม่ มีข้อความแนะนำข้อความเดียว";
+    }
+    case "R30": {
+      await openAlert(p, "ห้องร่วมกับสมาชิก");
+      await message(p, introduction).waitFor();
+      assert.equal(await p.locator(".talk-bubble").count(), 1);
+      await click(p, "เลือกสติกเกอร์");
+      await click(p, "Thanks");
+      await p.locator(".chat-submit").click();
+      await p
+        .getByRole("log")
+        .getByAltText("สติกเกอร์ Thanks")
+        .evaluate((img) => img.decode());
+      return "BD เปิดห้องจากกระดิ่ง เห็นคำแนะนำและรูปสติกเกอร์ในห้องเดียวกัน";
     }
     case "P19": {
       await p
