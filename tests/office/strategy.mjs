@@ -152,7 +152,7 @@ export async function strategyChecks(role, dir) {
   await root.cmd("deal.income", pay);
   const stats = (await root.get()).insights;
   const after = stats.journey.channels.find((x) => x.name === before.name);
-  assert.equal(after.pickedUp, before.pickedUp);
+  assert.equal(after.pickedUp, before.pickedUp + 1);
   assert.equal(after.won, before.won + 1);
   assert.equal(after.requests, before.requests);
   const income = (s) =>

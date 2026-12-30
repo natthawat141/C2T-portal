@@ -86,6 +86,7 @@ function useWork(a: Insight) {
           : undefined,
     });
   }
+  add("unassigned", "ยังไม่มอบหมาย BD", "เลือกผู้ดูแลที่สมาชิกอนุญาต");
   if (!a.journey) add("new", "รอ BD รับเรื่อง", "ตรวจผู้รับผิดชอบดีล");
   add("missing", "ยังไม่นัดครั้งถัดไป", "BD ระบุขั้นตอนและวันติดตาม");
   add(

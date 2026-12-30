@@ -30,7 +30,7 @@ async function references(db: Source) {
       WHERE "objectKey" IS NOT NULL
       UNION ALL
       SELECT body->>'key', body->'file'->>'mime', (body->'file'->>'size')::integer
-      FROM "OfficeFact" WHERE kind='eventMaterial'`
+      FROM "OfficeFact" WHERE kind IN ('eventMaterial','staffAvatar')`
     : await (db as Database).$transaction(async (tx) => {
         const tables = await tx.$queryRaw<
           { name: string }[]
@@ -48,7 +48,7 @@ async function references(db: Source) {
           refs.push(
             ...(await tx.$queryRaw<Reference[]>`
           SELECT json_extract(body,'$.key') AS key, json_extract(body,'$.file.mime') AS mime,
-                 json_extract(body,'$.file.size') AS size FROM OfficeFact WHERE kind='eventMaterial'`),
+                 json_extract(body,'$.file.size') AS size FROM OfficeFact WHERE kind IN ('eventMaterial','staffAvatar')`),
           );
         const avatars: { url: string }[] = [];
         if (has("Member"))

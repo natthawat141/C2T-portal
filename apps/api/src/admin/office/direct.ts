@@ -1,9 +1,11 @@
+import { cancelReminders } from "./event-outreach.js";
 import { turns } from "./service-times.js";
 import type {
   ChatReview,
   ChatThread,
   ChatPost,
   OfficeAttachment,
+  Person,
   CommandResponse,
 } from "@c2t/types/office";
 import type { Enrollment } from "../../generated/prisma/client.js";
@@ -26,7 +28,7 @@ import {
   type Ctx,
 } from "./facts.js";
 import type { Input } from "./input.js";
-import { storeCaseFile } from "./attachments.js";
+import { storeChatMedia } from "./attachments.js";
 
 type RecordRow = Pick<
   Enrollment,
@@ -145,6 +147,7 @@ export async function directThreads(c: Ctx, people: Map<string, RecordRow>) {
         ? u.author === "member"
         : u.author === "staff" && u.authorGrantId === c.a.grant,
       file: c.f.get<OfficeAttachment>("directFile", u.id),
+      stickerId: c.f.get<string>("directSticker", u.id),
       links: self ? undefined : c.f.get<ChatPost["links"]>("chatLink", u.id),
       quote:
         u.replyTo && u.replyTo.enrollmentId === e.id
@@ -371,7 +374,7 @@ export async function directCommand(
     );
     await checkFollowUp(c, id, p);
   }
-  const text = p.text("text", 3000, !!p.raw.file);
+  const text = p.text("text", 3000, !!p.raw.file || !!p.raw.stickerId);
   const quote = p.id("quote", true);
   if (quote)
     check(
@@ -396,8 +399,9 @@ export async function directCommand(
     check(current?.author === "member", "สมาชิกขอพักการติดต่อเชิงรุก");
   }
   const key = uid();
-  const file = await storeCaseFile(c, "direct." + key, p, true);
-  const value = text || "ไฟล์แนบ · " + found(file).name;
+  const { file, stickerId } = await storeChatMedia(c, "direct." + key, p);
+  const value =
+    text || (stickerId ? "สติกเกอร์" : "ไฟล์แนบ · " + found(file).name);
   const msg = await tx.careMessage.create({
     data: {
       id: key,
@@ -410,7 +414,18 @@ export async function directCommand(
       clientMessageId: c.request,
     },
   });
+  if (
+    a.role === "R" &&
+    a.grant === e.rmGrantId &&
+    text &&
+    !p.has("followUpEvent")
+  ) {
+    const intro = f.get<Person["introduction"]>("introduction", id);
+    if (intro && intro.owner === a.grant && !intro.sentAt)
+      f.set("introduction", id, { ...intro, sentAt: now() });
+  }
   if (file) f.set("directFile", msg.id, file);
+  if (stickerId) f.set("directSticker", msg.id, stickerId);
   if (!self)
     await tx.careMessage.updateMany({
       where: {
@@ -426,12 +441,20 @@ export async function directCommand(
       where: { id },
       data: { careReadThrough: msg.seq },
     });
+  const event =
+    !self && action === "chat.send" && p.has("followUpEvent")
+      ? p.id("followUpEvent")
+      : undefined;
+  if (event) cancelReminders(f, event, [id], "RM ทักแชตเรื่องนัดนี้แล้ว");
   addHistory(
     c,
     id,
     "message",
     self ? "สมาชิกส่งข้อความในแชต RM" : "ส่งข้อความถึงสมาชิกในแชต RM",
-    { owner: a.grant },
+    {
+      owner: a.grant,
+      ...(event ? { event, status: "chat" } : {}),
+    },
   );
   return { id: msg.id, message: "" };
 }

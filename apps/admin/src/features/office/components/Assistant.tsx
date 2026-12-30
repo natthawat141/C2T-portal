@@ -106,7 +106,8 @@ export function Assistant() {
           show(true);
         }}
       >
-        <AssistantIcon size={18} aria-hidden /> {assistantName}
+        <AssistantIcon size={18} aria-hidden />{" "}
+        <span className="helper-label">{assistantName}</span>
       </MantineButton>
       <Drawer.Root
         classNames={{ content: "helper-panel" + (expanded ? " is-wide" : "") }}

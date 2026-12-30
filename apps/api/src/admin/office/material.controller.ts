@@ -22,6 +22,7 @@ import {
   meta,
   uid,
 } from "./facts.js";
+import { canUpload, stageMedia } from "./media.js";
 import { context } from "./office.controller.js";
 import { materialForDownload, stageMaterial } from "./materials.js";
 import { readEvent } from "./programme.js";
@@ -32,7 +33,7 @@ function allowUpload(c: Ctx) {
   check(meta(c.f).state !== "alumni");
 }
 
-async function readUpload(req: Request) {
+async function readUpload(req: Request, avatar = false) {
   assert(
     req.is("application/octet-stream") && !req.get("content-encoding"),
     "ต้องส่งไฟล์โดยตรง",
@@ -54,6 +55,11 @@ async function readUpload(req: Request) {
   const mime = materialTypes[extension as keyof typeof materialTypes];
   const size = Number(req.get("content-length"));
   assert(Number.isSafeInteger(size) && size > 0, "ต้องระบุขนาดไฟล์");
+  if (avatar)
+    assert(
+      mime.startsWith("image/") && size <= 524288,
+      "เลือกรูปโปรไฟล์ไม่เกิน 512 KB",
+    );
   if (size > materialMaxBytes(mime)) throw new PayloadTooLargeException();
 
   // The browser sends a File directly. Keep one bounded buffer, with no
@@ -108,6 +114,34 @@ export class MaterialController {
       });
     }, txOptions);
     return file;
+  }
+
+  @Post("media/:purpose")
+  async media(
+    @Param("cohort") cohort: string,
+    @Param("purpose") purpose: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Headers("x-c2t-actor") actor: string,
+  ) {
+    const authorize = (c: Ctx) => {
+      check(actor === c.a.id);
+      canUpload(c.a, purpose);
+      return purpose;
+    };
+    const kind = await this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      return authorize(c);
+    }, txOptions);
+    const { file, bytes } = await readUpload(req, kind === "avatar");
+    const key = await putObject(bytes, file.mime);
+    await this.db.$transaction(async (tx) => {
+      await lockOfficeWrites(tx);
+      const { c, reconciled } = await context(tx, req, cohort, grant);
+      stageMedia(c.f, c.a, authorize(c), { file, key });
+      await c.f.save(tx, reconciled);
+    }, txOptions);
+    return { uploadId: file.id };
   }
 
   @Get("events/:event/materials/:id")

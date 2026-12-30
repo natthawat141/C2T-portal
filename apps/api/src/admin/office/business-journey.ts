@@ -1,13 +1,17 @@
 import type { Journey, Need, OutcomeRow } from "@c2t/types/office";
-import { type Facts, now } from "./facts.js";
-import type { DealMeta } from "./deal-access.js";
+import { type Facts, extra, now } from "./facts.js";
+import {
+  awaitingAcceptance,
+  contactAllowed,
+  type DealMeta,
+} from "./deal-access.js";
 
 type Mark =
   | "reached"
   | "confirmed"
   | "approved"
   | "referred"
-  | "accepted"
+  | "bdAccepted"
   | "declined"
   | "closed";
 type Timeline = Partial<Record<Mark, string>> & { entered?: string };
@@ -105,11 +109,14 @@ export function journeys(
           (r) => r.previous.approved || r.deal || r.n.consent,
         ).length,
         referred: group.filter((r) => r.deal).length,
+        // Legacy "accepted" was stamped by referral itself. Count a real BD
+        // action, falling back only to a legacy record already in progress.
         pickedUp: group.filter(
           (r) =>
-            r.previous.accepted ||
+            r.previous.bdAccepted ||
             (r.deal &&
-              (r.deal.ownerId || !["new", "withdrawn"].includes(r.deal.stage))),
+              !r.deal.meta?.assignment &&
+              !["new", "withdrawn"].includes(r.deal.stage)),
         ).length,
         won: group.filter((r) => r.deal?.stage === "won").length,
         lost: group.filter((r) => r.deal?.stage === "lost").length,
@@ -126,9 +133,10 @@ export function journeys(
   function bucket(
     key: string,
     name: string,
-    rows: typeof series,
+    candidates: typeof series,
     date: (s: (typeof series)[number]) => string | undefined,
   ) {
+    const rows = candidates.filter((r) => !extra(f, r.n.person).paused);
     if (!rows.length) return;
     const times = rows.flatMap((r) => hours(date(r), time) ?? []);
     waiting.push({
@@ -189,11 +197,17 @@ export function journeys(
     "BD ยังไม่รับเรื่อง",
     series.filter(
       (r) =>
-        r.deal?.stage === "new" &&
-        !r.deal.ownerId &&
-        (r.n.until ? Date.parse(r.n.until) > time : !!r.n.recipient),
+        r.deal?.meta &&
+        awaitingAcceptance(r.deal.meta, r.deal.ownerId, r.deal.stage) &&
+        contactAllowed(
+          r.n,
+          r.deal.meta,
+          r.deal.ownerId ?? null,
+          r.deal.stage,
+          time,
+        ),
     ),
-    (r) => r.referred,
+    (r) => r.deal?.meta?.assignment?.at ?? r.referred,
   );
   const speed: Journey["speed"] = [];
   function span(
@@ -218,9 +232,9 @@ export function journeys(
       });
   }
   span("relay", "เปิดคำขอถึงส่งต่อ", (r) => [r.n.at, r.referred]);
-  span("pickup", "ส่งต่อถึง BD รับ", (r) => [r.referred, r.previous.accepted]);
+  span("pickup", "ส่งต่อถึง BD รับ", (r) => [r.referred, r.previous.bdAccepted]);
   span("complete", "BD รับถึงทราบผล", (r) => [
-    r.previous.accepted,
+    r.previous.bdAccepted,
     r.deal?.meta?.closedAt,
   ]);
   return {

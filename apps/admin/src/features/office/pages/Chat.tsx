@@ -1,9 +1,9 @@
+import { NotificationBell } from "../components/WorkAlerts";
 import {
   TextInput,
   UnstyledButton,
   Table as MantineTable,
   ActionIcon as MantineActionIcon,
-  Textarea,
   Anchor as MantineAnchor,
 } from "@mantine/core";
 import { Assistant } from "../components/Assistant";
@@ -17,7 +17,7 @@ import {
   Pin,
   Flag,
   AtSign,
-  Send,
+  BriefcaseBusiness,
   Reply,
   Search,
   Headset,
@@ -29,7 +29,12 @@ import {
   BellOff,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { rmGreetings } from "@c2t/types/office-work";
+import {
+  chatCaption,
+  chatMediaQuotes,
+  chatPreviewText,
+} from "@c2t/types/office-chat";
 import type {
   ChatThread,
   ChatPost,
@@ -49,7 +54,11 @@ import {
 import { useActions } from "../lib/work";
 import { useDraft } from "../lib/drafts";
 import { api } from "../services/http";
-import { serializeFile } from "../lib/attachment";
+import {
+  ChatMedia,
+  ChatComposer,
+  type ChatParts,
+} from "../components/ChatMedia";
 import {
   Actions,
   Avatar,
@@ -60,7 +69,6 @@ import {
   Empty,
   Name,
 } from "../components/Controls";
-import { CaseFile, FileChoice } from "../components/CaseFile";
 import { ChatInspector } from "../components/ChatInspector";
 import "./chat.css";
 type Room = ChatThread;
@@ -345,7 +353,9 @@ export function Chats() {
                                   : "เปิดอ่านได้"
                                 : "รับช่วงก่อนเข้าห้อง"
                               : u
-                                ? (u.self ? "คุณ · " : "") + u.text
+                                ? u.hidden
+                                  ? "ข้อความถูกซ่อน"
+                                  : (u.self ? "คุณ · " : "") + chatPreviewText(u)
                                 : t.subtitle}
                         </small>
                       </span>
@@ -735,6 +745,13 @@ function Participants({ t, close }: { t: Room; close: () => void }) {
     </aside>
   );
 }
+function introductionText(name: string, language: string) {
+  if (language === "zh")
+    return `您好！我是您的客户经理 ${name}。课程安排、活动报名或其他需要协助的事情，都可以在这里联系我。`;
+  if (language === "en")
+    return `Hello, I’m ${name}, your relationship manager for this cohort. You can reach me here about your schedule, events or anything you need help with.`;
+  return `สวัสดี ยินดีต้อนรับสู่ C2T หากมีคำถามเรื่องตารางเรียนหรือกิจกรรม หรือต้องการความช่วยเหลือ ติดต่อ ${name} ผู้ดูแลของคุณในรุ่นนี้ทางแชตนี้ได้เลย`;
+}
 export function Discussion({
   thread: t,
   back,
@@ -749,11 +766,10 @@ export function Discussion({
   const { d, run, go, can, edit, busy, refreshQuietly } = useOffice();
   const { simple, note, createCase, need } = useActions();
   const direct = t.kind === "direct",
+    deal = t.kind === "deal",
     member = d.context.role === "M";
   const person = t.person ? byId(d.people, t.person) : undefined;
   const [show, toggle] = useState(false);
-  const [file, attach] = useState<File | null>(null);
-  const [failed, fail] = useState(false);
   const [sending, setSending] = useState(false);
   const latest = t.posts.at(-1)?.id || "";
   const draft = useDraft(
@@ -772,6 +788,7 @@ export function Discussion({
   const update = (value: Partial<typeof v>) =>
     draft.update({ ...value, last: draft.saved ? v.last : latest });
   const quote = byId(t.posts, v.quote);
+  const mediaQuotes = chatMediaQuotes(t.posts);
   const body = useRef<HTMLDivElement>(null),
     field = useRef<HTMLTextAreaElement>(null);
   const seen = useRef(""),
@@ -786,7 +803,7 @@ export function Discussion({
         .post(
           d.context,
           d.version,
-          direct ? "chat.read" : "room.read",
+          direct ? "chat.read" : deal ? "conversation.read" : "room.read",
           direct
             ? { person: t.person, last: latest }
             : { room: t.id, last: latest },
@@ -804,15 +821,16 @@ export function Discussion({
     read,
     latest,
     direct,
+    deal,
     t.id,
     t.person,
     refreshQuietly,
   ]);
+  const sentByMe = t.posts.at(-1)?.self;
   useEffect(() => {
     const el = body.current;
-    if (el && (pin.current || t.posts.at(-1)?.self))
-      el.scrollTop = el.scrollHeight;
-  }, [latest, t.posts]);
+    if (el && (pin.current || sentByMe)) el.scrollTop = el.scrollHeight;
+  }, [latest, sentByMe, t.id]);
   const view = (id: string) =>
     document
       .getElementById("bubble-" + id)
@@ -841,14 +859,11 @@ export function Discussion({
       byRoom(t),
       () => go({ view: "chats", tab: "groups" }),
     );
-  const send = async () => {
-    if (busy || sending || changed || (!v.text.trim() && !file && !v.event))
-      return;
+  const send = async (parts: ChatParts) => {
+    if (busy || sending || changed) return false;
     setSending(true);
     try {
-      const upload = await serializeFile(file);
-      const text = v.text.trim();
-      const common = { text, file: upload, quote: v.quote };
+      const common = { ...parts, quote: v.quote };
       const result = direct
         ? await run("chat.send", {
             ...common,
@@ -859,22 +874,16 @@ export function Discussion({
               followUpVersion: followUp.version,
             }),
           })
-        : await run("room.send", {
+        : await run(deal ? "conversation.send" : "room.send", {
             ...common,
             room: t.id,
-            event: v.event,
-            mention: v.mention,
+            ...(!deal && { event: v.event, mention: v.mention }),
           });
       if (result) {
         draft.reset();
-        attach(null);
-        fail(false);
         pin.current = true;
-        field.current?.focus();
-      } else fail(true);
-    } catch {
-      fail(true);
-      toast.error("ส่งไฟล์ไม่สำเร็จ ลองอีกครั้ง");
+      }
+      return !!result;
     } finally {
       setSending(false);
     }
@@ -908,7 +917,7 @@ export function Discussion({
       <Name value={t.name} size={33} secondary={t.subtitle} />
       <span className="talk-grow" />
       {!embedded && <span data-tour-dock="discussion" />}
-      {!direct && !t.invited && (
+      {!direct && !deal && !t.invited && (
         <IconButton
           title="ดูสมาชิกและผู้ดูแล"
           icon={UsersRound}
@@ -925,6 +934,22 @@ export function Discussion({
           <span className="talk-note-label">โน้ตภายใน</span>
         </Button>
       )}
+      {!!person &&
+        direct &&
+        !member &&
+        !embedded &&
+        !t.restricted &&
+        can("need.create") && (
+          <Button
+            className="talk-brief"
+            icon={BriefcaseBusiness}
+            title="ส่งเรื่องให้หัวหน้าหรือ BD"
+            aria-label="ส่งเรื่องให้หัวหน้าหรือ BD"
+            onClick={() => need(t.person)}
+          >
+            <span className="talk-note-label">ส่งต่อ BD</span>
+          </Button>
+        )}
       <Actions
         trigger={
           <MantineActionIcon className="iconbtn" aria-label="จัดการห้อง">
@@ -940,6 +965,41 @@ export function Discussion({
               icon: Info,
               run: () => go({ view: "members", id: t.person }),
             },
+          direct &&
+            !t.restricted &&
+            !member &&
+            person &&
+            can("member.note") &&
+            back && {
+              label: "เขียนโน้ตภายใน",
+              icon: FileText,
+              run: () => note(person),
+            },
+          ...d.deals
+            .filter(
+              (row) =>
+                direct &&
+                !t.restricted &&
+                row.person === t.person &&
+                row.canJoinChat,
+            )
+            .map((row) => {
+              const hasRoom = d.dealChats?.some(
+                (room) => room.dealId === row.id,
+              );
+              return {
+                label:
+                  (hasRoom ? "แชตร่วมกับ BD · " : "เปิดห้องร่วมกับ BD · ") +
+                  row.topic,
+                icon: BriefcaseBusiness,
+                run: () =>
+                  go({
+                    view: "deals",
+                    id: row.id,
+                    section: hasRoom ? "conversation" : undefined,
+                  }),
+              };
+            }),
           direct &&
             !t.restricted &&
             can("case.create") && {
@@ -959,6 +1019,7 @@ export function Discussion({
               run: () => need(t.person),
             },
           !direct &&
+            !deal &&
             !t.invited && {
               label: t.muted ? "เปิดการแจ้งเตือน" : "ปิดการแจ้งเตือน",
               run: () => void run("room.mute", { room: t.id, muted: !t.muted }),
@@ -968,7 +1029,12 @@ export function Discussion({
             member && { label: "ออกจากกลุ่ม", run: leave, danger: true },
         ]}
       />
-      {back && !embedded && <Assistant />}
+      {back && !embedded && (
+        <>
+          <NotificationBell />
+          <Assistant />
+        </>
+      )}
     </div>
   );
   if (t.restricted && direct && can("chat.inspect") && t.person)
@@ -1077,17 +1143,28 @@ export function Discussion({
                     {m.name}
                     {m.staff && <span>เจ้าหน้าที่</span>} <time>{time(m.at)}</time>
                   </div>
-                  <div className="talk-bubble">
+                  <div
+                    className={
+                      "talk-bubble" +
+                      (!chatCaption(m) &&
+                      !m.quote &&
+                      !m.event &&
+                      (m.stickerId || m.file?.mime.startsWith("image/"))
+                        ? " media-only"
+                        : "")
+                    }
+                  >
                     {m.quote && (
                       <UnstyledButton
                         className="talk-quote"
                         onClick={() => view(m.quote!.id)}
                       >
-                        {m.quote.name} · {m.quote.text}
+                        {m.quote.name} ·{" "}
+                        {mediaQuotes.get(m.quote.id) ?? m.quote.text}
                       </UnstyledButton>
                     )}
                     {m.mentioned && <b>กล่าวถึงคุณ · </b>}
-                    {m.text}
+                    {chatCaption(m)}
                     {m.links
                       ?.filter((v) => d.context.pages.includes(v.page))
                       .map((v) => (
@@ -1098,11 +1175,7 @@ export function Discussion({
                           {v.page === "cases" ? "เปิดเคสที่เชื่อม" : "ดูความต้องการ"}
                         </Button>
                       ))}
-                    {m.file && (
-                      <div>
-                        <CaseFile file={m.file} />
-                      </div>
-                    )}
+                    <ChatMedia file={m.file} stickerId={m.stickerId} />
                     {m.event && byId(d.meetings, m.event) && (
                       <Button
                         icon={CalendarDays}
@@ -1157,7 +1230,8 @@ export function Discussion({
                             }),
                         },
                         !m.self &&
-                          !direct && {
+                          !direct &&
+                          !deal && {
                             label: "รายงานข้อความ",
                             icon: Flag,
                             run: () => flag(m),
@@ -1214,21 +1288,17 @@ export function Discussion({
                 onClick={() => {
                   view(latest);
                   draft.update({ last: latest });
-                  fail(false);
                 }}
               >
                 อ่านแล้ว ส่งต่อได้
               </Button>
             </div>
           )}
-          {failed && !changed && (
-            <div className="talk-warning">ยังส่งไม่สำเร็จ เก็บร่างไว้แล้ว</div>
-          )}
           {quote && (
             <div className="talk-reply">
               <Reply size={15} />
               <span>
-                {quote.name} · {quote.text}
+                {quote.name} · {chatPreviewText(quote)}
               </span>
               <IconButton
                 icon={X}
@@ -1259,40 +1329,40 @@ export function Discussion({
               />
             </div>
           )}
-          <Textarea
-            variant="unstyled"
-            className="admin-field"
-            ref={field}
-            maxLength={3000}
-            rows={2}
-            aria-label={"ส่งถึง " + t.name}
+          {direct &&
+            person?.introduction &&
+            !followUp &&
+            !changed &&
+            !quote &&
+            !v.text &&
+            !v.event &&
+            rmGreetings(d).some((p) => p.id === person.id) && (
+              <div className="talk-reply">
+                <Button
+                  onClick={() => {
+                    update({
+                      text: introductionText(d.context.name, person.language),
+                    });
+                    field.current?.focus();
+                  }}
+                >
+                  ใช้ข้อความแนะนำตัว
+                </Button>
+              </div>
+            )}
+          <ChatComposer
+            key={t.id}
+            label={"ส่งถึง " + t.name}
             placeholder={"ส่งถึง " + t.name + "…"}
+            inputRef={field}
             value={v.text}
-            disabled={sending}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                !e.repeat &&
-                !d.context.pages.includes("portal") &&
-                !window.matchMedia("(pointer: coarse)").matches
-              ) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            onChange={(e) => update({ text: e.target.value })}
-          />
-          <div className="talk-send">
-            <FileChoice
-              file={file}
-              choose={(x) => {
-                attach(x);
-                if (x) update({});
-              }}
-            />
-            {!direct && (
+            onChange={(text) => update({ text })}
+            onChoose={() => update({})}
+            onSend={send}
+            disabled={changed}
+            hasContext={!!v.event}
+          >
+            {!direct && !deal && (
               <IconButton
                 icon={AtSign}
                 title="กล่าวถึงสมาชิก"
@@ -1321,6 +1391,7 @@ export function Discussion({
               />
             )}
             {!direct &&
+              !deal &&
               t.control &&
               t.kind !== "circle" &&
               d.meetings.some((e) => e.state === "published") && (
@@ -1349,21 +1420,7 @@ export function Discussion({
                   }
                 />
               )}
-            <span className="talk-grow" />
-            <Button
-              kind="primary"
-              icon={Send}
-              disabled={
-                busy ||
-                sending ||
-                changed ||
-                !(v.text.trim() || file || v.event)
-              }
-              onClick={() => void send()}
-            >
-              {sending ? "กำลังส่ง" : failed ? "ลองส่งอีกครั้ง" : "ส่ง"}
-            </Button>
-          </div>
+          </ChatComposer>
         </div>
       )}
       {show && <Participants t={t} close={() => toggle(false)} />}

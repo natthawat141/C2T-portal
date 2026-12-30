@@ -45,6 +45,7 @@ export type Field = {
   placeholder?: string;
   autoFocus?: boolean;
   options?: Option[];
+  dropdownPortal?: boolean;
   optional?: boolean;
   min?: number;
   max?: number;
@@ -90,7 +91,7 @@ export type Env = {
   reload: () => void;
   refreshQuietly: () => void;
   edit: (e: Edit) => void;
-  saveStaffProfile: (name: string) => Promise<void>;
+  saveStaffProfile: (name: string, photo?: File | null) => Promise<void>;
   switchContext: (c: OfficeContext, to?: Query) => void;
   chooseDesk: (personal?: boolean) => void;
   switchProfile: (id: string) => void;

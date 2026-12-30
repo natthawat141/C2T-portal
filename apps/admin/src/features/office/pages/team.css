@@ -2,6 +2,7 @@
 .team-board,
 .team-directory,
 .team-thread,
+.team-history,
 .team-no-target,
 .team-log {
   min-width: 0;
@@ -28,25 +29,53 @@
   width: 100%;
 }
 .team-target,
+.team-room-member,
 .team-contact {
   display: flex;
   align-items: center;
   gap: 10px;
   overflow-wrap: anywhere;
 }
+.team-section {
+  margin: 14px 15px 5px;
+  color: var(--muted);
+}
+.team-room-member,
 .team-contact {
-  width: 100%;
-  padding: 12px 16px;
-  border-left: 3px solid transparent;
-  border-bottom: 1px solid var(--line);
+  width: calc(100% - 14px);
+  margin: 1px 7px;
+  padding: 10px;
+  border-radius: 10px;
   text-align: start;
 }
+.team-room-member:hover,
 .team-contact:hover {
   background: var(--side);
 }
 .team-contact[aria-current="true"] {
-  border-left-color: var(--ink);
-  background: var(--wash);
+  background: var(--accent-soft);
+}
+.team-contact time,
+.team-contact svg,
+.team-target .mantine-Avatar-root,
+.team-contact .mantine-Avatar-root {
+  flex-shrink: 0;
+}
+.team-contact time {
+  white-space: nowrap;
+}
+.team-contact :is(p, h2),
+.team-identity p {
+  min-width: 0;
+}
+.team-roster {
+  padding-bottom: 10px;
+}
+.team-target {
+  flex-shrink: 0;
+}
+.team-target .btn {
+  flex-shrink: 0;
 }
 .team-identity {
   min-width: 0;
@@ -67,9 +96,50 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.team-history {
+  position: relative;
+}
 .team-log {
-  gap: 14px;
   padding: 18px;
+}
+.team-messages {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 12px;
+}
+.team-jump {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.team-day {
+  align-self: center;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--side);
+}
+.team-note .mantine-Anchor-root,
+.team-schedule {
+  overflow-wrap: anywhere;
+}
+.team-schedule {
+  max-width: 100%;
+  width: min(340px, 100%);
+}
+.team-schedule svg,
+.team-compose svg {
+  vertical-align: text-bottom;
+}
+.team-item .chat-attachment:has(.chat-image) {
+  width: min(242px, 100%);
+}
+.team-item:has(.chat-image) {
+  width: min(242px, 92%);
+}
+.team-item:has(.chat-sticker) {
+  width: min(180px, 92%);
 }
 .team-item {
   display: flex;
@@ -85,7 +155,7 @@
 }
 .team-note {
   max-width: 100%;
-  padding: 9px 13px;
+  padding: 8px 12px;
   background: var(--wash);
   border-radius: 12px 12px 12px 2px;
 }
@@ -94,14 +164,22 @@
   border-radius: 12px 12px 2px 12px;
 }
 .team-compose {
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
+  padding: 10px 16px;
+  flex-shrink: 0;
   display: grid;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr);
 }
 .team-compose .compact-select {
-  max-width: 220px;
+  width: 112px;
+}
+@container (max-width:305px) {
+  .team-compose .compact-select {
+    width: 88px;
+  }
+  .team-compose .compact-select .mantine-Input-input {
+    padding-inline: 7px 24px;
+  }
 }
 .team-columns {
   min-height: 0;
@@ -166,7 +244,7 @@
   .team-case {
     padding-block: 6px;
   }
-  .team-compose .compact-select {
-    width: 100%;
+  .team-item {
+    max-width: 95%;
   }
 }

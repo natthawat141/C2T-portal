@@ -1,3 +1,6 @@
+import { Button, Empty } from "./OfficePrimitives";
+export { Button, Empty } from "./OfficePrimitives";
+import { NotificationBell } from "./WorkAlerts";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Assistant } from "./Assistant";
 import { CaseFile } from "./CaseFile";
@@ -21,7 +24,6 @@ import {
   TextInput,
   Textarea,
   Tooltip,
-  Button as MantineButton,
   Tabs as MantineTabs,
   Avatar as MantineAvatar,
   Badge as MantineBadge,
@@ -34,7 +36,6 @@ import {
   ChevronsUpDown,
   ChevronRight,
   Check,
-  Inbox,
   Menu as MenuIcon,
   PanelLeft,
   Search,
@@ -62,27 +63,6 @@ import {
 import { links } from "../lib/navigation";
 import type { Timeline } from "@c2t/types/office";
 
-export function Button({
-  icon: Icon,
-  children,
-  kind = "",
-  className = "",
-  ...props
-}: ComponentProps<"button"> & {
-  icon?: LucideIcon;
-  kind?: "primary" | "danger" | "flat" | "quiet" | "";
-}) {
-  return (
-    <MantineButton
-      type="button"
-      className={"btn " + kind + " " + className}
-      {...props}
-    >
-      {Icon && <Icon size={15} aria-hidden />}
-      {children}
-    </MantineButton>
-  );
-}
 export function IconButton({
   icon: Icon,
   title,
@@ -124,9 +104,11 @@ export function Badge({
 }
 export function Avatar({
   name = "",
+  src,
   size = 26,
 }: {
   name?: string;
+  src?: string;
   size?: number;
 }) {
   const letters = name
@@ -141,6 +123,7 @@ export function Avatar({
   const color = Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0) % 8;
   return (
     <MantineAvatar
+      src={src}
       component="span"
       aria-hidden
       size={size}
@@ -299,9 +282,14 @@ export function Header({
           )}
           {back ? (
             <>
-              <UnstyledButton className="crumb" onClick={() => go(back)}>
+              <UnstyledButton
+                className="crumb"
+                aria-label={links[back.view][0]}
+                title={"กลับไปที่ " + links[back.view][0]}
+                onClick={() => go(back)}
+              >
                 <ArrowLeft size={16} />
-                {links[back.view][0]}
+                <span>{links[back.view][0]}</span>
               </UnstyledButton>
               <ChevronRight className="slash" size={14} />
             </>
@@ -346,6 +334,7 @@ export function Header({
           {aside}
           {children}
         </div>
+        <NotificationBell />
         {q.view !== "ai" && <Assistant />}
       </header>
       {(q.view === "work" || q.view === d.context.pages[0]) && (
@@ -503,26 +492,6 @@ export function SearchBox({
     />
   );
 }
-export function Empty({
-  title = "ยังไม่มีรายการ",
-  hint,
-  action,
-  icon: Icon = Inbox,
-}: {
-  title?: string;
-  hint?: ReactNode;
-  action?: ReactNode;
-  icon?: LucideIcon;
-}) {
-  return (
-    <div className="empty">
-      <Icon size={27} />
-      <strong>{title}</strong>
-      {hint && <p>{hint}</p>}
-      {action}
-    </div>
-  );
-}
 export function DetailLine({
   name,
   value,
@@ -584,7 +553,7 @@ export function FieldControl({
         onChange={(s) => change(s ?? "")}
         searchable={(f.options?.length ?? 0) > 6}
         nothingFoundMessage="ไม่พบตัวเลือก"
-        comboboxProps={{ withinPortal: false }}
+        comboboxProps={{ withinPortal: f.dropdownPortal ?? false }}
       />
     );
   if (f.type === "multi")
@@ -596,7 +565,7 @@ export function FieldControl({
         nothingFoundMessage="ไม่พบตัวเลือก"
         value={Array.isArray(raw) ? raw : []}
         onChange={change}
-        comboboxProps={{ withinPortal: false }}
+        comboboxProps={{ withinPortal: f.dropdownPortal ?? false }}
       />
     );
   if (f.type === "check")

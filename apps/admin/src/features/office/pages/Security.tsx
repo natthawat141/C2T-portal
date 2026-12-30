@@ -19,11 +19,9 @@ import {
   fullDate,
   dateTime,
   reason,
-  future,
-  languageField,
-  type Field,
 } from "../lib/context";
 import { actionLabels, links } from "../lib/navigation";
+import { grantTeamName, useGrantRequest } from "../lib/grantRequest";
 import { useActions } from "../lib/work";
 import {
   Header,
@@ -38,7 +36,10 @@ import {
 import { List } from "../components/List";
 
 export function Staff() {
-  const { d, go, can, q, patch } = useOffice();
+  const { d, go, can, q, patch, edit, run } = useOffice();
+  const request = useGrantRequest();
+  const canRequestTeam = d.context.role === "X" && can("grant.request");
+  const hasManager = d.staff.some((s) => s.role === "H");
   const { simple } = useActions();
   const account = byId(d.accounts, q.id);
   const canManage = (r: Account) => r.id !== d.context.id && !r.protected;
@@ -78,6 +79,14 @@ export function Staff() {
               name="บทบาทรุ่นนี้"
               value={account.roles.map(title).join(", ") || "ยังไม่มีสิทธิ์ในรุ่นนี้"}
             />
+            {canRequestTeam && canManage(account) && account.enabled && (
+              <Button
+                icon={KeyRound}
+                onClick={() => request({ rmTeam: true, user: account.id })}
+              >
+                ขอสิทธิ์ทีม RM
+              </Button>
+            )}
             <EffectiveAccess account={account} />
             <div className="section-head spaced">
               <h2>คำขอและประวัติสิทธิ์ในรุ่นนี้</h2>
@@ -97,7 +106,8 @@ export function Staff() {
                   onClick={() => go({ view: "permissions", id: g.id })}
                 >
                   <span>
-                    {title(g.role)} · {g.team || "ประจำรุ่น"}
+                    {title(g.role)} ·{" "}
+                    {g.team ? grantTeamName(g.team) : "ประจำรุ่น"}
                   </span>
                   <Badge value={g.state} />
                   <ChevronRight size={15} />
@@ -109,8 +119,10 @@ export function Staff() {
                   canManage(account) ? "ไม่มีประวัติสิทธิ์ในรุ่นนี้" : "บัญชีขอบเขตพิเศษ"
                 }
                 hint={
-                  canManage(account)
-                    ? "ให้หัวหน้าทีมส่งคำขอจากหน้าบทบาทและสิทธิ์"
+                  canManage(account) && account.enabled
+                    ? canRequestTeam
+                      ? "เลือกขอสิทธิ์ทีม RM เพื่อระบุทีมและส่งให้ผู้อนุมัติ"
+                      : "ให้หัวหน้าทีมส่งคำขอจากหน้าบทบาทและสิทธิ์"
                     : undefined
                 }
               />
@@ -122,16 +134,22 @@ export function Staff() {
   return (
     <>
       <Header>
+        {canRequestTeam &&
+          d.accounts.some((a) => a.enabled && canManage(a)) && (
+            <Button icon={KeyRound} onClick={() => request({ rmTeam: true })}>
+              {hasManager ? "ขอสิทธิ์ทีม RM" : "ขอสิทธิ์ RM Manager"}
+            </Button>
+          )}
         {can("staff.create") && (
           <Button
             kind="primary"
             icon={UserRoundPlus}
             onClick={() =>
-              simple("staff.create", {
+              edit({
                 title: "สร้างบัญชีเจ้าหน้าที่",
                 note:
                   d.context.role === "X"
-                    ? "เลือกหน้าที่เพื่อให้เข้าใช้รุ่นนี้ได้ทันที เว้นว่างเพื่อสร้างเฉพาะบัญชี"
+                    ? "เลือกหน้าที่เพื่อเปิดใช้ทันที ถ้าต้องการ RM Manager หรือ RM ทีมอื่น ให้เว้นหน้าที่ว่าง แล้วเลือกขอสิทธิ์ทีม RM จากบัญชีที่สร้าง"
                     : "บัญชีใหม่ยังเข้าถึงข้อมูลไม่ได้จนกว่าจะผ่านกระบวนการขอสิทธิ์",
                 fields: [
                   { key: "name", label: "ชื่อเจ้าหน้าที่" },
@@ -143,8 +161,13 @@ export function Staff() {
                           label: "หน้าที่ในรุ่นนี้",
                           type: "select" as const,
                           optional: true,
+                          dropdownPortal: true,
+                          placeholder: "สร้างเฉพาะบัญชี",
                           options: [
-                            { value: "R", label: "RM · ดูแลสมาชิก" },
+                            {
+                              value: "R",
+                              label: "RM · ดูแลสมาชิก · ทีมหลัก (main)",
+                            },
                             { value: "B", label: "BD · งานที่ได้รับ" },
                             { value: "D", label: "ผู้บริหารหลักสูตร" },
                             { value: "P", label: "เจ้าหน้าที่หลักสูตร" },
@@ -160,6 +183,17 @@ export function Staff() {
                     : []),
                 ],
                 submit: "สร้างบัญชี",
+                save: async (values) => {
+                  const result = await run("staff.create", values);
+                  if (
+                    result?.id &&
+                    canRequestTeam &&
+                    !values.role &&
+                    !values.backup
+                  )
+                    go({ view: "staff", id: result.id });
+                  return result;
+                },
               })
             }
           >
@@ -238,121 +272,7 @@ export function Permissions() {
   const { simple } = useActions();
   const selected = byId(d.grants, q.id);
   const title = (r: string) => d.matrix.find((m) => m.role === r)?.title || r;
-  function request(previous?: GrantRow) {
-    const scopes = d.matrix.filter(
-      (x) =>
-        !["Y", "X", "M"].includes(x.role) &&
-        (d.context.role !== "H" || ["R", "C"].includes(x.role)),
-    );
-    const fields: Field[] = [
-      {
-        key: "user",
-        label: "เจ้าหน้าที่ผู้รับสิทธิ์",
-        type: "select",
-        options: d.accounts
-          .filter((a) => a.enabled && a.id !== d.context.id && !a.protected)
-          .map((a) => ({ label: a.name, value: a.id })),
-      },
-      {
-        key: "role",
-        label: "บทบาท",
-        type: "select",
-        options: scopes.map((x) => ({ label: x.title, value: x.role })),
-      },
-      {
-        key: "scope",
-        label: "ขอบเขต",
-        render: (v) => (
-          <>
-            <DetailLine
-              name="สิทธิ์เดิมในรุ่น"
-              value={
-                byId(d.accounts, String(v.user))?.roles.map(title).join(", ") ||
-                "—"
-              }
-            />
-            <div className="muted">
-              {scopes.find((x) => x.role === v.role)?.description}
-            </div>
-          </>
-        ),
-      },
-      {
-        key: "team",
-        label: "ทีม",
-        type: "select",
-        when: (v) => ["C", "R", "H"].includes(String(v.role)),
-        options: [
-          { value: "main", label: "ทีมหลัก" },
-          { value: "west", label: "ทีมตะวันตก" },
-        ].filter((x) => d.context.role !== "H" || x.value === d.context.team),
-      },
-      { ...languageField, when: (v) => v.role === "C" },
-      {
-        key: "task",
-        label: "งานที่มอบหมาย",
-        type: "select",
-        options: d.meetings
-          .filter((x) => x.state !== "cancelled" && x.state !== "draft")
-          .map((t) => ({ value: t.id, label: t.title })),
-        when: (v) => v.role === "E",
-      },
-      {
-        key: "from",
-        label: "เริ่มใช้ (เว้นว่างเพื่อเริ่มทันที)",
-        optional: true,
-        half: true,
-        type: "time",
-      },
-      { key: "until", half: true, label: "สิ้นสุดสิทธิ์ (เวลาไทย)", type: "time" },
-      reason,
-    ];
-    simple(
-      "grant.request",
-      {
-        title: "ขอสิทธิ์เจ้าหน้าที่ · รุ่น " + d.cohort.number,
-        fields,
-        initial: {
-          until: future(90 * 24),
-          team: d.context.team || "main",
-          language: "zh",
-          role: "R",
-          ...(previous
-            ? {
-                user: previous.user,
-                role: previous.role,
-                language: previous.language,
-                team: previous.team,
-                task: previous.task,
-                reason: previous.reason,
-              }
-            : {}),
-        },
-        review: (v) => (
-          <>
-            <DetailLine
-              name="ผู้รับ"
-              value={byId(d.accounts, String(v.user))?.name}
-            />
-            <DetailLine name="บทบาท" value={title(String(v.role))} />
-            <DetailLine
-              name="ขอบเขต"
-              value={v.role === "S" ? "ทั้งระบบ" : "รุ่น " + d.cohort.number}
-            />
-            <DetailLine
-              name="เริ่มใช้"
-              value={v.from ? dateTime(String(v.from)) : "เมื่อลงสิทธิ์"}
-            />
-            <DetailLine name="สิ้นสุด" value={dateTime(String(v.until))} />
-            <p>Root Admin พิจารณาก่อนให้ Tech Admin ลงสิทธิ์</p>
-          </>
-        ),
-        submit: "ส่งคำขอ",
-      },
-      {},
-      (id) => go({ view: "permissions", id }),
-    );
-  }
+  const request = useGrantRequest();
   const decide = (g: GrantRow, action: string, approve = false) => {
     const name =
       action === "grant.review"
@@ -370,6 +290,7 @@ export function Permissions() {
           title(g.role) +
           " · " +
           (g.role === "S" ? "ทั้งระบบ" : "รุ่น " + d.cohort.number) +
+          (g.team ? " · " + grantTeamName(g.team) : "") +
           "\n" +
           g.reason,
         fields: [
@@ -393,7 +314,7 @@ export function Permissions() {
           {can("grant.request") &&
             g.state === "rejected" &&
             g.requesterId === d.context.id && (
-              <Button kind="primary" onClick={() => request(g)}>
+              <Button kind="primary" onClick={() => request({ previous: g })}>
                 แก้ไขและขอใหม่
               </Button>
             )}
@@ -443,7 +364,9 @@ export function Permissions() {
                   name="ขอบเขต"
                   value={g.role === "S" ? "ทั้งระบบ" : "รุ่น " + d.cohort.number}
                 />
-                {g.team && <DetailLine name="ทีม" value={g.team} />}
+                {g.team && (
+                  <DetailLine name="ทีม" value={grantTeamName(g.team)} />
+                )}
                 {g.language && (
                   <DetailLine name="คิวภาษา" value={label(g.language)} />
                 )}
@@ -465,7 +388,7 @@ export function Permissions() {
                   {g.state === "requested"
                     ? "รอ Root Admin ที่ไม่ใช่ผู้ขอหรือผู้รับสิทธิ์พิจารณา"
                     : g.state === "approved"
-                      ? "อนุมัติแล้ว รอ Tech Admin ลงสิทธิ์ตามขอบเขต"
+                      ? "รอ Tech Admin หรือ Root Admin ลงสิทธิ์ โดยแยกจากผู้ขอ ผู้รับ และผู้อนุมัติ"
                       : ""}
                 </p>
               </div>
@@ -598,7 +521,7 @@ export function Permissions() {
                   : g.task
                     ? byId(d.meetings, g.task)?.title || "เฉพาะงาน"
                     : g.team
-                      ? (g.team === "main" ? "ทีมหลัก" : "ทีมตะวันตก") +
+                      ? grantTeamName(g.team) +
                         (g.language ? " · " + label(g.language) : "")
                       : "รุ่น " + d.cohort.number,
             },

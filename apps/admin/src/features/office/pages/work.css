@@ -37,16 +37,7 @@
 .work-intro time:before {
   content: " · ";
 }
-.work-bell strong {
-  background: var(--accent);
-  color: var(--paper);
-  font-size: 12px;
-  line-height: 20px;
-  padding-inline: 6px;
-  border-radius: 12px;
-}
-.work-latest,
-.work-alert {
+.work-latest {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -55,14 +46,13 @@
   text-align: left;
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-.work-latest {
   grid-column: 1/-1;
   padding: 11px 14px;
   background: var(--accent-soft);
   color: var(--accent);
   border-radius: 10px;
 }
+.work-latest.rm-introduction,
 .work-latest.rm-welcome {
   margin-bottom: 16px;
 }
@@ -70,7 +60,6 @@
   background: var(--accent-hover);
 }
 .work-latest small,
-.work-alert span > span,
 .work-next small {
   display: block;
   color: var(--muted);
@@ -80,23 +69,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.work-new {
-  font-weight: 570;
-  color: var(--accent);
-}
-.work-alert {
-  border-bottom: 1px solid var(--line);
-  padding: 16px 4px;
-  align-items: start;
-}
-.work-alert span > span {
-  color: var(--text);
-  margin-bottom: 4px;
-}
-.work-alert > svg {
-  margin-top: 2px;
-  color: var(--muted);
 }
 .work-team,
 .work-focus,
@@ -200,11 +172,9 @@
   border-color: var(--accent);
 }
 .work-next:hover,
-.work-metric:hover,
-.work-alert:hover {
+.work-metric:hover {
   background: var(--wash);
 }
-.work-alert span,
 .work-next span,
 .work-metric span {
   overflow-wrap: anywhere;
@@ -364,9 +334,6 @@
   .work-item {
     padding: 13px;
     gap: 4px;
-  }
-  .work-bell .mantine-Button-label > span {
-    display: none;
   }
   .work-latest {
     padding: 10px;

@@ -244,42 +244,17 @@
 .talk-compose {
   margin: 8px clamp(12px, 2.5cqw, 26px) 16px;
   flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--paper);
-  box-shadow: 0 1px 3px #18223307;
-}
-.talk-compose:focus-within {
-  border-color: var(--quiet);
-  box-shadow: 0 0 0 2px #1717170a;
-}
-.talk-compose textarea {
-  width: 100%;
-  display: block;
-  border: 0;
-  outline: none;
-  resize: vertical;
-  max-height: 22vh;
-  min-height: 56px;
-  padding: 12px 14px 4px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.talk-send {
-  padding: 6px 9px 9px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.talk-send .case-file {
   min-width: 0;
 }
-.talk-send .case-file button:first-child {
-  max-width: 100%;
+.talk-compose .talk-reply,
+.talk-compose .talk-warning {
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 0;
 }
-.talk-send .btn {
-  min-width: 75px;
+.talk-bubble.media-only {
+  padding: 0;
+  background: transparent;
 }
 .talk-members {
   position: absolute;
@@ -327,17 +302,6 @@
     width: 36px;
     height: 36px;
     background: transparent;
-  }
-  .talk-send .btn {
-    min-height: 38px;
-  }
-  .talk-send {
-    gap: 3px;
-  }
-  .talk-compose textarea {
-    font-size: 16px;
-    min-height: 50px;
-    resize: none;
   }
   .talk-stream {
     padding-inline: 12px;
@@ -422,5 +386,34 @@
   .review-toolbar span {
     flex-basis: 100%;
     margin: 0;
+  }
+}
+@container (max-width: 590px) {
+  .talk-heading .helper-label {
+    display: none;
+  }
+  .talk-heading .office-helper {
+    width: 36px;
+    padding-inline: 0;
+  }
+  .talk-heading .talk-note-label {
+    display: none;
+  }
+}
+@container (max-width: 470px) {
+  .talk-heading:has(.office-helper) .btn[aria-label="โน้ตภายใน"] {
+    display: none;
+  }
+  .talk-heading .person > .avatar {
+    display: none;
+  }
+}
+@container (max-width: 365px) {
+  .talk-heading .talk-brief {
+    display: none;
+  }
+  .talk-heading {
+    padding-inline: 6px;
+    gap: 2px;
   }
 }

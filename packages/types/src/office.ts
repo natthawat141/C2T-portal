@@ -50,6 +50,7 @@ export type AccessProfile = {
   description: string;
 };
 export type OfficeContext = AccessProfile & {
+  avatar?: string;
   grant: string;
   cohort: string;
   team?: string;
@@ -126,6 +127,17 @@ export type Person = {
   status: "pending" | "approved" | "suspended";
   owner: string;
   assigned: string;
+  rmHandoff?: {
+    manager: string;
+    name: string;
+    by: string;
+    sender?: string;
+    unstaffed?: boolean;
+    at: string;
+    note: string;
+    inactive?: boolean;
+  };
+  introduction?: { owner: string; by: string; at: string; sentAt?: string };
   group: string;
   liveGroup: string;
   team: string;
@@ -181,6 +193,21 @@ export const materialTypes = {
 } as const;
 export const materialMaxBytes = (mime: string) =>
   (mime.startsWith("video/") ? 50 : 20) * 1024 * 1024;
+export const chatAccept = Object.keys(materialTypes)
+  .map((ext) => "." + ext)
+  .join(",");
+export function chatFileType(name: string, size: number) {
+  const ext = name.split(".").at(-1)?.toLowerCase() ?? "";
+  if (
+    !Object.hasOwn(materialTypes, ext) ||
+    name.length <= ext.length + 1 ||
+    name.length > 150
+  )
+    return;
+  const mime = materialTypes[ext as keyof typeof materialTypes];
+  if (size > 0 && size <= materialMaxBytes(mime)) return mime;
+}
+
 export type Meeting = {
   materialFiles?: OfficeAttachment[];
   publishedAt?: string;
@@ -210,8 +237,19 @@ export type Meeting = {
   required: boolean;
   replyBy: string;
   remindAt: string;
+  followUpAt?: string;
+};
+/** Scoped, read-only facts about this invitation. Never includes message contents. */
+export type InvitationOutreach = {
+  invitedAt?: string;
+  scheduled?: string;
+  reminder?: { at: string; read: boolean };
+  chat?: { at: string; by: string };
+  loggedBy?: string;
+  canRemind?: boolean;
 };
 export type Invite = {
+  outreach?: InvitationOutreach;
   shadow?: boolean;
   cohortGroup?: string;
   checkedAt?: string;
@@ -263,6 +301,8 @@ export type Timeline = {
   topic?: string;
   caseId?: string;
   deal?: string;
+  dealAssignment?: string;
+  dealReply?: "rm" | "supervisor";
   status?: string;
   request?: string;
   owner?: string;
@@ -299,7 +339,19 @@ export type CaseItem = {
   parent?: string;
   type: string;
 };
+/** Internal RM/supervisor discussion. It is never part of a member or BD view. */
+export type HandoffReview = {
+  waitingFor: "manager" | "rm" | "none";
+  messages: {
+    id: string;
+    by: string;
+    at: string;
+    text: string;
+    action: "submit" | "ask" | "reply" | "finish";
+  }[];
+};
 export type Need = {
+  review?: HandoffReview;
   due?: string;
   recipient?: string;
   recipientName?: string;
@@ -338,6 +390,13 @@ export type DealBrief = Partial<
   >
 >;
 export type Deal = {
+  canJoinChat?: boolean;
+  released?: { at: string; by: string; reason: string };
+  awaitingAcceptance?: boolean;
+  assignedAt?: string;
+  acceptedAt?: string;
+  openedAt?: string;
+  rmName?: string;
   brief?: DealBrief;
   paused?: boolean;
   id: string;
@@ -377,6 +436,10 @@ export type Notice = {
   scheduled?: string;
   attempts: number;
   reason?: string;
+  /** Explicit request for new responses. Retained even when a later edit replaces this notice. */
+  rsvpResetAt?: string;
+  /** A replaced reminder may already have reached the portal before it was retired. */
+  sentBeforeReplacement?: boolean;
 };
 export type Survey = Poll;
 export type Mark = {
@@ -518,6 +581,7 @@ export type OfficeData = {
   workDrafts: import("./office-plans.js").SavedWork[];
   gradebook?: import("./gradebook.js").Gradebook;
   chat?: ChatData;
+  dealChats?: import("./office-chat.js").ChatThread[];
   tasks: TaskRow[];
   insights?: Insight;
   overall?: {

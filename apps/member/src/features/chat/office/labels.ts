@@ -56,9 +56,25 @@ const copy = {
     "给客户经理或同学发消息。",
   ],
   formats: [
-    "แนบ PDF, JPG หรือ PNG ไม่เกิน 1.5 MB",
-    "Attach a PDF, JPG or PNG up to 1.5 MB",
-    "可上传不超过 1.5 MB 的 PDF、JPG 或 PNG",
+    "รูป JPG, PNG, WebP และเอกสาร PDF, Word, Excel, PowerPoint ไม่เกิน 20 MB · วิดีโอ MP4, MOV, WebM ไม่เกิน 50 MB",
+    "JPG, PNG, WebP, PDF, Word, Excel or PowerPoint up to 20 MB · MP4, MOV or WebM up to 50 MB",
+    "JPG、PNG、WebP、PDF、Word、Excel、PowerPoint 文件上限 20 MB，MP4、MOV、WebM 视频上限 50 MB",
+  ],
+  photo: ["รูปภาพ", "Photo", "图片"],
+  clip: ["วิดีโอ", "Video", "视频"],
+  document: ["ไฟล์", "File", "文件"],
+  sticker: ["สติกเกอร์", "Sticker", "贴纸"],
+  videoError: [
+    "เล่นวิดีโอบนอุปกรณ์นี้ไม่ได้ แตะไฟล์เพื่อดาวน์โหลด",
+    "Cannot play this video here. Tap the file to download it.",
+    "此设备无法播放该视频，点按文件下载。",
+  ],
+  video: ["เปิดวิดีโอ", "Play video", "播放视频"],
+  deal: ["เรื่องธุรกิจของฉัน", "Business enquiries", "我的商务咨询"],
+  sharedNotice: [
+    "เฉพาะคุณ RM และ BD ผู้รับเรื่อง เห็นข้อความในห้องนี้",
+    "Only you, your RM and the assigned BD can see these messages.",
+    "仅您、您的客户经理和负责此事的商务专员可见。",
   ],
   backList: ["กลับรายการแชต", "Back to chat list", "返回聊天列表"],
   reviewNotice: [
@@ -127,11 +143,6 @@ const copy = {
     "สลับบัญชีแล้ว กรุณาเปิดหน้านี้ใหม่",
     "Account changed. Please reopen this page.",
     "账号已切换，请重新打开此页面。",
-  ],
-  fileTooLarge: [
-    "แนบ PDF, JPG หรือ PNG ขนาดไม่เกิน 1.5 MB",
-    "Choose a PDF, JPG or PNG up to 1.5 MB.",
-    "请选择不超过 1.5 MB 的 PDF、JPG 或 PNG 文件。",
   ],
   pickAgain: [
     "กรุณาเลือกไฟล์อีกครั้ง",

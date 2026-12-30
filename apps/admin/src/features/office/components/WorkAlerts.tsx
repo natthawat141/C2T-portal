@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { Drawer, Group, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Drawer, Group, UnstyledButton } from "@mantine/core";
 import { Bell, CheckCheck } from "lucide-react";
-import {
-  workAlerts,
-  type RmFollowUpGroup,
-  type WorkAlert,
-} from "@c2t/types/office-work";
+import { workAlerts, type WorkAlert } from "@c2t/types/office-work";
 import { dateTime, useOffice } from "../lib/context";
 import { links } from "../lib/navigation";
-import { Button, Empty } from "./Controls";
+import { Button, Empty } from "./OfficePrimitives";
+import { alertScope, chatAlerts } from "../lib/chatAlerts";
+import "./work-alerts.css";
 
 type ReadState = Record<string, string>;
 function loadReadState(key: string): ReadState {
@@ -24,13 +22,14 @@ function loadReadState(key: string): ReadState {
   return {};
 }
 
-export function WorkAlerts({
-  scope,
-  followUps,
-}: {
-  scope: string;
-  followUps: RmFollowUpGroup[];
-}) {
+export function NotificationBell() {
+  const { d } = useOffice();
+  if (d.context.role === "M" || d.context.role === "Y") return null;
+  const scope = alertScope(d);
+  return <WorkAlerts key={scope} scope={scope} />;
+}
+
+function WorkAlerts({ scope }: { scope: string }) {
   const { d, go } = useOffice();
   const [opened, open] = useState(false);
   const [read, setRead] = useState(() => loadReadState(scope));
@@ -45,7 +44,9 @@ export function WorkAlerts({
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [scope]);
-  const alerts = workAlerts(d, followUps);
+  const alerts = [...workAlerts(d), ...chatAlerts(d)].sort((a, b) =>
+    (b.at || "").localeCompare(a.at || ""),
+  );
   // Keep the board text in its own workspace. Only assignment metadata is
   // shared with the assistant, and no text enters read-state storage.
   const board = new Map(d.team?.jobs.map((j) => ["board:" + j.id, j.text]));
@@ -84,15 +85,21 @@ export function WorkAlerts({
   };
   return (
     <>
-      <Button
-        icon={Bell}
+      <ActionIcon
+        variant="subtle"
         className="work-bell"
+        size={36}
+        title="แจ้งเตือนของฉัน"
+        aria-haspopup="dialog"
+        aria-expanded={opened}
         aria-label={"แจ้งเตือนของฉัน · ยังไม่ได้อ่าน " + pending.length + " รายการ"}
         onClick={() => open(true)}
       >
-        <span>แจ้งเตือน</span>
-        {pending.length > 0 && <strong>{pending.length}</strong>}
-      </Button>
+        <Bell size={19} />
+        {pending.length > 0 && (
+          <strong>{pending.length > 99 ? "99+" : pending.length}</strong>
+        )}
+      </ActionIcon>
       <Drawer
         position="right"
         title="แจ้งเตือนของฉัน"

@@ -1,3 +1,10 @@
+import {
+  handoffAlerts,
+  rmFollowUps,
+  assignmentQueue,
+  rmGreetings,
+  rmOnboarding,
+} from "@c2t/types/office-work";
 import type { OfficeData, PageKey } from "@c2t/types/office";
 import {
   BookOpenText,
@@ -64,20 +71,46 @@ export const links: Record<PageKey, [string, LucideIcon, string]> = {
   portal: ["มุมสมาชิก", Smartphone, "สมาชิก"],
 };
 export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
+  const handoffs = handoffAlerts(d);
+  const waiting = (page: "needs" | "deals") =>
+    handoffs.filter((t) => t.to.view === page).map((t) => t.to.id);
+  const deals = new Set([
+    ...waiting("deals"),
+    ...(d.dealChats ?? [])
+      .filter((t) => t.unread && t.dealId)
+      .map((t) => t.dealId),
+  ]);
   return {
+    deals: deals.size,
+    members:
+      d.context.role === "R"
+        ? rmOnboarding(d).length + rmGreetings(d).length
+        : d.cohort.operationsOwner &&
+            !d.staff.some((s) => s.role === "R" || s.role === "H")
+          ? 0
+          : assignmentQueue(d).length,
+    queue: rmFollowUps(d).reduce(
+      (count, group) => count + group.people.length,
+      0,
+    ),
     network: d.network?.requests.filter(
       (r) => r.incoming && r.status === "pending",
     ).length,
     team: (d.team?.unread ?? 0) + (d.team?.waiting ?? 0),
     chats: d.chat?.threads.reduce(
-      (n, r) => n + r.unread + Number(!!r.invited),
+      (n, r) =>
+        n + (r.muted || r.restricted ? 0 : r.unread) + Number(!!r.invited),
       0,
     ),
     tasks: d.tasks.filter((t) => !["cancelled", "done"].includes(t.state))
       .length,
     cases: d.cases.filter((c) => c.state !== "resolved").length,
-    needs: d.needs.filter((n) => ["pending", "ready"].includes(n.status))
-      .length,
+    needs: new Set([
+      ...waiting("needs"),
+      ...d.needs
+        .filter((n) => !n.review && ["pending", "ready"].includes(n.status))
+        .map((n) => n.id),
+    ]).size,
     reviews: d.reviews.filter((r) => r.state === "pending").length,
     permissions: d.grants.filter((r) =>
       d.context.role === "S" ? r.state === "approved" : r.state === "requested",
@@ -86,6 +119,10 @@ export function badges(d: OfficeData): Partial<Record<PageKey, number>> {
 }
 export const actionLabels: Record<string, string> = {
   "knowledge.publish": "เผยแพร่แนวทางทีม",
+  "conversation.open": "เปิดห้องร่วมกับผู้เรียนและ BD",
+  "conversation.read": "อ่านแชตในดีล",
+  "conversation.send": "สนทนากับผู้เรียนในดีล",
+  "internal.group": "สร้างกลุ่มแชตภายใน",
   "internal.send": "ส่งข้อความภายในทีม",
   "internal.read": "อ่านแชตภายในของตน",
   "internal.create": "มอบหมายงานในทีม",
@@ -142,6 +179,8 @@ export const actionLabels: Record<string, string> = {
   "event.change": "เปลี่ยนหรือยกเลิกนัด",
   "event.finish": "ปิดกิจกรรม",
   "event.roster": "เชิญผู้เรียนเพิ่มเติม",
+  "event.share": "แชร์ร่างในห้องทีม",
+  "event.remind": "เตือนผู้ที่ยังไม่ตอบรับ",
   "notice.send": "แจ้งสมาชิก",
   "notice.retry": "ส่งซ้ำเฉพาะที่ไม่สำเร็จ",
   "attendance.open": "เปิดเช็กชื่อ",
@@ -176,7 +215,11 @@ export const actionLabels: Record<string, string> = {
   "need.create": "บันทึกความต้องการ",
   "need.update": "ขออนุญาตส่งต่อ",
   "need.refer": "ส่งให้ BD",
+  "need.review": "หารือกับหัวหน้าทีมก่อนส่งต่อ",
+  "deal.accept": "รับเป็นผู้ดูแลดีล",
+  "deal.return": "คืนดีลให้หัวหน้ามอบหมายใหม่",
   "deal.more": "ให้ข้อมูลเพิ่มเติม",
+  "member.dispatch": "ส่งให้หัวหน้าทีมจัด RM",
   "member.assign": "เปลี่ยน RM หลัก",
   "call.assign": "มอบหมายงานโทร",
   "case.claim": "รับเคส",

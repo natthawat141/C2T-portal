@@ -12,6 +12,7 @@
     "./office-work": "./src/office-work.ts",
     "./office-knowledge": "./src/office-knowledge.ts",
     "./office": "./src/office.ts",
+    "./office-chat": "./src/office-chat.ts",
     "./contact-details": "./src/contact-details.ts",
     "./social-links": "./src/social-links.ts"
   },

@@ -3,12 +3,15 @@ import { label, type Query } from "./context";
 import { activeDeal, missingReceipt } from "@c2t/types/office-work";
 export { missingReceipt };
 
+export const ticketRef = (deal: Deal) =>
+  "BD-" + deal.id.slice(-8).toUpperCase();
+
 // Home and the BD desk put overdue appointments first, followed by new
 // handoffs and deals that still need a follow-up date.
 export function dealPriority(deal: Deal, now: string) {
   if (!activeDeal(deal)) return deal.stage === "returned" ? 3 : 4;
   if (deal.due && Date.parse(deal.due) < Date.parse(now)) return 0;
-  return deal.stage === "new" || !deal.due ? 1 : 2;
+  return deal.awaitingAcceptance || deal.stage === "new" || !deal.due ? 1 : 2;
 }
 
 export function orderedDeals(deals: Deal[], now: string) {
@@ -63,11 +66,13 @@ export function dealSlice(d: OfficeData, id: string): Slice<Deal> {
           !!r.due &&
           Date.parse(r.due) < Date.parse(d.now),
       );
-    case "business-new":
+    case "business-unassigned":
       return scope(
-        "รอ BD รับเรื่อง",
-        (r) => !r.paused && r.stage === "new" && !r.owner,
+        "ยังไม่มอบหมาย BD",
+        (r) => !r.paused && openDeal(r) && !r.owner,
       );
+    case "business-new":
+      return scope("รอ BD รับเรื่อง", (r) => !!r.awaitingAcceptance && !r.paused);
     case "business-estimate":
       return scope(
         "ยังไม่ประเมินมูลค่า",

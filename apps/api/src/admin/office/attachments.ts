@@ -3,7 +3,9 @@ import { portalDb } from "../../database/postgres.js";
 import { type OfficeAttachment } from "@c2t/types/office";
 import { type Ctx, assert, check, found, uid } from "./facts.js";
 import { type CaseMeta, caseAccess } from "./case-access.js";
+import { chatStickerIds } from "@c2t/types/office-chat";
 import { Input } from "./input.js";
+import { takeMedia, type StoredMedia } from "./media.js";
 
 // Signal at the existing permission and validation boundary. The first pass
 // rolls back before any network I/O, the second rechecks the session, record,
@@ -63,11 +65,48 @@ export async function storeCaseFile(
     ext;
   if (!c.attachmentKey) throw new PendingFile(bytes, mime);
   assert(c.attachmentKey === objectKey(bytes), "กรุณาแนบไฟล์อีกครั้ง");
+  return linkFile(c, caseId, visible, {
+    file: { id, name, size: bytes.length, mime },
+    key: c.attachmentKey,
+  });
+}
+
+async function linkFile(
+  c: Ctx,
+  resource: string,
+  visible: boolean,
+  { file, key }: StoredMedia,
+) {
+  const { id, name, mime, size } = file;
   const empty = portalDb() ? null : Buffer.alloc(0);
   await c.tx
     .$executeRaw`INSERT INTO "OfficeFile"(id,scope,"caseId","public","fileName",mime,body,"objectKey","byteSize")
-    VALUES (${id},${c.cohort},${caseId},${visible},${name},${mime},${empty},${c.attachmentKey},${bytes.length})`;
-  return { id, name, size: bytes.length, mime } satisfies OfficeAttachment;
+    VALUES (${id},${c.cohort},${resource},${visible},${name},${mime},${empty},${key},${size})`;
+  return file;
+}
+
+export async function storeChatMedia(
+  c: Ctx,
+  resource: string,
+  p: Input,
+): Promise<{ file?: OfficeAttachment; stickerId?: string }> {
+  const stickerId = p.has("stickerId")
+    ? p.one("stickerId", chatStickerIds)
+    : undefined;
+  if (!p.raw.file) return { stickerId };
+  assert(!stickerId, "เลือกสติกเกอร์หรือไฟล์อย่างใดอย่างหนึ่ง");
+  const attachment = new Input(p.raw.file);
+  const visible = !resource.startsWith("team.");
+  // Still accept older clients that send a small attachment inside the command.
+  const file = attachment.has("uploadId")
+    ? await linkFile(
+        c,
+        resource,
+        visible,
+        takeMedia(c.f, c.a, "chat", attachment.id("uploadId")),
+      )
+    : await storeCaseFile(c, resource, p, visible);
+  return { file };
 }
 export async function readCaseFile(c: Ctx, id: string) {
   const row = found(
@@ -83,7 +122,17 @@ export async function readCaseFile(c: Ctx, id: string) {
       >`SELECT "caseId","public","fileName",mime,"objectKey" FROM "OfficeFile" WHERE id=${id} AND scope=${c.cohort}`
     )[0],
   );
-  if (row.caseId.startsWith("post.")) {
+  if (row.caseId.startsWith("conversation.")) {
+    const { checkConversationFile } = await import("./deal-conversation.js");
+    await checkConversationFile(
+      c,
+      row.caseId.slice("conversation.".length),
+      id,
+    );
+  } else if (row.caseId.startsWith("team.")) {
+    const { checkTeamFile } = await import("./team-access.js");
+    await checkTeamFile(c, row.caseId.slice(5), id);
+  } else if (row.caseId.startsWith("post.")) {
     const { checkRoomFile } = await import("./rooms.js");
     await checkRoomFile(c, row.caseId.slice(5));
   } else if (row.caseId.startsWith("direct.")) {

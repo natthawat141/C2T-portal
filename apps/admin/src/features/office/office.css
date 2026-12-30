@@ -286,6 +286,29 @@ small {
   padding: 0 5px;
   font-variant-numeric: tabular-nums;
 }
+.nav-row.has-incoming {
+  position: relative;
+}
+.nav-row.has-incoming em {
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 11px;
+  line-height: 18px;
+  min-width: 18px;
+  font-weight: 580;
+}
+.mini .nav-row.has-incoming::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--paper);
+}
 .nav-row kbd {
   font-size: 11px;
   font-family: inherit;
@@ -2649,4 +2672,21 @@ button.compact-primary:hover {
   user-select: all;
   overflow-wrap: anywhere;
   margin-top: 8px;
+}
+@media (max-width: 510px) {
+  .head .bread .crumb > span,
+  .head .bread .slash,
+  .head .office-helper .helper-label {
+    display: none;
+  }
+  .head .bread .crumb {
+    justify-content: center;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+  }
+  .head .btn.office-helper {
+    width: 36px;
+    padding-inline: 0;
+  }
 }

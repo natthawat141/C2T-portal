@@ -50,7 +50,13 @@ import {
   Actions,
   PeopleList,
 } from "../components/Controls";
-import { accessProgress, rmOnboarding } from "@c2t/types/office-work";
+import {
+  accessProgress,
+  assignmentQueue,
+  delegatedToManager,
+  rmGreetings,
+  rmOnboarding,
+} from "@c2t/types/office-work";
 import {
   useMemberAccess,
   accessLabels as states,
@@ -62,7 +68,8 @@ const fallbackOwner = (active?: string) =>
   active ? "Root ดูแลอยู่" : "รอมอบหมาย";
 export function Members() {
   const { d, q, can, go, edit, run, patch } = useOffice();
-  const { addPerson, assign, personActions, simple } = useActions();
+  const { addPerson, assign, canDispatch, dispatch, personActions, simple } =
+    useActions();
   const assignTask = useAssignment();
   const alumni = q.view === "alumni";
   const open = q.id && byId(d.people, q.id);
@@ -74,6 +81,8 @@ export function Members() {
     d.cohort.state !== "alumni";
   const me = d.context.role === "R";
   const coveringRoot = fallbackOwner(d.cohort.operationsOwner);
+  const waiting = new Set(assignmentQueue(d).map((p) => p.id));
+  const greetings = new Set(rmGreetings(d).map((p) => p.id));
   const hasRM = d.staff.some((s) => s.role === "R");
   function approve(rows: Person[], done: () => void) {
     simple(
@@ -145,17 +154,21 @@ export function Members() {
         <Name
           value={m.name}
           secondary={
-            can("member.access") &&
-            !alumni &&
-            m.status === "approved" &&
-            !m.activated
-              ? !m.owner && can("member.assign") && hasRM
-                ? "รอมอบหมาย RM"
-                : m.portalInvitation?.status === "none" &&
-                    accessProgress(m) === "new"
-                  ? "ยังไม่ได้ออกลิงก์"
-                  : "รอเข้าใช้ครั้งแรก"
-              : undefined
+            greetings.has(m.id)
+              ? "ทักแนะนำตัว"
+              : delegatedToManager(m)
+                ? "รอหัวหน้าจัด RM"
+                : can("member.access") &&
+                    !alumni &&
+                    m.status === "approved" &&
+                    !m.activated
+                  ? !m.owner && can("member.assign") && hasRM
+                    ? "รอมอบหมาย RM"
+                    : m.portalInvitation?.status === "none" &&
+                        accessProgress(m) === "new"
+                      ? "ยังไม่ได้ออกลิงก์"
+                      : "รอเข้าใช้ครั้งแรก"
+                  : undefined
           }
         />
       ),
@@ -208,9 +221,17 @@ export function Members() {
       id: "owner",
       name: "ผู้ดูแลหลัก",
       width: 135,
-      value: (m) => m.assigned,
+      value: (m) => m.assigned || m.rmHandoff?.name || "",
       cell: (m) =>
-        m.assigned ? (
+        m.rmHandoff ? (
+          <span title={m.rmHandoff.name}>
+            {m.rmHandoff.inactive
+              ? "เลือกหัวหน้าใหม่"
+              : m.rmHandoff.manager === d.context.grant
+                ? "รอคุณจัด RM"
+                : "รอ " + m.rmHandoff.name.split(" ")[0]}
+          </span>
+        ) : m.assigned ? (
           <Name size={21} value={m.assigned.split(" ")[0]} />
         ) : (
           <span className="muted">
@@ -390,7 +411,28 @@ export function Members() {
                 {
                   id: "unassigned",
                   name: coveringRoot,
-                  match: (m: Person) => !m.owner && m.status === "approved",
+                  match: (m: Person) =>
+                    can("member.assign")
+                      ? waiting.has(m.id)
+                      : !m.owner && m.status === "approved",
+                },
+              ]
+            : []),
+          ...(can("member.dispatch") && d.people.some(delegatedToManager)
+            ? [
+                {
+                  id: "dispatched",
+                  name: "รอหัวหน้าจัด RM",
+                  match: delegatedToManager,
+                },
+              ]
+            : []),
+          ...(me && greetings.size
+            ? [
+                {
+                  id: "greetings",
+                  name: "รอทักแนะนำตัว",
+                  match: (m: Person) => greetings.has(m.id),
                 },
               ]
             : []),
@@ -455,6 +497,19 @@ export function Members() {
                         ขอบเขตบริการ
                       </Button>
                     )}
+                    {canDispatch &&
+                      !alumni &&
+                      rows.every(
+                        (p) => p.status === "approved" && !p.owner,
+                      ) && (
+                        <Button
+                          kind="primary"
+                          icon={UserRoundCog}
+                          onClick={() => dispatch(rows, clear)}
+                        >
+                          ส่งให้หัวหน้า RM
+                        </Button>
+                      )}
                     {!hasRM && d.cohort.operationsOwner ? (
                       <>
                         <small>Root ดูแลอยู่ เพิ่ม RM ก่อนส่งงานหรือจัดเวร</small>
@@ -786,7 +841,14 @@ function MemberProfile({ person: m }: { person: Person }) {
               <h3>การดูแล</h3>
               <DetailLine
                 name="ผู้ดูแล"
-                value={m.assigned || fallbackOwner(d.cohort.operationsOwner)}
+                value={
+                  m.assigned ||
+                  (m.rmHandoff
+                    ? m.rmHandoff.inactive
+                      ? "เลือกหัวหน้าใหม่"
+                      : "รอ " + m.rmHandoff.name + " จัด RM"
+                    : fallbackOwner(d.cohort.operationsOwner))
+                }
               />
               <DetailLine name="ภาษา" value={label(m.language)} />
               <DetailLine name="เวลาที่สะดวก" value={m.hours} />

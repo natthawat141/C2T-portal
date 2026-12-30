@@ -46,8 +46,13 @@ import {
   future,
   fromInput,
   dateInput,
-  firstEvent,
 } from "../lib/context";
+import {
+  deliveryStatus,
+  loggedContact,
+  nextContact,
+  nextInvitationEvent,
+} from "../lib/invitations";
 import { draftExists, useDraft } from "../lib/drafts";
 import { personName, useActions } from "../lib/work";
 import {
@@ -87,28 +92,6 @@ const filters = [
   ["drafts", "แบบร่าง"],
   ["done", "ตอบแล้ว"],
 ] as const;
-function statusDetail(i: Invite) {
-  if (i.attendance && i.rsvp === "pending") return "บันทึกการเข้าเรียนแล้ว";
-  return i.working
-    ? i.working.mine
-      ? "กำลังโทร"
-      : "ติดตามโดย " + i.working.by
-    : i.delivery === "failed"
-      ? "คำเชิญส่งไม่ถึง"
-      : i.status === "later"
-        ? "โทรอีกครั้ง " + dateTime(i.due)
-        : i.status === "review"
-          ? "ต้องตรวจข้อมูล"
-          : i.status === "hold"
-            ? "พักการติดต่อ"
-            : i.rsvp !== "pending"
-              ? label(i.rsvp)
-              : !i.owner
-                ? i.assigned || "รอมอบหมาย"
-                : i.attempts
-                  ? "เลยนัด · " + dateTime(i.due)
-                  : "ยังไม่เคยโทร";
-}
 function eventRows(rows: Invite[], id: string) {
   return rows.filter((x) => x.event === id && !x.shadow && x.rsvp !== "info");
 }
@@ -119,7 +102,7 @@ export function Queue() {
       q.event ??
       byId(d.invites, q.id)?.event ??
       groups?.[0]?.meeting.id ??
-      firstEvent(d),
+      nextInvitationEvent(d, true),
     e = byId(d.meetings, event);
   const due =
     groups &&
@@ -427,7 +410,7 @@ export function Queue() {
                             : ""
                         }
                       >
-                        {statusDetail(i)}
+                        {nextContact(i)}
                       </small>
                     </div>
                   </UnstyledButton>
@@ -1149,8 +1132,38 @@ function Contact({
             {dateTime(byId(d.meetings, i.event)?.starts)} น.
           </p>
           <p>{byId(d.meetings, i.event)?.venue}</p>
-          <DetailLine name="แจ้งเตือน" value={<Badge value={i.delivery} />} />
-          <DetailLine name="ติดต่อแล้ว" value={i.attempts + " ครั้ง"} />
+          <DetailLine name="คำเชิญใน Portal" value={deliveryStatus(i)} />
+          {i.outreach?.reminder && (
+            <DetailLine
+              name={i.outreach.reminder.read ? "อ่านคำเตือนแล้ว" : "ส่งคำเตือนแล้ว"}
+              value={dateTime(i.outreach.reminder.at)}
+            />
+          )}
+          {i.outreach?.scheduled &&
+            i.rsvp === "pending" &&
+            !i.outreach.chat &&
+            !i.outreach.reminder &&
+            !i.last && (
+              <DetailLine
+                name="ตั้งเวลาเตือน"
+                value={dateTime(i.outreach.scheduled)}
+              />
+            )}
+          {i.outreach?.chat && (
+            <DetailLine
+              name="ทักแชตเรื่องนัดนี้"
+              value={i.outreach.chat.by + " · " + dateTime(i.outreach.chat.at)}
+            />
+          )}
+          <DetailLine name="บันทึกผลติดต่อ" value={i.attempts + " ครั้ง"} />
+          {i.attempts > 0 && (
+            <DetailLine
+              name="ผลล่าสุด"
+              value={[loggedContact(i), i.outreach?.loggedBy]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          )}
         </section>
         <section>
           {can("case.create") && (

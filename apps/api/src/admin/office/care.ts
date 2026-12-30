@@ -1,4 +1,5 @@
 import { readNotice } from "./notifications.js";
+import { cancelReminders } from "./event-outreach.js";
 import { trackDeal, writeBrief } from "../deal-record.js";
 import { markRequest } from "./business-journey.js";
 import { linkFromChat } from "./direct.js";
@@ -24,7 +25,13 @@ import {
   holdsCall,
 } from "./facts.js";
 import { caseAccess, type CaseMeta } from "./case-access.js";
-import { publicDeal, type DealMeta } from "./deal-access.js";
+import {
+  awaitingAcceptance,
+  contactAllowed,
+  publicDeal,
+  type DealMeta,
+} from "./deal-access.js";
+import { finishReview, readReview, reviewNeed } from "./deal-review.js";
 import { sharedAnswer } from "./shared-events.js";
 import { storeCaseFile } from "./attachments.js";
 import { readEvent } from "./programme.js";
@@ -212,6 +219,13 @@ async function logCall(
     outcome: result,
   };
   f.set("invite", old.id, inv);
+  if (rsvp === "pending")
+    cancelReminders(
+      f,
+      result === "declined" ? undefined : event,
+      [person],
+      result === "declined" ? "สมาชิกขอพักการติดต่อ" : "เจ้าหน้าที่บันทึกผลติดต่อแล้ว",
+    );
   const summary = {
     reached: "ติดต่อได้",
     unavailable: "ไม่รับสาย",
@@ -306,12 +320,13 @@ async function callOwners(c: Ctx, p: Input) {
       "มีสมาชิกตอบแล้วหรือแจ้งงดติดต่อ โปรดตรวจรายการใหม่",
     );
     if (old.owner === owner.id && !next && old.status !== "review") continue;
+    const due = next || (old.status === "later" && old.due) || now();
     c.f.set("invite", old.id, {
       ...old,
       version: old.version + 1,
       owner: owner.id,
-      status: next && Date.parse(next) > Date.now() ? "later" : "due",
-      due: next || now(),
+      status: Date.parse(due) > Date.now() ? "later" : "due",
+      due,
     });
     addHistory(
       c,
@@ -642,6 +657,15 @@ async function ticket(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       )[key] ?? "ปรับผู้รับผิดชอบเคสแล้ว",
   };
 }
+// A pause blocks outreach without changing the named consent. The member
+// can still withdraw it and the team can continue internal review.
+function requireActiveContact(c: Ctx, person: string) {
+  fresh(
+    !extra(c.f, person).paused,
+    "สมาชิกขอพักการติดต่อ กรุณารอสมาชิกอนุญาตให้ติดต่ออีกครั้ง",
+  );
+}
+
 export async function care(
   c: Ctx,
   key: string,
@@ -686,6 +710,7 @@ export async function care(
         eventMeta(c.f, event).state === "published",
     );
     const text = p.text("text", 1200);
+    cancelReminders(c.f, event, [person], "เจ้าหน้าที่ส่งคำเตือนรายคนแล้ว");
     pushNotice(c.f, person, "reminder", row.title, text, event, event);
     addHistory(c, person, "message", text, {
       owner: c.a.grant,
@@ -771,12 +796,22 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     if (n.due) assert(n.callback, "ระบุว่าสมาชิกขอให้ติดต่อกลับก่อนลงนัด");
     await linkFromChat(c, p, person, "needs", id);
     f.set("need", id, n);
-    addHistory(c, person, "need", "คำขอ · " + subject, { owner: n.owner });
+    addHistory(c, person, "need", "คำขอ · " + subject, {
+      owner: n.owner,
+      topic: n.id,
+    });
     return { id, message: "บันทึกเรื่องที่ต้องดูแลแล้ว" };
   }
   if (key.startsWith("need.") || key === "member.consent") {
     const n = found(f.get<Need>("need", p.id()));
     const e = await getPerson(c, n.person);
+    if (a.role === "H") {
+      // Managers may act only on requests intentionally escalated or already
+      // handed over by their team. A guessed request ID does not widen access.
+      check(!!n.deal || !!readReview(f, n.id));
+      if (key === "need.update") check(p.raw.status === "consent");
+    }
+    if (key === "need.review") return reviewNeed(c, n, e.rmGrantId, p);
     if (key === "member.consent") {
       const consent = p.bool("consent");
       assert(
@@ -799,6 +834,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         consent,
       });
       markRequest(f, n.id, consent ? "approved" : "declined");
+      if (!consent) finishReview(f, n.id);
       f.set("need", n.id, {
         ...n,
         consent,
@@ -834,6 +870,8 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
           partnerUntil: "",
           partnerNote: "",
           stage: consent ? old.stage : "withdrawn",
+          // Consent renewal cannot resurrect a previous chat room.
+          assignment: consent ? { key: uid(), at: now() } : old.assignment,
         });
         await tx.businessDeal.update({
           where: { id: row.id },
@@ -852,6 +890,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     if (key === "need.update") {
       fresh(n.status !== "closed" && n.status !== "withdrawn", "คำขอนี้ปิดแล้ว");
       const next = p.one("status", ["contacted", "consent", "closed"]);
+      if (next === "consent") requireActiveContact(c, e.id);
       const target =
         next === "consent"
           ? found(
@@ -923,6 +962,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         consentBy: "",
         until: "",
       });
+      if (next !== "contacted") finishReview(f, n.id);
       addHistory(c, n.person, "need", text, { topic: n.id });
       if (next === "consent")
         pushNotice(
@@ -955,10 +995,12 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
         n.person,
         "need",
         "ส่งงานให้ " + staff.name + " · " + p.text("reason", 300),
+        { topic: n.id },
       );
       return { id: n.id, message: "มอบหมายคำขอแล้ว" };
     }
     check(key === "need.refer");
+    requireActiveContact(c, e.id);
     if (p.has("via")) {
       fresh(
         !n.deal && ["pending", "contacted", "consent"].includes(n.status),
@@ -1032,23 +1074,26 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       },
     });
     await trackDeal(tx, a.id, "deal.referred", null, deal);
+    const assignment = { key: uid(), at: deal.createdAt.toISOString() };
     f.set<DealMeta>("deal", deal.id, {
       need: n.id,
       description: n.shared,
       contactAllowed: true,
+      assignment,
     });
+    finishReview(f, n.id);
     markRequest(f, n.id, "referred");
-    markRequest(f, n.id, "accepted");
     f.set("need", n.id, { ...n, status: "referred", deal: deal.id });
     addHistory(c, e.id, "deal", "ส่งให้ทีม BD · " + n.subject, {
       deal: deal.id,
+      dealAssignment: assignment.key,
       visible: true,
     });
     pushNotice(
       f,
       e.id,
       "deal",
-      "ทีมได้รับเรื่องแล้ว",
+      "ส่งเรื่องให้ BD แล้ว",
       [n.subject, n.recipientName, n.shared].filter(Boolean).join(" · "),
       "",
       deal.id,
@@ -1089,28 +1134,77 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
   }
   check(!p.has("income"), "Root ยืนยันรายรับแยกจากผลดีล");
   fresh(person.status === "approved", "พักการติดตามระหว่างพักสิทธิ์การเรียน");
+  requireActiveContact(c, person.id);
+  const stage = m.stage ?? row.stage;
   check(
-    need.consent &&
-      m.contactAllowed &&
-      (need.until
-        ? Date.parse(need.until) > Date.now()
-        : !!need.recipient &&
-          (need.recipient === row.ownerId ||
-            (!row.ownerId && a.role === "X" && key === "deal.transfer"))),
+    need.consent && m.contactAllowed,
     "การอนุญาตสิ้นสุดแล้ว โปรดให้ RM ขออนุญาตอีกครั้ง",
   );
   fresh(row.version === p.num("version", 1, 100000));
-  const stage = m.stage ?? row.stage;
   fresh(!["won", "lost", "withdrawn"].includes(stage), "ดีลนี้ปิดแล้ว");
-  const note = p.text("text", 900);
+  check(
+    contactAllowed(need, m, row.ownerId, stage) ||
+      (key === "deal.transfer" && !row.ownerId),
+    "การอนุญาตสิ้นสุดแล้ว โปรดให้ RM ขออนุญาตอีกครั้ง",
+  );
+  const note = key === "deal.accept" ? "BD รับเรื่องแล้ว" : p.text("text", 900);
   let updated = { ...m };
   const update: {
     stage?: "new" | "contacted" | "negotiating" | "won" | "lost";
-    ownerId?: string;
+    ownerId?: string | null;
     nextAt?: Date | null;
     nextStep?: string;
   } = {};
-  if (key === "deal.updatePartner") {
+  // A BD may acknowledge explicitly or start work straight away. Assignment,
+  // supervisor edits and a declined handoff never count as pickup. Persist
+  // the acknowledgement with the action so both share one assignment key.
+  if (
+    (key === "deal.accept" || key === "deal.work") &&
+    a.role === "B" &&
+    awaitingAcceptance(m, row.ownerId, stage)
+  ) {
+    const assignment = m.assignment ?? {
+      key: uid(),
+      at: row.createdAt.toISOString(),
+    };
+    updated.assignment = { ...assignment, acceptedAt: now() };
+    markRequest(f, need.id, "bdAccepted");
+    addHistory(c, person.id, "deal", "BD รับเรื่องแล้ว", {
+      deal: id,
+      visible: true,
+      dealAssignment: assignment.key,
+    });
+  }
+  if (key === "deal.accept" || key === "deal.return") {
+    check(a.role === "B" && row.ownerId === a.id);
+    if (key === "deal.accept")
+      fresh(awaitingAcceptance(m, row.ownerId, stage), "BD รับเรื่องนี้แล้ว");
+    else {
+      update.ownerId = null;
+      update.nextStep = "รอหัวหน้าทีมมอบหมาย BD ใหม่";
+      updated = {
+        ...m,
+        stage: row.stage,
+        partner: "",
+        partnerUntil: "",
+        partnerNote: "",
+        released: { at: now(), by: a.name, reason: note },
+      };
+      addHistory(c, person.id, "deal", "คืนเรื่องให้หัวหน้าทีม · " + note, {
+        deal: id,
+        visible: true,
+      });
+      pushNotice(
+        f,
+        person.id,
+        "need",
+        "ทีมกำลังหาผู้รับผิดชอบใหม่",
+        row.topic,
+        "",
+        need.id,
+      );
+    }
+  } else if (key === "deal.updatePartner") {
     check(
       a.id === m.partner &&
         !!m.partnerUntil &&
@@ -1140,18 +1234,19 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     updated = { ...m, partner, partnerUntil: until, partnerNote: note };
     addHistory(c, person.id, "partner", note, { deal: id, owner: partner });
   } else if (key === "deal.transfer") {
-    check(row.ownerId === a.id || a.role === "X");
+    check(["X", "L", "H"].includes(a.role) && assignedTo(a, f, person));
     const owner = found(
       c.staff.find((s) => s.account === p.id("owner") && s.role === "B"),
     );
     fresh(owner.account !== row.ownerId, "กรุณาเลือกผู้รับผิดชอบใหม่");
-    check(a.role === "X" && p.bool("confirmed"), "ให้สมาชิกอนุญาตผู้รับใหม่ก่อนส่งต่อ");
+    check(p.bool("confirmed"), "ให้สมาชิกอนุญาตผู้รับใหม่ก่อนส่งต่อ");
     const via = p.one("via", ["call", "chat"]);
+    const shared = p.has("shared") ? p.text("shared", 1200) : m.description;
     f.set("handoffLog", uid(), {
       need: need.id,
       person: need.person,
       recipient: owner.account,
-      summary: need.shared,
+      summary: shared,
       via,
       by: a.id,
       at: now(),
@@ -1161,6 +1256,10 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       ...need,
       recipient: owner.account,
       recipientName: owner.name,
+      shared,
+      consentBy: person.id,
+      until:
+        need.until && Date.parse(need.until) > Date.now() ? need.until : "",
       recordedBy: a.id,
       confirmedAt: now(),
       via,
@@ -1169,24 +1268,39 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       f,
       need.person,
       "need",
-      "เปลี่ยนผู้ดูแลตามที่อนุญาต",
-      owner.name + " · " + need.shared,
+      row.ownerId ? "เปลี่ยนผู้ดูแลตามที่อนุญาต" : "ส่งเรื่องให้ BD ตามที่อนุญาต",
+      owner.name + " · " + shared,
       "",
       need.id,
     );
     update.ownerId = owner.account;
-    updated = { ...updated, partner: "", partnerNote: "", partnerUntil: "" };
+    update.nextStep = "ติดต่อสมาชิก";
+    if (p.raw.due) update.nextAt = new Date(p.date("due", false, true));
+    const assignment = { key: uid(), at: now() };
+    updated = {
+      ...updated,
+      description: shared,
+      stage: row.stage,
+      assignment,
+      released: undefined,
+      partner: "",
+      partnerNote: "",
+      partnerUntil: "",
+    };
+    finishReview(f, need.id);
     addHistory(c, person.id, "deal", "ส่งต่อให้ " + owner.name + " · " + note, {
       deal: id,
       visible: true,
     });
   } else if (key === "deal.more") {
-    check(assignedTo(a, f, person) && stage === "returned");
+    check(row.ownerId && assignedTo(a, f, person) && stage === "returned");
     updated.stage = row.stage;
     update.nextStep = note;
     update.nextAt = new Date(p.date("due", false, true));
     addHistory(c, person.id, "deal", "ตอบข้อมูลที่ BD ขอ · " + note, {
       deal: id,
+      dealAssignment: m.assignment?.key,
+      dealReply: a.role === "R" ? "rm" : "supervisor",
       visible: true,
     });
   } else {
@@ -1200,7 +1314,7 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       "returned",
     ]);
     fresh(stage !== "returned", "รอ RM ให้ข้อมูลเพิ่มเติมก่อน");
-    fresh(!!row.ownerId, "ให้ Root มอบหมายผู้รับงานก่อน");
+    fresh(!!row.ownerId, "ให้หัวหน้าทีมมอบหมาย BD ก่อน");
     fresh(next !== "new" || stage === "new", "ไม่สามารถย้อนเป็นยังไม่ได้ติดต่อ");
     check(row.ownerId === a.id || a.role === "X");
     if (p.has("brief")) await writeBrief(tx, id, p.raw.brief);
@@ -1232,11 +1346,13 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
     update.nextStep = note;
     addHistory(c, person.id, "deal", note, {
       deal: id,
+      dealAssignment: updated.assignment?.key,
       status: next,
       visible: true,
     });
     if (closed) {
       updated = { ...updated, partner: "", partnerUntil: "" };
+      finishReview(f, need.id);
       f.set("need", need.id, { ...need, status: "closed" });
       pushNotice(
         f,
@@ -1249,18 +1365,28 @@ async function deals(c: Ctx, key: string, p: Input): Promise<CommandResponse> {
       );
     }
   }
+  if (updated.assignment && key === "deal.work" && a.role === "B") {
+    updated.assignment = {
+      ...updated.assignment,
+      hasBrief: updated.assignment.hasBrief || p.has("brief"),
+      hasEstimate:
+        updated.assignment.hasEstimate ||
+        (p.has("value") && p.raw.value !== ""),
+    };
+  }
   const saved = await tx.businessDeal.update({
     where: { id, version: row.version },
     data: { ...update, version: { increment: 1 } },
   });
-  await trackDeal(
-    tx,
-    a.id,
-    key === "deal.work" && !row.ownerId ? "deal.claimed" : key,
-    row,
-    saved,
-    note,
-  );
+  await trackDeal(tx, a.id, key, row, saved, note);
   f.set("deal", id, updated);
-  return { id, message: "บันทึกความคืบหน้าดีลแล้ว" };
+  const message =
+    key === "deal.transfer"
+      ? "มอบหมายแล้ว รอ BD รับเรื่อง"
+      : key === "deal.accept"
+        ? "รับเรื่องแล้ว"
+        : key === "deal.return"
+          ? "ส่งคืนหัวหน้าทีมแล้ว"
+          : "บันทึกความคืบหน้าดีลแล้ว";
+  return { id, message };
 }

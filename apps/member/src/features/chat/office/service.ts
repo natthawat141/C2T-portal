@@ -37,36 +37,14 @@ export function withMember(
   return api.post(data.context, data.version, action, payload, request);
 }
 export { asMemberThread } from "@/api/chatProjection";
-export function asReply(x: ChatPost): ChatMessage {
+export function asReply(x: ChatPost, text: string): ChatMessage {
   return {
     id: x.id,
     sender: x.self ? "member" : x.staff ? "team" : "participant",
     senderName: x.name,
-    text: x.text,
+    text,
     createdAt: x.at,
   };
-}
-export async function readFile(file: File) {
-  const mime = file.type;
-  if (
-    !["image/jpeg", "image/png", "application/pdf"].includes(mime) ||
-    file.size > 1572864 ||
-    !file.size
-  )
-    throw new Error(serviceMessage("fileTooLarge"));
-  return await new Promise<{ name: string; mime: string; data: string }>(
-    (resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () =>
-        resolve({
-          name: file.name,
-          mime,
-          data: String(reader.result).split(",")[1],
-        });
-      reader.onerror = () => reject(new Error(serviceMessage("pickAgain")));
-      reader.readAsDataURL(file);
-    },
-  );
 }
 export function roomUrl(id: string) {
   const url = new URL(location.href);

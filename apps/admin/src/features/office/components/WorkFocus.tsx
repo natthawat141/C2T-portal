@@ -78,7 +78,7 @@ export function AssignFollowUp() {
 
 export function WorkFocus({ board }: { board: Board }) {
   const { d, go } = useOffice();
-  const { assign } = useActions();
+  const { assign, dispatch, canDispatch, supportFor } = useActions();
   const { focus, member, deals, task } = board;
   const deal = deals[0];
   if (deal) {
@@ -106,22 +106,33 @@ export function WorkFocus({ board }: { board: Board }) {
   const returned = to.tab === "returned";
   const transfer = to.view === "deals" && d.deals.find((t) => t.id === to.id);
   const Icon = links[to.view][1];
+  const route = member?.rmHandoff;
+  const help = member && supportFor(member);
+  const send =
+    member &&
+    canDispatch &&
+    d.staff.some((s) => s.role === "H" && s.id !== route?.manager);
   const title = member
-    ? d.cohort.operationsOwner
-      ? "ส่งต่อจาก Root ให้ RM"
-      : "มอบหมาย RM ให้สมาชิก"
+    ? help && route?.unstaffed
+      ? "ทีมนี้ยังไม่มี RM ที่รับงานได้"
+      : route && !route.inactive
+        ? "เลือก RM ให้สมาชิกที่ส่งมา"
+        : d.cohort.operationsOwner
+          ? "ส่งต่อจาก Root ให้ RM"
+          : "มอบหมาย RM ให้สมาชิก"
     : returned
       ? "จัดคนรับงานติดตาม"
       : focus.label;
   const action = member
-    ? "มอบหมาย RM"
+    ? (help?.label ?? "มอบหมาย RM")
     : returned
       ? "เลือกผู้รับงานใหม่"
       : transfer
         ? "เลือก BD"
         : focus.action;
   const open = () => {
-    if (member) assign([member]);
+    if (help) help.open();
+    else if (member) assign([member]);
     else if (task) go({ ...to, id: task.id });
     else go(to);
   };
@@ -143,6 +154,13 @@ export function WorkFocus({ board }: { board: Board }) {
               <small>
                 {[member.student, member.company].filter(Boolean).join(" · ")}
               </small>
+              {route && (
+                <small>
+                  {route.inactive
+                    ? "หัวหน้าเดิมไม่มีสิทธิ์แล้ว กรุณาเลือกใหม่"
+                    : route.by + " ส่งมา · " + route.note}
+                </small>
+              )}
             </div>
           </div>
         ) : (
@@ -169,9 +187,16 @@ export function WorkFocus({ board }: { board: Board }) {
         {count > 1 && (member || task) && (
           <Button onClick={() => go(to)}>ดูทั้งหมด</Button>
         )}
-        <Button kind="primary" onClick={open}>
-          {action} <ArrowRight size={15} aria-hidden />
-        </Button>
+        {send && (
+          <Button kind="primary" onClick={() => dispatch([member])}>
+            ส่งให้หัวหน้า RM
+          </Button>
+        )}
+        {(!send || d.staff.some((s) => s.role === "R")) && (
+          <Button kind={send ? "" : "primary"} onClick={open}>
+            {action} <ArrowRight size={15} aria-hidden />
+          </Button>
+        )}
       </Group>
     </section>
   );

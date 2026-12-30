@@ -1,20 +1,32 @@
 import type { CommandResponse, Invite, Notice } from "@c2t/types/office";
-import type { Tx } from "../policy.js";
+import { live, validGrant, type Tx } from "../policy.js";
+import { contactIndex, reminderEligible } from "./event-outreach.js";
 import {
   assert,
   assignedTo,
   check,
   type Ctx,
-  eventMeta,
-  extra,
   type Facts,
   found,
   fresh,
   keyFor,
   now,
   pushNotice,
+  uid,
 } from "./facts.js";
 import type { Input } from "./input.js";
+
+type BroadcastScope = { grant: string; role: "H" | "L"; team?: string };
+
+// Keep the sending grant on the server. The member sees only the batch reference.
+function broadcastScope(f: Facts, notice: Notice) {
+  return notice.type === "announcement" && notice.ref
+    ? f.get<BroadcastScope>("broadcast", notice.ref)
+    : undefined;
+}
+export function sentByManager(c: Ctx, notice: Notice) {
+  return broadcastScope(c.f, notice)?.grant === c.a.grant;
+}
 
 export function readNotice(c: Ctx, id: string): CommandResponse {
   const { f, a } = c;
@@ -63,27 +75,43 @@ async function reminderEligibility(tx: Tx, f: Facts, queue: Notice[]) {
   const sessions = events.length
     ? await tx.programmeSession.findMany({
         where: { cohortId: f.scope, id: { in: events } },
-        select: { id: true, endsAt: true },
+        select: {
+          id: true,
+          startsAt: true,
+          attendance: {
+            where: { enrollmentId: { in: queue.map((n) => n.person) } },
+            select: { enrollmentId: true },
+          },
+        },
       })
     : [];
-  const ends = new Map(sessions.map((s) => [s.id, s.endsAt.getTime()]));
+  const starts = new Map(sessions.map((s) => [s.id, s.startsAt.getTime()]));
+  const skip = new Set(
+    sessions.flatMap((s) =>
+      s.attendance.map((row) => keyFor(s.id, row.enrollmentId)),
+    ),
+  );
+  const contacts = events.length ? contactIndex(f) : undefined;
   const time = Date.now();
   return (notice: Notice) => {
     if (notice.type !== "reminder") return true;
-    const { event, person } = notice;
-    const meeting = eventMeta(f, event);
-    const invite = f.get<Invite>("invite", keyFor(event, person));
-    return (
-      (ends.get(event) ?? 0) > time &&
-      meeting.state === "published" &&
-      meeting.respond !== false &&
-      (!meeting.replyBy || Date.parse(meeting.replyBy) > time) &&
-      invite?.rsvp === "pending" &&
-      !invite.shadow &&
-      !invite.attendance &&
-      invite.status !== "hold" &&
-      !extra(f, person).paused
-    );
+    const id = keyFor(notice.event, notice.person);
+    if (skip.has(id)) return false;
+    const invite = f.get<Invite>("invite", id);
+    if (
+      !invite ||
+      !reminderEligible(
+        f,
+        invite,
+        starts.get(notice.event) ?? 0,
+        contacts?.get(id),
+        time,
+      )
+    )
+      return false;
+    // Suppress a second pending reminder in the same batch, even on old data.
+    skip.add(id);
+    return true;
   };
 }
 
@@ -133,8 +161,20 @@ export async function notifications(
       ids.every((id) => members.has(id)),
       "รายชื่อผู้รับเปลี่ยน กรุณาตรวจอีกครั้ง",
     );
+    check(
+      (c.a.role !== "H" || !!c.a.team) &&
+        [...members.values()].every((row) => assignedTo(c.a, f, row)),
+      "เลือกผู้รับได้เฉพาะสมาชิกในทีมและรุ่นที่ดูแล",
+    );
     const title = p.text("title", 160),
       body = p.text("body", 2000);
+    const batch = uid();
+    if (c.a.role === "H" || c.a.role === "L")
+      f.set<BroadcastScope>("broadcast", batch, {
+        role: c.a.role,
+        grant: c.a.grant,
+        team: c.a.team,
+      });
     for (const id of ids)
       pushNotice(
         f,
@@ -143,7 +183,7 @@ export async function notifications(
         title,
         body,
         "",
-        "",
+        batch,
         when ? { scheduled: when, status: "scheduled", attempts: 0 } : {},
       );
   }
@@ -171,8 +211,31 @@ export async function deliverDue(tx: Tx, f: Facts) {
     due.map((n) => n.person),
   );
   const maySend = await reminderEligibility(tx, f, due);
+  const scoped = due.flatMap(
+    (notice) => broadcastScope(f, notice)?.grant ?? [],
+  );
+  const grants = scoped.length
+    ? await tx.staffGrant.findMany({
+        where: {
+          ...live(),
+          cohortId: f.scope,
+          id: { in: [...new Set(scoped)] },
+        },
+      })
+    : [];
+  const current = new Map(grants.filter(validGrant).map((g) => [g.id, g]));
   for (const n of due) {
+    const scope = broadcastScope(f, n);
+    const grant = scope && current.get(scope.grant);
+    // A delayed announcement must not follow a learner or a manager into another team.
+    const authorized =
+      !scope ||
+      (grant?.role === scope.role &&
+        (scope.role === "L" ||
+          (grant.team === scope.team &&
+            members.get(n.person)?.team === scope.team)));
     const send =
+      authorized &&
       !!n.scheduled &&
       Number.isFinite(Date.parse(n.scheduled)) &&
       members.has(n.person) &&

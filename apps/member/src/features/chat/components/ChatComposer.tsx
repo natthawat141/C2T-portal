@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Crop,
   FileText,
+  Film,
   Image as ImageIcon,
   Paperclip,
   Sticker,
@@ -317,14 +318,33 @@ export function ChatComposer({
                     {
                       icon: ImageIcon,
                       name: copy.photos,
-                      formats: "PNG · JPEG · GIF · WebP",
-                      accept: "image/png,image/jpeg,image/gif,image/webp",
+                      formats: limits
+                        ? "PNG · JPEG · WebP"
+                        : "PNG · JPEG · GIF · WebP",
+                      accept: limits
+                        ? "image/png,image/jpeg,image/webp"
+                        : "image/png,image/jpeg,image/gif,image/webp",
                     },
+                    ...(limits
+                      ? [
+                          {
+                            icon: Film,
+                            name: copy.videos,
+                            formats: "MP4 · MOV · WebM",
+                            accept:
+                              "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm",
+                          },
+                        ]
+                      : []),
                     {
                       icon: FileText,
                       name: copy.files,
-                      formats: "PDF · TXT",
-                      accept: "application/pdf,text/plain,.pdf,.txt",
+                      formats: limits
+                        ? "PDF · DOCX · XLSX · PPTX"
+                        : "PDF · TXT",
+                      accept: limits
+                        ? ".pdf,.docx,.xlsx,.pptx"
+                        : "application/pdf,text/plain,.pdf,.txt",
                     },
                   ].map(({ icon: Icon, name, formats, accept }) => (
                     <button

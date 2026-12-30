@@ -74,8 +74,10 @@ export function privateText(d: OfficeData, text: string) {
     note(row.detail) || includes(row.source);
   return (
     Object.values(d.knowledge?.sections ?? {}).some(note) ||
-    d.people.some((p) =>
-      [p.name, p.contact, p.student, p.code, p.company].some(includes),
+    d.people.some(
+      (p) =>
+        [p.name, p.contact, p.student, p.code, p.company].some(includes) ||
+        note(p.rmHandoff?.note),
     ) ||
     d.staff.some((s) => includes(s.name) || note(s.shift?.note)) ||
     d.accounts.some((a) => includes(a.name) || includes(a.contact)) ||
@@ -94,7 +96,13 @@ export function privateText(d: OfficeData, text: string) {
         note(c.description) ||
         c.messages.some(message),
     ) ||
-    d.needs.some((n) => note(n.description)) ||
+    d.needs.some(
+      (n) =>
+        note(n.description) ||
+        note(n.shared) ||
+        note(n.subject) ||
+        n.review?.messages.some(message),
+    ) ||
     d.deals.some(
       (t) =>
         includes(t.name) ||
@@ -106,12 +114,29 @@ export function privateText(d: OfficeData, text: string) {
         t.receipts?.some((r) => note(r.evidence)) ||
         Object.values(t.brief ?? {}).some(note),
     ) ||
-    d.team?.messages.some(message) ||
+    d.team?.groups?.some((g) => note(g.name)) ||
+    d.team?.peers.some((p) => includes(p.name)) ||
+    d.team?.messages.some(
+      (m) =>
+        message(m) ||
+        includes(m.senderName) ||
+        note(m.file?.name) ||
+        note(m.schedule?.detail) ||
+        note(m.schedule?.venue) ||
+        note(m.schedule?.title),
+    ) ||
+    d.dealChats?.some(
+      (t) =>
+        note(t.name) ||
+        note(t.subtitle) ||
+        t.posts.some((p) => message(p) || note(p.file?.name)),
+    ) ||
     d.team?.jobs.some((job) => message(job) || note(job.result)) ||
     d.chat?.threads.some(
       (t) =>
         (t.kind === "direct" && includes(t.name)) ||
         t.posts.some((p) => {
+          if (note(p.file?.name)) return true;
           if (p.text.length >= size) return message(p);
           if (t.kind !== "direct") return false;
           // A routine acknowledgement must not disable every later Thai

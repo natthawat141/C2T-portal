@@ -37,7 +37,8 @@ import { useOffice } from "../lib/context";
 import { links, badges } from "../lib/navigation";
 import { LocalRoles } from "./LocalRoles";
 import { AppearanceButton } from "./AppearanceButton";
-import { Avatar, Empty, Name, SearchBox } from "./Controls";
+import { Avatar, Empty, SearchBox } from "./Controls";
+import { StaffAvatar, ProfilePictureField } from "./StaffAvatar";
 const OfficeTour = lazy(() => import("./OfficeTour"));
 const OfficeGuide = lazy(() => import("./OfficeGuide"));
 function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
@@ -103,9 +104,13 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
     const [name, Icon] = links[k];
     const text = k === "chats" && d.context.role === "M" ? "แชตของฉัน" : name;
     const label =
-      k === "cases" && active !== "cases" && parent("needs") === "cases"
-        ? (stats.cases || 0) + (stats.needs || 0)
-        : stats[k];
+      (stats[k] || 0) +
+      (child || (!short && active === k)
+        ? 0
+        : pages
+            .filter((key) => key !== k && parent(key) === k)
+            .reduce((n, key) => n + (stats[key] || 0), 0));
+    const incoming = !!label && k !== "network";
     return (
       <UnstyledButton
         key={k}
@@ -114,10 +119,12 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
         className={
           "nav-row" +
           (child ? " nav-child" : "") +
+          (incoming ? " has-incoming" : "") +
           (selected === k ? " current" : "")
         }
-        title={text}
+        title={label ? text + " · " + label + " รายการ" : text}
         aria-label={k === "ai" ? "เปิดหน้า C2T AI" : short ? text : undefined}
+        aria-description={short && label ? label + " รายการ" : undefined}
         aria-current={q.view === k ? "page" : undefined}
         onClick={() => {
           go({ view: k });
@@ -145,15 +152,22 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
                 'button[aria-controls="office-side"]',
               )
             : profileTrigger.current,
-          note: (
-            <Name
-              value={d.context.name}
-              secondary={d.context.title}
-              size={38}
-            />
-          ),
+          size: 480,
           initial: { name: d.context.name },
           fields: [
+            {
+              key: "photo",
+              label: "รูปโปรไฟล์",
+              type: "custom",
+              optional: true,
+              render: (v, set) => (
+                <ProfilePictureField
+                  value={v.photo as File | null | undefined}
+                  onChange={(file) => set("photo", file)}
+                  onProcessing={(active) => set("photoBusy", active)}
+                />
+              ),
+            },
             {
               key: "name",
               label: "ชื่อที่แสดง",
@@ -163,8 +177,13 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             },
           ],
           submit: "บันทึกโปรไฟล์",
+          validate: (v) => (v.photoBusy ? "กรุณารอให้รูปพร้อมก่อนบันทึก" : undefined),
           sameRecord: (current) => current.context.id === d.context.id,
-          save: (v) => saveStaffProfile(String(v.name).trim()),
+          save: (v) =>
+            saveStaffProfile(
+              String(v.name).trim(),
+              v.photo as File | null | undefined,
+            ),
         });
       }}
     >
@@ -380,7 +399,11 @@ function Side({ hide, guide }: { hide: () => void; guide: () => void }) {
             aria-label={short ? "บัญชีและบทบาท" : undefined}
             onClick={() => setSelecting(true)}
           >
-            <Avatar name={d.context.name} size={23} />
+            <StaffAvatar
+              name={d.context.name}
+              avatar={d.context.avatar}
+              size={25}
+            />
             <span>{d.context.name}</span>
             <ChevronsUpDown size={14} />
           </UnstyledButton>

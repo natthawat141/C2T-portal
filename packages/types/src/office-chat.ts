@@ -1,5 +1,20 @@
 import type { OfficeAttachment } from "./office.js";
+export const chatStickerIds = [
+  "hello",
+  "thanks",
+  "ok",
+  "great",
+  "welcome",
+  "yes",
+  "meet",
+  "cheers",
+  "agree",
+  "done",
+  "nice",
+  "bye",
+] as const;
 export type ChatPost = {
+  stickerId?: string;
   id: string;
   at: string;
   name: string;
@@ -15,6 +30,54 @@ export type ChatPost = {
   mentioned?: boolean;
   author?: string;
 };
+/** Legacy attachment-only messages used a generated filename as their body. */
+export function chatCaption(
+  post: Pick<ChatPost, "file" | "text" | "stickerId">,
+) {
+  if (
+    post.file &&
+    (post.text === post.file.name || post.text === "ไฟล์แนบ · " + post.file.name)
+  )
+    return "";
+  if (post.stickerId && post.text === "สติกเกอร์") return "";
+  return post.text;
+}
+export function chatPreviewText(
+  post: Pick<ChatPost, "file" | "text" | "stickerId">,
+  labels = {
+    sticker: "สติกเกอร์",
+    photo: "รูปภาพ",
+    clip: "วิดีโอ",
+    document: "ไฟล์",
+  },
+) {
+  const caption = chatCaption(post);
+  if (post.stickerId)
+    return [labels.sticker, caption].filter(Boolean).join(" · ");
+  if (!post.file) return caption;
+  const { mime, name } = post.file;
+  const media = mime.startsWith("image/")
+    ? labels.photo
+    : mime.startsWith("video/")
+      ? labels.clip
+      : undefined;
+  return [media || labels.document, caption || (!media && name)]
+    .filter(Boolean)
+    .join(" · ");
+}
+/** Only quote media still present in the reader's own view of this thread. */
+export function chatMediaQuotes(
+  posts: ChatPost[],
+  labels?: Parameters<typeof chatPreviewText>[1],
+) {
+  const previews = new Map<string, string>();
+  for (const post of posts) {
+    if (!post.hidden && (post.file || post.stickerId)) {
+      previews.set(post.id, chatPreviewText(post, labels).slice(0, 150));
+    }
+  }
+  return previews;
+}
 export type RoomPerson = {
   id: string;
   name: string;
@@ -28,7 +91,8 @@ export type RoomPerson = {
 export type ChatThread = {
   id: string;
   name: string;
-  kind: "direct" | "main" | "class" | "circle";
+  kind: "direct" | "main" | "class" | "circle" | "deal";
+  dealId?: string;
   posts: ChatPost[];
   unread: number;
   awaiting: boolean;

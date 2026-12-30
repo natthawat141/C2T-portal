@@ -1,6 +1,7 @@
-import { activeDeal as active } from "@c2t/types/office-work";
+import { activeDeal as active, reviewQueue } from "@c2t/types/office-work";
 import {
   dealSlice,
+  ticketRef,
   unownedCallbacks,
   dealPriority,
   orderedDeals,
@@ -10,7 +11,6 @@ import { UnstyledButton, ActionIcon as MantineActionIcon } from "@mantine/core";
 import { useAssignment } from "../lib/assign";
 import { useState } from "react";
 import {
-  ArrowLeftRight,
   ArrowRight,
   Check,
   Columns3,
@@ -20,7 +20,6 @@ import {
   List as ListIcon,
   Plus,
   Send,
-  UserRoundCheck,
 } from "lucide-react";
 import type { Deal, Need, OfficeData } from "@c2t/types/office";
 import {
@@ -50,6 +49,9 @@ import {
   Tabs,
 } from "../components/Controls";
 import { List } from "../components/List";
+import { DealReview } from "../components/DealReview";
+import { DealConversation } from "../components/DealConversation";
+import { DealTicket } from "../components/DealTicket";
 
 function useJourneyFilter() {
   const { d, q } = useOffice();
@@ -72,8 +74,9 @@ export function Needs() {
   const { d, q, can, go, patch } = useOffice();
   const { need, simple } = useActions();
   const record = byId(d.needs, q.id);
+  const reviews = new Set(reviewQueue(d).map((n) => n.id));
+  const manager = d.context.role === "H";
   const hasBD = d.staff.some((s) => s.role === "B");
-  const canSend = can("need.refer") && hasBD;
   if (!record)
     return (
       <>
@@ -109,7 +112,16 @@ export function Needs() {
               width: 230,
               value: (n) => n.subject,
               cell: (n) =>
-                n.due && n.status === "pending" ? (
+                reviews.has(n.id) ? (
+                  <div>
+                    {n.subject}
+                    <div className="op-alert">
+                      {n.review?.waitingFor === "rm"
+                        ? "รอ RM ตอบ"
+                        : "รอหัวหน้าพิจารณา"}
+                    </div>
+                  </div>
+                ) : n.due && n.status === "pending" ? (
                   <div>
                     {n.subject && <span>{n.subject}</span>}
                     <div className="muted">นัด {dateTime(n.due)}</div>
@@ -178,6 +190,11 @@ export function Needs() {
             ...focus,
             ...(q.filter === unownedCallbacks.id ? [unownedCallbacks] : []),
             {
+              id: "handoff",
+              name: d.context.role === "R" ? "หัวหน้ารอคำตอบ" : "RM ขอให้พิจารณา",
+              match: (n) => reviews.has(n.id),
+            },
+            {
               id: "callback",
               name: "ขอติดต่อกลับ",
               match: (n) => n.callback && n.status === "pending",
@@ -216,7 +233,9 @@ export function Needs() {
   const n = record,
     m = byId(d.people, n.person),
     linked = byId(d.deals, n.deal);
+  const canSend = can("need.refer") && hasBD && !m?.paused;
   const expired =
+    (!linked || !!linked.owner) &&
     ["ready", "referred"].includes(n.status) &&
     !!n.consent &&
     !!n.until &&
@@ -342,7 +361,7 @@ export function Needs() {
         <Badge value={n.status}>
           {n.status === "pending" ? "รอติดต่อ" : label(n.status)}
         </Badge>
-        {expired && can("need.update") ? (
+        {!m?.paused && expired && can("need.update") ? (
           <Button kind="primary" onClick={renew}>
             ขอต่ออายุการอนุญาต
           </Button>
@@ -371,10 +390,22 @@ export function Needs() {
         <div className="detail-main">
           <div className="readable">
             <div className="section-head">
-              <h2>{n.subject}</h2>
+              <h2 className="preline">{n.subject}</h2>
               <small>{dateTime(n.at)}</small>
             </div>
-            <p className="preline">{n.description}</p>
+            {m && (
+              <div className="section-head spaced">
+                <Name value={m.name} size={34} secondary={m.company} />
+                <small>RM · {m.assigned || "ยังไม่มอบหมาย"}</small>
+              </div>
+            )}
+            {m?.paused && (
+              <p className="inline-warning">
+                สมาชิกขอพักการติดต่อ รอสมาชิกอนุญาตให้ติดต่ออีกครั้งก่อนส่งต่อให้ BD
+              </p>
+            )}
+            {n.description && <p className="preline">{n.description}</p>}
+            <DealReview need={n} />
             <div className="spaced">
               <DetailLine
                 name="ขอให้ทีมติดต่อกลับ"
@@ -433,6 +464,7 @@ export function Needs() {
                 {n.status === "pending" &&
                   n.callback &&
                   m &&
+                  !m.paused &&
                   can("task.assign") &&
                   ["X", "L"].includes(d.context.role) &&
                   (callbackJob ? (
@@ -450,7 +482,7 @@ export function Needs() {
                       มอบหมายให้ติดต่อกลับ
                     </Button>
                   ))}
-                {n.status === "pending" && (
+                {!manager && n.status === "pending" && (
                   <Button onClick={() => update("contacted")}>
                     ลงผลการติดต่อ
                   </Button>
@@ -461,24 +493,31 @@ export function Needs() {
                       อนุญาตทางโทรศัพท์หรือแชตแล้ว
                     </Button>
                   )}
-                <Button onClick={() => update("closed")}>ปิดคำขอ</Button>
+                {!manager && (
+                  <Button onClick={() => update("closed")}>ปิดคำขอ</Button>
+                )}
               </div>
             )}
-            <Activity
-              items={d.history.filter(
-                (h) =>
-                  h.person === n.person &&
-                  h.type === "need" &&
-                  (!h.topic || h.topic === n.id),
-              )}
-            />
+            {!manager && (
+              <Activity
+                items={d.history.filter(
+                  (h) =>
+                    h.person === n.person &&
+                    h.type === "need" &&
+                    h.topic === n.id,
+                )}
+              />
+            )}
           </div>
         </div>
         <aside className="inspector">
           <section>
             <h3>ผู้ขอรับบริการ</h3>
             <Name size={34} value={m?.name ?? "—"} secondary={m?.company} />
-            <DetailLine name="ติดต่อ" value={m?.contact} />
+            <DetailLine
+              name="ติดต่อ"
+              value={m?.paused ? "พักการติดต่อ" : m?.contact}
+            />
             <DetailLine name="RM" value={m?.assigned} />
             <DetailLine
               name="เจ้าของคำขอ"
@@ -527,14 +566,24 @@ export function Needs() {
     </>
   );
 }
-const stageFor = (t: Deal) =>
-  t.paused
-    ? "พักการติดตาม"
-    : t.owner && t.stage === "new"
-      ? "ยังไม่ได้ติดต่อ"
-      : t.stage;
+const stageFor = (t: Deal) => {
+  if (t.paused) return "พักการติดตาม";
+  if (["won", "lost", "withdrawn"].includes(t.stage)) return t.stage;
+  if (t.need && !t.owner) return "new";
+  if (t.contactAllowed === false) return "รออนุญาต";
+  if (t.awaitingAcceptance) return "pickup";
+  return t.stage === "new" ? "ยังไม่ได้ติดต่อ" : t.stage;
+};
+const stageName = (stage: string) =>
+  stage === "pickup"
+    ? "รอ BD รับเรื่อง"
+    : stage === "new"
+      ? "รอมอบหมาย BD"
+      : label(stage);
 const stages = [
   "new",
+  "pickup",
+  "รออนุญาต",
   "ยังไม่ได้ติดต่อ",
   "พักการติดตาม",
   "contacted",
@@ -554,14 +603,22 @@ export function Deals() {
   if (record) return <DealDetail deal={record} />;
   const shownStages = stages.filter(
     (s) =>
-      !["พักการติดตาม", "ยังไม่ได้ติดต่อ", "withdrawn"].includes(s) ||
+      ![
+        "พักการติดตาม",
+        "ยังไม่ได้ติดต่อ",
+        "withdrawn",
+        "pickup",
+        "รออนุญาต",
+        "new",
+      ].includes(s) ||
+      s === q.filter ||
       d.deals.some((t) => stageFor(t) === s),
   );
-  const bd = import.meta.env.MODE === "portal" && d.context.role === "B";
+  const bd = d.context.role === "B";
   const rank = (deal: Deal) => dealPriority(deal, d.now);
   const ordered = bd ? orderedDeals(d.deals, d.now) : d.deals;
   const rows = ordered.filter((r) =>
-    [r.name, r.topic, r.next, r.brief?.company, r.brief?.industry]
+    [ticketRef(r), r.name, r.topic, r.next, r.brief?.company, r.brief?.industry]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -591,7 +648,7 @@ export function Deals() {
             <SearchBox
               value={query}
               onChange={setQuery}
-              placeholder="ค้นหาดีลหรือสมาชิก"
+              placeholder="ค้นหาเลขเคส ดีล หรือสมาชิก"
             />
             <small>{rows.length} ดีล</small>
           </div>
@@ -601,7 +658,9 @@ export function Deals() {
               return (
                 <section key={stage}>
                   <div className="section-head">
-                    <Badge value={stage} />
+                    <Badge value={stage === "pickup" ? "pending" : stage}>
+                      {stageName(stage)}
+                    </Badge>
                     <small>{deals.length}</small>
                   </div>
                   {deals.map((t) => (
@@ -629,13 +688,14 @@ export function Deals() {
       ) : (
         <List<Deal>
           rows={ordered}
-          placeholder="ค้นหาดีล"
+          placeholder={partner ? "ค้นหางาน" : "ค้นหาเลขเคส ดีล หรือสมาชิก"}
           columns={[
             {
               id: "topic",
               name: partner ? "รายละเอียดงาน" : "ชื่อดีล",
               width: 225,
-              value: (r) => (partner ? r.description : r.topic),
+              value: (r) =>
+                partner ? r.description : r.topic + " " + ticketRef(r),
               cell: (r) =>
                 partner ? (
                   r.description
@@ -668,8 +728,12 @@ export function Deals() {
               id: "stage",
               name: "ขั้นตอน",
               width: 130,
-              value: (r) => label(stageFor(r)),
-              cell: (r) => <Badge value={stageFor(r)} />,
+              value: (r) => stageName(stageFor(r)),
+              cell: (r) => (
+                <Badge value={r.awaitingAcceptance ? "pending" : stageFor(r)}>
+                  {stageName(stageFor(r))}
+                </Badge>
+              ),
             },
             ...(!partner
               ? [
@@ -721,7 +785,7 @@ export function Deals() {
             },
             ...shownStages.map((id) => ({
               id,
-              name: label(id),
+              name: stageName(id),
               match: (r: Deal) => stageFor(r) === id,
             })),
           ]}
@@ -733,15 +797,15 @@ export function Deals() {
   );
 }
 function DealDetail({ deal: t }: { deal: Deal }) {
-  const { d, q, go, can } = useOffice();
+  const { d, q, go, can, run } = useOffice();
   const { simple } = useActions();
   const closed = ["won", "lost", "withdrawn"].includes(t.stage),
     partner = d.context.role === "Y";
   const staff = d.staff
-    .filter((x) => x.role === "B")
+    .filter((x) => x.role === "B" && x.account !== t.owner)
     .map((x) => ({ value: x.account, label: x.name }));
   const fixed = { id: t.id, version: t.version };
-  // These two commands recheck this deal's version and access on the server.
+  // Changes must still refer to this exact assignment when the dialog submits.
   const sameDeal = (data: OfficeData) =>
     data.deals.some(
       (row) =>
@@ -754,13 +818,21 @@ function DealDetail({ deal: t }: { deal: Deal }) {
   const connections =
     d.network?.nodes.filter((n) => n.deals?.includes(t.id)) ?? [];
   const req = byId(d.needs, t.need);
+  const requestHistory = req
+    ? d.history.filter(
+        (h) =>
+          h.type === "need" && h.topic === req.id && h.person === req.person,
+      )
+    : [];
   const blocked =
-    t.paused ||
-    (!closed &&
-      !!req &&
-      (!req.consent ||
-        (!!req.until && Date.parse(req.until) <= Date.parse(d.now))));
-  const accept = !t.owner && can("deal.work");
+    !!t.paused ||
+    (!closed && !partner && (t.owner ? !t.contactAllowed : !req?.consent));
+  const open = !blocked && !closed && !partner;
+  const canAccept = open && t.awaitingAcceptance && can("deal.accept");
+  const canTransfer = open && can("deal.transfer");
+  const canReturn = open && !!t.owner && can("deal.return");
+  const canWork =
+    open && !!t.owner && t.stage !== "returned" && can("deal.work");
   const due: Field = {
     key: "due",
     label: "กำหนดติดตาม (เวลาไทย)",
@@ -771,21 +843,12 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     const end = ["won", "lost"].includes(next);
     const title = more
       ? "ตอบข้อมูลที่ BD ขอ"
-      : accept
-        ? "รับดีลนี้"
-        : next === "returned"
-          ? "ขอข้อมูลจาก RM"
-          : end
-            ? label(next)
-            : "บันทึกขั้นตอนถัดไป";
+      : next === "returned"
+        ? "ขอข้อมูลจาก RM"
+        : end
+          ? label(next)
+          : "บันทึกขั้นตอนถัดไป";
     const fields: Field[] = [];
-    if (!t.owner && d.context.role === "X")
-      fields.push({
-        key: "owner",
-        label: "มอบหมายให้ BD",
-        type: "select",
-        options: staff,
-      });
     if (next === "progress")
       fields.push({
         key: "stage",
@@ -848,7 +911,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
     simple(
       more ? "deal.more" : "deal.work",
       {
-        sameRecord: more ? undefined : sameDeal,
+        sameRecord: sameDeal,
         title,
         note: t.topic,
         initial: {
@@ -862,22 +925,61 @@ function DealDetail({ deal: t }: { deal: Deal }) {
       fixed,
     );
   }
+  function returnTicket() {
+    simple(
+      "deal.return",
+      {
+        sameRecord: sameDeal,
+        title: "คืนเรื่องให้หัวหน้าทีม",
+        note: "เมื่อส่งคืน คุณจะเปิดข้อมูลและห้องคุยของเคสนี้ไม่ได้จนกว่าจะได้รับมอบหมายใหม่",
+        fields: [{ ...contactText, label: "เหตุผลที่คืนและสิ่งที่ต้องทำต่อ", max: 900 }],
+        submit: "ยืนยันส่งคืน",
+      },
+      fixed,
+      () => go({ view: "deals" }),
+    );
+  }
   function transfer() {
     simple(
       "deal.transfer",
       {
-        title: "ส่งต่อผู้ดูแลดีล",
+        sameRecord: sameDeal,
+        title: t.owner ? "เปลี่ยน BD" : "มอบหมาย BD",
+        note: (
+          <>
+            <DetailLine name="สมาชิก" value={t.name} />
+            <DetailLine name="เรื่อง" value={t.topic} />
+            <p>
+              แจ้งชื่อผู้รับและขอบเขตข้อมูลกับสมาชิกก่อนส่ง ระบบจะเปิดชื่อและช่องทางติดต่อให้ผู้รับคนนี้
+            </p>
+          </>
+        ),
         fields: [
           {
             key: "owner",
-            label: "ผู้รับใหม่",
+            label: "ผู้รับผิดชอบ BD",
             type: "select",
-            options: staff.filter((x) => x.value !== t.owner),
+            options: staff,
+          },
+          {
+            ...contactText,
+            key: "shared",
+            label: "สรุปที่สมาชิกอนุญาตให้ BD เห็น",
+            hint: "ระบุสิ่งที่ต้องช่วยและผลที่ต้องการ เฉพาะข้อมูลที่ตกลงกับสมาชิก",
+            max: 1200,
           },
           ...permissionFields,
-          { ...contactText, label: "สิ่งที่ต้องรับช่วง" },
+          { ...contactText, label: "เหตุผลที่มอบหมาย (บันทึกภายในทีมดูแล)", max: 900 },
+          {
+            ...due,
+            optional: true,
+            hint: t.due
+              ? "เว้นว่างเพื่อคงนัดเดิม · " + dateTime(t.due)
+              : "ระบุเมื่อได้นัดหมายกับสมาชิกแล้ว",
+          },
         ],
-        submit: "ส่งต่อ",
+        initial: { shared: t.description },
+        submit: "ยืนยันมอบหมาย",
       },
       fixed,
     );
@@ -912,8 +1014,13 @@ function DealDetail({ deal: t }: { deal: Deal }) {
   }
   return (
     <>
-      <Header title={t.topic} back={{ ...q, id: undefined }}>
-        <Badge value={stageFor(t)} />
+      <Header
+        title={partner ? t.topic : ticketRef(t)}
+        back={{ ...q, id: undefined }}
+      >
+        <Badge value={t.awaitingAcceptance ? "pending" : stageFor(t)}>
+          {stageName(stageFor(t))}
+        </Badge>
         {partner && (
           <Button
             kind="primary"
@@ -973,60 +1080,44 @@ function DealDetail({ deal: t }: { deal: Deal }) {
               : "แก้ยอดรับ " + t.income.toLocaleString() + " บาท"}
           </Button>
         )}
-        {!closed && accept && can("deal.transfer") && !blocked && (
-          <Button onClick={transfer}>มอบหมาย BD ใหม่</Button>
+        {canWork && (
+          <Button
+            kind={canAccept ? "" : "primary"}
+            icon={Plus}
+            onClick={() => action("progress")}
+          >
+            อัปเดตดีล
+          </Button>
         )}
-        {!blocked &&
-          !accept &&
-          can("deal.work") &&
-          !closed &&
-          t.stage !== "returned" && (
-            <Button
-              kind="primary"
-              icon={accept ? UserRoundCheck : Plus}
-              onClick={() => action(accept ? t.stage : "progress")}
-            >
-              {accept ? "รับดีล" : "อัปเดตดีล"}
-            </Button>
-          )}
-        {!blocked && can("deal.more") && t.stage === "returned" && (
+        {open && t.owner && can("deal.more") && t.stage === "returned" && (
           <Button kind="primary" onClick={() => action("more")}>
             ตอบคำถาม BD
           </Button>
         )}
-        {!blocked &&
-          can("deal.work") &&
-          !closed &&
-          !accept &&
-          t.stage !== "returned" && (
-            <Actions
-              trigger={
-                <MantineActionIcon className="iconbtn" aria-label="จัดการดีล">
-                  <Ellipsis size={17} />
-                </MantineActionIcon>
-              }
-              items={[
-                {
-                  label: "ขอข้อมูลเพิ่มจาก RM",
-                  icon: CornerUpLeft,
-                  run: () => action("returned"),
+        {canWork && (
+          <Actions
+            trigger={
+              <MantineActionIcon className="iconbtn" aria-label="จัดการดีล">
+                <Ellipsis size={17} />
+              </MantineActionIcon>
+            }
+            items={[
+              {
+                label: "ขอข้อมูลเพิ่มจาก RM",
+                icon: CornerUpLeft,
+                run: () => action("returned"),
+              },
+              can("deal.partner") &&
+                d.staff.some((s) => s.role === "Y") && {
+                  label: "ส่งงานให้คู่ค้า",
+                  icon: Handshake,
+                  run: external,
                 },
-                can("deal.transfer") && {
-                  label: "เปลี่ยนผู้รับผิดชอบ",
-                  icon: ArrowLeftRight,
-                  run: transfer,
-                },
-                can("deal.partner") &&
-                  d.staff.some((s) => s.role === "Y") && {
-                    label: "ส่งงานให้คู่ค้า",
-                    icon: Handshake,
-                    run: external,
-                  },
-                { label: "ปิดดีลสำเร็จ", icon: Check, run: () => action("won") },
-                { label: "ปิดไม่สำเร็จ", run: () => action("lost"), danger: true },
-              ]}
-            />
-          )}
+              { label: "ปิดดีลสำเร็จ", icon: Check, run: () => action("won") },
+              { label: "ปิดไม่สำเร็จ", run: () => action("lost"), danger: true },
+            ]}
+          />
+        )}
       </Header>
       {t.receipts?.map((r, i) => (
         <DetailLine
@@ -1039,23 +1130,40 @@ function DealDetail({ deal: t }: { deal: Deal }) {
         <div className="detail-main">
           <div className="scroll-page">
             <div className="readable">
-              <h2>{partner ? "งานที่ได้รับ" : t.topic}</h2>
-              <p className="preline spaced">{t.description}</p>
-              {t.next && (
-                <div className="last-contact">
-                  <div className="section-head">
-                    <h3>
-                      {closed
-                        ? "ผลการเจรจา"
-                        : t.stage === "returned"
-                          ? "ข้อมูลที่ BD ขอ"
-                          : "ขั้นตอนถัดไป"}
-                    </h3>
-                    <small>{dateTime(t.due)}</small>
-                  </div>
-                  <p>{t.next}</p>
+              {partner ? (
+                <>
+                  <h2>งานที่ได้รับ</h2>
+                  <p className="preline spaced">{t.description}</p>
+                </>
+              ) : (
+                <DealTicket
+                  deal={t}
+                  need={req}
+                  closed={closed}
+                  blocked={blocked}
+                  hasBD={staff.length > 0}
+                  onAssign={
+                    canTransfer && (!t.owner || staff.length)
+                      ? transfer
+                      : undefined
+                  }
+                  onAskRM={
+                    canReturn && canWork && !canAccept
+                      ? () => action("returned")
+                      : undefined
+                  }
+                  onReturn={canReturn ? returnTicket : undefined}
+                  onAccept={
+                    canAccept ? () => void run("deal.accept", fixed) : undefined
+                  }
+                />
+              )}
+              {t.canJoinChat && (
+                <div className="spaced">
+                  <DealConversation deal={t} />
                 </div>
               )}
+              {req && <DealReview need={req} />}
               <BriefSummary value={t.brief} />
               {connections.length > 0 && (
                 <>
@@ -1080,14 +1188,34 @@ function DealDetail({ deal: t }: { deal: Deal }) {
               <div className="section-head spaced">
                 <h2>ประวัติดีล</h2>
               </div>
-              <Activity
-                items={t.history}
-                empty={
-                  accept && !blocked && !closed
-                    ? "รับดีลเพื่อดูประวัติการติดตาม"
-                    : "ยังไม่มีการบันทึกความคืบหน้า"
-                }
-              />
+              {t.history.length ? (
+                <Activity items={t.history} />
+              ) : (
+                <p className="muted">
+                  {t.assignedAt
+                    ? "มอบหมายให้ " +
+                      t.assigned +
+                      " เมื่อ " +
+                      dateTime(t.assignedAt)
+                    : "ยังไม่มีบันทึกเพิ่มเติม"}
+                </p>
+              )}
+              {req &&
+                (requestHistory.length > 0 ||
+                  (req.description && req.description !== t.description)) && (
+                  <>
+                    <div className="section-head spaced">
+                      <h3>ประวัติคำขอต้นทาง</h3>
+                      <small>{dateTime(req.at)}</small>
+                    </div>
+                    {req.description && req.description !== t.description && (
+                      <p className="preline spaced">{req.description}</p>
+                    )}
+                    {requestHistory.length > 0 && (
+                      <Activity items={requestHistory} />
+                    )}
+                  </>
+                )}
             </div>
           </div>
         </div>
@@ -1096,15 +1224,7 @@ function DealDetail({ deal: t }: { deal: Deal }) {
             <section>
               <h3>ข้อมูลที่ได้รับอนุญาต</h3>
               <Name value={t.name} size={31} />
-              <DetailLine
-                name="ติดต่อ"
-                value={
-                  t.contact ||
-                  (accept && !blocked && !closed
-                    ? "รับดีลเพื่อดูช่องทางติดต่อ"
-                    : "ไม่ได้เปิดเผย")
-                }
-              />
+              <DetailLine name="ติดต่อ" value={t.contact || "ไม่ได้เปิดเผย"} />
               {t.person && d.context.pages.includes("members") && (
                 <Button onClick={() => go({ view: "members", id: t.person })}>
                   ดูสมาชิก
@@ -1114,7 +1234,16 @@ function DealDetail({ deal: t }: { deal: Deal }) {
           )}
           <section>
             {!partner && (
-              <DetailLine name="ผู้ดูแล" value={t.assigned || "รอรับ"} />
+              <>
+                <h3>การส่งต่อ</h3>
+                <DetailLine name="ผู้รับผิดชอบ" value={t.assigned || "รอมอบหมาย"} />
+                {t.assignedAt && (
+                  <DetailLine name="มอบหมาย" value={dateTime(t.assignedAt)} />
+                )}
+                {t.acceptedAt && (
+                  <DetailLine name="BD รับเรื่อง" value={dateTime(t.acceptedAt)} />
+                )}
+              </>
             )}
             <DetailLine name="แก้ไข" value={dateTime(t.updated)} />
             {t.partnerUntil && (

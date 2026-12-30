@@ -535,6 +535,7 @@
 .club-picture::backdrop {
   background: rgb(8 18 32 / 85%);
 }
+.club-picture video,
 .club-picture img {
   object-fit: contain;
   max-width: 92vw;
@@ -600,4 +601,34 @@
   .club-portal .club-back {
     display: grid;
   }
+}
+.club-room .club-bubble-line .club-bubble.media-only,
+.club-portal .club-message:not(.own) .club-bubble.media-only:not(.hidden-post) {
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  color: var(--club-muted);
+}
+.club-sticker {
+  border-radius: 14px;
+  display: block;
+  width: 124px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.club-room .club-bubble .club-preview {
+  max-width: 100%;
+  border-radius: 14px;
+}
+.club-room .club-bubble .club-preview img {
+  object-fit: cover;
+}
+.club-room .club-file {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.club-room .club-file svg {
+  flex-shrink: 0;
 }

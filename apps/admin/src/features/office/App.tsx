@@ -7,7 +7,7 @@ import type {
   WorkSession,
   AccessProfile,
 } from "@c2t/types/office";
-import type { LoginConfig } from "@c2t/api-client/office";
+import { uploadOfficeMedia, type LoginConfig } from "@c2t/api-client/office";
 import { api, Problem, sameScope } from "./services/http";
 import { Office, type Query, type Edit } from "./lib/context";
 import {
@@ -185,7 +185,7 @@ export default function App() {
       }
     }
   }
-  async function saveStaffProfile(name: string) {
+  async function saveStaffProfile(name: string, photo?: File | null) {
     if (!workspace || commandPending.current)
       throw new Error("กำลังบันทึกรายการอื่น กรุณาลองอีกครั้ง");
     const { context } = workspace;
@@ -194,7 +194,10 @@ export default function App() {
     requestVersion.current++;
     let refresh = false;
     try {
-      const me = await api.updateStaffProfile(context, name);
+      const avatarUploadId = photo
+        ? (await uploadOfficeMedia(context, photo, "avatar")).uploadId
+        : photo;
+      const me = await api.updateStaffProfile(context, name, avatarUploadId);
       const active = me.contexts.find((c) => sameScope(c, context));
       if (!active || me.user !== context.id)
         throw new Problem(403, "บัญชีหรือสิทธิ์เปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่");

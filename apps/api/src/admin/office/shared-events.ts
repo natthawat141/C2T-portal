@@ -1,3 +1,4 @@
+import { cancelReminders } from "./event-outreach.js";
 import { mirrorMaterials, resolveMaterials } from "./materials.js";
 import { createHash } from "node:crypto";
 import type {
@@ -161,6 +162,7 @@ function writeAnswer(seat: Seat, answer: Invite["rsvp"]) {
     answerAt: now(),
   };
   seat.space.ctx.f.set("invite", old.id, value);
+  cancelReminders(seat.space.ctx.f, old.event, [old.person], "ได้รับคำตอบแล้ว");
   return value;
 }
 async function flush(c: Ctx, list: Replica[]) {
@@ -362,7 +364,13 @@ export async function sharedChange(
       range: "one",
     };
     if (!p.bool("cancel")) {
-      for (const field of ["starts", "ends", "replyBy", "remindAt"]) {
+      for (const field of [
+        "starts",
+        "ends",
+        "replyBy",
+        "remindAt",
+        "followUpAt",
+      ]) {
         const value = p.date(field, true);
         if (value)
           raw[field] = new Date(Date.parse(value) + delta).toISOString();
@@ -460,7 +468,11 @@ export async function sharedAnswer(
   local: (c: Ctx, row: Invite, value: "yes" | "no") => Invite,
 ) {
   const host = linked(c, old.event);
-  if (!host) return local(c, old, choice);
+  if (!host) {
+    const result = local(c, old, choice);
+    cancelReminders(c.f, old.event, [old.person], "ได้รับคำตอบแล้ว");
+    return result;
+  }
   const meeting = eventMeta(c.f, old.event);
   fresh(meeting.state === "published", "กิจกรรมนี้ปิดรับคำตอบแล้ว");
   const copies = await allReplicas(c, host);

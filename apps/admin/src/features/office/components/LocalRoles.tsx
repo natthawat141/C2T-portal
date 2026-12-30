@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { OfficeContext, PageKey } from "@c2t/types/office";
 import { api, Problem } from "../services/http";
 import { Avatar } from "./Controls";
+import { StaffAvatar } from "./StaffAvatar";
 
 type Profile = Pick<OfficeContext, "name" | "title" | "role"> &
   Partial<Pick<OfficeContext, "id" | "grant" | "cohort">> & {
@@ -194,7 +195,11 @@ export function LocalRoles(props: Props) {
           className="nav-row"
         >
           {props.current ? (
-            <Avatar name={props.current.name} size={23} />
+            <StaffAvatar
+              name={props.current.name}
+              avatar={props.current.avatar}
+              size={25}
+            />
           ) : (
             <ArrowLeftRight size={16} />
           )}

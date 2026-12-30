@@ -73,7 +73,7 @@ export class Facts {
         { kind: string; item: string; body: unknown }[]
       >`
       SELECT kind,item,body FROM "OfficeFact" WHERE scope=${scope}
-      AND kind NOT IN ('internalMessage','internalJob')
+      AND kind NOT IN ('internalMessage','internalJob','internalGroup')
       AND (kind <> 'receipt' OR item=${receiptKey})
       UNION ALL SELECT 'need',item,body FROM "MemberNeed" WHERE scope=${scope}
       UNION ALL SELECT 'deal',item,body FROM "DealOutcome" WHERE scope=${scope}
@@ -85,7 +85,7 @@ export class Facts {
     const raw = await tx.$queryRaw<
       { kind: string; item: string; body: string }[]
     >`SELECT kind,item,body FROM OfficeFact WHERE scope=${scope}
-      AND kind NOT IN ('internalMessage','internalJob')
+      AND kind NOT IN ('internalMessage','internalJob','internalGroup')
       AND (kind <> 'receipt' OR item=${receiptKey})`;
     for (const r of raw) store.bucket(r.kind).set(r.item, JSON.parse(r.body));
     return store;
@@ -95,7 +95,7 @@ export class Facts {
   async loadTeam(
     tx: Tx,
     actor: string,
-    kind?: "internalMessage" | "internalJob",
+    kind?: "internalMessage" | "internalJob" | "internalGroup",
     items?: string[],
   ) {
     if (items?.length === 0) return;
@@ -105,14 +105,16 @@ export class Facts {
     const rows = postgres
       ? await tx.$queryRaw<Row[]>`
       SELECT kind,item,body FROM "OfficeFact"
-      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"})
+      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"},${kind ?? "internalGroup"})
         AND (${!items} OR item IN (SELECT jsonb_array_elements_text(${ids}::jsonb)))
-        AND ${actor} IN (body->>'from',body->>'to')`
+        AND (${actor} IN (body->>'from',body->>'to')
+          OR body->'audience' @> ${JSON.stringify([actor])}::jsonb)`
       : await tx.$queryRaw<Row[]>`
       SELECT kind,item,body FROM OfficeFact
-      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"})
+      WHERE scope=${this.scope} AND kind IN (${kind ?? "internalMessage"},${kind ?? "internalJob"},${kind ?? "internalGroup"})
         AND (${!items} OR item IN (SELECT value FROM json_each(${ids})))
-        AND ${actor} IN (json_extract(body,'$.from'),json_extract(body,'$.to'))`;
+        AND (${actor} IN (json_extract(body,'$.from'),json_extract(body,'$.to'))
+          OR EXISTS (SELECT 1 FROM json_each(body, '$.audience') WHERE value=${actor}))`;
     for (const row of rows)
       this.bucket(row.kind).set(
         row.item,
@@ -367,7 +369,7 @@ export type Ctx = {
   staff: StaffChoice[];
   request: string;
 };
-export function callClaim(c: Ctx, i: Invite) {
+export function callClaim(c: Pick<Ctx, "f">, i: Invite) {
   const active = c.f.get<CallClaim>("callClaim", i.id);
   return active &&
     Date.parse(active.until) > Date.now() &&
@@ -531,6 +533,9 @@ export function reassign(c: Ctx, person: string, from: string, to: string) {
         version: inv.version + 1,
       });
   for (const n of c.f.list<Need>("need"))
-    if (n.person === person && !["closed"].includes(n.status))
-      c.f.set("need", n.id, { ...n, owner: to });
+    if (n.person === person) {
+      // A returning former RM still needs a fresh introduction to the group.
+      if (n.deal) c.f.remove("dealRoom", n.deal);
+      if (n.status !== "closed") c.f.set("need", n.id, { ...n, owner: to });
+    }
 }

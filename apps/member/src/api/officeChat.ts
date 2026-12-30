@@ -26,7 +26,8 @@ export async function officeChatRequest<T>(
   if (mute && method === "PUT") {
     const id = decodeURIComponent(mute[1]);
     const thread = rooms.find(
-      (t) => t.id === id && t.kind !== "direct" && !t.invited,
+      (t) =>
+        t.id === id && t.kind !== "direct" && t.kind !== "deal" && !t.invited,
     );
     if (!thread) throw new PortalApiError(403);
     const { muted } = JSON.parse(String(options.body));

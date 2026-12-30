@@ -1,3 +1,4 @@
+import { materialMaxBytes } from "@c2t/types/office";
 import type {
   AssistantResult,
   AssistantTurn,
@@ -181,11 +182,23 @@ type PasskeyEnrollment = {
 };
 
 export const api = {
-  updateStaffProfile: (c: OfficeContext, name: string) =>
+  updateStaffProfile: (
+    c: OfficeContext,
+    name: string,
+    avatarUploadId?: string | null,
+  ) =>
     request<WorkSession>(
       "cohorts/" + encodeURIComponent(c.cohort) + "/staff-profile",
       c.grant,
-      { expectedUser: c.id, expectedName: c.name, name },
+      {
+        expectedUser: c.id,
+        expectedName: c.name,
+        name,
+        ...(avatarUploadId !== undefined && {
+          avatarUploadId,
+          expectedAvatar: c.avatar ?? null,
+        }),
+      },
     ),
   requestCode: (scope: "admin" | "member", contact: string) =>
     request<{ localCode?: string; resendCooldownSeconds?: number }>(
@@ -450,11 +463,14 @@ export async function officeFileBlob(
   grant: string,
   fileId: string,
   signal?: AbortSignal,
+  kind: "files" | "staff-avatars" = "files",
 ) {
   const response = await fetch(
     "/api/v1/office/cohorts/" +
       encodeURIComponent(cohort) +
-      "/files/" +
+      "/" +
+      kind +
+      "/" +
       encodeURIComponent(fileId),
     {
       headers: { ...reviewHeaders, "x-office-grant": grant },
@@ -465,19 +481,89 @@ export async function officeFileBlob(
   if (!response.ok) throw new Error("File unavailable");
   return response.blob();
 }
-export async function uploadOfficeMaterial(c: OfficeContext, file: File) {
+/** Fetch only visible private media. Cancel and release the URL on chat or grant change. */
+export function watchOfficePreview(
+  target: Element,
+  { cohort, grant }: Pick<OfficeContext, "cohort" | "grant">,
+  { id, mime }: Pick<OfficeAttachment, "id" | "mime">,
+  display: (url: string) => void,
+  fail: () => void,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let url = "";
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting || signal.aborted) return;
+      observer.disconnect();
+      void officeFileBlob(cohort, grant, id, signal)
+        .then((blob) => {
+          if (signal.aborted) return;
+          if (
+            blob.type !== mime ||
+            !blob.size ||
+            blob.size > materialMaxBytes(mime)
+          )
+            throw new Error("Invalid preview");
+          url = URL.createObjectURL(blob);
+          display(url);
+        })
+        .catch(() => {
+          if (!signal.aborted) fail();
+        });
+    },
+    { rootMargin: "180px" },
+  );
+  observer.observe(target);
+  return () => {
+    observer.disconnect();
+    controller.abort();
+    if (url) URL.revokeObjectURL(url);
+  };
+}
+export function uploadOfficeMaterial(c: OfficeContext, file: File) {
+  return uploadOfficeFile<OfficeAttachment>(c, file, "materials");
+}
+export function uploadOfficeMedia(
+  c: OfficeContext,
+  file: File,
+  purpose: "chat" | "avatar" = "chat",
+  signal?: AbortSignal,
+) {
+  return uploadOfficeFile<{ uploadId: string }>(
+    c,
+    file,
+    "media/" + purpose,
+    signal,
+  );
+}
+async function uploadOfficeFile<T>(
+  c: OfficeContext,
+  file: File,
+  route: string,
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(300000);
+  const name =
+    route === "materials"
+      ? file.name
+      : file.name
+          .normalize("NFC")
+          .replace(/[^\p{L}\p{M}\p{N} _().-]/gu, "_")
+          .trim();
   const response = await fetch(
-    "/api/v1/office/cohorts/" + encodeURIComponent(c.cohort) + "/materials",
+    "/api/v1/office/cohorts/" + encodeURIComponent(c.cohort) + "/" + route,
     {
       method: "POST",
       headers: {
         ...reviewHeaders,
         "x-office-grant": c.grant,
         "content-type": "application/octet-stream",
-        "x-c2t-file-name": encodeURIComponent(file.name),
+        "x-c2t-file-name": encodeURIComponent(name),
+        "x-c2t-actor": c.id,
       },
       body: file,
-      signal: AbortSignal.timeout(300000),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     },
   );
   if (!response.ok) {
@@ -490,7 +576,7 @@ export async function uploadOfficeMaterial(c: OfficeContext, file: File) {
           : "อัปโหลดไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
     );
   }
-  return (await response.json()) as OfficeAttachment;
+  return (await response.json()) as T;
 }
 
 export async function officeMaterialBlob(

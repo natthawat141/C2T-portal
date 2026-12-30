@@ -184,8 +184,8 @@ async function run() {
       post,
       send,
       getCookie: () => cookie,
-      media: (id) =>
-        fetch(service + "cohorts/" + ctx.cohort + "/files/" + id, {
+      media: (id, kind = "files") =>
+        fetch(service + "cohorts/" + ctx.cohort + "/" + kind + "/" + id, {
           headers: { cookie, "x-office-grant": ctx.grant },
         }),
       tool: (name, args = {}) =>
@@ -438,14 +438,74 @@ async function run() {
   await staff("director", "D", director);
   const board = (await root.load()).team;
   assert(board.peers.some((p) => p.id === rmCtx.grant && p.assignable));
-  assert(!board.peers.some((p) => p.id === a.grant || p.id === b.grant));
-  assert(!a.pages.includes("team") && a.actions.includes("deal.work"));
-  for (const action of ["internal.create", "internal.send"])
-    await root.post(action, { to: a.grant, text: "ส่งต่อให้ BD" }, 403);
-  await root.post("member.assign", {
-    ids: [person],
-    owner: rmCtx.grant,
-    reason: "ดูแลรุ่นแรก",
+  assert(board.peers.some((p) => p.id === a.grant && p.assignable));
+  assert(a.pages.includes("team") && a.actions.includes("deal.work"));
+  const boardTask = await root.post("internal.create", {
+    to: a.grant,
+    text: "จัดทำรายชื่อผู้ให้คำปรึกษา",
+  });
+  const boardNote = await root.post("internal.send", {
+    to: a.grant,
+    stickerId: "thanks",
+  });
+  const incoming = (await one.load()).team;
+  assert.equal(incoming.waiting, 1);
+  assert.equal(
+    incoming.messages.find((m) => m.id === boardNote.id)?.stickerId,
+    "thanks",
+  );
+  assert.equal((await two.load()).team.jobs.length, 0);
+  const acceptBoard = { id: boardTask.id, state: "pending", next: "doing" };
+  await two.post("internal.move", acceptBoard, 403);
+  await one.post("internal.move", acceptBoard);
+  await one.post("internal.move", {
+    id: boardTask.id,
+    state: "doing",
+    next: "done",
+    result: "ส่งรายชื่อแล้ว",
+  });
+  assert.equal(
+    (await root.load()).team.jobs.find((j) => j.id === boardTask.id)?.result,
+    "ส่งรายชื่อแล้ว",
+  );
+  const privateGroup = await root.post("internal.group", {
+    name: "ประสานงานรุ่นแรก",
+    members: [a.grant, rmCtx.grant],
+  });
+  const groupNote = await one.post("internal.send", {
+    to: privateGroup.id,
+    text: "ตรวจวันนัด",
+  });
+  assert.equal(
+    (await rm.load()).team.messages.find((m) => m.id === groupNote.id)?.text,
+    "ตรวจวันนัด",
+  );
+  assert(!(await two.load()).team.groups.some((g) => g.id === privateGroup.id));
+  await two.post("internal.read", { ids: [groupNote.id] }, 403);
+  await rm.post("internal.read", { ids: [groupNote.id] });
+  assert.equal(
+    (await one.load()).team.messages.find((m) => m.id === groupNote.id)
+      ?.readCount,
+    1,
+  );
+  assert(
+    !(await root.load()).team.messages.find((m) => m.id === groupNote.id)?.read,
+  );
+  console.log(
+    "BD accepts and closes an assigned task, with scoped group messages and receipts",
+  );
+  const clerk = client();
+  await staff("clerk", "P", clerk);
+  const { verifyManagerDispatch } = await import("./portal-communication.mjs");
+  await verifyManagerDispatch({
+    root,
+    reviewer: backup,
+    clerk,
+    manager: client(),
+    member,
+    person,
+    rm,
+    rmCtx,
   });
   assert(!(await one.media(fileId)).ok);
   assert(
@@ -702,8 +762,6 @@ async function run() {
     status: "approved",
     decision: "ทวนหลักฐานเวลาเข้าห้องแล้ว",
   });
-  const clerk = client();
-  await staff("clerk", "P", clerk);
   const rows = [
     {
       person,
@@ -792,7 +850,19 @@ async function run() {
       confirmed: true,
     })
   ).id;
+  const { verifyDealRoom } = await import("./portal-communication.mjs");
   let task = (await one.load()).deals.find((t) => t.id === open);
+  const verifyRetired = await verifyDealRoom({
+    service,
+    root,
+    rm,
+    member,
+    one,
+    two,
+    task,
+    fileBody,
+  });
+  task = (await one.load()).deals.find((t) => t.id === open);
   await root.post("deal.transfer", {
     id: open,
     version: task.version,
@@ -800,10 +870,14 @@ async function run() {
     confirmed: true,
     via: "call",
     text: "เปลี่ยนผู้รับผิดชอบตามที่สมาชิกตกลง",
+    shared: "ต้องการผู้เชี่ยวชาญวางแผนการขนส่งไปเซี่ยงไฮ้",
   });
+  await verifyRetired();
   assert(!(await one.load()).deals.some((t) => t.id === open));
   await one.post("deal.work", { ...cmd, id: open, version: task.version }, 403);
-  assert((await two.load()).deals.some((t) => t.id === open));
+  const transferred = (await two.load()).deals.find((t) => t.id === open);
+  assert.equal(transferred.description, "ต้องการผู้เชี่ยวชาญวางแผนการขนส่งไปเซี่ยงไฮ้");
+  assert(!JSON.stringify(transferred).includes("เปลี่ยนผู้รับผิดชอบตามที่สมาชิกตกลง"));
   await root.post("staff.suspend", { id: b.id, reason: "ยุติการดูแล" });
   await two.send("session", undefined, 401);
   assert(!(await one.load()).deals.some((t) => t.id === open));

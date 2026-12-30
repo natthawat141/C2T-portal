@@ -1,3 +1,4 @@
+import { chatPreviewText } from "@c2t/types/office-chat";
 import { useChatLabels } from "./labels";
 import { ConversationPreview } from "../components/ConversationPreview";
 import { ScheduleLink } from "@/components/layout/ScheduleLink";
@@ -164,7 +165,7 @@ function InboxItem({
     ? l.invitation
     : recent?.hidden
       ? l.hidden
-      : recent?.text ||
+      : (recent ? chatPreviewText(recent, l) : "") ||
         (t.kind === "direct"
           ? l.myRm
           : t.kind === "main"
@@ -448,9 +449,13 @@ export function OfficeInbox({ portal }: { portal?: PortalInbox }) {
         </div>
         {err && <p role="alert">{err}</p>}
         <div className="club-threads" data-member-scroll="">
-          {[l.myRm, l.myGroups].map((name, k) => {
+          {[l.myRm, l.deal, l.myGroups].map((name, k) => {
             const items = list.filter((t) =>
-              k ? t.kind !== "direct" : t.kind === "direct",
+              k === 0
+                ? t.kind === "direct"
+                : k === 1
+                  ? t.kind === "deal"
+                  : t.kind !== "direct" && t.kind !== "deal",
             );
             if (!items.length) return null;
             return (

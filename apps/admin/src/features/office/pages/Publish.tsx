@@ -146,6 +146,14 @@ export function Publish({ meeting: e }: { meeting: Meeting }) {
           )}
           {!!noContact && <p>ไม่มีเบอร์ติดต่อ {noContact} คน ยังรับคำเชิญในระบบได้</p>}
           {e.remindAt && <p>เตือนผู้ที่ยังไม่ตอบ {dateTime(e.remindAt)} น.</p>}
+          {e.respond !== false && (
+            <p>
+              RM เริ่มติดตาม
+              {e.followUpAt && Date.parse(e.followUpAt) > Date.now()
+                ? " " + dateTime(e.followUpAt) + " น."
+                : "ทันทีหลังเผยแพร่"}
+            </p>
+          )}
         </>
       ),
       submit:

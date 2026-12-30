@@ -1,6 +1,7 @@
 import type { Deal, OfficeData } from "@c2t/types/office";
 import {
   activeDeal,
+  assignmentQueue,
   lateBy,
   taskDue,
   taskTests,
@@ -18,7 +19,10 @@ export function dealStep(t: Deal, now: string) {
   const next =
     t.contactAllowed === false
       ? "ตรวจสิทธิ์ติดต่อก่อนดำเนินการ"
-      : t.next || (t.stage === "new" ? "ตรวจข้อมูลที่ RM ส่งต่อ" : "กำหนดขั้นตอนถัดไป");
+      : t.awaitingAcceptance
+        ? "ตรวจสรุปจาก RM แล้วกดรับเรื่อง"
+        : t.next ||
+          (t.stage === "new" ? "ตรวจข้อมูลที่ RM ส่งต่อ" : "กำหนดขั้นตอนถัดไป");
   return { next, due, late };
 }
 
@@ -52,18 +56,18 @@ export function workBoard(d: OfficeData, items: WorkItem[]) {
       !t.to.filter &&
       d.deals.some((deal) => deal.id === t.to.id && !deal.owner),
   );
-  const handoffs = manager
-    ? [returned, ownership, calls]
-    : [ownership, transfer, returned, calls];
+  const review = queues.find(
+    (t) => t.to.view === "needs" && t.to.filter === "handoff",
+  );
+  const queue = ownership ? assignmentQueue(d) : [];
+  const handoffs =
+    manager && !queue[0]?.rmHandoff
+      ? [returned, ownership, review, transfer, calls]
+      : [ownership, review, transfer, returned, calls];
   const first = leader ? handoffs.find(Boolean) : undefined;
   const focus =
     first ?? (leader && queues[0]?.to.view === "tasks" ? queues[0] : undefined);
-  const member =
-    focus && focus === ownership
-      ? d.people
-          .filter((p) => p.status === "approved" && !p.owner)
-          .sort((a, b) => a.created.localeCompare(b.created))[0]
-      : undefined;
+  const member = focus && focus === ownership ? queue[0] : undefined;
   const task =
     focus?.to.view === "tasks" && focus.to.tab
       ? d.tasks

@@ -186,7 +186,9 @@ await sandbox(async (role) => {
       await staff.locator(".work-bell").click();
       await staff.getByRole("dialog", { name: "แจ้งเตือนของฉัน" }).waitFor();
     };
-    const alert = staff.locator(".work-alert").filter({ hasText: name });
+    const alert = staff
+      .locator(".work-alert")
+      .filter({ hasText: name, hasNotText: "แนะนำตัว" });
     await openAlerts();
     await alert.click();
     await staff.waitForURL(
@@ -274,6 +276,11 @@ await sandbox(async (role) => {
       assert(!Object.hasOwn(active, "portalInvitation"));
       await staff.bringToFront();
       await alert.waitFor({ state: "detached" });
+      await staff
+        .locator(".work-alert")
+        .filter({ hasText: name })
+        .filter({ hasText: "แนะนำตัว" })
+        .waitFor();
       await staff.getByRole("dialog", { name: "แจ้งเตือนของฉัน" }).waitFor();
       await shot(admin, "activated-member");
       await shot(learner, "edit-profile");

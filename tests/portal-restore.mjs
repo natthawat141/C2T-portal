@@ -87,6 +87,15 @@ export async function verify({ uri, db, admin, fileBody, newName }) {
       await assert.rejects(getObject(file.objectKey));
       await cp(source, destination, { recursive: true });
       assert.deepEqual(await getObject(file.objectKey), fileBody);
+      const avatars = await restored.query(
+        `SELECT body->>'key' AS key FROM c2t."OfficeFact" WHERE kind='staffAvatar'`,
+      );
+      const { avatarFixture } = await import("./portal-communication.mjs");
+      assert.equal(avatars.rowCount, 1);
+      assert.deepEqual(
+        await getObject(avatars.rows[0].key),
+        await avatarFixture(),
+      );
     } finally {
       process.env.C2T_OBJECT_DIR = source;
       await rm(destination, { recursive: true, force: true });

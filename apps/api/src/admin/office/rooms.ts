@@ -21,7 +21,7 @@ import {
   fresh,
 } from "./facts.js";
 import type { Input } from "./input.js";
-import { storeCaseFile } from "./attachments.js";
+import { storeChatMedia } from "./attachments.js";
 type Mate = {
   id: string;
   joined: string;
@@ -54,6 +54,7 @@ type RoomMessage = {
   hidden?: boolean;
   quote?: string;
   file?: OfficeAttachment;
+  stickerId?: string;
   event?: string;
   mention?: string;
 };
@@ -247,10 +248,11 @@ function preview(
     hidden,
     text: hidden ? "ข้อความถูกซ่อนโดยผู้ดูแล" : post.text,
     file: hidden ? undefined : post.file,
+    stickerId: hidden ? undefined : post.stickerId,
     event: hidden ? undefined : post.event,
     mentioned: !hidden && post.mention === actor(c),
     quote:
-      !hidden && quote
+      !hidden && quote && !quote.hidden
         ? { id: quote.id, name: quote.name, text: quote.text.slice(0, 150) }
         : undefined,
   };
@@ -676,7 +678,11 @@ export async function roomCommand(
   }
   if (action === "room.send") {
     check(!right.denied, "ห้องนี้ยังไม่เปิดให้คุณโพสต์");
-    const text = p.text("text", 3000, !!p.raw.file || !!p.raw.event),
+    const text = p.text(
+        "text",
+        3000,
+        !!p.raw.file || !!p.raw.event || !!p.raw.stickerId,
+      ),
       quote = p.id("quote", true),
       event = p.id("event", true),
       mention = p.id("mention", true);
@@ -714,7 +720,7 @@ export async function roomCommand(
       eventText = meet.title;
     }
     const post = uid();
-    const file = await storeCaseFile(c, "post." + post, p, true);
+    const { file, stickerId } = await storeChatMedia(c, "post." + post, p);
     f.set<RoomMessage>("chatPost", post, {
       id: post,
       room: id,
@@ -722,7 +728,8 @@ export async function roomCommand(
       name: a.name,
       staff: !right.member,
       at: now(),
-      text: text || eventText || found(file).name,
+      text: text || eventText || (stickerId ? "สติกเกอร์" : found(file).name),
+      stickerId,
       quote,
       file,
       event,

@@ -46,6 +46,15 @@ export const eventSelect = (d: OfficeData): Field => ({
     .filter((e) => ["published", "done"].includes(e.state))
     .map((e) => ({ value: e.id, label: day(e.starts) + " · " + e.title })),
 });
+function callAssignmentTime(row: Invite, nextOwner: string, requested: string) {
+  if (requested) return dateTime(requested) + " น.";
+  const appointment =
+    row.status === "later" && row.due ? dateTime(row.due) + " น." : "";
+  if (row.owner === nextOwner && row.status !== "review") {
+    return "ผู้รับเดิม · คงคิวเดิม" + (appointment ? " " + appointment : "");
+  }
+  return appointment ? "คงนัด " + appointment : "เข้าคิวทันที";
+}
 export function useActions() {
   const env = useOffice();
   const { d, can, go, run, edit } = env;
@@ -117,6 +126,152 @@ export function useActions() {
         return result;
       },
     });
+  };
+  const managers = d.staff.filter((s) => s.role === "H");
+  const teamSize = (team?: string) =>
+    d.staff.filter((s) => s.role === "R" && s.team === team).length;
+  const supportFor = (m: Person) => {
+    if (m.owner || !can("member.assign") || d.staff.some((s) => s.role === "R"))
+      return;
+    const requester = d.team?.peers.find((p) => p.id === m.rmHandoff?.sender);
+    if (requester)
+      return {
+        label: "แชตกับผู้ส่ง",
+        open: () => go({ view: "team", tab: "chat", owner: requester.id }),
+      };
+    if (can("staff.create") && d.context.pages.includes("staff"))
+      return { label: "เพิ่ม RM", open: () => go({ view: "staff" }) };
+    if (d.context.pages.includes("team"))
+      return {
+        label: "ประสานทีม",
+        open: () => go({ view: "team", tab: "chat" }),
+      };
+  };
+  const canDispatch =
+    can("member.dispatch") &&
+    d.cohort.state !== "alumni" &&
+    managers.length > 0;
+  const dispatch = (people: Person[], done?: () => void) => {
+    if (!canDispatch || !people.length) return;
+    const choices = managers.filter((s) =>
+      people.every((p) => p.rmHandoff?.manager !== s.id),
+    );
+    if (!choices.length) {
+      edit({
+        title: "ส่งให้หัวหน้าทีมแล้ว",
+        note: "กรุณาเลือกเฉพาะคนที่ยังไม่ได้ส่งให้หัวหน้าคนนี้ หรือมอบหมาย RM โดยตรง",
+        submit: "กลับ",
+        save: () => true,
+      });
+      return;
+    }
+    const subject =
+      people.length === 1 ? people[0].name : "สมาชิก " + people.length + " คน";
+    simple(
+      "member.dispatch",
+      {
+        title: "ส่งให้หัวหน้า RM",
+        note: (
+          <>
+            <strong>{subject}</strong>
+            <div>
+              หัวหน้าจะเห็นงานในหน้าวันนี้และเลือก RM หลักให้สมาชิก ขั้นนี้ยังไม่มีข้อความถึงสมาชิก
+            </div>
+          </>
+        ),
+        initial: {
+          ...(choices.length === 1 ? { owner: choices[0].id } : {}),
+          reason: "กรุณาจัด RM ดูแลและทักแนะนำตัวกับสมาชิก",
+        },
+        fields: [
+          {
+            key: "owner",
+            label: "หัวหน้า RM",
+            type: "select",
+            placeholder: "เลือกผู้รับเรื่อง",
+            dropdownPortal: true,
+            options: choices.map((s) => ({
+              value: s.id,
+              label: [
+                s.name,
+                s.team,
+                teamSize(s.team)
+                  ? "RM " + teamSize(s.team) + " คน"
+                  : "ทีมนี้ยังไม่มี RM",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            })),
+          },
+          { ...reason, label: "ข้อความถึงหัวหน้าทีม", type: "textarea", max: 400 },
+        ],
+        validate: (v, latest) => {
+          const selected = byId(choices, String(v.owner)),
+            target = byId(latest.staff, selected?.id);
+          if (
+            !selected ||
+            !target ||
+            target.role !== "H" ||
+            target.team !== selected.team ||
+            target.name !== selected.name ||
+            latest.context.grant !== d.context.grant ||
+            latest.cohort.id !== d.cohort.id
+          )
+            return "หัวหน้าทีมหรือสิทธิ์เปลี่ยนแล้ว กรุณาตรวจผู้รับใหม่";
+          const roster = new Map(latest.people.map((m) => [m.id, m]));
+          for (const before of people) {
+            const after = roster.get(before.id);
+            if (
+              !after ||
+              after.status !== "approved" ||
+              after.owner ||
+              after.name !== before.name ||
+              after.team !== before.team ||
+              after.rmHandoff?.at !== before.rmHandoff?.at ||
+              after.coverage !== before.coverage
+            )
+              return "ทะเบียนหรือผู้รับเปลี่ยนแล้ว กรุณาปิดหน้าต่างแล้วตรวจอีกครั้ง";
+            if (after.coverage) return "มีผู้รับเวรอยู่ กรุณาตรวจผู้ดูแลก่อนส่งเรื่อง";
+          }
+        },
+        review: (v) => {
+          const target = byId(choices, String(v.owner))!;
+          return (
+            <>
+              <DetailLine
+                name="ส่งให้"
+                value={[target.name, target.team].filter(Boolean).join(" · ")}
+              />
+              <DetailLine name="ข้อความ" value={String(v.reason)} />
+              {!teamSize(target.team) && (
+                <p className="inline-warning">
+                  ทีมนี้ยังไม่มี RM ที่รับงานได้ หัวหน้าจะประสานผู้ส่งและระบบจะเตือนให้จัดคนเพิ่ม
+                </p>
+              )}
+              <PeopleList
+                names={people.map((p) =>
+                  [
+                    p.name,
+                    p.student,
+                    p.rmHandoff && "เดิมรอ " + p.rmHandoff.name,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                )}
+              />
+              {people.some((p) => p.team !== target.team) && (
+                <p className="inline-warning">
+                  สมาชิกจะย้ายไปทีมของผู้รับ งานติดตามที่ค้างอยู่จะคืนให้หัวหน้าทีมจัดคนใหม่
+                </p>
+              )}
+            </>
+          );
+        },
+        submit: "ยืนยันส่งให้หัวหน้า",
+      },
+      { ids: people.map((m) => m.id) },
+      done,
+    );
   };
   const assign = (people: Person[], cover = false, done?: () => void) => {
     if (!people.length) return;
@@ -190,6 +345,11 @@ export function useActions() {
           <>
             <strong>{selected}</strong>
             {single && <div>ผู้ดูแลปัจจุบัน · {current(single)}</div>}
+            {single?.rmHandoff && (
+              <div>
+                ส่งโดย {single.rmHandoff.by} · {single.rmHandoff.note}
+              </div>
+            )}
             {cover && <div>ผู้รับเวรช่วยดูแลชั่วคราว ผู้ดูแลหลักยังเป็นคนเดิม</div>}
           </>
         ),
@@ -244,6 +404,7 @@ export function useActions() {
               after.name !== before.name ||
               after.owner !== before.owner ||
               after.assigned !== before.assigned ||
+              after.rmHandoff?.at !== before.rmHandoff?.at ||
               (!before.owner &&
                 latest.cohort.operationsOwner !== d.cohort.operationsOwner) ||
               after.team !== before.team ||
@@ -358,7 +519,7 @@ export function useActions() {
             type: "time",
             label: "ถึงเวลาติดตาม (ไทย)",
             optional: true,
-            hint: "หากไม่ระบุ จะเข้าคิวทันที",
+            hint: "เว้นว่างเพื่อคงนัดเดิม คนที่ยังไม่มีนัดจะเข้าคิวทันที",
           },
         ],
         review: (v) => (
@@ -369,7 +530,9 @@ export function useActions() {
                 (i) =>
                   personName(d, i.person) +
                   " · ผู้รับผิดชอบเดิม " +
-                  (i.assigned || "ไม่มี"),
+                  (i.assigned || "ไม่มี") +
+                  " · " +
+                  callAssignmentTime(i, String(v.owner), String(v.due || "")),
               )}
             />
           </>
@@ -551,6 +714,14 @@ export function useActions() {
         run: () => approve(m, "pending"),
       },
     m.status === "approved" &&
+      !m.owner &&
+      canDispatch &&
+      managers.some((s) => s.id !== m.rmHandoff?.manager) && {
+        label: m.rmHandoff ? "เปลี่ยนหัวหน้า RM" : "ส่งให้หัวหน้า RM",
+        icon: UserRoundCog,
+        run: () => dispatch([m]),
+      },
+    m.status === "approved" &&
       can("member.assign") && {
         label: m.owner ? "เปลี่ยน RM หลัก" : "มอบหมาย RM",
         icon: UserRoundCog,
@@ -630,6 +801,9 @@ export function useActions() {
     simple,
     note,
     assign,
+    dispatch,
+    supportFor,
+    canDispatch,
     callAssign,
     addPerson,
     createCase,

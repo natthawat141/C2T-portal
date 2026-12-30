@@ -12,6 +12,8 @@ import type {
 } from "./office.js";
 
 export type WorkTarget = {
+  section?: string;
+  owner?: string;
   view: PageKey;
   tab?: string;
   id?: string;
@@ -114,10 +116,60 @@ const age = (at: string, now: number) => {
       ? hrs + " ชม."
       : "ไม่ถึง 1 ชม.";
 };
-const unassigned = (d: OfficeData) =>
-  d.people.filter((p) => p.status === "approved" && !p.owner);
+export const delegatedToManager = (m: Person) =>
+  m.status === "approved" && !m.owner && !!m.rmHandoff && !m.rmHandoff.inactive;
+export function assignmentQueue(d: OfficeData) {
+  if (!d.context.actions.includes("member.assign")) return [];
+  return d.people
+    .filter(
+      (p) =>
+        p.status === "approved" &&
+        !p.owner &&
+        (!delegatedToManager(p) || p.rmHandoff?.manager === d.context.grant),
+    )
+    .sort(
+      (a, b) =>
+        Number(delegatedToManager(b)) - Number(delegatedToManager(a)) ||
+        (a.rmHandoff?.at || a.created).localeCompare(
+          b.rmHandoff?.at || b.created,
+        ),
+    );
+}
 const rootCoversAll = (d: OfficeData) =>
-  !!d.cohort.operationsOwner && !d.staff.some((s) => s.role === "R");
+  !!d.cohort.operationsOwner &&
+  !d.staff.some((s) => s.role === "R" || s.role === "H");
+export function rmGreetings(d: OfficeData) {
+  const { role, grant, pages, actions } = d.context;
+  if (
+    role !== "R" ||
+    !grant ||
+    !pages.includes("chats") ||
+    !actions.includes("chat.send") ||
+    d.cohort.state === "alumni"
+  )
+    return [];
+  const writable = new Set(
+    d.chat?.threads
+      .filter(
+        (t) =>
+          t.kind === "direct" && !t.readOnly && !t.restricted && !t.leaderUntil,
+      )
+      .map((t) => t.person),
+  );
+  return d.people
+    .filter(
+      (m) =>
+        m.status === "approved" &&
+        m.owner === grant &&
+        m.activated &&
+        !m.coverage &&
+        !m.paused &&
+        m.introduction?.owner === grant &&
+        !m.introduction.sentAt &&
+        writable.has(m.id),
+    )
+    .sort((a, b) => a.introduction!.at.localeCompare(b.introduction!.at));
+}
 const canSeeDealQueue = (d: OfficeData) =>
   d.context.actions.includes("deal.transfer") || d.context.role === "B";
 const overdue = (t: Deal, now: number) =>
@@ -140,7 +192,13 @@ export function followUpDeals(d: OfficeData, missing: boolean) {
 export const lateBy = (due: string, now: string) => age(due, Date.parse(now));
 const nextAppointment = (d: OfficeData, now: number) =>
   d.deals
-    .filter((t) => activeDeal(t) && t.due && Date.parse(t.due) >= now)
+    .filter(
+      (t) =>
+        activeDeal(t) &&
+        !t.awaitingAcceptance &&
+        t.due &&
+        Date.parse(t.due) >= now,
+    )
     .sort((a, b) => a.due.localeCompare(b.due))[0];
 export const assignedBoardJobs = (d: OfficeData) =>
   d.team?.jobs.filter(
@@ -303,6 +361,190 @@ export function rmOnboarding(d: OfficeData) {
   );
 }
 
+export function reviewQueue(d: OfficeData) {
+  if (
+    !d.context.actions.includes("need.review") ||
+    !d.context.pages.includes("needs")
+  )
+    return [];
+  const manager = ["X", "L", "H"].includes(d.context.role);
+  const members = new Map(d.people.map((p) => [p.id, p]));
+  // Replies about a ticket awaiting assignment belong on that same ticket.
+  const assigning = new Set(manager ? unassignedDeals(d).map((t) => t.id) : []);
+  return d.needs
+    .filter((n) => {
+      if (n.deal && assigning.has(n.deal)) return false;
+      const person = members.get(n.person);
+      if (
+        !n.review ||
+        person?.status !== "approved" ||
+        ["closed", "withdrawn", "declined"].includes(n.status)
+      )
+        return false;
+      return manager
+        ? n.review.waitingFor === "manager" ||
+            (n.review.waitingFor === "rm" && !person.owner)
+        : n.review.waitingFor === "rm" && person.owner === d.context.grant;
+    })
+    .sort((a, b) =>
+      (a.review?.messages.at(-1)?.at ?? a.at).localeCompare(
+        b.review?.messages.at(-1)?.at ?? b.at,
+      ),
+    );
+}
+
+const unassignedDeals = (d: OfficeData) =>
+  d.deals.filter(
+    (t) =>
+      !t.paused && !t.owner && !["won", "lost", "withdrawn"].includes(t.stage),
+  );
+const bdReplies = (d: OfficeData) =>
+  d.deals.filter(
+    (t) =>
+      t.stage === "returned" &&
+      t.owner &&
+      !t.paused &&
+      t.contactAllowed !== false,
+  );
+function readyToRefer(d: OfficeData) {
+  if (
+    !d.context.actions.includes("need.refer") ||
+    !d.context.pages.includes("needs")
+  )
+    return [];
+  const members = new Set(
+    d.people
+      .filter((p) => p.status === "approved" && !p.paused)
+      .map((p) => p.id),
+  );
+  return d.needs.filter(
+    (n) =>
+      n.status === "ready" && n.consent && !n.deal && members.has(n.person),
+  );
+}
+export function handoffAlerts(d: OfficeData) {
+  const { role, actions, pages } = d.context;
+  const rows: {
+    key: string;
+    at: string;
+    title: string;
+    detail: string;
+    to: { view: "needs" | "deals"; id: string };
+  }[] = [];
+  const reviews = reviewQueue(d);
+  const waiting = new Set(reviews.map((n) => n.id));
+  for (const n of readyToRefer(d)) {
+    if (waiting.has(n.id)) continue;
+    const expired = n.until && Date.parse(n.until) <= Date.parse(d.now);
+    rows.push({
+      key: "need-ready:" + n.id,
+      at: n.confirmedAt ?? n.at,
+      title: expired ? "ขอต่ออายุการอนุญาต" : "สมาชิกอนุญาตแล้ว · ส่งต่อให้ BD",
+      detail: [n.subject, n.recipientName].filter(Boolean).join(" · "),
+      to: { view: "needs", id: n.id },
+    });
+  }
+  for (const n of reviews) {
+    const last = n.review?.messages.at(-1);
+    rows.push({
+      key: "need-review:" + n.id,
+      at: last?.at ?? n.at,
+      title:
+        role === "R"
+          ? "หัวหน้ารอคำตอบของคุณ"
+          : n.review?.waitingFor === "rm"
+            ? "กำหนด RM เพื่อตอบคำถาม"
+            : last?.action === "reply"
+              ? "RM ตอบคำถามแล้ว"
+              : "RM ขอให้พิจารณาส่งต่อ",
+      detail: [last?.by, n.subject].filter(Boolean).join(" · "),
+      to: { view: "needs", id: n.id },
+    });
+  }
+  if (
+    role === "R" &&
+    actions.includes("need.review") &&
+    pages.includes("needs")
+  ) {
+    const mine = new Set(
+      d.people
+        .filter(
+          (p) =>
+            p.owner === d.context.grant && p.status === "approved" && !p.paused,
+        )
+        .map((p) => p.id),
+    );
+    for (const n of d.needs) {
+      const last = n.review?.messages.at(-1);
+      if (
+        last?.action !== "finish" ||
+        !mine.has(n.person) ||
+        !["pending", "contacted"].includes(n.status)
+      )
+        continue;
+      rows.push({
+        key: "need-decision:" + n.id,
+        at: last.at,
+        title: "หัวหน้าบันทึกผลการพิจารณาแล้ว",
+        detail: [last.by, n.subject].filter(Boolean).join(" · "),
+        to: { view: "needs", id: n.id },
+      });
+    }
+  }
+  if (!pages.includes("deals")) return rows;
+  const add = (t: Deal, title: string, at = t.updated) =>
+    rows.push({
+      key: "deal-handoff:" + t.id,
+      at,
+      title,
+      detail: [t.name, t.topic, t.due && dateTime(t.due)]
+        .filter(Boolean)
+        .join(" · "),
+      to: { view: "deals", id: t.id },
+    });
+  if (role === "B" && actions.includes("deal.accept")) {
+    for (const t of d.deals) {
+      if (t.paused || t.owner !== d.context.id) continue;
+      if (t.awaitingAcceptance) {
+        add(
+          t,
+          overdue(t, Date.parse(d.now)) ? "รอคุณรับดีล · เลยนัดแล้ว" : "รอคุณรับดีล",
+        );
+        continue;
+      }
+      if (!t.contactAllowed || !activeDeal(t)) continue;
+      // History is newest first and scoped to this BD assignment. A subsequent
+      // progress entry supersedes the reply, while unrelated notes do not.
+      const latest = t.history.find(
+        (h) => h.type === "deal" && (h.dealReply || h.status),
+      );
+      if (latest?.dealReply)
+        add(
+          t,
+          latest.dealReply === "rm" ? "RM ตอบข้อมูลแล้ว" : "หัวหน้าตอบข้อมูลแล้ว",
+          latest.at,
+        );
+    }
+  }
+  if (actions.includes("deal.transfer")) {
+    const recent = new Map(
+      d.needs.map((n) => [n.id, n.review?.messages.at(-1)]),
+    );
+    for (const t of unassignedDeals(d)) {
+      const last = recent.get(t.need);
+      if (last?.action === "reply" && last.at > t.updated)
+        add(t, "RM ตอบแล้ว · เลือก BD รับช่วง", last.at);
+      else add(t, t.released ? "BD คืนเรื่อง · เลือกผู้รับใหม่" : "เลือก BD รับช่วง");
+    }
+  } else if (role === "R") {
+    for (const t of unassignedDeals(d))
+      if (t.released && !waiting.has(t.need)) add(t, "BD คืนเรื่องให้หัวหน้าทีมแล้ว");
+  }
+  if (actions.includes("deal.more"))
+    for (const t of bdReplies(d)) add(t, "BD ขอข้อมูลเพิ่ม");
+  return rows;
+}
+
 export function workItems(
   d: OfficeData,
   portal: boolean,
@@ -463,7 +705,33 @@ export function workItems(
       "เปิดตาราง",
       { view: "schedule" },
     );
-  const unowned = unassigned(d).length;
+  const unowned = assignmentQueue(d).length;
+  if (can("member.dispatch"))
+    add(
+      2,
+      "รอหัวหน้าทีมจัด RM",
+      "ส่งเรื่องแล้ว ตรวจว่าใครรับผิดชอบจัดคน",
+      d.people.filter(delegatedToManager).length,
+      "คน",
+      "ติดตาม",
+      { view: "members", filter: "dispatched" },
+    );
+  const greetings = rmGreetings(d);
+  if (greetings[0])
+    add(
+      1,
+      "ทักทายสมาชิกที่รับดูแล",
+      greetings[0].name + " · แนะนำตัวและถามว่ามีอะไรให้ช่วย",
+      greetings.length,
+      "คน",
+      "เปิดแชต",
+      {
+        view: "chats",
+        tab: "direct",
+        section: "introduction",
+        id: "rm." + greetings[0].id,
+      },
+    );
   const solo = rootCoversAll(d);
   if (can("member.assign") && !solo)
     add(
@@ -520,6 +788,38 @@ export function workItems(
       { view: "cases", filter: "received" },
     );
   }
+  const reviews = reviewQueue(d);
+  const oldestReview = reviews[0];
+  if (oldestReview) {
+    const reply = d.context.role === "R";
+    add(
+      0,
+      reply ? "หัวหน้ารอคำตอบของคุณ" : "เรื่องจาก RM รอพิจารณา",
+      [oldestReview.review?.messages.at(-1)?.by, oldestReview.subject]
+        .filter(Boolean)
+        .join(" · "),
+      reviews.length,
+      "เรื่อง",
+      reply ? "ตอบคำถาม" : "ตรวจสรุป",
+      {
+        view: "needs",
+        filter: "handoff",
+        id: reviews.length === 1 ? oldestReview.id : undefined,
+      },
+    );
+  }
+  if (can("deal.accept")) {
+    const awaiting = d.deals.filter(
+      (t) => t.owner === d.context.id && !t.paused && t.awaitingAcceptance,
+    );
+    const first = awaiting[0];
+    if (first)
+      add(0, "รอคุณรับดีล", first.topic, awaiting.length, "ดีล", "ตรวจและรับเรื่อง", {
+        view: "deals",
+        filter: "pickup",
+        id: awaiting.length === 1 ? first.id : undefined,
+      });
+  }
   const pending = d.needs
     .filter((n) => n.callback && n.status === "pending")
     .sort(
@@ -545,19 +845,13 @@ export function workItems(
     1,
     "พร้อมส่งให้ BD",
     "สมาชิกอนุญาตแล้ว",
-    d.needs.filter((n) => n.status === "ready" && n.consent).length,
+    readyToRefer(d).length,
     "เรื่อง",
     "ส่งต่อ",
     { view: "needs", filter: "ready" },
   );
   if (can("deal.more")) {
-    const replies = d.deals.filter(
-      (t) =>
-        t.stage === "returned" &&
-        t.owner &&
-        !t.paused &&
-        t.contactAllowed !== false,
-    );
+    const replies = bdReplies(d);
     if (replies.length)
       add(
         1,
@@ -574,7 +868,9 @@ export function workItems(
       );
   }
   if (canSeeDealQueue(d)) {
-    const lateDeals = followUpDeals(d, false);
+    const lateDeals = followUpDeals(d, false).filter(
+      (t) => !!t.owner && !t.awaitingAcceptance && t.contactAllowed !== false,
+    );
     const first = lateDeals[0];
     if (first)
       add(
@@ -593,7 +889,9 @@ export function workItems(
         },
       );
     if (d.context.role === "B") {
-      const unscheduled = followUpDeals(d, true);
+      const unscheduled = followUpDeals(d, true).filter(
+        (t) => !t.awaitingAcceptance,
+      );
       if (unscheduled.length)
         add(
           1,
@@ -618,12 +916,7 @@ export function workItems(
     }
   }
   if (can("deal.transfer")) {
-    const back = d.deals.filter(
-      (t) =>
-        !t.paused &&
-        !t.owner &&
-        !["won", "lost", "withdrawn"].includes(t.stage),
-    );
+    const back = unassignedDeals(d);
     if (back.length)
       add(
         0,
@@ -1091,12 +1384,23 @@ export function workAlerts(
       });
     }
   }
+  const handoffs = handoffAlerts(d);
+  for (const { key, at, title, detail, to } of handoffs)
+    alerts.push({ key, at, label: title, version: at, detail, to });
   if (pages.includes("deals") && canSeeDealQueue(d)) {
+    const handedOff = new Set(
+      handoffs.filter((a) => a.to.view === "deals").map((a) => a.to.id),
+    );
     const bd = d.context.role === "B";
     const next = bd && nextAppointment(d, now);
     for (const t of d.deals) {
+      if (handedOff.has(t.id)) continue;
       const late = overdue(t, now);
-      const fresh = bd && t.stage === "new" && !t.paused;
+      const fresh =
+        bd &&
+        t.stage === "new" &&
+        t.awaitingAcceptance === undefined &&
+        !t.paused;
       if (!late && !fresh && t !== next) continue;
       const today = t === next && thaiDay(t.due) === thaiDay(d.now);
       alerts.push({
@@ -1126,14 +1430,46 @@ export function workAlerts(
     pages.includes("members") &&
     !rootCoversAll(d)
   ) {
-    const rows = unassigned(d).sort((a, b) =>
-      b.created.localeCompare(a.created),
-    );
-    const m = rows[0];
+    if (actions.includes("member.dispatch")) {
+      const blocked = d.people.filter(
+        (p) => delegatedToManager(p) && p.rmHandoff?.unstaffed,
+      );
+      if (blocked[0])
+        alerts.push({
+          key: "manager:unstaffed",
+          version: blocked
+            .map((p) => p.id + p.rmHandoff?.at)
+            .sort()
+            .join(","),
+          label: "หัวหน้าทีมยังไม่มี RM ที่รับงานได้",
+          detail:
+            blocked[0].rmHandoff!.name + " · รอจัดคน " + blocked.length + " คน",
+          at: blocked[0].rmHandoff!.at,
+          to:
+            blocked.length === 1
+              ? { view: "members", id: blocked[0].id }
+              : { view: "members", filter: "dispatched" },
+        });
+    }
+    const rows = assignmentQueue(d);
+    const directed = rows.filter(delegatedToManager);
+    for (const person of directed) {
+      const route = person.rmHandoff!;
+      alerts.push({
+        key: "manager:" + person.id,
+        version: route.at + (route.unstaffed ? ":waiting" : ""),
+        label: route.unstaffed ? "รอคุณประสานเพิ่ม RM" : "ส่งให้คุณจัด RM",
+        detail: person.name + " · ส่งโดย " + route.by,
+        at: route.at,
+        to: { view: "members", id: person.id },
+      });
+    }
+    const unclaimed = rows.filter((p) => !delegatedToManager(p));
+    const m = unclaimed[0];
     if (m)
       alerts.push({
         key: "unassigned",
-        version: rows
+        version: unclaimed
           .map((p) => p.id)
           .sort()
           .join(","),
@@ -1142,10 +1478,28 @@ export function workAlerts(
           : "ยังไม่ได้มอบหมาย RM",
         detail:
           m.name +
-          (rows.length > 1 ? " และอีก " + (rows.length - 1) + " คน" : ""),
+          (unclaimed.length > 1
+            ? " และอีก " + (unclaimed.length - 1) + " คน"
+            : ""),
         at: m.created,
         to: { view: "members", filter: "unassigned" },
       });
+  }
+  for (const person of rmGreetings(d)) {
+    const intro = person.introduction!;
+    alerts.push({
+      key: "intro:" + person.id,
+      version: intro.at,
+      label: "แนะนำตัวกับสมาชิกที่รับดูแล",
+      detail: person.name + " · มอบหมายโดย " + intro.by,
+      at: intro.at,
+      to: {
+        view: "chats",
+        tab: "direct",
+        section: "introduction",
+        id: "rm." + person.id,
+      },
+    });
   }
   const waiting = rmOnboarding(d);
   const latestAssignment = new Map<string, { id: string; at: string }>();

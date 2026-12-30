@@ -9,7 +9,11 @@ import {
   UserRoundCog,
 } from "lucide-react";
 import type { Person } from "@c2t/types/office";
-import { accessProgress } from "@c2t/types/office-work";
+import {
+  accessProgress,
+  delegatedToManager,
+  rmGreetings,
+} from "@c2t/types/office-work";
 import { useMemberAccess, accessLabels } from "../hooks/useMemberAccess";
 import { useMemberInvitation } from "../hooks/useMemberInvitation";
 import { useActions } from "../lib/work";
@@ -59,8 +63,8 @@ const linkLabels = {
 };
 
 export function MemberOnboarding({ person: m }: { person: Person }) {
-  const { d, can } = useOffice();
-  const { assign } = useActions();
+  const { d, can, go } = useOffice();
+  const { assign, dispatch, canDispatch, supportFor } = useActions();
   const invitations = useMemberInvitation();
   const { work } = useMemberAccess();
   const access = can("member.access");
@@ -69,7 +73,17 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
 
   const hasRm = d.staff.some((s) => s.role === "R");
   const rootCover = !!d.cohort.operationsOwner && !m.owner;
-  const needsOwner = !m.owner && !(rootCover && !hasRm);
+  const route = m.rmHandoff;
+  const help = supportFor(m);
+  const waitingForManager =
+    delegatedToManager(m) && route?.manager !== d.context.grant;
+  const offerManager =
+    !m.owner &&
+    canDispatch &&
+    d.staff.some((s) => s.role === "H" && s.id !== route?.manager);
+  const needsOwner =
+    !m.owner && !(rootCover && !hasRm && !offerManager && !route);
+  const greet = !!m.introduction && rmGreetings(d).some((p) => p.id === m.id);
   const link = m.portalInvitation;
   const pending = link?.status === "pending";
   const accepted = link?.status === "accepted";
@@ -77,7 +91,7 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
   const logged = accessProgress(m);
   const notified = logged === "notified";
   const problem = logged === "failed" || logged === "help";
-  const assignNow = needsOwner && manage;
+  const assignNow = needsOwner && manage && !waitingForManager;
   const inviteNow =
     !assignNow &&
     !m.paused &&
@@ -88,9 +102,15 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
   const contactNow = !assignNow && !inviteNow && !m.paused;
   const owner = m.owner
     ? m.assigned || "มีผู้ดูแลแล้ว"
-    : rootCover
-      ? "Root ดูแลอยู่"
-      : "ยังไม่มีผู้ดูแล";
+    : route
+      ? route.inactive
+        ? "กรุณาเลือกหัวหน้าใหม่"
+        : route.manager === d.context.grant
+          ? "รอคุณเลือก RM"
+          : "รอ " + route.name + " จัด RM"
+      : rootCover
+        ? "Root ดูแลอยู่"
+        : "ยังไม่มีผู้ดูแล";
   const currentOwner =
     m.owner && m.owner === d.context.grant ? "คุณเป็น RM หลัก" : "RM หลัก";
   const contact = [
@@ -122,39 +142,101 @@ export function MemberOnboarding({ person: m }: { person: Person }) {
           state={needsOwner ? (assignNow ? "current" : "waiting") : "done"}
           title={currentOwner + " · " + owner}
           detail={
-            m.coverage
-              ? (m.coverage === d.context.grant ? "คุณรับเวรถึง " : "มีผู้รับเวรถึง ") +
-                dateTime(m.coverageTo) +
+            route
+              ? (route.unstaffed ? "ทีมนี้ยังไม่มี RM ที่รับงานได้ · " : "") +
+                route.by +
+                " ส่งมา · " +
+                route.note +
+                " · " +
+                dateTime(route.at) +
                 " น."
-              : needsOwner
-                ? manage
-                  ? "เลือกผู้รับผิดชอบดูแลสมาชิกในรุ่นนี้"
-                  : "รอหัวหน้าทีมมอบหมาย RM"
-                : undefined
+              : m.coverage
+                ? (m.coverage === d.context.grant
+                    ? "คุณรับเวรถึง "
+                    : "มีผู้รับเวรถึง ") +
+                  dateTime(m.coverageTo) +
+                  " น."
+                : needsOwner
+                  ? manage
+                    ? "เลือกผู้รับผิดชอบดูแลสมาชิกในรุ่นนี้"
+                    : "รอหัวหน้าทีมมอบหมาย RM"
+                  : undefined
           }
         >
-          {manage && (
+          {offerManager && (
+            <Button
+              kind={assignNow ? "primary" : ""}
+              onClick={() => dispatch([m])}
+            >
+              {route ? "เปลี่ยนหัวหน้า RM" : "ส่งให้หัวหน้า RM"}
+            </Button>
+          )}
+          {manage && (!offerManager || hasRm) && (
             <Button
               icon={UserRoundCog}
-              kind={assignNow ? "primary" : ""}
-              onClick={() => assign([m])}
+              kind={assignNow && !offerManager ? "primary" : ""}
+              onClick={help ? help.open : () => assign([m])}
             >
-              {m.owner
-                ? "เปลี่ยน RM"
-                : rootCover && !hasRm
-                  ? "เพิ่ม RM"
-                  : "มอบหมาย RM"}
+              {help?.label ??
+                (m.owner
+                  ? "เปลี่ยน RM"
+                  : rootCover && !hasRm
+                    ? "เพิ่ม RM"
+                    : "มอบหมาย RM")}
             </Button>
           )}
         </Step>
         {m.activated ? (
-          <Step
-            state="done"
-            title="เข้าใช้รุ่นนี้แล้ว"
-            detail={
-              m.lastSeen ? "ล่าสุด " + dateTime(m.lastSeen) + " น." : undefined
-            }
-          />
+          <>
+            <Step
+              state="done"
+              title="เข้าใช้รุ่นนี้แล้ว"
+              detail={
+                m.lastSeen ? "ล่าสุด " + dateTime(m.lastSeen) + " น." : undefined
+              }
+            />
+            {m.introduction && (
+              <Step
+                state={
+                  m.introduction.sentAt ? "done" : greet ? "current" : "waiting"
+                }
+                title={
+                  m.introduction.sentAt
+                    ? "RM ส่งข้อความแรกแล้ว"
+                    : greet
+                      ? "ทักแนะนำตัวกับสมาชิก"
+                      : "รอ RM ส่งข้อความแรก"
+                }
+                detail={
+                  m.introduction.sentAt
+                    ? dateTime(m.introduction.sentAt) + " น."
+                    : m.paused
+                      ? "สมาชิกขอพักการติดต่อเชิงรุก"
+                      : "มอบหมายโดย " +
+                        m.introduction.by +
+                        " · " +
+                        dateTime(m.introduction.at) +
+                        " น."
+                }
+              >
+                {greet && (
+                  <Button
+                    kind="primary"
+                    onClick={() =>
+                      go({
+                        view: "chats",
+                        tab: "direct",
+                        id: "rm." + m.id,
+                        from: "members",
+                      })
+                    }
+                  >
+                    ทักแนะนำตัว
+                  </Button>
+                )}
+              </Step>
+            )}
+          </>
         ) : (
           <>
             {invitations.allowed && (

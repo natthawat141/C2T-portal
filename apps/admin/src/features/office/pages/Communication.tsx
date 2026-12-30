@@ -1,4 +1,11 @@
-import { Eye, EyeOff, Plus, RefreshCcw, Send } from "lucide-react";
+import {
+  CalendarCheck,
+  Eye,
+  EyeOff,
+  Plus,
+  RefreshCcw,
+  Send,
+} from "lucide-react";
 import type { Post, Notice } from "@c2t/types/office";
 import {
   useOffice,
@@ -20,7 +27,7 @@ import {
 } from "../components/Controls";
 import { List } from "../components/List";
 export function Notices() {
-  const { d, q, can, patch, edit, run } = useOffice();
+  const { d, q, can, patch, edit, run, go } = useOffice();
   const { simple } = useActions();
   const groups = ["failed", "scheduled", "sent", "read", "cancelled"];
   const notices = q.event
@@ -48,15 +55,21 @@ export function Notices() {
     );
   }
   function compose() {
-    const people = d.people.filter((p) => p.status === "approved");
+    const manager = d.context.role === "H";
+    const scope = manager ? "ทีม " + d.context.team : "ทั้งรุ่น";
+    const people = d.people.filter(
+      (p) => p.status === "approved" && (!manager || p.team === d.context.team),
+    );
     const targets = [
-      { value: "all", label: "ทั้งรุ่น · " + people.length + " คน" },
+      { value: "all", label: scope + " · " + people.length + " คน" },
       ...d.teams
         .filter((x) => x.published)
-        .map((x) => ({
-          value: x.id,
-          label: x.name + " · " + x.published + " คน",
-        })),
+        .flatMap((x) => {
+          const count = people.filter((p) => p.liveGroup === x.id).length;
+          return count
+            ? [{ value: x.id, label: x.name + " · " + count + " คน" }]
+            : [];
+        }),
       { value: "select", label: "เลือกรายคน" },
     ];
     const preview = (v: Record<string, unknown>) =>
@@ -67,7 +80,14 @@ export function Notices() {
           : people.filter((m) => m.liveGroup === v.target);
     edit({
       title: "แจ้งสมาชิกในระบบ",
-      note: "รุ่น " + d.cohort.number + " · " + d.cohort.label,
+      note:
+        "รุ่น " +
+        d.cohort.number +
+        " · " +
+        scope +
+        (can("event.remind")
+          ? " · ส่งใน Portal เท่านั้น หากต้องการให้ผู้เรียนตอบเข้าร่วม ให้เลือก “เตือนและดูคำตอบ”"
+          : " · ส่งใน Portal เท่านั้น หากต้องการคำตอบเข้าร่วม ให้ส่งคำเชิญจากตารางกิจกรรม"),
       initial: { target: "all" },
       fields: [
         { key: "target", type: "select", label: "ผู้รับ", options: targets },
@@ -107,7 +127,11 @@ export function Notices() {
       ),
       submit: "ยืนยันส่ง",
       save: (v) =>
-        run("notice.send", { ...v, ids: preview(v).map((m) => m.id) }),
+        run(
+          "notice.send",
+          { ...v, ids: preview(v).map((m) => m.id) },
+          d.version,
+        ),
     });
   }
   const detail = byId(notices, q.id);
@@ -146,12 +170,25 @@ export function Notices() {
   return (
     <>
       <Header>
+        {can("event.remind") && d.context.pages.includes("invitations") && (
+          <Button
+            icon={CalendarCheck}
+            onClick={() => go({ view: "invitations", event: q.event })}
+          >
+            เตือนและดูคำตอบ
+          </Button>
+        )}
         {can("notice.send") && (
           <Button kind="primary" icon={Send} onClick={compose}>
             สร้างประกาศ
           </Button>
         )}
       </Header>
+      {d.context.role === "H" && (
+        <div className="page-line">
+          <p>ประกาศที่คุณส่งให้ทีม {d.context.team}</p>
+        </div>
+      )}
       {q.event && (
         <div className="page-line">
           {byId(d.meetings, q.event)?.title}

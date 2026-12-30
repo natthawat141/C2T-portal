@@ -3,157 +3,165 @@ import type {
   CaseItem,
   CommandResponse,
   InternalMessage,
-  OfficeContext,
   TeamData,
-  TeamPeer,
+  TeamScheduleDraft,
 } from "@c2t/types/office";
-import { policies, rolePolicy } from "./access.js";
 import { type Ctx, assert, check, fresh, now, uid } from "./facts.js";
 import type { Input } from "./input.js";
-import { caseAccess, type CaseMeta } from "./case-access.js";
+import { storeChatMedia } from "./attachments.js";
+import {
+  actorKey,
+  allowed,
+  directory,
+  readableMessages,
+  staffRoom,
+  validGroup,
+  visibleTo,
+  type StoredMessage,
+  type StoredGroup,
+  type TeamDirectory,
+} from "./team-access.js";
 
-// All root accounts use the same grant within a cohort. A DM must address
-// one account and one role, even for two roots sharing that same grant.
-const actorKey = (a: OfficeContext) =>
-  a.role === "X" ? a.grant + ":" + a.id : a.grant;
-
-function canAssign(a: OfficeContext, peer: OfficeContext) {
-  return (
-    a.actions.includes("internal.create") &&
-    a.actions.includes("task.assign") &&
-    peer.actions.includes("internal.move") &&
-    (a.role !== "H" || (a.team === peer.team && ["C", "R"].includes(peer.role)))
-  );
-}
-async function colleagues(c: Ctx) {
-  const actors: OfficeContext[] = c.staff.map((s) => ({
-    ...rolePolicy(s.role),
-    name: c.sys.get<string>("name", s.account) || policies[s.role].title,
-    role: s.role,
-    id: s.account,
-    cohort: c.cohort,
-    grant: s.id,
-    team: s.team,
-    language: s.language,
-  }));
-  const accounts = await c.tx.administrator.findMany({
-    where: { enabled: true },
-    select: { id: true },
-  });
-  for (const { id } of accounts) {
-    const trust = c.sys.get<{ role: string; expires?: string }>("trust", id);
-    if (
-      trust?.role !== "X" ||
-      (trust.expires && !(Date.parse(trust.expires) > Date.now()))
-    )
-      continue;
-    actors.push({
-      ...rolePolicy("X"),
-      id,
-      name: c.sys.get<string>("name", id) || policies.X.title,
-      role: "X",
-      cohort: c.cohort,
-      grant: "root:" + c.cohort,
-    });
-  }
-  return actors.filter(
-    (b) =>
-      b.id !== c.a.id &&
-      b.pages.includes("team") &&
-      b.actions.includes("internal.send") &&
-      !(
-        (b.role === "H" || c.a.role === "H") &&
-        c.a.team &&
-        b.team &&
-        c.a.team !== b.team
-      ),
-  );
-}
-
-async function directory(c: Ctx, cases: string[]) {
-  check(c.a.pages.includes("team") && c.a.actions.includes("internal.send"));
-  const people = await colleagues(c);
-  const rows =
-    !cases.length || !c.a.pages.includes("cases")
-      ? []
-      : await c.tx.supportRequest.findMany({
-          where: { id: { in: cases }, enrollment: { cohortId: c.cohort } },
-          select: {
-            id: true,
-            ownerGrantId: true,
-            language: true,
-            enrollment: { select: { team: true, rmGrantId: true, id: true } },
-          },
-        });
-  const peers = new Map<string, TeamPeer>();
-  for (const actor of people) {
-    const id = actorKey(actor);
-    const sharedCases: string[] = [];
-    if (actor.pages.includes("cases")) {
-      for (const row of rows) {
-        const meta = c.f.get<CaseMeta>("case", row.id) ?? {
-          type: "general",
-          priority: "normal",
-          updated: "",
-        };
-        if (
-          [actor, c.a].every(
-            (a) => caseAccess(a, meta, row, row.enrollment, c.f).canOpen,
-          )
-        )
-          sharedCases.push(row.id);
-      }
-    }
-    peers.set(id, {
-      id,
-      name: actor.name,
-      title: actor.title,
-      team: actor.team,
-      assignable: canAssign(c.a, actor),
-      sharedCases,
-    });
-  }
-  return peers;
-}
-
-function allowed(peers: Map<string, TeamPeer>, other: string, caseId?: string) {
-  const recipient = peers.get(other);
-  return !!recipient && (!caseId || recipient.sharedCases.includes(caseId));
-}
 const chronological = (a: { at: string }, b: { at: string }) =>
   a.at.localeCompare(b.at);
+
+function projectMessage(
+  scope: TeamDirectory,
+  row: StoredMessage,
+): InternalMessage {
+  const { audience, receipts, readAs, ...post } = row;
+  if (!audience) return post;
+  const { me, peers } = scope;
+  if (post.from === me)
+    return {
+      ...post,
+      recipientCount: audience.length - Object.keys(readAs ?? {}).length,
+      readCount: Object.keys(receipts ?? {}).length,
+    };
+  // A public message can carry a display name across teams, never a hidden DM target.
+  return {
+    ...post,
+    from: peers.has(post.from) ? post.from : "staff:author",
+    read: receipts?.[readAs?.[me] ?? me],
+  };
+}
 
 export async function projectTeam(
   c: Ctx,
   cases: CaseItem[],
 ): Promise<TeamData> {
-  const peers = await directory(
+  await c.f.loadTeam(c.tx, actorKey(c.a));
+  const scope = await directory(
     c,
     cases.filter((t) => t.canOpen).map((t) => t.id),
   );
-  const me = actorKey(c.a);
-  await c.f.loadTeam(c.tx, me);
-  const visible = (item: InternalMessage | BoardJob) => {
-    if (item.from !== me && item.to !== me) return false;
-    return allowed(peers, item.from === me ? item.to : item.from, item.caseId);
-  };
+  const { me, peers, groups } = scope;
   const messages = c.f
-    .list<InternalMessage>("internalMessage")
-    .filter(visible)
+    .list<StoredMessage>("internalMessage")
+    .filter((item) => visibleTo(scope, item))
+    .map((row) => projectMessage(scope, row))
     .sort(chronological);
   const jobs = c.f
     .list<BoardJob>("internalJob")
-    .filter(visible)
+    .filter((item) => visibleTo(scope, item))
     .sort(chronological);
   return {
     me,
     peers: [...peers.values()].sort((a, b) =>
       a.name.localeCompare(b.name, "th"),
     ),
+    groups: [...groups.values()],
     messages,
     jobs,
-    unread: messages.filter((m) => m.to === me && !m.read).length,
+    unread: messages.filter((m) => m.from !== me && !m.read).length,
     waiting: jobs.filter((j) => j.to === me && j.state === "pending").length,
+  };
+}
+
+async function createGroup(c: Ctx, p: Input): Promise<CommandResponse> {
+  const name = p.text("name", 80).replace(/\s+/gu, " ");
+  const members = p.ids("members");
+  const me = actorKey(c.a);
+  await c.f.loadTeam(c.tx, me, "internalGroup");
+  const { peers, groups, people } = await directory(c, []);
+  check(
+    members.every((person) => peers.has(person)),
+    "กรุณาเลือกเฉพาะเจ้าหน้าที่ในขอบเขตที่คุณติดต่อได้",
+  );
+  const audience = [me, ...members];
+  check(
+    validGroup(audience.map((person) => people.get(person)!)),
+    "กรุณาเลือกคนละบัญชี และเลือกเฉพาะทีมที่หัวหน้า RM ดูแล",
+  );
+  const normalized = name.normalize("NFC").toLowerCase();
+  fresh(
+    ![...groups.values()].some(
+      (g) => g.name.normalize("NFC").toLowerCase() === normalized,
+    ),
+    "คุณอยู่ในกลุ่มชื่อนี้แล้ว กรุณาตั้งชื่อใหม่",
+  );
+  const id = "staff:" + uid();
+  c.f.set<StoredGroup>("internalGroup", id, { id, name, audience });
+  return { id, message: "สร้างกลุ่มแชตแล้ว" };
+}
+
+function addressRoom(c: Ctx, scope: TeamDirectory, to: string) {
+  const group = scope.groups.get(to);
+  check(group, "เปิดกลุ่มนี้ไม่ได้ กรุณาเลือกห้องอีกครั้ง");
+  const audience = (
+    group.kind === "all" ? [...scope.people.keys()] : group.members
+  ).filter((id) => id !== scope.me);
+  assert(audience.length, "ยังไม่มีเจ้าหน้าที่คนอื่นในห้องนี้");
+  // Keep visibility tied to the grants that existed when the message was sent.
+  // Two active grants can read the same staff notice, but count only once.
+  const byAccount = new Map<string, string>();
+  const readAs: Record<string, string> = {};
+  for (const grant of audience) {
+    const account = scope.people.get(grant)!.id;
+    const first = byAccount.get(account);
+    if (first) readAs[grant] = first;
+    else byAccount.set(account, grant);
+  }
+  return {
+    audience,
+    ...(byAccount.size < audience.length ? { readAs } : {}),
+    senderName: c.sys.get<string>("name", c.a.id) || c.a.title,
+  };
+}
+
+export async function sendScheduleDraft(
+  c: Ctx,
+  draft: TeamScheduleDraft,
+): Promise<CommandResponse> {
+  check(c.a.actions.includes("event.save"));
+  const scope = await directory(c, []);
+  const meetings = [draft, ...(draft.occurrences ?? [])];
+  const keys = new Set(
+    meetings.map((item) => JSON.stringify([item.event, item.version])),
+  );
+  assert(keys.size === meetings.length, "รายการนัดในชุดซ้ำกัน");
+  for (const key of keys)
+    fresh(!c.f.get("sharedSchedule", key), "แชร์ร่างฉบับนี้ในห้องเจ้าหน้าที่แล้ว");
+  const id = uid();
+  const room = addressRoom(c, scope, staffRoom);
+  c.f.set<StoredMessage>("internalMessage", id, {
+    id,
+    kind: "message",
+    at: now(),
+    from: scope.me,
+    to: staffRoom,
+    ...room,
+    text:
+      meetings.length === 1
+        ? "ร่างกำหนดการ · " + draft.title
+        : "ร่างกำหนดการภายใน · " + meetings.length + " นัด · " + draft.title,
+    schedule: draft,
+  });
+  for (const key of keys) c.f.set("sharedSchedule", key, id);
+  return {
+    id,
+    count: room.audience.length - Object.keys(room.readAs ?? {}).length,
+    message: "แชร์ร่างในห้องเจ้าหน้าที่ทั้งรุ่นแล้ว",
   };
 }
 
@@ -164,19 +172,20 @@ export async function teamCommand(
 ): Promise<CommandResponse> {
   check(c.a.pages.includes("team") && c.a.actions.includes(action));
   const me = actorKey(c.a);
+  if (action === "internal.group") return createGroup(c, p);
   if (action === "internal.read") {
-    const ids = p.ids("ids", false, 100);
-    await c.f.loadTeam(c.tx, me, "internalMessage", ids);
-    const messages = ids.map((id) =>
-      c.f.get<InternalMessage>("internalMessage", id),
-    );
-    const peers = await directory(c, [
-      ...new Set(messages.flatMap((m) => (m?.caseId ? [m.caseId] : []))),
-    ]);
+    const messages = await readableMessages(c, p.ids("ids", false, 100));
     const at = now();
     for (const m of messages) {
-      check(m && m.to === me && allowed(peers, m.from, m.caseId));
-      if (!m.read) c.f.set("internalMessage", m.id, { ...m, read: at });
+      check(m.from !== me);
+      if (m.audience) {
+        const recipient = m.readAs?.[me] ?? me;
+        if (!m.receipts?.[recipient])
+          c.f.set<StoredMessage>("internalMessage", m.id, {
+            ...m,
+            receipts: { ...m.receipts, [recipient]: at },
+          });
+      } else if (!m.read) c.f.set("internalMessage", m.id, { ...m, read: at });
     }
     return { message: "" };
   }
@@ -186,7 +195,7 @@ export async function teamCommand(
     const job = c.f.get<BoardJob>("internalJob", id);
     check(job && (job.from === me || job.to === me));
     const next = p.one("next", ["doing", "done", "cancelled"]);
-    const peers = await directory(c, job.caseId ? [job.caseId] : []);
+    const { peers } = await directory(c, job.caseId ? [job.caseId] : []);
     check(allowed(peers, job.from === me ? job.to : job.from, job.caseId));
     const cancel = next === "cancelled";
     check(
@@ -218,22 +227,42 @@ export async function teamCommand(
           : "บันทึกผลและปิดงานภายในแล้ว",
     };
   }
+
   check(action === "internal.send" || action === "internal.create");
   const to = p.id("to"),
     caseId = p.id("caseId", true) || undefined;
-  const peers = await directory(c, caseId ? [caseId] : []);
-  check(allowed(peers, to, caseId), "ผู้รับหรือสิทธิ์เข้าถึงเคสเปลี่ยนไป กรุณาตรวจอีกครั้ง");
+  if (to.startsWith("staff:") && to !== staffRoom)
+    await c.f.loadTeam(c.tx, me, "internalGroup", [to]);
+  const scope = await directory(c, caseId ? [caseId] : []);
+  const { peers } = scope;
+  const group = scope.groups.has(to);
+  if (group) {
+    check(
+      action === "internal.send" && !caseId,
+      "แชร์เคสและมอบงานในแชตส่วนตัวเท่านั้น",
+    );
+  } else
+    check(allowed(peers, to, caseId), "ผู้รับหรือสิทธิ์เข้าถึงเคสเปลี่ยนไป กรุณาตรวจอีกครั้ง");
   const id = uid(),
     at = now();
   if (action === "internal.send") {
-    c.f.set<InternalMessage>("internalMessage", id, {
+    const address = group ? addressRoom(c, scope, to) : {};
+    const text = p.text("text", 3000, true);
+    const media = await storeChatMedia(c, "team." + id, p);
+    assert(
+      text || caseId || media.file || media.stickerId,
+      "กรุณาพิมพ์ข้อความ แนบไฟล์ หรือเลือกสติกเกอร์",
+    );
+    c.f.set<StoredMessage>("internalMessage", id, {
       id,
       at,
       to,
       from: me,
       kind: "message",
       caseId,
-      text: p.text("text", 3000, !!caseId),
+      text,
+      ...address,
+      ...media,
     });
     return { id, message: "" };
   }

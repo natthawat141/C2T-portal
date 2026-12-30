@@ -345,31 +345,42 @@ export function Portal() {
                     ) : (
                       <small>อ่านแล้ว</small>
                     )}
-                    <Button
-                      kind="flat"
-                      onClick={() =>
-                        select(
-                          ["message", "ticket"].includes(n.type)
-                            ? "cases"
-                            : n.type === "need"
-                              ? "needs"
-                              : [
-                                    "survey",
-                                    "survey-reminder",
-                                    "attendance",
-                                    "score",
-                                    "review",
-                                  ].includes(n.type)
-                                ? "learning"
-                                : n.type === "event"
-                                  ? "calendar"
-                                  : "profile",
-                          n.ref,
-                        )
-                      }
-                    >
-                      เปิดรายละเอียด
-                    </Button>
+                    {n.type !== "announcement" && (
+                      <Button
+                        kind="flat"
+                        onClick={() =>
+                          select(
+                            ["message", "ticket"].includes(n.type)
+                              ? "cases"
+                              : n.type === "need"
+                                ? "needs"
+                                : [
+                                      "survey",
+                                      "survey-reminder",
+                                      "attendance",
+                                      "score",
+                                      "review",
+                                    ].includes(n.type)
+                                  ? "learning"
+                                  : [
+                                        "event",
+                                        "reminder",
+                                        "change",
+                                        "rsvp",
+                                      ].includes(n.type)
+                                    ? "calendar"
+                                    : "profile",
+                            ["event", "reminder", "change", "rsvp"].includes(
+                              n.type,
+                            )
+                              ? n.event
+                              : n.ref,
+                          )
+                        }
+                      >
+                        เปิดรายละเอียด
+                      </Button>
+                    )}
                   </div>
                 </section>
               ))}

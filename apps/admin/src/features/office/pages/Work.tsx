@@ -7,6 +7,7 @@ import {
   RefreshCw,
   CheckCheck,
   BookOpen,
+  MessagesSquare,
 } from "lucide-react";
 import { useOffice, day, time, fullDate, type Query } from "../lib/context";
 import { links } from "../lib/navigation";
@@ -14,7 +15,7 @@ import { workBoard, priorities } from "../lib/workBoard";
 import { WorkFocus, AssignFollowUp } from "../components/WorkFocus";
 import { WorkCards, DealCards } from "../components/WorkCards";
 import { WorkCalendar } from "../components/WorkCalendar";
-import { WorkAlerts } from "../components/WorkAlerts";
+import { alertScope } from "../lib/chatAlerts";
 import { RmFollowUps } from "../components/RmFollowUps";
 import {
   Button,
@@ -220,9 +221,13 @@ export function Work() {
           item.to.filter === "mine",
       )
     : undefined;
+  const intro = rm
+    ? items.find((t) => t.to.section === "introduction")
+    : undefined;
   const all = items.filter(
     (item) =>
       item !== welcome &&
+      item !== intro &&
       !(rm && item.to.view === "queue" && item.to.filter === "due"),
   );
   const bd = d.context.role === "B" && d.context.pages.includes("deals");
@@ -240,14 +245,7 @@ export function Work() {
   const manage = can("task.move") && d.context.pages.includes("tasks");
   const name = d.context.name?.trim().split(/\s+/)[0];
   const heading = bd ? "ดีลของคุณ" : board.manager ? "งานทีมของคุณ" : "งานวันนี้ของคุณ";
-  const scope =
-    "c2t.work.read." +
-    JSON.stringify([
-      d.context.id,
-      d.context.grant,
-      d.context.role,
-      d.cohort.id,
-    ]);
+  const scope = alertScope(d);
   return (
     <>
       <Header>
@@ -280,7 +278,6 @@ export function Work() {
                   </time>
                 </small>
               </div>
-              <WorkAlerts key={scope} scope={scope} followUps={followUps} />
             </div>
             {!tab && <WorkFocus board={board} />}
             {!tab && bd && board.deals.length > 1 && (
@@ -307,20 +304,31 @@ export function Work() {
                 </Button>
               </div>
             )}
-            {welcome && (
-              <UnstyledButton
-                className="work-latest rm-welcome"
-                onClick={() => go(welcome.to)}
-              >
-                <BookOpen size={17} aria-hidden />
-                <span>
-                  <strong>
-                    {welcome.label} · {welcome.count} คน
-                  </strong>
-                  <small>{welcome.detail}</small>
-                </span>
-                <ChevronRight size={15} aria-hidden />
-              </UnstyledButton>
+            {[intro, welcome].map(
+              (item) =>
+                item && (
+                  <UnstyledButton
+                    key={item.label}
+                    className={
+                      "work-latest " +
+                      (item === intro ? "rm-introduction" : "rm-welcome")
+                    }
+                    onClick={() => go(item.to)}
+                  >
+                    {item === intro ? (
+                      <MessagesSquare size={17} aria-hidden />
+                    ) : (
+                      <BookOpen size={17} aria-hidden />
+                    )}
+                    <span>
+                      <strong>
+                        {item.label} · {item.count} คน
+                      </strong>
+                      <small>{item.detail}</small>
+                    </span>
+                    <ChevronRight size={15} aria-hidden />
+                  </UnstyledButton>
+                ),
             )}
             {rm && <RmFollowUps key={scope} groups={followUps} />}
           </div>
@@ -373,9 +381,8 @@ export function Work() {
                 (!board.focus &&
                   !board.deals.length &&
                   !followUps.length &&
-                  !welcome)) && (
-                <QueueEmpty filtered={!!tab && tab !== "all"} />
-              )}
+                  !welcome &&
+                  !intro)) && <QueueEmpty filtered={!!tab && tab !== "all"} />}
           </div>
           <div className="work-rail">
             <WorkCalendar followUps={followUps} />

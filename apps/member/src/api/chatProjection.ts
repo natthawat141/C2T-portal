@@ -20,7 +20,7 @@ export function asMemberThread(t: OfficeThread): ChatThread {
     readOnly: !!t.readOnly || !!t.invited,
     unread: t.unread,
     muted: !!t.muted,
-    canMute: t.kind !== "direct" && !t.invited,
+    canMute: t.kind !== "direct" && t.kind !== "deal" && !t.invited,
     participants:
       t.kind === "circle"
         ? (t.members ?? []).map(({ id, name }) => ({ id, displayName: name }))

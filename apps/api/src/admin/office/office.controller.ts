@@ -6,6 +6,7 @@ import { startSession, token, logout } from "./office-session.js";
 import { PortalLogin } from "./portal-login.js";
 import { publishKnowledge } from "./knowledge.js";
 import { networkCommand } from "./network.js";
+import { dealConversation } from "./deal-conversation.js";
 import { teamCommand } from "./team.js";
 import {
   draftCommand,
@@ -103,7 +104,7 @@ import {
 } from "./shared-events.js";
 import { readCaseFile, withFileUpload } from "./attachments.js";
 import { governance } from "./governance.js";
-import { updateStaffProfile } from "./staff-profile.js";
+import { updateStaffProfile, staffAvatarForDownload } from "./staff-profile.js";
 
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const txOptions = { timeout: 30000, maxWait: 8000 };
@@ -122,6 +123,7 @@ async function write(c: Ctx, action: string, p: Input) {
   }
   if (meta(c.f).state === "alumni" && academicWrite(action))
     assert(false, "รุ่นนี้จบแล้ว เปิดรุ่นอีกครั้งก่อนแก้ข้อมูลหลักสูตร");
+  if (action.startsWith("conversation.")) return dealConversation(c, action, p);
   if (action.startsWith("internal.")) return teamCommand(c, action, p);
   if (action.startsWith("draft.")) return draftCommand(c, action, p);
   if (action.startsWith("room.")) return roomCommand(c, action, p);
@@ -667,6 +669,22 @@ export class OfficeController {
       );
     }, txOptions);
   }
+  @Get("cohorts/:cohort/staff-avatars/:id")
+  async avatar(
+    @Param("cohort") cohort: string,
+    @Param("id") id: string,
+    @Req() req: Request,
+    @Headers("x-office-grant") grant: string,
+    @Res() response: Response,
+  ) {
+    const result = await this.db.$transaction(async (tx) => {
+      const { c } = await context(tx, req, cohort, grant);
+      return staffAvatarForDownload(c, id);
+    }, txOptions);
+    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.type(result.mime).send(await result.download());
+  }
   @Get("cohorts/:cohort/files/:id")
   async file(
     @Param("cohort") cohort: string,
@@ -680,6 +698,7 @@ export class OfficeController {
       return readCaseFile(c, id);
     }, txOptions);
     const bytes = await result.download();
+    response.setHeader("Cache-Control", "private, no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader(
       "Content-Disposition",

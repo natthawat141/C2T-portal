@@ -4,6 +4,7 @@ import {
   MaterialFiles,
   MaterialReview,
 } from "../components/EventMaterials";
+import { DraftShare } from "../components/DraftShare";
 import { EventNavigation } from "../components/EventNavigation";
 import {
   Checkbox,
@@ -25,13 +26,12 @@ import {
   MapPin,
   MailPlus,
   Plus,
-  RefreshCcw,
   Send,
   Users,
   UserRoundCog,
   X,
 } from "lucide-react";
-import type { Meeting, Invite } from "@c2t/types/office";
+import type { Meeting } from "@c2t/types/office";
 import {
   useOffice,
   byId,
@@ -42,26 +42,32 @@ import {
   fullDate,
   picks,
   reason,
-  firstEvent,
   dateInput,
   type Field,
   type Data,
 } from "../lib/context";
-import { useActions, personName } from "../lib/work";
+import { useActions } from "../lib/work";
 import { List, type Col } from "../components/List";
 import {
   Actions,
   Button,
   Badge,
-  Name,
   Header,
   Tabs,
   Empty,
   DetailLine,
-  EventPick,
   PeopleList,
   IconButton,
 } from "../components/Controls";
+
+const followUpField: Field = {
+  key: "followUpAt",
+  label: "เริ่มให้ RM ติดตามคนที่ยังไม่ตอบ",
+  type: "time",
+  optional: true,
+  hint: "เวลาประเทศไทย · เว้นว่างเพื่อให้เริ่มได้ทันทีหลังเผยแพร่",
+  when: (v) => !v.informOnly,
+};
 
 const materialFields: Field[] = [
   {
@@ -269,6 +275,7 @@ function useEventActions() {
         half: true,
         when: (v) => !v.informOnly,
       },
+      followUpField,
       {
         key: "description",
         label: "รายละเอียดที่สมาชิกเห็น",
@@ -309,6 +316,7 @@ function useEventActions() {
                 "informOnly",
                 "replyBy",
                 "remindAt",
+                "followUpAt",
               ],
             }
           : undefined,
@@ -332,6 +340,7 @@ function useEventActions() {
               ends: future(171),
               replyBy: "",
               remindAt: "",
+              followUpAt: "",
             }
           : {}),
       },
@@ -492,10 +501,12 @@ function useEventActions() {
           type: "time",
           half: true,
         },
+        followUpField,
         {
           key: "reset",
           type: "check",
           label: "ขอให้ทุกคนตอบใหม่",
+          hint: "เริ่มรอบติดตามใหม่ ประวัติการติดต่อเดิมยังอยู่ในหน้าสมาชิก",
           optional: true,
         },
       );
@@ -523,6 +534,7 @@ function useEventActions() {
         capacity: e.capacity,
         replyBy: e.replyBy,
         remindAt: e.remindAt,
+        followUpAt: e.followUpAt,
       },
       fields,
       danger: cancel,
@@ -564,7 +576,9 @@ function useEventActions() {
             {cancel
               ? "หยุดเตือนและปิดคิวโทร"
               : String(v.venue) +
-                (v.reset ? " · ขอคำตอบใหม่" : " · เก็บคำตอบเดิม")}
+                (v.reset
+                  ? " · ขอคำตอบใหม่และเริ่มรอบติดตามใหม่"
+                  : " · เก็บคำตอบและสถานะการติดตามเดิม")}
           </p>
           <p>{String(v.reason)}</p>
         </>
@@ -1008,6 +1022,9 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
           <div className="detail-main">
             <div className="scroll-page">
               <div className="readable">
+                {e.state === "draft" && can("event.share") && (
+                  <DraftShare meeting={e} />
+                )}
                 {step && ["published", "done"].includes(e.state) && (
                   <div className="op-entry survey-line">
                     <span>
@@ -1152,6 +1169,12 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
               <DetailLine name="ที่นั่ง" value={e.capacity || "ไม่จำกัด"} />
               <DetailLine name="ตอบภายใน" value={dateTime(e.replyBy)} />
               <DetailLine name="เตือน" value={dateTime(e.remindAt)} />
+              {e.respond !== false && (
+                <DetailLine
+                  name="เริ่มติดตาม"
+                  value={e.followUpAt ? dateTime(e.followUpAt) : "เมื่อเผยแพร่"}
+                />
+              )}
               <DetailLine
                 name="ต้องเข้าร่วม"
                 value={e.required ? "ใช่" : "ไม่บังคับ"}
@@ -1163,230 +1186,4 @@ function MeetingDetail({ meeting: e }: { meeting: Meeting }) {
     </>
   );
 }
-export function Invitations() {
-  const { d, q, can, go, patch } = useOffice(),
-    { callAssign, simple } = useActions();
-  const event = q.event ?? firstEvent(d),
-    e = byId(d.meetings, event);
-  const items = d.invites.filter((i) => i.event === event);
-  const filters = [
-    "yes",
-    "no",
-    "pending",
-    "due",
-    "later",
-    "failed",
-    "waitlist",
-  ].map((id) => ({
-    id,
-    name: id === "pending" ? "ยังไม่ตอบ" : label(id),
-    match: (i: Invite) =>
-      id === "failed"
-        ? i.delivery === "failed"
-        : i.rsvp === id || i.status === id,
-  }));
-  const canAssign =
-    can("call.assign") && e?.respond !== false && e?.state === "published";
-  const canQueue = d.context.pages.includes("queue");
-  const retry = (rows: Invite[], clear: () => void) => {
-    const failed = new Set(
-      rows.filter((r) => r.delivery === "failed").map((r) => r.person),
-    );
-    const ids = d.notices
-      .filter(
-        (n) =>
-          n.event === event &&
-          n.status === "failed" &&
-          ["event", "change"].includes(n.type) &&
-          failed.has(n.person),
-      )
-      .map((n) => n.id);
-    simple(
-      "notice.retry",
-      {
-        title: "ส่งคำเชิญอีกครั้ง",
-        note: "ส่งเฉพาะ " + ids.length + " รายการที่ส่งไม่ถึง",
-        submit: "ส่งอีกครั้ง",
-      },
-      { ids },
-      clear,
-    );
-  };
-  return (
-    <>
-      <Header>
-        <EventPick />
-        {canQueue && e?.respond !== false && (
-          <Button
-            onClick={() => go({ view: "queue", event })}
-            kind="primary"
-            icon={UserRoundCog}
-          >
-            คิวติดตาม
-          </Button>
-        )}
-      </Header>
-      <EventNavigation event={event} />
-      <Tabs
-        active={q.filter ?? "all"}
-        onChange={(filter) => patch({ filter, query: undefined })}
-        tabs={[
-          { id: "all", label: "เชิญทั้งหมด", count: items.length },
-          ...filters
-            .filter((x) => e?.respond !== false || x.id === "failed")
-            .filter((x) => !["later", "due"].includes(x.id))
-            .map((x) => ({
-              id: x.id,
-              label: x.name,
-              count: items.filter(x.match).length,
-            })),
-        ]}
-      />
-      <List
-        key={q.filter}
-        rows={items}
-        filters={filters}
-        placeholder="ค้นหาผู้รับหรือ RM"
-        columns={[
-          {
-            id: "person",
-            name: "ผู้รับเชิญ",
-            width: 180,
-            value: (i) => personName(d, i.person),
-            cell: (i) => <Name value={personName(d, i.person)} />,
-          },
-          {
-            id: "rsvp",
-            name: "คำตอบ",
-            value: (i) => label(i.rsvp),
-            cell: (i) => (
-              <Badge value={i.rsvp}>
-                {i.rsvp === "pending" ? "ยังไม่ตอบ" : label(i.rsvp)}
-              </Badge>
-            ),
-          },
-          {
-            id: "delivery",
-            name: "การส่ง",
-            value: (i) => label(i.delivery),
-            cell: (i) => <Badge value={i.delivery} />,
-          },
-          {
-            id: "owner",
-            name: "ผู้รับงาน",
-            width: 145,
-            value: (i) => i.assigned,
-            cell: (i) =>
-              i.shadow
-                ? "ติดตามจากอีกรุ่น"
-                : i.assigned ||
-                  byId(d.people, i.person)?.assigned ||
-                  "รอมอบหมาย",
-          },
-          {
-            id: "follow",
-            name: "สถานะติดตาม",
-            width: 126,
-            value: (i) => label(i.status),
-            cell: (i) =>
-              i.rsvp === "info" ? (
-                "ไม่ต้องติดตาม"
-              ) : i.shadow ? (
-                "เชิญครั้งเดียว"
-              ) : i.status === "done" ? (
-                "สิ้นสุด"
-              ) : (
-                <Badge value={i.status} />
-              ),
-          },
-          {
-            id: "date",
-            name: "ตอบเมื่อ",
-            width: 128,
-            value: (i) => i.answerAt ?? "",
-            cell: (i) => dateTime(i.answerAt),
-          },
-          {
-            id: "next",
-            name: "งานถัดไป",
-            right: true,
-            width: 100,
-            cell: (i) =>
-              !i.shadow &&
-              i.rsvp === "pending" &&
-              canQueue &&
-              e?.state === "published" ? (
-                <Button
-                  kind="flat"
-                  onClick={() => go({ view: "queue", event, id: i.id })}
-                >
-                  ติดตาม
-                  <ChevronRight size={13} />
-                </Button>
-              ) : (
-                <Button
-                  kind="flat"
-                  onClick={() => go({ view: "members", id: i.person })}
-                >
-                  ดูข้อมูล
-                </Button>
-              ),
-          },
-        ]}
-        bulk={
-          canAssign || can("notice.retry")
-            ? (rows, clear) => (
-                <>
-                  {can("notice.retry") &&
-                    rows.some((i) => i.delivery === "failed") && (
-                      <Button
-                        icon={RefreshCcw}
-                        onClick={() => retry(rows, clear)}
-                      >
-                        ส่งซ้ำที่ไม่ถึง
-                      </Button>
-                    )}
-                  {canAssign && (
-                    <Button
-                      kind="primary"
-                      disabled={
-                        !rows.some(
-                          (i) =>
-                            !i.shadow &&
-                            i.rsvp === "pending" &&
-                            i.status !== "hold",
-                        )
-                      }
-                      onClick={() =>
-                        callAssign(
-                          rows.filter(
-                            (i) =>
-                              !i.shadow &&
-                              i.rsvp === "pending" &&
-                              i.status !== "hold",
-                          ),
-                          clear,
-                        )
-                      }
-                    >
-                      มอบหมายเฉพาะคนที่ยังไม่ตอบ (
-                      {
-                        rows.filter(
-                          (i) =>
-                            !i.shadow &&
-                            i.rsvp === "pending" &&
-                            i.status !== "hold",
-                        ).length
-                      }
-                      )
-                    </Button>
-                  )}
-                </>
-              )
-            : undefined
-        }
-        empty="ยังไม่มีผู้รับคำเชิญในนัดนี้"
-      />
-    </>
-  );
-}
+export { Invitations } from "./Invitations";

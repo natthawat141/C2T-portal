@@ -291,7 +291,14 @@ export function officeBriefing(
             " คน\n" +
             members
               .slice(0, 5)
-              .map((p) => "• " + p.name)
+              .map(
+                (p) =>
+                  "• " +
+                  p.name +
+                  (p.rmHandoff && !p.rmHandoff.inactive
+                    ? " · รอ " + p.rmHandoff.name + " จัด RM"
+                    : ""),
+              )
               .join("\n") +
             (members.length > 5 ? "\nดูรายชื่อที่เหลือในหน้าสมาชิก" : "")
         : "สมาชิกที่อนุมัติแล้วมีผู้ดูแลครบครับ",
@@ -300,7 +307,10 @@ export function officeBriefing(
       view: "members",
       id: p.id,
       label: p.name,
-      detail: "ยังไม่มอบหมาย RM",
+      detail:
+        p.rmHandoff && !p.rmHandoff.inactive
+          ? "รอ " + p.rmHandoff.name + " จัด RM"
+          : "ยังไม่มอบหมาย RM",
     }));
     return r;
   }

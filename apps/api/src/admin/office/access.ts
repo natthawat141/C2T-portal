@@ -38,9 +38,9 @@ const room =
 const roomAdmin = "room.manage room.decide";
 const direct = "chat.send chat.read";
 const programme =
-  "member.access course.create course.update course.features event.save event.publish event.materials event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end attendance.backup attendance.reconcile member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
+  "member.access course.create course.update course.features event.save event.share event.publish event.materials event.change event.finish event.roster notice.send notice.retry attendance.scan attendance.open attendance.mark attendance.end attendance.backup attendance.reconcile member.add member.review member.edit member.status member.move group.save group.place group.publish group.remove poll.save poll.state poll.remind poll.improve survey.save survey.state card.issue card.revoke post.publish post.moderate certificate.issue";
 const care =
-  "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer deal.more";
+  "member.access call.log call.defer member.note member.message case.create case.accept case.decline case.reply case.close case.reopen case.split need.create need.update need.refer need.review deal.more";
 const manage =
   "task.remind task.roster task.assign task.move task.cancel task.reopen contact.resume member.assign call.assign case.claim case.transfer case.cancelTransfer case.claimLead member.cover service.update";
 const network =
@@ -66,7 +66,7 @@ export const policies: Record<OfficeRole, Policy> = {
       room,
       roomAdmin,
       direct,
-      "chat.inspect chat.takeover task.hours",
+      "chat.inspect chat.takeover task.hours event.remind",
       care,
       manage.replace("case.claimLead ", ""),
       scores,
@@ -76,7 +76,7 @@ export const policies: Record<OfficeRole, Policy> = {
   ),
   L: definition(
     "RM Lead",
-    "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส เห็นเฉพาะความคืบหน้าของดีล",
+    "ดูแลสมาชิกทั้งรุ่น จัดคิว มอบหมายผู้ดูแลและรับช่วงเคส ตรวจสรุปและส่งต่อ BD ตามที่สมาชิกอนุญาต",
     "work tasks queue members chats cases history needs deals network invitations schedule attendance notices alumni report permissions",
     [
       care,
@@ -86,24 +86,24 @@ export const policies: Record<OfficeRole, Policy> = {
       roomAdmin,
       direct,
       "chat.takeover task.hours",
-      "attendance.scan need.reassign member.add member.review member.edit event.save event.publish notice.retry grant.request report.export",
+      "attendance.scan need.reassign deal.transfer member.add member.review member.edit event.save event.share event.publish event.remind notice.send notice.retry grant.request report.export",
     ].join(" "),
   ),
   H: definition(
     "RM Manager",
-    "จำกัดเฉพาะทีมที่ดูแล รับช่วงก่อนเปิดบทสนทนา ไม่เห็นโน้ตส่วนตัวของผู้อื่น",
-    "work tasks queue members chats cases history invitations schedule report permissions",
+    "ดูแลเฉพาะทีม ตรวจเรื่องที่ RM ส่งต่อและมอบให้ BD ตามคำอนุญาต รับช่วงก่อนเปิดแชตส่วนตัว",
+    "work tasks queue members chats cases history needs deals invitations schedule notices report permissions",
     room +
       " " +
       direct +
       " chat.takeover " +
       manage +
-      " member.access call.log call.defer case.accept case.decline case.reply case.close case.reopen case.split grant.request",
+      " notice.send event.remind member.access call.log call.defer case.accept case.decline case.reply case.close case.reopen case.split need.review need.update need.refer deal.transfer grant.request",
   ),
   R: definition(
     "Relationship Manager",
     "เห็นสมาชิกของตน งานที่รับเวร และเรื่องที่ส่งให้ BD เท่านั้น",
-    "work queue tasks members chats cases history needs deals network schedule alumni",
+    "work queue tasks members chats cases history needs deals network invitations schedule alumni",
     room +
       " " +
       direct +
@@ -136,7 +136,7 @@ export const policies: Record<OfficeRole, Policy> = {
     "Business Development",
     "เปิดเฉพาะข้อมูลที่สมาชิกให้ส่งต่อ รับดีล นัดครั้งต่อไป คืนเรื่อง หรือปิดผล",
     "deals network report",
-    "deal.work network.contribute " + network,
+    "deal.accept deal.return deal.work network.contribute " + network,
   ),
   E: definition(
     "Evaluator",
@@ -191,29 +191,32 @@ for (const role of [
   if (!pages.includes("work")) pages.unshift("work");
   pages.push("ai", "knowledge");
 }
-policies.X.actions.push("knowledge.publish");
+policies.X.actions.push("knowledge.publish", "member.dispatch");
+policies.L.actions.push("member.dispatch");
+policies.R.actions.push("conversation.open");
+for (const role of ["M", "R", "B"] as const)
+  policies[role].actions.push("conversation.send", "conversation.read");
 // Only operational staff in this cohort can participate. Task assignment
 // follows the existing supervisor permission, regardless of other grants.
 for (const role of ["X", "L", "H", "R", "C", "P", "B"] as const) {
   const policy = policies[role];
   policy.pages.splice(1, 0, "team");
-  policy.actions.push("internal.send", "internal.read", "internal.move");
+  policy.actions.push(
+    "internal.send",
+    "internal.read",
+    "internal.move",
+    "internal.group",
+  );
   if (policy.actions.includes("task.assign"))
     policy.actions.push("internal.create");
   if (policy.actions.includes("event.save")) policy.actions.push("draft.save");
   if (policy.actions.includes("attendance.open"))
     policy.actions.push("draft.approve");
 }
-// The recipient directory must apply the same board restriction as login.
-// BD receives work through deals in Portal, but uses the board in SQLite review.
+// Login and the assignment directory share one policy in both databases.
+// A team task grants no access to the member, service ticket or deal.
 export function rolePolicy(role: OfficeRole): Policy {
-  const policy = policies[role];
-  if (role !== "B" || !process.env.C2T_POSTGRES_URL) return policy;
-  return {
-    ...policy,
-    pages: policy.pages.filter((page) => page !== "team"),
-    actions: policy.actions.filter((action) => !action.startsWith("internal.")),
-  };
+  return policies[role];
 }
 export const matrix = (Object.keys(policies) as OfficeRole[]).map((role) => ({
   role,
@@ -292,6 +295,10 @@ export async function workSession(
       id: user,
       role,
       name,
+      avatar:
+        role !== "M" && role !== "Y"
+          ? sys.get<{ file: { id: string } }>("staffAvatar", user)?.file.id
+          : undefined,
       ...rolePolicy(role),
       grant,
       cohort,

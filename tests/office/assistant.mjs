@@ -664,7 +664,12 @@ const verifyAssistant = async (role, dir) => {
             exact: true,
           });
           assert.equal(await trigger.count(), 1);
-          assert.equal(await trigger.innerText(), "C2T AI");
+          assert.equal(await trigger.getAttribute("aria-label"), "C2T AI");
+          assert.equal(await trigger.innerText(), phone ? "" : "C2T AI");
+          assert.equal(
+            await trigger.locator(".helper-label").isVisible(),
+            !phone,
+          );
           assert.equal(
             await trigger.locator("svg.lucide-bot-message-square").count(),
             1,

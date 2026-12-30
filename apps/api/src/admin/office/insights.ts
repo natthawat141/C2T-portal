@@ -17,7 +17,11 @@ import type {
   Timeline,
 } from "@c2t/types/office";
 import { type Ctx, type Facts, extra, eventMeta } from "./facts.js";
-import type { DealMeta } from "./deal-access.js";
+import {
+  awaitingAcceptance,
+  contactAllowed,
+  type DealMeta,
+} from "./deal-access.js";
 import type { CaseMeta } from "./case-access.js";
 import { historicalResponses } from "./polls.js";
 import { finished } from "./follow-ups.js";
@@ -216,6 +220,10 @@ export function pipeline(
           ? undefined
           : {
               ...m,
+              value:
+                scope === "B" && m.assignment && !m.assignment.hasEstimate
+                  ? undefined
+                  : m.value,
               income:
                 scope === "X"
                   ? f.get<{ amount: number }>("income", row.id)?.amount
@@ -225,11 +233,23 @@ export function pipeline(
   });
   const unique = (xs: string[]) => new Set(xs).size;
   const active = deals.filter(
-    (x) => !["won", "lost", "withdrawn"].includes(x.stage),
+    (x) =>
+      !extra(f, x.enrollmentId).paused &&
+      !["won", "lost", "withdrawn"].includes(x.stage),
   );
   const settled = deals.filter((x) => ["won", "lost"].includes(x.stage));
   const won = deals.filter((x) => x.stage === "won");
-  const incoming = deals.filter((x) => x.stage === "new" && !x.ownerId);
+  const incoming = active.filter((x) => {
+    const need = x.meta && f.get<Need>("need", x.meta.need);
+    return (
+      x.meta &&
+      need &&
+      need.person === x.enrollmentId &&
+      need.deal === x.id &&
+      contactAllowed(need, x.meta, x.ownerId, x.stage, time) &&
+      awaitingAcceptance(x.meta, x.ownerId, x.stage)
+    );
+  });
   const business: Dimension[] = [];
   if (showRequests) {
     const callbacks = needs.filter((n) => n.callback);
@@ -272,6 +292,12 @@ export function pipeline(
       unit: "ดีล",
       note: unique(deals.map((x) => x.enrollmentId)) + " คนไม่ซ้ำ",
     },
+    {
+      id: "unassigned",
+      name: "ยังไม่มอบหมาย BD",
+      value: active.filter((x) => !x.ownerId).length,
+      unit: "ดีล",
+    },
     { id: "new", name: "รอ BD รับเรื่อง", value: incoming.length, unit: "ดีล" },
     {
       id: "missing",
@@ -299,7 +325,15 @@ export function pipeline(
       id: "age",
       name: "รอรับนานที่สุด",
       value: Math.floor(
-        (time - Math.min(...incoming.map((d) => d.createdAt.getTime()))) / hour,
+        (time -
+          Math.min(
+            ...incoming.map((d) =>
+              d.meta?.assignment
+                ? Date.parse(d.meta.assignment.at)
+                : d.createdAt.getTime(),
+            ),
+          )) /
+          hour,
       ),
       unit: "ชม.",
     });

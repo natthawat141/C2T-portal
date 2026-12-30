@@ -19,8 +19,15 @@ import {
   X,
 } from "lucide-react";
 import { PortalApiError } from "@c2t/api-client";
-import { Problem } from "@c2t/api-client/office";
+import { Problem, uploadOfficeMedia } from "@c2t/api-client/office";
 import {
+  chatCaption,
+  chatMediaQuotes,
+  chatPreviewText,
+} from "@c2t/types/office-chat";
+import {
+  chatAccept,
+  chatFileType,
   type ChatThread,
   type ChatPost,
   type OfficeData,
@@ -32,7 +39,6 @@ import { type ChatDraft, emptyDraft } from "../state/chatDraft";
 import {
   asMemberThread,
   asReply,
-  readFile,
   stamp,
   readableError,
   type MemberOperation,
@@ -54,6 +60,7 @@ export function MemberConversation({
   problem: string;
 }) {
   const { l, region } = useChatLabels();
+  const mediaQuotes = chatMediaQuotes(t.posts, l);
   const dateStamp = new Intl.DateTimeFormat(region, {
     day: "numeric",
     month: "short",
@@ -62,11 +69,12 @@ export function MemberConversation({
   });
   const limits = {
     characters: 3000,
-    attachment: ".jpg,.jpeg,.png,.pdf",
+    attachment: chatAccept,
     note: l.formats,
   };
   const roomDay = (s: string) => dateStamp.format(new Date(s));
   const direct = t.kind === "direct",
+    deal = t.kind === "deal",
     latest = t.posts.at(-1)?.id || "",
     slot = ["review", "draft", data.context.cohort, data.context.id, t.id].join(
       ".",
@@ -132,7 +140,7 @@ export function MemberConversation({
       return;
     read.current = latest;
     void run(
-      direct ? "chat.read" : "room.read",
+      deal ? "conversation.read" : direct ? "chat.read" : "room.read",
       direct
         ? { person: t.person, last: latest }
         : { room: t.id, last: latest },
@@ -155,11 +163,8 @@ export function MemberConversation({
     setDraft((old) => ({ ...old, ...patch }));
   }
   function pick(file: File) {
-    if (
-      !file.size ||
-      file.size > 1572864 ||
-      !["application/pdf", "image/png", "image/jpeg"].includes(file.type)
-    ) {
+    const mime = chatFileType(file.name, file.size);
+    if (!mime) {
       warn(limits.note);
       return;
     }
@@ -170,7 +175,7 @@ export function MemberConversation({
         key: id,
         file,
         state: "ready",
-        uploaded: { id, name: file.name, mimeType: file.type, size: file.size },
+        uploaded: { id, name: file.name, mimeType: mime, size: file.size },
       },
     });
   }
@@ -180,24 +185,24 @@ export function MemberConversation({
     warn("");
     try {
       if (!retry.current) {
-        const sticker = stickers.find((s) => s.id === draft.stickerId);
-        const file = sticker
-          ? new File(
-              [await (await fetch(sticker.src)).blob()],
-              "C2T-" + sticker.id + ".png",
-              { type: "image/png" },
-            )
-          : draft.attachment?.file;
+        const attachment = draft.attachment?.file;
         const payload = {
           text: draft.text.trim(),
-          file: file ? await readFile(file) : undefined,
+          stickerId: draft.stickerId,
+          file: attachment
+            ? await uploadOfficeMedia(data.context, attachment)
+            : undefined,
           quote: draft.reply?.id,
           ...(direct ? { person: t.person, last: latest } : { room: t.id }),
         };
         retry.current = { request: crypto.randomUUID(), payload };
       }
       const { payload, request } = retry.current;
-      await run(direct ? "chat.send" : "room.send", payload, request);
+      await run(
+        deal ? "conversation.send" : direct ? "chat.send" : "room.send",
+        payload,
+        request,
+      );
       retry.current = null;
       setDraft(emptyDraft);
       end.current = true;
@@ -253,18 +258,20 @@ export function MemberConversation({
         <div>
           <h2>{t.name}</h2>
           <small>
-            {direct
-              ? l.direct
-              : t.invited
-                ? l.invited
-                : l.count.replace(
-                    "{n}",
-                    String(t.size || t.members?.length || 0),
-                  ) + (t.managerName ? l.managed + t.managerName : "")}
+            {deal
+              ? t.subtitle
+              : direct
+                ? l.direct
+                : t.invited
+                  ? l.invited
+                  : l.count.replace(
+                      "{n}",
+                      String(t.size || t.members?.length || 0),
+                    ) + (t.managerName ? l.managed + t.managerName : "")}
           </small>
         </div>
         <span data-tour-dock="room" />
-        {!direct && !t.invited && (
+        {!direct && !deal && !t.invited && (
           <button
             className="club-icon"
             aria-label={l.info}
@@ -328,6 +335,9 @@ export function MemberConversation({
             )}
             {t.posts.map((p, i) => {
               const previous = t.posts[i - 1];
+              const sticker = p.hidden
+                ? undefined
+                : stickers.find((s) => s.id === p.stickerId);
               const newDay =
                 !previous || roomDay(previous.at) !== roomDay(p.at);
               const start =
@@ -351,26 +361,38 @@ export function MemberConversation({
                       <div className="club-bubble-line">
                         <div
                           className={
-                            "club-bubble" + (p.hidden ? " hidden-post" : "")
+                            "club-bubble" +
+                            (p.hidden ? " hidden-post" : "") +
+                            (!p.hidden &&
+                            !chatCaption(p) &&
+                            !p.quote &&
+                            (sticker || p.file?.mime.startsWith("image/"))
+                              ? " media-only"
+                              : "")
                           }
                         >
                           {p.quote && !p.hidden && (
                             <blockquote>
                               <b>{p.quote.name}</b>
-                              {p.quote.text}
+                              {mediaQuotes.get(p.quote.id) ?? p.quote.text}
                             </blockquote>
                           )}
-                          {p.hidden
-                            ? l.hiddenPost
-                            : p.file?.name === p.text
-                              ? ""
-                              : p.text}
+                          {p.hidden ? l.hiddenPost : chatCaption(p)}
+                          {sticker && (
+                            <img
+                              className="club-sticker"
+                              src={sticker.src}
+                              alt={l.sticker + " · " + sticker.label}
+                            />
+                          )}
                           {p.file && !p.hidden && (
                             <ChatFile
                               key={p.file.id}
                               context={data.context}
                               file={p.file}
-                              onError={() => warn(l.unavailable)}
+                              onError={(reason) =>
+                                warn(reason || l.unavailable)
+                              }
                             />
                           )}
                         </div>
@@ -405,9 +427,9 @@ export function MemberConversation({
             </button>
           )}
           {notice && <p role="status">{notice}</p>}
-          {direct && (
+          {(direct || deal) && (
             <div className="px-3 py-1 text-center text-xs text-slate-600">
-              {l.reviewNotice}
+              {deal ? l.sharedNotice : l.reviewNotice}
             </div>
           )}
           {t.readOnly ? (
@@ -417,7 +439,18 @@ export function MemberConversation({
                 : l.readOnly}
             </p>
           ) : (
-            <fieldset className="club-write" disabled={busy}>
+            <fieldset
+              className="club-write"
+              disabled={busy}
+              onPaste={(event) => {
+                const files = event.clipboardData.files;
+                if (!busy && files.length) {
+                  event.preventDefault();
+                  if (files.length === 1) pick(files[0]);
+                  else warn(l.pickAgain);
+                }
+              }}
+            >
               <ChatComposer
                 limits={limits}
                 draft={draft}
@@ -514,7 +547,9 @@ export function MemberConversation({
               <button
                 className="club-option"
                 onClick={() => {
-                  amend({ reply: asReply(selected) });
+                  amend({
+                    reply: asReply(selected, chatPreviewText(selected, l)),
+                  });
                   menu(undefined);
                 }}
               >
@@ -522,7 +557,7 @@ export function MemberConversation({
                 {l.reply}
               </button>
             )}
-            {!direct && !selected.self && (
+            {!direct && !deal && !selected.self && (
               <button className="club-option" onClick={() => menu("report")}>
                 <Flag size={18} />
                 {l.report}
